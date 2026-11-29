@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and
+    no `.env` yet (a fresh clone)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # never the developer's own
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,158 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def ports_checked(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(mod, "port_free", port_free)
+    mod.checks()
+    return checked
+
+
+# Each line was checked against `docker compose config` (Compose 5.6): the port it publishes
+# for "${OTHOR_APP_PORT:-8000}:8000" with only this text in .env. None: Compose uses 8000.
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("OTHOR_APP_PORT=8080\n", "8080"),
+        ("OTHOR_APP_PORT=8080", "8080"),  # no newline at the end
+        ('OTHOR_APP_PORT="8080"\n', "8080"),
+        ("OTHOR_APP_PORT='8080' # mine\n", "8080"),
+        ("export OTHOR_APP_PORT=8080\n", "8080"),
+        ("  OTHOR_APP_PORT = 8080  \n", "8080"),
+        ("OTHOR_APP_PORT: 8080\n", "8080"),
+        ("OTHOR_APP_PORT=8080 # mine\n", "8080"),
+        ("OTHOR_APP_PORT=8080\r\n", "8080"),  # saved by a Windows editor
+        ("OTHOR_APP_PORT=8080\nOTHOR_APP_PORT=8081\n", "8081"),  # the later line wins
+        ("# OTHOR_APP_PORT=8080\n\nOTHOR_MAILPIT_PORT=9026\n", None),
+        ("OTHOR_APP_PORT\n", None),
+        ("OTHOR_APP_PORT=\n", ""),
+        ("OTHOR_APP_PORT=8080\nOTHOR_APP_PORT=\n", ""),
+        ("OTHOR_APP_PORT=8080#mine\n", "8080#mine"),  # Compose refuses this one too
+        ('OTHOR_APP_PORT=" 8080 "\n', " 8080 "),  # and this
+    ],
+)
+def test_env_lines_are_read_as_compose_reads_them(text: str, value: str | None) -> None:
+    assert _doctor().parse_env(text).get("OTHOR_APP_PORT") == value
+
+
+# The shell wins whenever it sets the variable, even to nothing (Compose then uses the default).
+@pytest.mark.parametrize(
+    ("shell", "file", "expected"),
+    [
+        (None, None, ("", "")),
+        (None, "8080", ("8080", "file")),
+        (None, "", ("", "")),
+        ("9000", None, ("9000", "shell")),
+        ("9000", "8080", ("9000", "shell over file")),
+        ("8080", "8080", ("8080", "shell")),
+        ("", "8080", ("", "shell over file")),
+        ("", None, ("", "")),
+    ],
+)
+def test_the_shell_wins_over_the_env_file_as_it_does_for_compose(
+    monkeypatch: pytest.MonkeyPatch, shell: str | None, file: str | None, expected: tuple[str, str]
+) -> None:
+    mod = _doctor()
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    if shell is not None:
+        monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    from_file = {} if file is None else {"OTHOR_APP_PORT": file}
+    assert mod.override("OTHOR_APP_PORT", from_file) == expected
+
+
+def test_overrides_are_read_from_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # with a byte order mark, as some Windows editors save it
+    doctor.ENV_FILE.write_bytes(
+        b"\xef\xbb\xbfOTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=\nOTHOR_ERP_DB_PORT=3311\n"
+    )
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
+    assert ports_checked(doctor, monkeypatch) == [9000, 8026, 1026, 5442, 5443, 3310]
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out  # an empty value is the default
+    assert (
+        "✓ Port 3310 (OTHOR_ERP_DB_PORT in your shell, which overrides .env) "
+        "free for the sample MySQL"
+    ) in out
+    assert doctor.main() == 0
+
+
+def test_a_taken_port_from_the_env_file_says_which_line_to_change(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index(
+        "✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or change the line in .env:"
+    )
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080"
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "problem", "fix"),
+    [
+        (
+            "OTHOR_APP_PORT=80a0\n",
+            "✗ OTHOR_APP_PORT='80a0' in .env isn't a port number.",
+            "    Set it in .env: OTHOR_APP_PORT=<1-65535>",
+        ),
+        (
+            "OTHOR_APP_PORT=${PORT}\n",  # Compose would fill this in; doctor reads plain numbers
+            "✗ OTHOR_APP_PORT='${PORT}' in .env isn't a port number.",
+            "    Set it in .env: OTHOR_APP_PORT=<1-65535>",
+        ),
+        (
+            "OTHOR_APP_PORT=8026\n",
+            "✗ Port 8026 is set twice.",
+            "    Give OTHOR_MAILPIT_PORT a port no other variable uses.",
+        ),
+    ],
+)
+def test_bad_values_in_the_env_file(doctor: ModuleType, text: str, problem: str, fix: str) -> None:
+    doctor.ENV_FILE.write_text(text)
+    out = lines(doctor)
+    assert out[out.index(problem) + 1] == fix
+    assert doctor.main() == 1
+
+
+def test_an_env_file_without_read_permission_is_a_problem_not_a_traceback(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+
+    def denied(self: Path, **kwargs: object) -> str:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(type(doctor.ENV_FILE), "read_text", denied)
+    out = lines(doctor)
+    assert out[out.index("✗ .env can't be read.") + 1] == "    chmod u+r .env"
+    assert "✓ Port 8000 free for the app" in out  # the defaults are still checked
+    assert doctor.main() == 1
+
+
+def test_an_env_file_saved_as_utf16_is_named_as_the_problem(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_bytes("OTHOR_APP_PORT=9000\r\n".encode("utf-16"))  # PowerShell's `>`
+    out = lines(doctor)
+    i = out.index("✗ .env isn't UTF-8 text, so Docker Compose can't read it.")
+    assert out[i + 1] == "    Save it again as UTF-8 (Windows PowerShell's `>` writes UTF-16)."
+    assert doctor.main() == 1
+
+
+def test_a_folder_named_env_is_no_env_file(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.mkdir()  # Compose passes over it too
+    assert doctor.main() == 0
 
 
 class _Socket:
