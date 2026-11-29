@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -299,3 +300,106 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_path = tmp_path / ".env"
+    env_path.write_text(
+        "# local overrides\r\n"
+        "OTHOR_APP_PORT=9000  # avoid conflict\r\n"
+        'OTHOR_MAILPIT_PORT="9026" # quoted\r\n'
+        "export OTHOR_ERP_DB_PORT='3310'\r\n"
+        "OTHOR_SMTP_PORT=1026\r\n"
+        "OTHOR_SMTP_PORT=1099\r\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 9026, 1099, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 9026 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+    assert "✓ Port 1099 (OTHOR_SMTP_PORT in .env) free for the test mailbox's SMTP" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+
+
+def test_shell_env_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9001")
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "")  # empty env var overrides .env in Docker Compose
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3307 free for the sample MySQL" in out
+
+
+def test_dotenv_bad_and_taken_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=abc\nOTHOR_MAILPIT_PORT=9026\nOTHOR_SMTP_PORT=9026\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9026)
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='abc' (in .env) isn't a port number." in out
+    assert "    Set OTHOR_APP_PORT=<1-65535> in .env" in out
+    assert "✗ Port 9026 (OTHOR_MAILPIT_PORT in .env) is taken. Free it, or run:" in out
+    assert "    OTHOR_MAILPIT_PORT=9106 make demo" in out
+    assert "✗ Port 9026 (OTHOR_SMTP_PORT in .env) is set twice." in out
+    assert doctor.main() == 1
+
+
+def test_missing_or_unreadable_dotenv_falls_back_to_defaults(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").mkdir()  # directory instead of file -> OSError on read_text
+    assert doctor.read_dotenv() == {}
+    assert doctor.main() == 0
+
+
+def test_dotenv_variable_expansion_matches_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("UNSET_PORT", raising=False)
+    monkeypatch.setenv("SHELL_PORT", "9442")
+    (tmp_path / ".env").write_text(
+        "BASE_PORT=9000\n"
+        "OTHOR_APP_PORT=${BASE_PORT}\n"
+        "OTHOR_MAILPIT_PORT=${UNSET_PORT:-9026}\n"
+        'OTHOR_META_DB_PORT="${SHELL_PORT}"\n'
+        "OTHOR_ERP_DB_PORT='${BASE_PORT}'\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked[:4] == [9000, 9026, 1026, 9442]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 9026 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+    assert "✓ Port 9442 (OTHOR_META_DB_PORT in .env) free for the metadata Postgres" in out
+    assert "✗ OTHOR_ERP_DB_PORT='${BASE_PORT}' (in .env) isn't a port number." in out

@@ -19,10 +19,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +152,102 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?-)([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _expand_vars(value: str, parsed: Mapping[str, str]) -> str:
+    """Expand $VAR, ${VAR}, ${VAR:-default}, and ${VAR-default} using shell env then parsed."""
+
+    def replace(match: re.Match[str]) -> str:
+        name = match.group(1) or match.group(4)
+        op, default = match.group(2), match.group(3)
+        val = os.environ[name] if name in os.environ else parsed.get(name)
+        if op == ":-":
+            return val if val else (default or "")
+        if op == "-":
+            return val if val is not None else (default or "")
+        return val or ""
+
+    return _VAR_RE.sub(replace, value)
+
+
+def _parse_dotenv_value(raw: str, parsed: Mapping[str, str]) -> str:
+    """Parse one .env value, handling quotes, trailing inline comments, and var expansion."""
+    val = raw.strip()
+    if not val or val.startswith("#"):
+        return ""
+    if val[0] == "'":
+        end = val.find("'", 1)
+        return val[1:end] if end != -1 else val
+    if val[0] == '"':
+        chars: list[str] = []
+        escaped = False
+        for ch in val[1:]:
+            if escaped:
+                chars.append(ch)
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                return _expand_vars("".join(chars), parsed)
+            else:
+                chars.append(ch)
+        return val
+    unquoted = re.split(r"\s+#", val, maxsplit=1)[0].strip()
+    return _expand_vars(unquoted, parsed)
+
+
+def parse_dotenv(text: str) -> dict[str, str]:
+    """Parse KEY=VALUE lines from .env text (comments, quotes, optional `export`)."""
+    env: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export") and stripped[6:7] in (" ", "\t"):
+            stripped = stripped[6:].lstrip()
+        key, sep, raw = stripped.partition("=")
+        key = key.strip()
+        if not sep or not key:
+            continue
+        env[key] = _parse_dotenv_value(raw, env)
+    return env
+
+
+def read_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Read overrides from `.env` (like Docker Compose), returning `{}` if missing."""
+    target = ENV_FILE if path is None else path
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    return parse_dotenv(text)
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        from_dotenv = False
+    elif dotenv and var in dotenv:
+        raw = dotenv[var].strip()
+        from_dotenv = True
+    else:
+        raw = ""
+        from_dotenv = False
+
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        where = " (in .env)" if from_dotenv else ""
+        fix = f"Set {var}=<1-65535> in .env" if from_dotenv else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    source = f"{var} in .env" if from_dotenv else var
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -170,8 +263,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_dotenv()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
