@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci
+.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch doctor ci
 
 UV ?= uv
 
@@ -17,6 +17,9 @@ demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set u
 
 down:
 	docker compose down
+
+doctor:  ## preflight checks before first self-host (Docker, uv, make, WSL 2, ports)
+	$(UV) run python scripts/doctor.py
 
 SCALE ?= default
 
