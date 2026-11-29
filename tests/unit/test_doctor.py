@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,107 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize("index", range(6))
+def test_each_port_can_come_from_dotenv(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: int
+) -> None:
+    var, _, _ = doctor.PORTS[index]
+    (tmp_path / ".env").write_text(f"{var}=9000\n", encoding="utf-8")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    assert doctor.main() == 0
+    expected = [default for _, default, _ in doctor.PORTS]
+    expected[index] = 9000
+    assert checked == expected
+    assert var not in doctor.os.environ
+
+
+@pytest.mark.parametrize("shell, expected", [("9100", 9100), ("", 8000)])
+def test_shell_overrides_dotenv_even_when_empty(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shell: str, expected: int
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    assert f"Port {expected}" in "\n".join(lines(doctor))
+    assert doctor.os.environ["OTHOR_APP_PORT"] == shell
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "OTHOR_APP_PORT=9000",
+        'OTHOR_APP_PORT="9000" # app',
+        "OTHOR_APP_PORT='9000' # app",
+        "  export OTHOR_APP_PORT = 9000  # app",
+        "OTHOR_APP_PORT=9000\r\n",
+        "\ufeffOTHOR_APP_PORT=9000",
+        "OTHOR_APP_PORT=8080\nOTHOR_APP_PORT=9000",
+    ],
+)
+def test_dotenv_literal_syntax(doctor: ModuleType, tmp_path: Path, assignment: str) -> None:
+    (tmp_path / ".env").write_text(assignment, encoding="utf-8")
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["", '""', "''", " # use default"])
+def test_empty_dotenv_value_uses_compose_default(
+    doctor: ModuleType, tmp_path: Path, value: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "65536", "9000#not-a-comment", '"9000', "$PORT"])
+def test_invalid_dotenv_port_fails_without_checking_a_default(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    assert doctor.main() == 1
+    assert 8000 not in checked
+
+
+def test_dotenv_duplicate_ports_are_detected(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8026\n", encoding="utf-8")
+    assert "is set twice" in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_dotenv_taken_port_reports_the_effective_override(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = "\n".join(lines(doctor))
+    assert "✗ Port 9000 (OTHOR_APP_PORT) is taken" in out
+    assert "OTHOR_APP_PORT=9080 make demo" in out
+
+
+def test_unrelated_dotenv_settings_are_not_reported(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "# comment\nSECRET='private\nmultiline'\nOTHER=$(anything)\nOTHOR_APP_PORT=9000\n",
+        encoding="utf-8",
+    )
+    out = "\n".join(lines(doctor))
+    assert "Port 9000" in out
+    assert "private" not in out
+    assert "SECRET" not in doctor.port_environment(tmp_path / ".env")
+
+
+@pytest.mark.parametrize("failure", [PermissionError("private"), UnicodeError("private")])
+def test_unreadable_dotenv_is_an_actionable_failure(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    def fail(*args: object, **kwargs: object) -> str:
+        raise failure
+
+    monkeypatch.setattr(doctor.Path, "read_text", fail)
+    out = "\n".join(lines(doctor))
+    assert "✗ Cannot read .env." in out
+    assert "readable UTF-8 file" in out
+    assert "private" not in out
+    assert "✓ Port" not in out
+    assert doctor.main() == 1
