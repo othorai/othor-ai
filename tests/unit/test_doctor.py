@@ -28,6 +28,15 @@ DOCKER_NO_DAEMON = """Client:
  Version:           27.3.1
  API version:       1.47
 """
+NETSTAT = """
+Active Connections
+
+  Proto  Local Address          Foreign Address        State
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING
+  TCP    127.0.0.1:8000         0.0.0.0:0              ABHÖREN
+  TCP    127.0.0.1:8026         127.0.0.1:50512        ESTABLISHED
+  TCP    192.168.1.5:50513      20.42.1.1:3307         TIME_WAIT
+"""  # 8000 is listened on; 8026 and 3307 are only ends of a connection
 TOOLS = {"docker": "/usr/bin/docker", "uv": "/usr/bin/uv", "make": "/usr/bin/make"}
 VERSIONS = {
     ("docker", "version"): (0, DOCKER_VERSION),
@@ -228,6 +237,99 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def wsl2_with(
+    monkeypatch: pytest.MonkeyPatch, mod: ModuleType, netstat: tuple[int, str] | None
+) -> None:
+    monkeypatch.setattr(mod, "OS", "linux")
+    monkeypatch.setattr(mod, "wsl_kind", lambda: "wsl2")
+    answers: dict[tuple[str, ...], tuple[int, str]] = dict(VERSIONS)
+    if netstat:
+        answers["netstat.exe", "-an", "-p", "TCP"] = netstat
+    fake_run(monkeypatch, mod, answers)
+
+
+def test_wsl2_sees_a_port_a_windows_program_holds(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wsl2_with(monkeypatch, doctor, (0, NETSTAT))
+    out = lines(doctor)
+    i = out.index("✗ Port 8000 is taken by a Windows program. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=8080 make demo"
+    assert "✓ Port 8026 free for the test mailbox" in out
+    assert "✓ Port 3307 free for the sample MySQL" in out
+    assert not any("make down" in line for line in out)  # it isn't Othor AI that holds it
+    assert out[-1] == "1 problem found."
+
+
+def test_wsl2_never_suggests_a_port_windows_holds(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = "  TCP    0.0.0.0:8080           0.0.0.0:0              LISTENING\n"
+    wsl2_with(monkeypatch, doctor, (0, NETSTAT + held))
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8081)
+    assert "    OTHOR_APP_PORT=8082 make demo" in lines(doctor)
+
+
+def test_wsl2_blames_windows_only_for_a_port_that_is_free_in_wsl(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Docker Desktop's own published port: taken in WSL 2 and listed by Windows
+    wsl2_with(monkeypatch, doctor, (0, NETSTAT))
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+    assert "✗ Port 8000 is taken. Free it, or run:" in lines(doctor)
+
+
+def test_wsl2_without_netstat_goes_by_the_bind(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wsl2_with(monkeypatch, doctor, None)
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize("kind", ["", "wsl1", "windows"])
+def test_only_wsl2_asks_windows(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    wsl2_with(monkeypatch, doctor, (0, NETSTAT))
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: kind)
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+DENIED = "permission denied while trying to connect to the docker API"
+
+
+@pytest.mark.parametrize(
+    ("system", "kind", "problem", "fix"),
+    [
+        ("linux", "", "your user isn't allowed", "sudo usermod -aG docker $USER"),
+        ("linux", "wsl2", "your user isn't allowed", "sudo usermod -aG docker $USER"),
+        ("darwin", "", "daemon isn't answering", "Start Docker Desktop, wait"),
+    ],
+)
+def test_docker_permission_denied(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    system: str,
+    kind: str,
+    problem: str,
+    fix: str,
+) -> None:
+    denied = subprocess.CompletedProcess(["docker", "version"], 1, DOCKER_NO_DAEMON, DENIED)
+    monkeypatch.setattr(doctor, "OS", system)
+    monkeypatch.setattr(doctor, "run", lambda cmd: denied)
+    result = doctor.check_docker(kind)
+    assert not result.ok
+    assert problem in result.found
+    assert result.fix.startswith(fix)
+
+
+def test_run_survives_bytes_that_are_not_utf8() -> None:
+    write = "import sys; sys.stdout.buffer.write(bytes([65, 0x99, 66]))"
+    out = _doctor().run([sys.executable, "-c", write])
+    assert out.stdout == "A\N{REPLACEMENT CHARACTER}B"
 
 
 class _Socket:

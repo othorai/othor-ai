@@ -46,7 +46,14 @@ class Result:
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
     """Run a local command; None when it can't start or hangs."""
     try:
-        return subprocess.run(list(cmd), capture_output=True, text=True, timeout=20, check=False)  # noqa: S603 - fixed commands from this file
+        return subprocess.run(  # noqa: S603 - fixed commands from this file
+            list(cmd),
+            capture_output=True,
+            text=True,
+            errors="replace",  # netstat.exe writes in Windows' code page, not UTF-8
+            timeout=20,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -99,6 +106,12 @@ def check_docker(kind: str) -> Result:
     text = out.stdout if out else ""
     server = re.search(r"^Server:.*?^\s*Version:\s*(\S+)", text, re.MULTILINE | re.DOTALL)
     if not out or out.returncode != 0 or not server:
+        if OS != "darwin" and out and "permission denied" in out.stderr.lower():
+            return Result(
+                False,
+                "Docker is installed, but your user isn't allowed to use it.",
+                "sudo usermod -aG docker $USER\nThen sign out and back in.",
+            )
         if kind.startswith("wsl"):
             fix = (
                 "Start Docker Desktop and turn on WSL integration for this distribution\n"
@@ -149,7 +162,17 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def windows_ports() -> set[int]:
+    """The ports Windows programs listen on. A bind in WSL 2 doesn't see them, but Docker Desktop
+    publishes on the Windows side too: there it is refused, or the Windows program answers on
+    127.0.0.1 in the app's place."""
+    out = run(["netstat.exe", "-an", "-p", "TCP"])
+    # a listener's far end is 0.0.0.0:0; the state's name (LISTENING) is translated
+    found = re.findall(r":(\d+)\s+0\.0\.0\.0:0\s", out.stdout) if out else []
+    return {int(port) for port in found}
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], windows: set[int]) -> Result:
     raw = os.environ.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
@@ -158,10 +181,14 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
-    if port_free(port):
+    free_here = port_free(port)
+    if free_here and port not in windows:
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    spares = (p for p in range(port + 80, port + 180) if p not in windows and port_free(p))
+    spare = next(spares, port + 80)
+    holder = " by a Windows program" if free_here else ""
+    found = f"{label} is taken{holder}. Free it, or run:"
+    return Result(False, found, f"{var}={spare} make demo", not free_here)
 
 
 def checks() -> list[Result]:
@@ -171,7 +198,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    windows = windows_ports() if kind == "wsl2" else set()
+    results += [check_port(var, default, what, taken, windows) for var, default, what in PORTS]
     return results
 
 
