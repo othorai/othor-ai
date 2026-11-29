@@ -58,6 +58,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
+    monkeypatch.setattr(mod, "ENV_FILE", "/nonexistent/.env")
     return mod
 
 
@@ -216,6 +217,44 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text('# ports\nOTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT="3310"  # mysql\n')
+    monkeypatch.setattr(doctor, "ENV_FILE", str(env))
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+def test_shell_wins_over_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "ENV_FILE", str(env))
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_bad_port_in_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_MAILPIT_PORT=mail\n")
+    monkeypatch.setattr(doctor, "ENV_FILE", str(env))
+    assert "✗ OTHOR_MAILPIT_PORT='mail' in .env isn't a port number." in lines(doctor)
+    assert doctor.main() == 1
 
 
 @pytest.mark.parametrize(
