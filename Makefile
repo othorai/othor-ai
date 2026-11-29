@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
+<<<<<<< HEAD
 .PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci doctor
+=======
+.PHONY: dev demo doctor down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci
+>>>>>>> upstream/main
 
 UV ?= uv
 PYTHON ?= $(shell which python3 2>/dev/null || which python 2>/dev/null || echo python3)
@@ -16,8 +20,13 @@ demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set u
 	$(MAKE) seed
 	docker compose exec -T app othor demo --currency $(CURRENCY)
 
+<<<<<<< HEAD
 doctor:  ## preflight check: Docker, uv, make, WSL 2 (Windows) and required ports
 	$(PYTHON) scripts/doctor.py
+=======
+doctor:  ## before `make demo`: Docker + Compose v2, uv, make, WSL 2 and the six host ports, each with its fix
+	@python3 scripts/doctor.py
+>>>>>>> upstream/main
 
 down:
 	docker compose down
