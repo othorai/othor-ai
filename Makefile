@@ -15,6 +15,10 @@ demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set u
 	$(MAKE) seed
 	docker compose exec -T app othor demo --currency $(CURRENCY)
 
+doctor:
+	@command -v python > /dev/null 2>&1 || (echo "Install Python in order to continue"; exit 1)
+	@python scripts/doctor.py
+
 down:
 	docker compose down
 
