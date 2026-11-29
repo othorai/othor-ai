@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci
+.PHONY: doctor dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci
 
 UV ?= uv
+
+doctor:  ## check this machine can run `make demo` (Docker, Compose, uv, make, free ports); prints the fix for each problem
+	python3 scripts/doctor.py
 
 dev:  ## app + metadata Postgres + sample MySQL/Postgres + Mailpit
 	@test -f .env || cp .env.example .env
