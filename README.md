@@ -176,7 +176,7 @@ configured by environment variables and a data directory.
 ## See it in 5 minutes
 
 Needs Docker with Compose v2, [uv](https://docs.astral.sh/uv/) and `make`. It runs on Linux and
-macOS as it is.
+macOS as it is. `make doctor` checks all of this, and the ports below, before you start.
 
 **Windows:** use a WSL 2 terminal for `make demo` and every other `make` command; PowerShell and
 cmd won't run the Makefile. Check three things first:
