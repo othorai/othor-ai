@@ -27,8 +27,12 @@ NOW = dt.datetime(2026, 11, 1, 20, 35, tzinfo=dt.UTC)  # 2:05 AM IST on Mon 2 No
 
 def require_sources() -> None:
     from othor.connectors.sql.scan import check_connection
-    from tests.conftest import require_services
+    from tests.conftest import SKIP_DB, require_services
     from tests.integration.test_sql_connectors import my
+
+    # test-fast must skip source-dependent tests even when Docker is running.
+    if SKIP_DB:
+        require_services("sample sources (make dev && make seed)")
 
     if check_connection(my("othor_ro")).message.startswith("Can't reach"):
         require_services("sample sources (make dev && make seed)")
