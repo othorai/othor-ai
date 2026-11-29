@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci
+.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci doctor
 
 UV ?= uv
+PYTHON ?= $(shell which python3 2>/dev/null || which python 2>/dev/null || echo python3)
 
 dev:  ## app + metadata Postgres + sample MySQL/Postgres + Mailpit
 	@test -f .env || cp .env.example .env
@@ -14,6 +15,9 @@ demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set u
 	$(MAKE) dev
 	$(MAKE) seed
 	docker compose exec -T app othor demo --currency $(CURRENCY)
+
+doctor:  ## preflight check: Docker, uv, make, WSL 2 (Windows) and required ports
+	$(PYTHON) scripts/doctor.py
 
 down:
 	docker compose down
