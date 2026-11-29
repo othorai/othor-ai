@@ -58,6 +58,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
+    monkeypatch.setattr(mod, "load_dotenv", lambda path: {})
     return mod
 
 
@@ -299,3 +300,85 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_load_dotenv_reads_port_overrides_and_comments(tmp_path: Path) -> None:
+    mod = _doctor()
+    env = tmp_path / ".env"
+    env.write_text(
+        "# Othor settings\n"
+        "\n"
+        "OTHOR_APP_PORT=9000\n"
+        "OTHOR_MAILPIT_PORT='9026'\n"
+        'OTHOR_SMTP_PORT="1126"\n'
+        "export OTHOR_META_DB_PORT=5542\n"
+        "OTHOR_ERP_DB_PORT=3310  # inline comment\n"
+        "NOT_A_PAIR\n",
+        encoding="utf-8",
+    )
+    assert mod.load_dotenv(env) == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_MAILPIT_PORT": "9026",
+        "OTHOR_SMTP_PORT": "1126",
+        "OTHOR_META_DB_PORT": "5542",
+        "OTHOR_ERP_DB_PORT": "3310",
+    }
+
+
+def test_load_dotenv_missing_file_returns_empty_dict(tmp_path: Path) -> None:
+    mod = _doctor()
+    assert mod.load_dotenv(tmp_path / "missing.env") == {}
+
+
+def test_load_dotenv_shell_env_takes_precedence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mod = _doctor()
+    monkeypatch.setenv("OTHOR_APP_PORT", "8080")
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8")
+    assert mod.load_dotenv(env) == {"OTHOR_ERP_DB_PORT": "3310"}
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8")
+    mod = _doctor()
+    monkeypatch.setattr(doctor, "load_dotenv", mod.load_dotenv)
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = doctor.report(doctor.checks(env_file=env)).splitlines()
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_env_beats_dotenv_in_checks(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    mod = _doctor()
+    monkeypatch.setattr(doctor, "load_dotenv", mod.load_dotenv)
+    monkeypatch.setenv("OTHOR_APP_PORT", "8080")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    doctor.checks(env_file=env)
+    assert checked[0] == 8080
+
+
+def test_dotenv_bad_port_reports_problem(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=notaport\n", encoding="utf-8")
+    mod = _doctor()
+    monkeypatch.setattr(doctor, "load_dotenv", mod.load_dotenv)
+    out = doctor.report(doctor.checks(env_file=env))
+    assert "OTHOR_APP_PORT='notaport' isn't a port number." in out
