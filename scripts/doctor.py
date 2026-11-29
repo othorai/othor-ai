@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,41 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def port_environment(path: Path) -> dict[str, str]:
+    """Read literal port overrides, with shell values taking precedence (even empty ones).
+
+    Only the six port variables are read; other settings may contain secrets or
+    multiline values. Support numeric values, quotes, optional export and comments.
+    Interpolation is deliberately left to Compose: report it as invalid rather than
+    checking a different port. Never source the file or modify the process environment.
+    """
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return dict(os.environ)
+    values: dict[str, str] = {}
+    names = {var for var, _, _ in PORTS}
+    for line in text.splitlines():
+        match = re.fullmatch(r"\s*(?:export\s+)?(\w+)\s*=\s*(.*)", line)
+        if not match or match[1] not in names:
+            continue
+        value = match[2].strip()
+        if value.startswith(("'", '"')):
+            quoted = re.fullmatch(r"(['\"])(.*?)\1\s*(?:#.*)?", value)
+            if quoted:
+                value = quoted[2]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+            if value.startswith("#"):
+                value = ""
+        values[match[1]] = value
+    return {**values, **os.environ}
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env: Mapping[str, str] | None = None
+) -> Result:
+    raw = (os.environ if env is None else env).get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +204,17 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        env = port_environment(Path(".env"))
+    except (OSError, UnicodeError):
+        results.append(
+            Result(
+                False, "Cannot read .env.", "Make .env a readable UTF-8 file, then run make doctor."
+            )
+        )
+        return results
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, env) for var, default, what in PORTS]
     return results
 
 
