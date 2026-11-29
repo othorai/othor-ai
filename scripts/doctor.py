@@ -11,6 +11,7 @@ Standard library only and no network calls, so it runs before anything is instal
 
 from __future__ import annotations
 
+import io
 import os
 import platform
 import re
@@ -136,8 +137,11 @@ def check_tool(name: str, fix: str) -> Result:
 
 
 def port_free(port: int) -> bool:
-    """True when nothing holds the port. Binds the way Docker publishes it: all interfaces."""
+    """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
+    Docker does, so a socket still closing after `make down` doesn't count as taken."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("0.0.0.0", port))  # noqa: S104 - a bind test, closed at once
         except OSError:
@@ -187,6 +191,8 @@ def report(results: Sequence[Result]) -> str:
 
 
 def main() -> int:
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")  # PowerShell's code page can't print ✓ or ✗
     results = checks()
     print(report(results))
     return 0 if all(r.ok for r in results) else 1

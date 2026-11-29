@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -230,8 +231,11 @@ def test_bad_overrides(
 
 
 class _Socket:
-    def __init__(self, refuse: bool, bound: list[tuple[str, int]]) -> None:
-        self.refuse, self.bound = refuse, bound
+    def __init__(self, refuse: bool, bound: list[tuple[str, int]], opts: list[int]) -> None:
+        self.refuse, self.bound, self.opts = refuse, bound, opts
+
+    def setsockopt(self, level: int, option: int, value: int) -> None:
+        self.opts.append(option)
 
     def __enter__(self) -> _Socket:
         return self
@@ -246,13 +250,39 @@ class _Socket:
 
 
 @pytest.mark.parametrize("refuse", [False, True])
-def test_port_free_binds_on_all_interfaces(monkeypatch: pytest.MonkeyPatch, refuse: bool) -> None:
+def test_port_free_binds_on_all_interfaces_like_docker(
+    monkeypatch: pytest.MonkeyPatch, refuse: bool
+) -> None:
     mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "linux")
     bound: list[tuple[str, int]] = []
-    make_socket: Callable[..., _Socket] = lambda *a: _Socket(refuse, bound)  # noqa: E731
+    opts: list[int] = []
+    make_socket: Callable[..., _Socket] = lambda *a: _Socket(refuse, bound, opts)  # noqa: E731
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000) is not refuse
     assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
+    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+
+
+def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "win32")
+    opts: list[int] = []
+    make_socket: Callable[..., _Socket] = lambda *a: _Socket(False, [], opts)  # noqa: E731
+    monkeypatch.setattr(mod.socket, "socket", make_socket)
+    assert mod.port_free(8000)
+    assert opts == []
+
+
+def test_a_windows_console_still_gets_the_marks(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252")  # PowerShell's default code page
+    monkeypatch.setattr(doctor.sys, "stdout", console)
+    assert doctor.main() == 0
+    console.flush()
+    assert "✓ Docker 27.3" in raw.getvalue().decode("utf-8")
 
 
 def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch) -> None:
