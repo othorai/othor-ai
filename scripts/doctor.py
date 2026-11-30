@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,9 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# Compose-style .env in the repo root, the same file Docker Compose reads automatically.
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 @dataclass(frozen=True)
@@ -149,8 +153,10 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str]
+) -> Result:
+    raw = _effective(var, dotenv).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -164,15 +170,54 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def _effective(var: str, dotenv: dict[str, str]) -> str:
+    """The effective value: shell environment wins, then .env, then nothing.
+
+    Matches Docker Compose precedence: an exported variable beats .env.
+    """
+    return os.environ.get(var, dotenv.get(var, ""))
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = env_overrides()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
+
+
+def env_overrides(env_file: Path | None = None) -> dict[str, str]:
+    """Port overrides from .env (Docker Compose reads it too), then the environment.
+
+    An exported shell variable wins over .env, matching Docker Compose.
+    """
+    if env_file is None:
+        env_file = ENV_FILE
+    return _load_env(env_file)
+
+
+def _load_env(env_file: Path) -> dict[str, str]:
+    """Parse a Compose-style .env file: blank lines and # comments ignored,
+    KEY=value, surrounding quotes stripped. Never touches the network."""
+    values: dict[str, str] = {}
+    if not env_file.is_file():
+        return values
+    for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            values[key] = value
+    return values
 
 
 def report(results: Sequence[Result]) -> str:
