@@ -7,6 +7,13 @@ Checks what the README's "See it in 5 minutes" needs (Docker with a running daem
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
+
+Port overrides are read the way `docker compose` reads them: a variable set in the shell wins
+over the project's `.env` file (even when it is set to nothing, which means the default port).
+Only the simple `.env` forms are understood: `NAME=value`, an optional `export `, spaces around
+the `=`, one pair of quotes, `#` comment lines and a ` #` comment after the value; the last
+definition of a name wins. `${...}` references inside a value, `--env-file` and
+`COMPOSE_ENV_FILES` are not followed.
 """
 
 from __future__ import annotations
@@ -21,8 +28,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # where `docker compose` looks too
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +158,47 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+def parse_env_value(text: str) -> str:
+    """What follows the `=` of a `.env` line: one quoted string as written, or the text up to
+    a ` #` comment."""
+    text = text.strip()
+    if text[:1] in ("'", '"'):
+        end = text.find(text[0], 1)
+        if end != -1:
+            return text[1:end]
+    return re.split(r"\s#", text, maxsplit=1)[0].strip()
+
+
+def read_env_file() -> dict[str, str]:
+    """The `NAME=value` lines of the project's .env; empty when it is missing or unreadable."""
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+    for line in lines:
+        name, equals, value = line.strip().partition("=")
+        name = name.strip().removeprefix("export ").strip()
+        if equals and name and not name.startswith("#"):
+            values[name] = parse_env_value(value)  # the last definition wins, as in Compose
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_file: dict[str, str]
+) -> Result:
+    in_env_file = var not in os.environ and var in env_file
+    raw = (env_file[var] if in_env_file else os.environ.get(var, "")).strip()
+    source = f"{var} in .env" if in_env_file else var
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+        fix = (
+            f"Edit .env: set {var} to a number from 1 to 65535, or delete that line."
+            if in_env_file
+            else f"export {var}=<1-65535>"
+        )
+        return Result(False, f"{source}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -171,7 +215,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_file = read_env_file()
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 

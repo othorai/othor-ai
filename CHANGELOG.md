@@ -9,6 +9,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 ### Added
 - `make doctor` checks a machine before `make demo`: Docker with its daemon answering and Compose v2, uv, `make`, WSL 2 on Windows, and the six host ports (each `OTHOR_*_PORT` override honoured). It prints one line per check, says the command or setting that fixes each problem, and exits non-zero when it finds one. It needs only Python's standard library, so it runs before anything else is installed.
 
+### Fixed
+- `make doctor` reads the six `OTHOR_*_PORT` overrides from `.env` as well as the shell, the way `docker compose` does (the shell wins), so a port you changed in `.env` is the one it checks, and a bad value there is reported with the file to edit.
+
 ## [0.39.0] - 2026-11-25
 
 ### Fixed
