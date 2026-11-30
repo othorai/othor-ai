@@ -160,8 +160,23 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    spare = next(
+        (p for p in range(port + 80, min(port + 180, 65536)) if port_free(p)),
+        None,
+    )
+    if spare is None:
+        return Result(
+            False,
+            f"{label} is taken and no free alternative port was found in the valid range.",
+            f"Stop the process using port {port}, or set {var} to another unused port between 1 and 65535.",
+            True,
+        )
+    return Result(
+        False,
+        f"{label} is taken. Free it, or run:",
+        f"{var}={spare} make demo",
+        True,
+    )
 
 
 def checks() -> list[Result]:

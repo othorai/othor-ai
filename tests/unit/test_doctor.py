@@ -203,6 +203,23 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_taken_high_port_does_not_suggest_invalid_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "65500")
+    monkeypatch.setattr(doctor, "port_free", lambda port: False)
+
+    out = lines(doctor)
+    i = out.index(
+        "✗ Port 65500 (OTHOR_APP_PORT) is taken and no free alternative port "
+        "was found in the valid range."
+    )
+    assert out[i + 1] == (
+        "    Stop the process using port 65500, or set OTHOR_APP_PORT "
+        "to another unused port between 1 and 65535."
+    )
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
