@@ -299,3 +299,44 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize("port", [65456, 65535])
+def test_busy_high_port_never_probes_outside_tcp_range(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, port: int
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", str(port))
+    checked: list[int] = []
+
+    def port_free(candidate: int) -> bool:
+        assert 1 <= candidate <= 65535
+        checked.append(candidate)
+        return candidate != port
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert not result.ok
+    assert result.fix == "OTHOR_APP_PORT=65436 make demo"
+    assert checked == [port, 65436]
+    assert doctor.main() == 1
+
+
+def test_no_free_candidate_does_not_suggest_an_occupied_port(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda port: False)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert not result.ok
+    assert "No free replacement" in result.found
+    assert "OTHOR_APP_PORT=" not in result.fix
+    assert "Free port 8000" in result.fix
+    assert result.port_taken
+    assert "make down" in doctor.report([result])
+
+
+def test_replacement_avoids_ports_already_assigned_to_other_services(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", {8080})
+    assert result.fix == "OTHOR_APP_PORT=8081 make demo"
