@@ -185,11 +185,13 @@ def check_port(
     dotenv: Mapping[str, str] | None = None,
 ) -> Result:
     env_val = os.environ.get(var)
-    raw = (env_val if env_val is not None else (dotenv or {}).get(var, "")).strip()
+    dotenv_val = (dotenv or {}).get(var, "")
+    raw = (env_val if env_val is not None else dotenv_val).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    source = f"{var} from .env" if (env_val is None and dotenv_val.strip()) else var
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
