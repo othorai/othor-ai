@@ -160,7 +160,16 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    # Keep the usual +80 suggestion, but leave room for 100 valid TCP ports.
+    start = min(port + 80, 65536 - 100)
+    spare = next((p for p in range(start, start + 100) if p not in taken and port_free(p)), None)
+    if spare is None:
+        return Result(
+            False,
+            f"{label} is taken. No free replacement found in ports {start}–{start + 99}.",
+            f"Free port {port} by stopping the service using it, then run make doctor again.",
+            True,
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
