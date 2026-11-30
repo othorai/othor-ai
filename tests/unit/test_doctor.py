@@ -47,7 +47,7 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
@@ -55,6 +55,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
+    monkeypatch.setattr(mod, "__file__", str(tmp_path / "scripts" / "doctor.py"))
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
@@ -66,7 +67,7 @@ def fake_run(
     mod: ModuleType,
     answers: dict[tuple[str, ...], tuple[int, str]],
 ) -> None:
-    def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
+    def run(cmd: Sequence[str], timeout: int = 20) -> subprocess.CompletedProcess[str] | None:
         if tuple(cmd) not in answers:
             return None
         code, out = answers[tuple(cmd)]
@@ -203,6 +204,34 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_suggestion_skips_other_configured_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_META_DB_PORT", "5363")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 5363)
+    out = lines(doctor)
+    i = out.index("✗ Port 5363 (OTHOR_META_DB_PORT) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_META_DB_PORT=5444 make demo"
+
+
+def test_suggestion_wraps_at_max_port(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "65535")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 65535)
+    out = lines(doctor)
+    i = out.index("✗ Port 65535 (OTHOR_APP_PORT) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=1024 make demo"
+
+
+def test_two_taken_ports_get_distinct_suggestions(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "8001")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in {8000, 8001, 8080, 8081})
+    out = lines(doctor)
+    assert "    OTHOR_APP_PORT=8082 make demo" in out
+    assert "    OTHOR_MAILPIT_PORT=8083 make demo" in out
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
@@ -216,6 +245,43 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_ports_and_exported_shell_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (tmp_path / ".env").write_text(
+        "# Compose overrides\nOTHOR_APP_PORT=9000 # app\n"
+        "export OTHOR_MAILPIT_PORT='9026'\nOTHOR_SMTP_PORT=2026\n"
+    )
+    monkeypatch.setattr(doctor, "__file__", str(scripts / "doctor.py"))
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    out = lines(doctor)
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 9026 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 2026 (OTHOR_SMTP_PORT) free for the test mailbox's SMTP" in out
+
+
+def test_dotenv_invalid_and_duplicate_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=abc\nOTHOR_MAILPIT_PORT=5442\n")
+    monkeypatch.setattr(doctor, "__file__", str(scripts / "doctor.py"))
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='abc' isn't a port number." in out
+    assert "✗ Port 5442 is set twice." in out
+
+
+def test_empty_exported_value_uses_default_not_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "env_ports", lambda: {"OTHOR_APP_PORT": "9000"})
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
 
 
 @pytest.mark.parametrize(
@@ -261,7 +327,7 @@ def test_port_free_binds_on_all_interfaces_like_docker(
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000) is not refuse
     assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
-    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+    assert opts == []  # SO_REUSEADDR can hide Docker's listener on macOS
 
 
 def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -293,6 +359,24 @@ def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(mod.subprocess, "run", boom)
     assert mod.run(["docker", "version"]) is None
+
+
+def test_docker_version_has_a_short_timeout(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[list[str], int]] = []
+
+    def run(
+        cmd: Sequence[str], *, timeout: int, **kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        seen.append((list(cmd), timeout))
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    monkeypatch.setattr(doctor, "run", _doctor().run)
+    result = doctor.check_docker("")
+    assert not result.ok
+    assert seen == [(["docker", "version"], 5)]
 
 
 def test_make_doctor_target_has_help() -> None:

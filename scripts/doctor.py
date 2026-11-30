@@ -21,6 +21,8 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import chain
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -43,10 +45,12 @@ class Result:
     port_taken: bool = False  # `make down` frees it when the holder is Othor AI itself
 
 
-def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
+def run(cmd: Sequence[str], timeout: int = 20) -> subprocess.CompletedProcess[str] | None:
     """Run a local command; None when it can't start or hangs."""
     try:
-        return subprocess.run(list(cmd), capture_output=True, text=True, timeout=20, check=False)  # noqa: S603 - fixed commands from this file
+        return subprocess.run(
+            list(cmd), capture_output=True, text=True, timeout=timeout, check=False
+        )  # noqa: S603 - fixed commands from this file
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -95,7 +99,7 @@ def check_docker(kind: str) -> Result:
             else "Install Docker: https://docs.docker.com/get-docker/"
         )
         return Result(False, "Docker isn't installed.", fix)
-    out = run(["docker", "version"])
+    out = run(["docker", "version"], timeout=5)
     text = out.stdout if out else ""
     server = re.search(r"^Server:.*?^\s*Version:\s*(\S+)", text, re.MULTILINE | re.DOTALL)
     if not out or out.returncode != 0 or not server:
@@ -137,11 +141,8 @@ def check_tool(name: str, fix: str) -> Result:
 
 
 def port_free(port: int) -> bool:
-    """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
-    Docker does, so a socket still closing after `make down` doesn't count as taken."""
+    """Probe Docker's all-interface bind without SO_REUSEADDR masking a listener."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("0.0.0.0", port))  # noqa: S104 - a bind test, closed at once
         except OSError:
@@ -149,18 +150,70 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def env_ports() -> dict[str, str]:
+    """Read Compose's project .env; exported variables take precedence in checks()."""
+    path = Path(__file__).resolve().parents[1] / ".env"
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+    names = {var for var, _, _ in PORTS}
+    values: dict[str, str] = {}
+    for line in lines:
+        match = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z_0-9]*)\s*=\s*(.*)$", line)
+        if not match or match.group(1) not in names:
+            continue
+        value = match.group(2).strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end != -1 and (
+                not value[end + 1 :].strip() or value[end + 1 :].lstrip().startswith("#")
+            ):
+                value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+        values[match.group(1)] = value
+    return values
+
+
+def configured_port(raw: str, default: int) -> int | None:
+    if not raw:
+        return default
+    if raw.isascii() and raw.isdigit():
+        digits = raw.lstrip("0")
+        if digits and len(digits) <= 5 and int(digits) <= 65535:
+            return int(digits)
+    return None
+
+
+def spare_port(port: int, configured: set[int]) -> int | None:
+    """Find an available port that no service in this Compose stack will publish."""
+    start = min(port + 80, 65535)
+    for candidate in chain(range(start, 65536), range(1024, start)):
+        if candidate not in configured and port_free(candidate):
+            return candidate
+    return None
+
+
+def check_port(
+    var: str, default: int, what: str, raw: str, taken: set[int], configured: set[int]
+) -> Result:
+    port = configured_port(raw, default)
+    if port is None:
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    spare = spare_port(port, configured)
+    if spare is None:
+        return Result(
+            False, f"{label} is taken. Free it before running make demo.", port_taken=True
+        )
+    configured.add(spare)  # don't suggest the same replacement for another occupied service
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +223,20 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = env_ports()
+    raw_ports = {
+        var: os.environ[var] if var in os.environ else dotenv.get(var, "") for var, _, _ in PORTS
+    }
+    configured = {
+        port
+        for var, default, _ in PORTS
+        if (port := configured_port(raw_ports[var], default)) is not None
+    }
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, raw_ports[var], taken, configured)
+        for var, default, what in PORTS
+    ]
     return results
 
 
