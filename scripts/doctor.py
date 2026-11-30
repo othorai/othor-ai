@@ -15,12 +15,14 @@ import io
 import os
 import platform
 import re
+import shlex
 import shutil
 import socket
 import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +151,44 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_dotenv_ports(path: Path | str = Path(".env")) -> dict[str, str]:
+    """Read the six Compose port overrides from .env without adding dependencies.
+
+    Supports Compose-style KEY=value assignments, optional ``export``, quoted values,
+    and comments. Shell environment variables are applied later and take precedence.
+    """
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        return {}
+
+    names = {var for var, _, _ in PORTS}
+    values: dict[str, str] = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        match = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
+        if not match or match.group(1) not in names:
+            continue
+        raw = re.sub(r"\s+#.*$", "", match.group(2)).strip()
+        try:
+            parts = shlex.split(raw, comments=False, posix=True)
+        except ValueError:
+            values[match.group(1)] = raw
+        else:
+            values[match.group(1)] = " ".join(parts)
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str] | None = None
+) -> Result:
+    raw = os.environ.get(var, (dotenv or {}).get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +209,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_dotenv_ports()
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 

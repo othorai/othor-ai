@@ -299,3 +299,56 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "OTHOR_APP_PORT=9001\nOTHOR_MAILPIT_PORT=9026\nOTHOR_SMTP_PORT=1126\n"
+        "OTHOR_META_DB_PORT=6442\nOTHOR_SALES_DW_PORT=6443\nOTHOR_ERP_DB_PORT=4307\n",
+        "export OTHOR_APP_PORT=\"9001\" # app\nOTHOR_MAILPIT_PORT='9026'\n"
+        "OTHOR_SMTP_PORT=1126 # smtp\nOTHOR_META_DB_PORT=6442\n"
+        "OTHOR_SALES_DW_PORT=6443\nOTHOR_ERP_DB_PORT=4307\n",
+    ],
+)
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, contents: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(contents, encoding="utf-8")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked == [9001, 9026, 1126, 6442, 6443, 4307]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_process_environment_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    lines(doctor)
+    assert checked[0] == 9002
+
+
+def test_missing_dotenv_keeps_default_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_invalid_dotenv_port_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=not-a-port\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='not-a-port' isn't a port number." in out
