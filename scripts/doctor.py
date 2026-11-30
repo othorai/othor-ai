@@ -64,8 +64,8 @@ def wsl_kind() -> str:
     release = platform.uname().release.lower()
     if "microsoft" not in release:
         return ""
-    # WSL 2 runs a real kernel ("...-microsoft-standard-WSL2"); WSL 1 has no WSL_INTEROP socket
-    return "wsl2" if "wsl2" in release or os.environ.get("WSL_INTEROP") else "wsl1"
+    # WSL 2 identifies itself in the kernel release with the WSL2 suffix.
+    return "wsl2" if "wsl2" in release else "wsl1"
 
 
 def check_windows(kind: str) -> Result | None:
@@ -117,22 +117,48 @@ def check_docker(kind: str) -> Result:
 def check_compose() -> Result | None:
     if shutil.which("docker") is None:
         return None  # the Docker line already says what to install
+
     out = run(["docker", "compose", "version", "--short"])
-    if not out or out.returncode != 0:
+    if out is None or out.returncode != 0:
         return Result(
             False,
             "Docker Compose v2 (`docker compose`) isn't available.",
             "Update Docker Desktop, or install the plugin: "
             "https://docs.docker.com/compose/install/linux/",
         )
-    return Result(True, f"Compose v2 plugin {version_in(out.stdout)} (`docker compose`)")
+
+    found = version_in(out.stdout)
+    if found == "?" or int(found.split(".")[0]) < 2:
+        return Result(
+            False,
+            f"Docker Compose v2 is required; found version {found}.",
+            "Update Docker Desktop, or install the Docker Compose v2 plugin: "
+            "https://docs.docker.com/compose/install/linux/",
+        )
+
+    return Result(True, f"Compose v2 plugin {found} (`docker compose`)")
 
 
 def check_tool(name: str, fix: str) -> Result:
     if shutil.which(name) is None:
         return Result(False, f"{name} isn't installed.", fix)
+
     out = run([name, "--version"])
-    found = version_in(out.stdout if out else "")
+    if out is None or out.returncode != 0:
+        return Result(
+            False,
+            f"{name} is installed but its version check failed.",
+            f"Run `{name} --version` manually and investigate the error.",
+        )
+
+    found = version_in(out.stdout)
+    if found == "?":
+        return Result(
+            False,
+            f"{name} is installed but its version output couldn't be parsed.",
+            f"Run `{name} --version` and check that it prints a version.",
+        )
+
     return Result(True, f"{name} {found}")
 
 
@@ -160,8 +186,29 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    spare = next(
+        (
+            candidate
+            for candidate in range(port + 80, min(port + 180, 65536))
+            if candidate not in taken and port_free(candidate)
+        ),
+        None,
+    )
+
+    if spare is None:
+        return Result(
+            False,
+            f"{label} is taken, and no free alternative was found in the search range.",
+            f"Choose an unused port between 1 and 65535 and set {var} to that value.",
+            True,
+        )
+
+    return Result(
+        False,
+        f"{label} is taken. Free it, or run:",
+        f"{var}={spare} make demo",
+        True,
+    )
 
 
 def checks() -> list[Result]:

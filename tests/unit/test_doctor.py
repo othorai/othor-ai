@@ -114,8 +114,36 @@ def test_docker_missing_is_one_problem_with_an_install_link(
     assert out[-1] == "1 problem found."
 
 
-def test_compose_v1_only(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    answers = {**VERSIONS, ("docker", "compose", "version", "--short"): (1, "")}
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        ("1.29.2\n", "Docker Compose v2 is required; found version 1.29."),
+        ("not-a-version\n", "Docker Compose v2 is required; found version ?."),
+    ],
+)
+def test_compose_v1_or_invalid_version_is_rejected(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
+    expected: str,
+) -> None:
+    answers = {
+        **VERSIONS,
+        ("docker", "compose", "version", "--short"): (0, version),
+    }
+    fake_run(monkeypatch, doctor, answers)
+    out = lines(doctor)
+    assert f"✗ {expected}" in out
+
+
+def test_compose_command_failure(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers = {
+        **VERSIONS,
+        ("docker", "compose", "version", "--short"): (1, ""),
+    }
     fake_run(monkeypatch, doctor, answers)
     out = lines(doctor)
     assert "✗ Docker Compose v2 (`docker compose`) isn't available." in out
@@ -134,6 +162,44 @@ def test_missing_tool_says_how_to_install(
     out = lines(doctor)
     i = out.index(f"✗ {missing} isn't installed.")
     assert out[i + 1] == f"    {fix}"
+
+
+@pytest.mark.parametrize(
+    "version_result",
+    [
+        subprocess.CompletedProcess(["uv", "--version"], 1, "", "version command failed"),
+        None,
+    ],
+    ids=["nonzero-exit", "command-failed-or-timeout"],
+)
+def test_installed_tool_with_failed_version_check_is_not_available(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    version_result: subprocess.CompletedProcess[str] | None,
+) -> None:
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/uv")
+    monkeypatch.setattr(doctor, "run", lambda cmd: version_result)
+
+    result = doctor.check_tool("uv", "install uv")
+
+    assert not result.ok
+
+
+def test_installed_tool_with_unparseable_version_is_not_available(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/uv")
+    monkeypatch.setattr(
+        doctor,
+        "run",
+        lambda cmd: subprocess.CompletedProcess(list(cmd), 0, "version unavailable", ""),
+    )
+
+    result = doctor.check_tool("uv", "install uv")
+
+    assert not result.ok
+    assert "couldn't be parsed" in result.found
 
 
 def test_make_on_linux_uses_apt(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,7 +239,7 @@ def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.Monke
     [
         ("5.15.153.1-microsoft-standard-WSL2", "", "wsl2"),
         ("4.4.0-19041-Microsoft", "", "wsl1"),
-        ("5.10.16.3-microsoft-standard", "/run/WSL/1_interop", "wsl2"),
+        ("5.10.16.3-microsoft-standard", "/run/WSL/1_interop", "wsl1"),
         ("6.8.0-45-generic", "", ""),
         ("24.1.0", "", ""),
     ],
@@ -201,6 +267,27 @@ def test_taken_port_suggests_a_free_override(
     assert out[i + 1] == "    OTHOR_APP_PORT=8081 make demo"
     assert out[-2] == "If Othor AI is already running, `make down` stops it and frees its ports."
     assert out[-1] == "1 problem found."
+
+
+@pytest.mark.parametrize(
+    "port",
+    [8000, 65500],
+    ids=["no-free-port-in-search-range", "near-maximum-port"],
+)
+def test_taken_port_without_free_alternative_does_not_suggest_invalid_port(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    port: int,
+) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda candidate: False)
+
+    result = doctor.check_port("OTHOR_APP_PORT", port, "the app", set())
+
+    assert not result.ok
+    assert result.port_taken
+    assert "no free alternative" in result.found
+    assert "unused port" in result.fix
+    assert "make demo" not in result.fix
 
 
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
