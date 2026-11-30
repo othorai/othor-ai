@@ -155,7 +155,7 @@ def read_env() -> dict[str, str]:
     try:
         with open(ENV_FILE, encoding="utf-8") as f:
             for line in f:
-                line = line.strip()
+                line = line.strip().removeprefix("export ").strip()
                 if line and not line.startswith("#") and "=" in line:
                     key, val = line.split("=", 1)
                     vals[key.strip()] = val.split(" #")[0].strip().strip("\"'")
@@ -169,8 +169,11 @@ def check_port(var: str, default: int, what: str, taken: set[int], env: dict[str
     raw = shell or env.get(var, "")
     where = var if shell else f"{var} in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        bad = f"{var}={raw!r}" + ("" if shell else " in .env")
-        return Result(False, f"{bad} isn't a port number.", f"export {var}=<1-65535>")
+        if shell:
+            return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(
+            False, f"{var}={raw!r} in .env isn't a port number.", f"Edit {var} in .env (1-65535)"
+        )
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({where})" if raw else "")
     if port in taken:
