@@ -223,7 +223,7 @@ def test_env_file_overrides_are_honoured(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env = tmp_path / ".env"
-    env.write_text('# ports\nOTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT="3310"  # mysql\n')
+    env.write_text('# ports\nexport OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT="3310"  # mysql\n')
     monkeypatch.setattr(doctor, "ENV_FILE", str(env))
     checked: list[int] = []
 
@@ -253,7 +253,9 @@ def test_bad_port_in_env_file(
     env = tmp_path / ".env"
     env.write_text("OTHOR_MAILPIT_PORT=mail\n")
     monkeypatch.setattr(doctor, "ENV_FILE", str(env))
-    assert "✗ OTHOR_MAILPIT_PORT='mail' in .env isn't a port number." in lines(doctor)
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_MAILPIT_PORT='mail' in .env isn't a port number.")
+    assert out[i + 1] == "    Edit OTHOR_MAILPIT_PORT in .env (1-65535)"
     assert doctor.main() == 1
 
 
