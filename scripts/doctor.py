@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+ SPDX-License-Identifier: Apache-2.0
 """Preflight for a first-time self-hoster: run it before `make demo`.
 
     make doctor          # or: python3 scripts/doctor.py
@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -41,6 +42,26 @@ class Result:
     found: str
     fix: str = ""  # shown under a failed check, one command or setting per line
     port_taken: bool = False  # `make down` frees it when the holder is Othor AI itself
+
+
+def load_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Read KEY=VALUE pairs from a .env file using pathlib.Path"""
+    env_path = path if path is not None else Path(__file__).resolve().parent.parent / ".env"
+    values: dict[str, str] = {}
+    if not env_path.is_file():
+        return values
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[7:].strip()
+        val = val.strip().strip("'\"")
+        if key:
+            values[key] = val
+    return values
 
 
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
