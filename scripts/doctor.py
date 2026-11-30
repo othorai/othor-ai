@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,39 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+
+def read_env_file() -> dict[str, str]:
+    """Read simple key=value entries from the repository's .env file."""
+    env_path = Path(__file__).resolve().parents[1] / ".env"
+    values: dict[str, str] = {}
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if value.startswith(("'", '"')) and value.endswith(("'", '"')):
+            if value[0] == value[-1]:
+                value = value[1:-1]
+        else:
+            value = value.split("#", 1)[0].strip()
+        if key:
+            values[key] = value
+    return values
+
+
+def configured_port(var: str, default: int) -> str:
+    """Resolve a port: shell environment, then .env, then default."""
+    if var in os.environ:
+        return os.environ[var].strip()
+    return read_env_file().get(var, str(default))
 
 
 @dataclass(frozen=True)
@@ -150,11 +184,15 @@ def port_free(port: int) -> bool:
 
 
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+    env_values = read_env_file()
+    raw = configured_port(var, default).strip()
+    overridden = bool(os.environ.get(var, "").strip()) or bool(env_values.get(var, "").strip())
+
+    if overridden and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+
+    port = int(raw) if overridden else default
+    label = f"Port {port}" + (f" ({var})" if overridden else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)

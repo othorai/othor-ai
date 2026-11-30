@@ -299,3 +299,42 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_env_file_overrides_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repo = tmp_path
+    (repo / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "__file__", str(repo / "scripts" / "doctor.py"))
+    assert doctor.configured_port("OTHOR_APP_PORT", 8000) == "9001"
+
+
+def test_shell_environment_overrides_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    assert doctor.configured_port("OTHOR_APP_PORT", 8000) == "9002"
+
+
+def test_missing_env_file_uses_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    assert doctor.configured_port("OTHOR_APP_PORT", 8000) == "8000"
+
+
+def test_env_file_parses_comments_spaces_and_quotes(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        '# comment\n\nOTHOR_APP_PORT = "9003"\nOTHOR_MAILPIT_PORT=9004 # inline comment\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+    values = doctor.read_env_file()
+    assert values["OTHOR_APP_PORT"] == "9003"
+    assert values["OTHOR_MAILPIT_PORT"] == "9004"
