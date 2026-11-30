@@ -97,8 +97,15 @@ def check_docker(kind: str) -> Result:
         return Result(False, "Docker isn't installed.", fix)
     out = run(["docker", "version"])
     text = out.stdout if out else ""
+    combined = f"{text}\n{out.stderr or ''}" if out else ""
     server = re.search(r"^Server:.*?^\s*Version:\s*(\S+)", text, re.MULTILINE | re.DOTALL)
     if not out or out.returncode != 0 or not server:
+        if "permission denied" in combined.lower():
+            return Result(
+                False,
+                "Docker daemon refused permission (not in the docker group).",
+                "sudo usermod -aG docker $USER && newgrp docker",
+            )
         if kind.startswith("wsl"):
             fix = (
                 "Start Docker Desktop and turn on WSL integration for this distribution\n"
@@ -164,6 +171,19 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def check_data_dir() -> Result | None:
+    data_dir = Path("data") if "Path" in globals() else __import__("pathlib").Path("data")
+    if not data_dir.exists():
+        return None
+    if not os.access(data_dir, os.W_OK):
+        return Result(
+            False,
+            f"Directory '{data_dir}' is not writable by {os.environ.get('USER', 'current user')}.",
+            f'sudo chown -R "$USER:$USER" {data_dir}',
+        )
+    return Result(True, f"Directory '{data_dir}' is writable")
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
@@ -172,6 +192,9 @@ def checks() -> list[Result]:
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
     results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    data_check = check_data_dir()
+    if data_check is not None:
+        results.append(data_check)
     return results
 
 

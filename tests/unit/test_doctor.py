@@ -299,3 +299,37 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_docker_permission_denied(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
+        if tuple(cmd) == ("docker", "version"):
+            return subprocess.CompletedProcess(
+                list(cmd),
+                1,
+                "",
+                "permission denied while trying to connect to the Docker daemon socket",
+            )
+        if tuple(cmd) in VERSIONS:
+            code, out = VERSIONS[tuple(cmd)]
+            return subprocess.CompletedProcess(list(cmd), code, out, "")
+        return None
+
+    monkeypatch.setattr(doctor, "run", run)
+    out = lines(doctor)
+    assert "✗ Docker daemon refused permission (not in the docker group)." in out
+    assert "    sudo usermod -aG docker $USER && newgrp docker" in out
+    assert doctor.main() == 1
+
+
+def test_unwritable_data_dir_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(doctor.os, "access", lambda path, mode: False)
+    assert doctor.main() == 1
+    out = capsys.readouterr().out
+    assert "✗ Directory 'data' is not writable" in out
+    assert 'sudo chown -R "$USER:$USER" data' in out
