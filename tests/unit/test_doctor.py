@@ -230,6 +230,96 @@ def test_bad_overrides(
     assert doctor.main() == 1
 
 
+def _checked_ports(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Record the ports doctor actually probes, in order, and treat them all as free."""
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    return checked
+
+
+def test_env_file_override_is_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=9100\nOTHOR_ERP_DB_PORT=3310\n")
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    checked = _checked_ports(doctor, monkeypatch)
+    out = lines(doctor)
+    assert checked == [9100, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_environment_wins_over_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=9100\n")
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")  # shell value, as Docker Compose prefers
+    checked = _checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert checked[0] == 9200
+
+
+def test_env_file_quotes_and_inline_comments_are_stripped(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        "# ports for this machine\n"
+        "OTHOR_APP_PORT=9300   # busy on the default\n"
+        'OTHOR_MAILPIT_PORT="9400"\n'
+        "export OTHOR_SMTP_PORT=1126\n"
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    checked = _checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert checked[:3] == [9300, 9400, 1126]
+
+
+def test_a_bad_port_in_the_env_file_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=notaport\n")
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    out = "\n".join(lines(doctor))
+    assert "isn't a port number" in out
+    assert doctor.main() == 1
+
+
+def test_a_missing_env_file_falls_back_to_the_defaults(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", tmp_path / "does-not-exist.env")
+    checked = _checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_load_env_file_parses_like_compose(doctor: ModuleType, tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        "\n"
+        "# a comment\n"
+        "OTHOR_APP_PORT=8000\n"
+        "export OTHOR_MAILPIT_PORT = 8026 \n"
+        'QUOTED="a b"\n'
+        "INLINE=value # trailing\n"
+        "NOEQUALS\n"
+    )
+    parsed = doctor.load_env_file(env)
+    assert parsed["OTHOR_APP_PORT"] == "8000"
+    assert parsed["OTHOR_MAILPIT_PORT"] == "8026"
+    assert parsed["QUOTED"] == "a b"
+    assert parsed["INLINE"] == "value"
+    assert "NOEQUALS" not in parsed
+
+
+def test_load_env_file_missing_returns_empty(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.load_env_file(tmp_path / "nope.env") == {}
+
+
 class _Socket:
     def __init__(self, refuse: bool, bound: list[tuple[str, int]], opts: list[int]) -> None:
         self.refuse, self.bound, self.opts = refuse, bound, opts

@@ -7,6 +7,10 @@ Checks what the README's "See it in 5 minutes" needs (Docker with a running daem
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
+
+Port overrides are read from the shell environment and from the project's .env file -- the
+same file Docker Compose reads -- so the ports this checks are the ports the stack will use.
+The shell environment wins over .env, matching Docker Compose's precedence.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +38,10 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# Docker Compose reads overrides from the .env in the directory it runs in (the repo root,
+# where `make` runs); read the same file so doctor and the stack agree on the ports.
+ENV_FILE = Path(".env")
 
 
 @dataclass(frozen=True)
@@ -149,8 +158,45 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def load_env_file(path: Path) -> dict[str, str]:
+    """The KEY=VALUE pairs in a .env file, read the way Docker Compose reads it: blank lines
+    and #-comment lines are skipped, a leading `export ` is ignored, surrounding quotes are
+    removed, and an unquoted value's trailing ` #` comment is dropped. Missing file -> {}."""
+    values: dict[str, str] = {}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return values
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if not sep or not key:
+            continue
+        value = value.strip()
+        if value[:1] in ("'", '"'):
+            quote = value[0]
+            end = value.find(quote, 1)
+            value = value[1:end] if end != -1 else value[1:]
+        elif " #" in value:
+            value = value[: value.index(" #")].strip()
+        values[key] = value
+    return values
+
+
+def env_override(var: str, env_file: dict[str, str]) -> str:
+    """The override for var: the shell environment wins over .env, as in Docker Compose."""
+    if var in os.environ:
+        return os.environ[var].strip()
+    return env_file.get(var, "").strip()
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +216,12 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    env_file = load_env_file(ENV_FILE)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, env_override(var, env_file))
+        for var, default, what in PORTS
+    ]
     return results
 
 
