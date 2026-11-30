@@ -47,7 +47,7 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
@@ -55,6 +55,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # never the real .env
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
@@ -299,3 +300,54 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_parse_env_reads_compose_style_lines(doctor: ModuleType) -> None:
+    text = (
+        "# comment\n\nOTHOR_APP_PORT=8080\nexport OTHOR_SMTP_PORT = 2026\n"
+        'OTHOR_ERP_DB_PORT="3308" # note\nOTHOR_MAILPIT_PORT=9026 # note\nnot a line\n=x\n'
+    )
+    assert doctor.parse_env(text) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_SMTP_PORT": "2026",
+        "OTHOR_ERP_DB_PORT": "3308",
+        "OTHOR_MAILPIT_PORT": "9026",
+    }
+
+
+def test_load_env_file_missing_gives_empty(doctor: ModuleType) -> None:
+    assert doctor.load_env_file() == {}
+
+
+def test_load_env_file_reads_file(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    assert doctor.load_env_file() == {"OTHOR_APP_PORT": "8080"}
+
+
+def test_port_from_env_file(doctor: ModuleType) -> None:
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": "8080"})
+    assert result.ok
+    assert "Port 8080 (OTHOR_APP_PORT from .env)" in result.found
+
+
+def test_shell_beats_env_file(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": "8080"})
+    assert "Port 9000 (OTHOR_APP_PORT)" in result.found
+    assert ".env" not in result.found
+
+
+def test_bad_port_in_env_file_points_at_the_file(doctor: ModuleType) -> None:
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": "abc"})
+    assert not result.ok
+    assert ".env" in result.fix
+
+
+def test_taken_port_from_env_file_fails_the_run(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8080)
+    out = lines(doctor)
+    assert "✗ Port 8080 (OTHOR_APP_PORT from .env) is taken. Free it, or run:" in out
+    assert out[-1] == "1 problem found."
