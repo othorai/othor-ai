@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -148,9 +149,38 @@ def port_free(port: int) -> bool:
             return False
     return True
 
+def read_dotenv(path: Path = Path(".env")) -> dict[str, str]:
+    """Read KEY=VALUE port overrides from a .env file without mutating os.environ."""
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        if key:
+            values[key] = val
+    return values
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv_values: dict[str, str] | None = None,
+) -> Result:
+    env_raw = os.environ.get(var, "").strip()
+    dotenv_raw = (dotenv_values or {}).get(var, "").strip()
+    raw = env_raw or dotenv_raw
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -163,15 +193,16 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
-
 def checks() -> list[Result]:
     kind = wsl_kind()
+    dotenv_values = read_dotenv()
+    taken: set[int] = set()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv_values) for var, default, what in PORTS]
     return results
 
 
