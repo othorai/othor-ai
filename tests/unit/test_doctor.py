@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -299,3 +300,47 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_ports_and_shell_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "# comment\nexport OTHOR_APP_PORT = '9001' # app\n"
+        'OTHOR_MAILPIT_PORT: "9002" # mail\nOTHOR_SMTP_PORT=9003 # smtp\n'
+        "OTHOR_META_DB_PORT=9004\nOTHOR_SALES_DW_PORT=9005\nOTHOR_ERP_DB_PORT=9006\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    assert doctor.main() == 0
+    assert checked == [9000, 9002, 9003, 9004, 9005, 9006]
+
+
+def test_dotenv_empty_shell_value_uses_compose_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    assert any(line.endswith("Port 8000 free for the app") for line in lines(doctor))
+
+
+def test_dotenv_invalid_and_duplicate_values_fail(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=bad\nOTHOR_MAILPIT_PORT=5442\n", encoding="utf-8"
+    )
+    out = "\n".join(lines(doctor))
+    assert "OTHOR_APP_PORT='bad' isn't a port number" in out
+    assert "Port 5442 is set twice" in out
+    assert doctor.main() == 1
+
+
+def test_dotenv_unreadable_fails_instead_of_checking_wrong_ports(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").mkdir()
+    out = "\n".join(lines(doctor))
+    assert "Cannot read .env" in out
+    assert "Port 8000" not in out
+    assert doctor.main() == 1
