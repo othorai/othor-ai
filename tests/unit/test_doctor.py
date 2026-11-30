@@ -299,3 +299,193 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize("port", [65456, 65535])
+def test_busy_high_port_never_probes_outside_tcp_range(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, port: int
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", str(port))
+    checked: list[int] = []
+
+    def port_free(candidate: int) -> bool:
+        assert 1 <= candidate <= 65535
+        checked.append(candidate)
+        return candidate != port
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert not result.ok
+    assert result.fix == "OTHOR_APP_PORT=65436 make demo"
+    assert checked == [port, 65436]
+    assert doctor.main() == 1
+
+
+def test_no_free_candidate_does_not_suggest_an_occupied_port(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda port: False)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert not result.ok
+    assert "No free replacement" in result.found
+    assert "OTHOR_APP_PORT=" not in result.fix
+    assert "Free port 8000" in result.fix
+    assert result.port_taken
+    assert "make down" in doctor.report([result])
+
+
+def test_replacement_avoids_ports_already_assigned_to_other_services(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", {8080})
+    assert result.fix == "OTHOR_APP_PORT=8081 make demo"
+    ]
+
+
+def test_wsl2_passes_and_daemon_fix_names_wsl_integration(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl2")
+    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
+    out = lines(doctor)
+    assert out[0] == "✓ WSL 2"
+    assert "    (Settings › Resources › WSL integration)." in out
+
+
+def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "windows")
+    assert lines(doctor)[1] == "    Open a WSL 2 terminal and run make doctor there."
+
+
+@pytest.mark.parametrize(
+    ("release", "interop", "kind"),
+    [
+        ("5.15.153.1-microsoft-standard-WSL2", "", "wsl2"),
+        ("4.4.0-19041-Microsoft", "", "wsl1"),
+        ("5.10.16.3-microsoft-standard", "/run/WSL/1_interop", "wsl2"),
+        ("6.8.0-45-generic", "", ""),
+        ("24.1.0", "", ""),
+    ],
+)
+def test_wsl_kind_from_the_kernel(
+    monkeypatch: pytest.MonkeyPatch, release: str, interop: str, kind: str
+) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "linux")
+    monkeypatch.setattr(mod.platform, "uname", lambda: type("U", (), {"release": release})())
+    if interop:
+        monkeypatch.setenv("WSL_INTEROP", interop)
+    else:
+        monkeypatch.delenv("WSL_INTEROP", raising=False)
+    assert mod.wsl_kind() == kind
+
+
+def test_taken_port_suggests_a_free_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    taken = {8000, 8080}
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in taken)
+    out = lines(doctor)
+    i = out.index("✗ Port 8000 is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=8081 make demo"
+    assert out[-2] == "If Othor AI is already running, `make down` stops it and frees its ports."
+    assert out[-1] == "1 problem found."
+
+
+def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"), [("abc", "isn't a port number"), ("8026", "is set twice")]
+)
+def test_bad_overrides(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str, problem: str
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    out = "\n".join(lines(doctor))
+    assert problem in out
+    assert doctor.main() == 1
+
+
+class _Socket:
+    def __init__(self, refuse: bool, bound: list[tuple[str, int]], opts: list[int]) -> None:
+        self.refuse, self.bound, self.opts = refuse, bound, opts
+
+    def setsockopt(self, level: int, option: int, value: int) -> None:
+        self.opts.append(option)
+
+    def __enter__(self) -> _Socket:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def bind(self, addr: tuple[str, int]) -> None:
+        self.bound.append(addr)
+        if self.refuse:
+            raise OSError(48, "Address already in use")
+
+
+@pytest.mark.parametrize("refuse", [False, True])
+def test_port_free_binds_on_all_interfaces_like_docker(
+    monkeypatch: pytest.MonkeyPatch, refuse: bool
+) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "linux")
+    bound: list[tuple[str, int]] = []
+    opts: list[int] = []
+    make_socket: Callable[..., _Socket] = lambda *a: _Socket(refuse, bound, opts)  # noqa: E731
+    monkeypatch.setattr(mod.socket, "socket", make_socket)
+    assert mod.port_free(8000) is not refuse
+    assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
+    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+
+
+def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "win32")
+    opts: list[int] = []
+    make_socket: Callable[..., _Socket] = lambda *a: _Socket(False, [], opts)  # noqa: E731
+    monkeypatch.setattr(mod.socket, "socket", make_socket)
+    assert mod.port_free(8000)
+    assert opts == []
+
+
+def test_a_windows_console_still_gets_the_marks(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252")  # PowerShell's default code page
+    monkeypatch.setattr(doctor.sys, "stdout", console)
+    assert doctor.main() == 0
+    console.flush()
+    assert "✓ Docker 27.3" in raw.getvalue().decode("utf-8")
+
+
+def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _doctor()
+
+    def boom(*a: object, **k: object) -> None:
+        raise subprocess.TimeoutExpired("docker", 20)
+
+    monkeypatch.setattr(mod.subprocess, "run", boom)
+    assert mod.run(["docker", "version"]) is None
+
+
+def test_make_doctor_target_has_help() -> None:
+    text = (ROOT / "Makefile").read_text()
+    assert "\ndoctor:  ## " in text
+    assert "scripts/doctor.py" in text
