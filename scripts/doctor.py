@@ -4,7 +4,8 @@
     make doctor          # or: python3 scripts/doctor.py
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
-Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
+Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports, honouring both
+environment variables and `.env` overrides) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
@@ -19,10 +20,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(".env")
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +152,79 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def _parse_dotenv_value(raw: str) -> str:
+    """Parse one .env value like Docker Compose (quotes, escapes, inline comments)."""
+    val = raw.strip()
+    if not val:
+        return ""
+    quote = val[0]
+    if quote in ('"', "'"):
+        chars: list[str] = []
+        escaped = False
+        for ch in val[1:]:
+            if quote == '"' and escaped:
+                chars.append(ch)
+                escaped = False
+                continue
+            if quote == '"' and ch == "\\":
+                escaped = True
+                continue
+            if ch == quote:
+                return "".join(chars)
+            chars.append(ch)
+        return val
+    return re.split(r"\s+#", val, maxsplit=1)[0].strip()
+
+
+def read_dotenv(path: Path = ENV_FILE) -> dict[str, str]:
+    """Read KEY=VALUE pairs from a .env file; missing or unreadable files give {}."""
+    try:
+        if not path.is_file():
+            return {}
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith(("export ", "export\t")):
+            line = line[6:].lstrip()
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        key = key.strip()
+        if key:
+            values[key] = _parse_dotenv_value(raw_val)
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        from_dotenv = False
+    elif dotenv and var in dotenv:
+        raw = dotenv[var].strip()
+        from_dotenv = True
+    else:
+        raw = ""
+        from_dotenv = False
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+        if from_dotenv:
+            return Result(
+                False, f"{var}={raw!r} in .env isn't a port number.", f"Set {var}=<1-65535> in .env"
+            )
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    source = f"{var} in .env" if from_dotenv else var
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -170,8 +240,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_dotenv(ENV_FILE)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
