@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,45 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        '# custom ports\nOTHOR_APP_PORT=9100\nexport OTHOR_ERP_DB_PORT="3315"\n',
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9100, 8026, 1026, 5442, 5443, 3315]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3315 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_shell_env_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9100\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked[0] == 9200
+    assert "✓ Port 9200 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_bad_dotenv_port_is_caught(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=notaport\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='notaport' isn't a port number." in out
+    assert out[-1] == "1 problem found."
