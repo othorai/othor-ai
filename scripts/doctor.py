@@ -149,8 +149,39 @@ def port_free(port: int) -> bool:
     return True
 
 
+def _dotenv(path: str = ".env") -> dict[str, str]:
+    """Read key=value pairs from a .env file without touching os.environ.
+
+    Compose reads .env from the working directory; doctor reads it too so the
+    two agree on which port each variable resolves to even before `uv sync`.
+    Handles comments, blank lines, `export` prefix, and single/double quotes.
+    """
+    out: dict[str, str] = {}
+    try:
+        root = os.path.join(os.path.dirname(os.path.dirname(__file__)), path)
+        with open(root, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, val = line.partition("=")
+                key = key.strip().removeprefix("export").strip()
+                val = val.strip()
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                    val = val[1:-1]
+                if key:
+                    out[key] = val
+    except OSError:
+        pass
+    return out
+
+
+# .env values are the base; real os.environ overrides them (same precedence as Compose).
+_ENV: dict[str, str] = {**_dotenv(), **os.environ}
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = _ENV.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
