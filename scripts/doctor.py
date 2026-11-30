@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,52 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_dotenv(path: Path) -> dict[str, str]:
+    """Read literal port overrides from a local .env file."""
+    values: dict[str, str] = {}
+    port_vars = {var for var, _, _ in PORTS}
+
+    try:
+        content = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return values
+
+    for line in content.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+
+        line = line.removeprefix("export ").lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+
+        if not separator or key not in port_vars:
+            continue
+
+        value = value.strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end != -1:
+                trailing = value[end + 1 :].strip()
+                if not trailing or trailing.startswith("#"):
+                    value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+        values[key] = value
+
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: dict[str, str],
+) -> Result:
+    raw = os.environ.get(var, dotenv.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +215,19 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        dotenv = read_dotenv(Path(".env"))
+    except (OSError, UnicodeError):
+        results.append(
+            Result(
+                False,
+                "Could not read .env.",
+                "Ensure .env is a readable UTF-8 file, then run make doctor.",
+            )
+        )
+        return results
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 

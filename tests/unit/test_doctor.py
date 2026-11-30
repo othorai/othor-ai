@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -299,3 +300,112 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_override(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=19000\n", encoding="utf-8")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [19000, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 19000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_all_port_overrides(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=19000\n"
+        "OTHOR_MAILPIT_PORT=19001\n"
+        "OTHOR_SMTP_PORT=19002\n"
+        "OTHOR_META_DB_PORT=19003\n"
+        "OTHOR_SALES_DW_PORT=19004\n"
+        "OTHOR_ERP_DB_PORT=19005\n",
+        encoding="utf-8",
+    )
+    out = lines(doctor)
+    for port in range(19000, 19006):
+        assert any(line.startswith(f"✓ Port {port} (") for line in out)
+
+
+@pytest.mark.parametrize(
+    ("shell_value", "expected_port"),
+    [("19001", 19001), ("", 8000)],
+)
+def test_shell_overrides_dotenv(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    shell_value: str,
+    expected_port: int,
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=19000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell_value)
+    assert any(line.startswith(f"✓ Port {expected_port} ") for line in lines(doctor))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "OTHOR_APP_PORT=19000\n",
+        'OTHOR_APP_PORT="19000"\n',
+        "OTHOR_APP_PORT='19000'\n",
+        "OTHOR_APP_PORT=19000 # custom port\n",
+        "# comment\n\nOTHOR_APP_PORT=19000\n",
+        "export OTHOR_APP_PORT=19000\n",
+        " OTHOR_APP_PORT = 19000 \n",
+    ],
+)
+def test_dotenv_port_syntax(doctor: ModuleType, tmp_path: Path, content: str) -> None:
+    (tmp_path / ".env").write_text(content, encoding="utf-8")
+    assert "✓ Port 19000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "65536", "-1"])
+def test_dotenv_invalid_port(doctor: ModuleType, tmp_path: Path, value: str) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert "isn't a port number" in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_dotenv_duplicate_ports(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8026\n", encoding="utf-8")
+    assert "is set twice" in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_dotenv_empty_override(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=\n", encoding="utf-8")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_dotenv_occupied_port(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=19000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 19000)
+    assert "is taken" in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_dotenv_unreadable(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").mkdir()
+    assert doctor.main() == 1
+
+
+def test_dotenv_malformed_quote(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        'OTHOR_APP_PORT="19000"invalid\n',
+        encoding="utf-8",
+    )
+    assert doctor.main() == 1
