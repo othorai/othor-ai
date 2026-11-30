@@ -146,11 +146,21 @@ def test_wsl1_is_caught_with_the_readme_fix(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl1")
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
     out = lines(doctor)
     assert out[:2] == [
         "✗ Running in WSL 1. Convert it in PowerShell:",
         "    wsl --set-version <distro> 2",
     ]
+
+
+def test_wsl1_names_specific_distro_when_set(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl1")
+    monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu-22.04")
+    out = lines(doctor)
+    assert "    wsl --set-version Ubuntu-22.04 2" in out
 
 
 def test_wsl2_passes_and_daemon_fix_names_wsl_integration(
