@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci
+.PHONY: dev demo down seed migrate test test-parallel test-fast runtime-imports css-check lint fmt type contracts spdx licences css css-watch ci doctor
 
 UV ?= uv
 
@@ -7,6 +7,9 @@ dev:  ## app + metadata Postgres + sample MySQL/Postgres + Mailpit
 	@test -f .env || cp .env.example .env
 	docker compose up -d --build --wait
 	@echo "app http://localhost:$${OTHOR_APP_PORT:-8000}/healthz · mail http://localhost:$${OTHOR_MAILPIT_PORT:-8026}"
+
+doctor:  ## check local self-hosting prerequisites
+	$(UV) run python scripts/doctor.py
 
 CURRENCY ?= USD
 
