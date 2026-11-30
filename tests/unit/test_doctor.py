@@ -299,3 +299,16 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_load_dotenv_port_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("# comment\nOTHOR_APP_PORT=8099\nexport OTHOR_SMTP_PORT='1099'\n")
+    dotenv = doctor.load_dotenv(env_file)
+    assert dotenv == {"OTHOR_APP_PORT": "8099", "OTHOR_SMTP_PORT": "1099"}
+
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    monkeypatch.setattr(doctor, "port_free", lambda p: True)
+    res = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), dotenv)
+    assert res.ok
+    assert "Port 8099 (OTHOR_APP_PORT)" in res.found
