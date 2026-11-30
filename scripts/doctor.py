@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,10 +151,142 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+
+
+def _scan_double_chunk(chunk: str, pos: int, buf: list[str]) -> str | None:
+    """Append characters from a double-quoted line chunk; return trailing text or None if open."""
+    i = pos
+    while i < len(chunk):
+        ch = chunk[i]
+        if ch == "\\":
+            if i + 1 >= len(chunk):
+                buf.append("\\")
+                return None
+            nxt = chunk[i + 1]
+            buf.append(_ESCAPES.get(nxt, "\\" + nxt))
+            i += 2
+        elif ch == '"':
+            return chunk[i + 1 :]
+        else:
+            buf.append(ch)
+            i += 1
+    return None
+
+
+def _consume_quoted(
+    first_rhs: str, raw_lines: list[str], next_idx: int, quote: str
+) -> tuple[str | None, int]:
+    """Read a single- or double-quoted value across lines until its closing quote or EOF."""
+    buf: list[str] = []
+    chunk, pos = first_rhs, 1
+    while True:
+        if quote == "'":
+            end = chunk.find("'", pos)
+            if end != -1:
+                buf.append(chunk[pos:end])
+                rest = chunk[end + 1 :].strip()
+                return ("".join(buf) if (not rest or rest.startswith("#")) else None), next_idx
+            buf.append(chunk[pos:])
+        else:
+            rest_raw = _scan_double_chunk(chunk, pos, buf)
+            if rest_raw is not None:
+                rest = rest_raw.strip()
+                return ("".join(buf) if (not rest or rest.startswith("#")) else None), next_idx
+        if next_idx >= len(raw_lines):
+            return None, next_idx
+        buf.append("\n")
+        chunk, pos = raw_lines[next_idx], 0
+        next_idx += 1
+
+
+def _strip_unquoted_comment(after_eq: str) -> str:
+    for i, ch in enumerate(after_eq):
+        if ch == "#" and i > 0 and after_eq[i - 1].isspace():
+            after_eq = after_eq[:i]
+            break
+    return after_eq.strip()
+
+
+def read_dotenv(path: Path) -> tuple[dict[str, str], Result | None]:
+    """Read Compose-style KEY=VALUE assignments from `.env`, plus any file/syntax diagnostic."""
+    if not path.exists():
+        return {}, None
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        return {}, Result(
+            False,
+            f"Couldn't read {path.name}: {exc}.",
+            f"Fix permissions or UTF-8 encoding on {path}.",
+        )
+    values: dict[str, str] = {}
+    bad_lines: list[int] = []
+    raw_lines = text.splitlines()
+    idx = 0
+    while idx < len(raw_lines):
+        raw_line = raw_lines[idx]
+        lineno = idx + 1
+        idx += 1
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        line = raw_line.lstrip()
+        if line.startswith("export") and len(line) > 6 and line[6].isspace():
+            line = line[6:].lstrip()
+        if "=" not in line:
+            bad_lines.append(lineno)
+            continue
+        key, after_eq = line.split("=", 1)
+        key = key.strip()
+        if not key or any(ch.isspace() for ch in key):
+            bad_lines.append(lineno)
+            continue
+        rhs = after_eq.lstrip()
+        if rhs.startswith(("'", '"')):
+            parsed, idx = _consume_quoted(rhs, raw_lines, idx, rhs[0])
+            if parsed is None:
+                bad_lines.append(lineno)
+                continue
+            values[key] = parsed
+        else:
+            values[key] = _strip_unquoted_comment(after_eq)
+    if not bad_lines:
+        return values, None
+    nums = ", ".join(str(n) for n in bad_lines[:5])
+    more = f" (+{len(bad_lines) - 5} more)" if len(bad_lines) > 5 else ""
+    return values, Result(
+        False,
+        f"{path.name} has malformed line(s): {nums}{more}.",
+        f"Fix or remove malformed entries in {path}.",
+    )
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+    env_name: str = ".env",
+) -> Result:
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        from_dotenv = False
+    elif dotenv is not None and var in dotenv:
+        raw = dotenv[var].strip()
+        from_dotenv = True
+    else:
+        raw = ""
+        from_dotenv = False
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+        if from_dotenv and "$" in raw:
+            fix = f"Set {var}=<1-65535> directly in {env_name} (interpolation isn't supported)."
+        elif from_dotenv:
+            fix = f"Set {var}=<1-65535> in {env_name} or export {var}=<1-65535>."
+        else:
+            fix = f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -164,14 +298,21 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(env_file: Path | None = None) -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv_path = ENV_FILE if env_file is None else env_file
+    dotenv, dotenv_issue = read_dotenv(dotenv_path)
+    if dotenv_issue:
+        results.append(dotenv_issue)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, dotenv, dotenv_path.name)
+        for var, default, what in PORTS
+    ]
     return results
 
 
