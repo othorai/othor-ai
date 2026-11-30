@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,39 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+ENV_FILE = Path(".env")
+
+
+def read_env_file(path: Path = ENV_FILE) -> dict[str, str]:
+    """Parse KEY=VALUE pairs from a .env file using standard library only."""
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        key, sep, val = line.partition("=")
+        key = key.strip()
+        if not sep or not key:
+            continue
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        elif " #" in val or "\t#" in val or val.startswith("#"):
+            val = re.split(r"(?:^|\s+)#", val, maxsplit=1)[0].strip()
+        values[key] = val
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_file: Mapping[str, str] | None = None
+) -> Result:
+    raw = os.environ.get(var, "").strip() or (env_file or {}).get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +203,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_file = read_env_file()
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
