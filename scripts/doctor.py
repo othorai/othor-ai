@@ -76,13 +76,15 @@ def check_windows(kind: str) -> Result | None:
             "Open a WSL 2 terminal and run make doctor there.",
         )
     if kind == "wsl1":
+        distro = os.environ.get("WSL_DISTRO_NAME", "<distro>")
         return Result(
             False,
             "Running in WSL 1. Convert it in PowerShell:",
-            "wsl --set-version <distro> 2",
+            f"wsl --set-version {distro} 2",
         )
     if kind == "wsl2":
-        return Result(True, "WSL 2")
+        distro = os.environ.get("WSL_DISTRO_NAME")
+        return Result(True, f"WSL 2 ({distro})" if distro else "WSL 2")
     return None  # Linux or macOS: nothing to check
 
 
