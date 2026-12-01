@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path  # added
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,43 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+
+def read_env_file() -> dict[str, str]:
+    """Read the six OTHOR port overrides from the project's .env file."""
+    env_path = Path(__file__).resolve().parents[1] / ".env"
+
+    if not env_path.exists():
+        return {}
+
+    values: dict[str, str] = {}
+    allowed_keys = {var for var, _, _ in PORTS}
+
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+
+        if key not in allowed_keys:
+            continue
+
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            closing_quote = value.find(quote, 1)
+
+            if closing_quote != -1:
+                value = value[1:closing_quote]
+        else:
+            value = value.split("#", 1)[0].strip()
+
+        values[key] = value
+
+    return values
 
 
 @dataclass(frozen=True)
@@ -149,8 +187,17 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env_values: dict[str, str],  # added
+) -> Result:
+    raw = os.environ.get(var)
+    if raw is None:
+        raw = env_values.get(var, "")
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -165,13 +212,18 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
 
 
 def checks() -> list[Result]:
+    # we read .env once and pass its values to every port check, so the user can override them there instead of in the shell.
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
-    results.append(check_tool("make", make_fix))
+    results.append(check_tool("make", make_fix))  # added
+
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_values = read_env_file()
+
+    results += [check_port(var, default, what, taken, env_values) for var, default, what in PORTS]
+
     return results
 
 

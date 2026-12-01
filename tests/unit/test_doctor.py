@@ -299,3 +299,83 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_read_env_file(tmp_path, monkeypatch, doctor):
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9000\n"
+        "OTHOR_MAILPIT_PORT=8027\n"
+        "# This is a comment\n"
+        "OTHOR_PUBLIC_PORT=8000\n"
+    )
+
+    monkeypatch.setattr(doctor, "__file__", str(scripts_dir / "doctor.py"))
+
+    values = doctor.read_env_file()
+
+    assert values == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_MAILPIT_PORT": "8027",
+    }
+    # added
+
+
+def test_terminal_env_takes_priority_over_dotenv(doctor, monkeypatch):
+    monkeypatch.setenv("OTHOR_APP_PORT", "9500")
+
+    monkeypatch.setattr(
+        doctor,
+        "read_env_file",
+        lambda: {"OTHOR_APP_PORT": "9000"},
+    )
+
+    checked = []
+    monkeypatch.setattr(
+        doctor,
+        "port_free",
+        lambda port: checked.append(port) or True,
+    )
+
+    doctor.checks()
+    assert checked[0] == 9500
+    # added
+
+
+def test_dotenv_port_is_used_when_terminal_has_no_override(doctor, monkeypatch):
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+
+    monkeypatch.setattr(
+        doctor,
+        "read_env_file",
+        lambda: {"OTHOR_APP_PORT": "9000"},
+    )
+
+    checked = []
+    monkeypatch.setattr(
+        doctor,
+        "port_free",
+        lambda port: checked.append(port) or True,
+    )
+
+    doctor.checks()
+
+    assert checked[0] == 9000
+
+
+def test_default_port_is_used_when_no_override_exists(doctor, monkeypatch):
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    monkeypatch.setattr(doctor, "read_env_file", lambda: {})
+
+    checked = []
+    monkeypatch.setattr(
+        doctor,
+        "port_free",
+        lambda port: checked.append(port) or True,
+    )
+
+    doctor.checks()
+    assert checked[0] == 8000
