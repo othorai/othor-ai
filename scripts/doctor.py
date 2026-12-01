@@ -6,6 +6,8 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Port overrides are read exactly as Docker Compose reads them: an environment variable wins,
+then a line in the repo's `.env`, then the default in docker-compose.yml.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -21,8 +23,12 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+ROOT = Path(__file__).resolve().parents[1]  # the repo root, where docker-compose.yml lives
+ENV_FILE = ROOT / ".env"  # the same file Docker Compose reads its overrides from
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +155,48 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_env_file(path: Path) -> tuple[dict[str, str], list[str]]:
+    """The KEY=VALUE lines of a `.env` file, as Compose parses them, plus problems.
+
+    Compose ignores blank lines and `# comments`, strips one layer of quotes and treats a
+    line without `=` as an error; so does this.
+    """
+    values: dict[str, str] = {}
+    problems: list[str] = []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values, problems  # no .env: Compose also runs without one
+    for n, raw in enumerate(lines, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        if not sep or not key.strip() or key.strip() != key:
+            problems.append(f"line {n} isn't KEY=value: {raw.strip()!r}")
+            continue
+        value = value.split(" #")[0].strip()  # Compose allows a trailing comment
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values, problems
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_file: dict[str, str]
+) -> Result:
+    in_env = var in os.environ
+    in_file = not in_env and var in env_file
+    raw = os.environ.get(var, env_file.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        source = "in the environment" if in_env else "in .env"
+        return Result(
+            False, f"{var}={raw!r} {source} isn't a port number.", f"export {var}=<1-65535>"
+        )
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}"
+    if in_env or in_file:
+        label += f" ({var}{' in .env' if in_file else ''})"
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -164,14 +206,23 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(env_file: Path | None = None) -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    file_values, file_problems = read_env_file(env_file or ENV_FILE)
+    for problem in file_problems:
+        results.append(
+            Result(
+                False,
+                f".env {problem}.",
+                "Fix or remove the line in .env; Docker Compose reads the same file.",
+            )
+        )
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, file_values) for var, default, what in PORTS]
     return results
 
 

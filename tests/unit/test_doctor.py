@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # not the developer's own .env
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -75,8 +76,8 @@ def fake_run(
     monkeypatch.setattr(mod, "run", run)
 
 
-def lines(mod: ModuleType) -> list[str]:
-    return str(mod.report(mod.checks())).splitlines()
+def lines(mod: ModuleType, env_file: Path | None = None) -> list[str]:
+    return str(mod.report(mod.checks(env_file))).splitlines()
 
 
 def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
@@ -216,6 +217,72 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "# the app and the sample MySQL moved\nOTHOR_APP_PORT=9080\nOTHOR_ERP_DB_PORT='3311'\n"
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9080, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9080 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3311 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+    assert doctor.main() == 0
+
+
+def test_environment_wins_over_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9080\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")  # Compose: the shell beats .env
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    assert "✓ Port 9090 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_bad_port_in_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=not-a-port\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='not-a-port' in .env isn't a port number.")
+    assert out[i + 1] == "    export OTHOR_APP_PORT=<1-65535>"
+    assert doctor.main() == 1
+
+
+def test_a_broken_env_file_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("# fine\nOTHOR_APP_PORT=9080\nno equals sign here\n")
+    out = lines(doctor)
+    i = out.index("✗ .env line 3 isn't KEY=value: 'no equals sign here'.")
+    assert out[i + 1] == "    Fix or remove the line in .env; Docker Compose reads the same file."
+    assert doctor.main() == 1
+
+
+def test_quotes_and_comments_in_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text('OTHOR_APP_PORT="9080"  # moved for the vpn\n')
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    assert "✓ Port 9080 (OTHOR_APP_PORT in .env) free for the app" in lines(doctor)
+
+
+def test_a_missing_env_file_changes_nothing(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    before = "\n".join(lines(doctor))
+    out = "\n".join(lines(doctor, env_file=tmp_path / ".env"))  # doesn't exist
+    assert out == before
 
 
 @pytest.mark.parametrize(
