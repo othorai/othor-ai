@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, no .env."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +229,94 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_env_file_is_where_compose_reads_it() -> None:
+    mod = _doctor()
+    assert mod.ENV_FILE == ROOT / ".env"
+    assert (mod.ENV_FILE.parent / "docker-compose.yml").is_file()
+
+
+def test_read_env_file_as_compose_does(tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        "# ports for this laptop\n"
+        "\n"
+        "OTHOR_APP_PORT=9000\n"
+        "export OTHOR_MAILPIT_PORT=9026\n"
+        'OTHOR_SMTP_PORT="9027"\n'
+        "OTHOR_META_DB_PORT='9442' # quoted, then a comment\n"
+        "OTHOR_SALES_DW_PORT=9443   # the sample PostgreSQL\n"
+        "# OTHOR_ERP_DB_PORT=9307\n"
+        "OTHOR_SECRET_KEY=a#b\n"
+        "not a setting\n"
+        "OTHOR_MODEL_ID=\n"
+    )
+    assert _doctor().read_env_file(env) == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_MAILPIT_PORT": "9026",
+        "OTHOR_SMTP_PORT": "9027",
+        "OTHOR_META_DB_PORT": "9442",
+        "OTHOR_SALES_DW_PORT": "9443",
+        "OTHOR_SECRET_KEY": "a#b",  # `#` starts a comment only after a space
+        "OTHOR_MODEL_ID": "",
+    }
+
+
+def test_no_env_file_is_no_overrides(tmp_path: Path) -> None:
+    mod = _doctor()
+    assert mod.read_env_file(tmp_path / ".env") == {}
+    (tmp_path / "bad").write_bytes(b"\xff\xfe")  # not UTF-8: skipped, never a crash
+    assert mod.read_env_file(tmp_path / "bad") == {}
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nexport OTHOR_ERP_DB_PORT='3310'\n")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+    assert doctor.main() == 0
+
+
+def test_the_shell_wins_over_env_file(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "65536", "80 80", "²"])
+def test_bad_port_in_env_file_says_how_to_fix_it(doctor: ModuleType, value: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n")
+    out = lines(doctor)
+    i = out.index(f"✗ OTHOR_APP_PORT={value!r} in .env isn't a port number.")
+    assert out[i + 1] == "    In .env, set OTHOR_APP_PORT=<1-65535> or delete that line."
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_empty_value_in_env_file_keeps_the_default(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=\n")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_taken_port_from_env_file_says_to_change_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or change .env to:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080"
 
 
 class _Socket:
