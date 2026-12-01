@@ -21,8 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -164,6 +166,26 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def writable(path: Path) -> bool:
+    return os.access(path, os.W_OK | os.X_OK)
+
+
+def check_data_dir() -> Result | None:
+    if OS == "win32":
+        return None
+    found = [p for p in (DATA_DIR, DATA_DIR / "sample") if p.exists()]
+    if not found:
+        return None
+    if all(writable(p) for p in found):
+        return Result(True, "data/ is writable")
+    return Result(
+        False,
+        "data/ isn't writable by you (Docker may have created it as root), "
+        "so make seed would fail. Fix it:",
+        "sudo chown -R $USER:$USER data",
+    )
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
@@ -172,6 +194,9 @@ def checks() -> list[Result]:
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
     results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    data = check_data_dir()
+    if data:
+        results.append(data)
     return results
 
 
