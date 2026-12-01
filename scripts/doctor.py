@@ -6,6 +6,7 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Port overrides come from the shell, then from .env, as in Docker Compose.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,10 +20,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # beside docker-compose.yml
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -32,6 +35,24 @@ PORTS = (
     ("OTHOR_META_DB_PORT", 5442, "the metadata Postgres"),
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
+)
+
+# .env as Compose reads it (compose-go's dotenv parser): blanks and comments, then one entry.
+# A quoted value can span lines, so the file can't be read line by line.
+SKIP = re.compile(r"(?:\s|#[^\n]*)*")
+ENTRY = re.compile(
+    r"""
+    (?:export[^\S\n]+)? (?!export\s) (?P<key>[\w.\-\[\]]+) [^\S\n]*
+    (?:
+        [=:] [^\S\n]*
+        (?: "(?P<double>(?:\\.|[^"\\])*)"
+          | '(?P<single>(?:\\.|[^'\\])*)'
+          | (?P<plain>(?:[^\s"'][^\n]*)?) (?=\n|\Z)  # a quote that never closes is an error
+        )
+      | (?=\n|\Z)  # a name on its own: passed through from the shell
+    )
+    """,
+    re.VERBOSE | re.DOTALL,
 )
 
 
@@ -149,18 +170,82 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+class DotenvError(Exception):
+    """Compose would refuse .env. Holds the line number only: .env can hold secrets."""
+
+    def __init__(self, line: int) -> None:
+        super().__init__(f"line {line}")
+        self.line = line
+
+
+def parse_dotenv(data: bytes) -> dict[str, str]:
+    """The variables .env sets; the last one wins. `$VAR` and escapes are left as written."""
+    text = data.decode("utf-8-sig", errors="replace")  # any byte may be in a value or a comment
+    values: dict[str, str] = {}
+    pos = 0
+    while True:
+        skipped = SKIP.match(text, pos)
+        pos = skipped.end() if skipped else pos
+        if pos == len(text):
+            return values
+        entry = ENTRY.match(text, pos)
+        if entry is None:
+            raise DotenvError(text.count("\n", 0, pos) + 1)
+        pos = entry.end()
+        key, double, single, plain = entry.group("key", "double", "single", "plain")
+        if plain is not None:
+            values[key] = plain.split(" #", 1)[0].rstrip()  # only a space starts a comment
+        elif double is not None or single is not None:
+            values[key] = double if double is not None else single
+
+
+def read_dotenv() -> dict[str, str] | Result:
+    """The variables in .env (none without one), or the problem that stops Compose reading it."""
+    try:
+        return parse_dotenv(ENV_FILE.read_bytes())
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        return Result(
+            False, ".env can't be opened.", "Check that it's a file you can read: ls -ld .env"
+        )
+    except DotenvError as e:
+        return Result(
+            False,
+            f"Docker Compose can't read line {e.line} of .env.",
+            "Write it as NAME=value, close any quotes, and save the file as UTF-8.",
+        )
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: Mapping[str, str]
+) -> Result:
+    in_file = var not in os.environ and var in dotenv  # the shell wins, even when it's empty
+    raw = dotenv[var] if in_file else os.environ.get(var, "")
+    where = " in .env" if in_file else ""
+    if in_file and "$" in raw:
+        return Result(
+            False,
+            f"{var} in .env uses $, which make doctor can't work out.",
+            f"Use the number itself in .env: {var}=<1-65535>",
+        )
+    # isdigit() alone also passes characters such as ², which int() and Compose refuse
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+        fix = f"{var}=<1-65535>"
+        return Result(
+            False,
+            f"{var}={raw!r}{where} isn't a port number.",
+            f"Set it in .env: {fix}" if in_file else f"export {fix}",
+        )
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    # The same fix for a port from .env: the shell wins, and `othor seed` reads only the shell
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +255,11 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_dotenv()
+    if isinstance(dotenv, Result):
+        return [*results, dotenv]  # which ports Compose would use isn't known
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
