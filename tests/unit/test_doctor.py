@@ -490,3 +490,17 @@ def test_whitespace_only_shell_value_is_invalid(
     out = chr(10).join(lines(doctor))
 
     assert "OTHOR_APP_PORT=' ' from shell isn't a port number." in out
+
+
+def test_later_bare_dotenv_entry_uses_default(doctor: ModuleType) -> None:
+    (doctor.PROJECT_ROOT / ".env").write_text(
+        "OTHOR_APP_PORT=9001" + chr(10) + "OTHOR_APP_PORT" + chr(10),
+        encoding="utf-8",
+    )
+
+    assert doctor.load_dotenv()["OTHOR_APP_PORT"] == ""
+
+    out = chr(10).join(lines(doctor))
+
+    assert "\u2713 Port 8000 free for the app" in out
+    assert "Port 9001" not in out

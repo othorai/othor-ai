@@ -198,8 +198,8 @@ def load_dotenv() -> dict[str, str]:
 
         name, separator, raw_value = line.partition("=")
         name = name.strip()
-        if separator and name in PORT_VARIABLES:
-            values[name] = _dotenv_value(raw_value)
+        if name in PORT_VARIABLES:
+            values[name] = _dotenv_value(raw_value) if separator else ""
     return values
 
 
@@ -355,7 +355,9 @@ def report(results: Sequence[Result]) -> str:
 
 def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(encoding="utf-8")  # PowerShell's code page can't print ? or ?
+        sys.stdout.reconfigure(
+            encoding="utf-8"
+        )  # Reconfigure UTF-8 so Windows consoles can display the status marks.
     results = checks()
     print(report(results))
     return 0 if all(r.ok for r in results) else 1
