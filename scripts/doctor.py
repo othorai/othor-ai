@@ -21,9 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
-
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
@@ -149,8 +150,17 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env_values: dict[str, str] | None = None,
+) -> Result:
+    raw_value = os.environ.get(var)
+    if raw_value is None:
+        raw_value = (env_values or {}).get(var, "")
+    raw = raw_value.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -164,6 +174,32 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def read_env_file() -> dict[str, str]:
+    """Read simple KEY=VALUE entries from the project's .env file."""
+    values: dict[str, str] = {}
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+
+        if value.startswith(("'", '"')) and value.endswith(("'", '"')):
+            value = value[1:-1]
+
+        if key:
+            values[key] = value
+
+    return values
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
@@ -171,7 +207,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_values = read_env_file()
+    results += [check_port(var, default, what, taken, env_values) for var, default, what in PORTS]
     return results
 
 
