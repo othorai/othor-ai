@@ -371,6 +371,24 @@ def test_non_ascii_digits_are_a_failed_check_not_a_traceback(
     assert doctor.main() == 1
 
 
+@pytest.mark.parametrize("value", [" ", " 8000", "8000 "])
+def test_a_padded_shell_value_is_not_silently_accepted(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    # Compose doesn't strip a shell value, so doctor must not pass what Compose would break on
+    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    assert f"✗ OTHOR_APP_PORT={value!r} isn't a port number." in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["0", "65536", "1" * 5000])
+def test_out_of_range_or_huge_values_are_a_failed_check_not_a_traceback(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    assert any(line.startswith("✗ OTHOR_APP_PORT=") for line in lines(doctor))
+    assert doctor.main() == 1
+
+
 def test_a_dotenv_that_is_not_utf8_is_treated_as_missing(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:

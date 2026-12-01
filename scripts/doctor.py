@@ -182,11 +182,13 @@ def check_port(
     var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str] | None = None
 ) -> Result:
     # The same order Compose uses: the shell, then .env, then the default. A variable set in
-    # the shell wins even when empty (Compose then uses the default, not .env).
+    # the shell wins even when empty (Compose then uses the default, not .env). Compose doesn't
+    # strip a shell value, so neither do we: " 8000" is a failed check, not a pass.
     from_env = var not in os.environ
-    raw = (dotenv or {}).get(var, "") if from_env else os.environ[var].strip()
+    raw = (dotenv or {}).get(var, "") if from_env else os.environ[var]
     where = f"{var} in .env" if from_env else var
-    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+    # at most 5 digits: also keeps int() away from a value with thousands of digits
+    if raw and not (raw.isascii() and raw.isdigit() and len(raw) <= 5 and 1 <= int(raw) <= 65535):
         if from_env:
             return Result(
                 False,
