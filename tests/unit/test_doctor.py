@@ -429,6 +429,8 @@ def test_invalid_process_env_does_not_fall_back_to_dotenv(
         ("OTHOR_APP_PORT=65536", "isn't a port number"),
         ("OTHOR_APP_PORT=99999", "isn't a port number"),
         ("OTHOR_APP_PORT=9000#comment", "isn't a port number"),
+        ("OTHOR_APP_PORT= #comment", "isn't a port number"),
+        ("OTHOR_APP_PORT=#comment", "isn't a port number"),
         ("OTHOR_APP_PORT=9000 9001", "isn't a port number"),
         ("OTHOR_APP_PORT=²", "isn't a port number"),
         ("OTHOR_APP_PORT=${BASE_PORT}", "isn't a port number"),
@@ -599,4 +601,32 @@ def test_unreadable_dotenv_reports_actionable_error(
     monkeypatch.setattr(Path, "read_text", deny)
     out_perm = "\n".join(lines(doctor))
     assert "Couldn't read .env" in out_perm
+    assert doctor.main() == 1
+
+
+def test_malformed_dotenv_syntax_errors_even_with_env_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text('OTHOR_APP_PORT="9000\n', encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    out = "\n".join(lines(doctor))
+    assert "unterminated double-quoted value" in out
+    assert doctor.main() == 1
+
+
+def test_valid_dotenv_syntax_with_bad_port_is_overridden_by_env(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    assert doctor.main() == 0
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_dangling_dotenv_symlink_reports_actionable_error(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    doctor.ENV_FILE.symlink_to(tmp_path / "missing.env")
+    out = "\n".join(lines(doctor))
+    assert "Couldn't read .env" in out
     assert doctor.main() == 1

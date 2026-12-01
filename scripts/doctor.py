@@ -160,7 +160,7 @@ def _parse_dotenv_value(rhs: str) -> tuple[str | None, str | None]:
     and multiline quoted values are deliberately unsupported.
     """
     stripped = rhs.lstrip()
-    if not stripped or (rhs != stripped and stripped.startswith("#")):
+    if not stripped:
         return "", None
     if stripped[0] == '"':
         chars: list[str] = []
@@ -199,7 +199,7 @@ def load_dotenv(
     path: Path, keys: Collection[str]
 ) -> tuple[dict[str, str], dict[str, str], str | None]:
     """Read selected keys from a project `.env` file without mutating `os.environ`."""
-    if not path.exists():
+    if not path.exists() and not path.is_symlink():
         return {}, {}, None
     try:
         text = path.read_text(encoding="utf-8-sig")
@@ -235,10 +235,10 @@ def resolve_port_override(
     dotenv_errors: Mapping[str, str],
 ) -> tuple[str, str, str | None]:
     """Resolve `var` with Compose precedence: process env > `.env` > default."""
-    if var in os.environ:
-        return os.environ[var].strip(), "env", None
     if var in dotenv_errors:
         return "", "dotenv", dotenv_errors[var]
+    if var in os.environ:
+        return os.environ[var].strip(), "env", None
     if var in dotenv_values:
         return dotenv_values[var].strip(), "dotenv", None
     return "", "default", None
