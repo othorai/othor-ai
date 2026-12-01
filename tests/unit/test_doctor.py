@@ -47,17 +47,28 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+
+    monkeypatch.chdir(tmp_path)
+
     mod = _doctor()
+
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
+
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
+
     fake_run(monkeypatch, mod, VERSIONS)
+
     monkeypatch.setattr(mod, "port_free", lambda port: True)
+
     return mod
 
 
@@ -299,3 +310,138 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9090\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+
+    out = lines(doctor)
+
+    assert checked == [9090, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9090 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_overrides_env_file(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9090\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("OTHOR_APP_PORT", "7070")
+
+    out = lines(doctor)
+
+    assert "✓ Port 7070 (OTHOR_APP_PORT) free for the app" in out
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "OTHOR_APP_PORT=9090",
+        "OTHOR_APP_PORT = 9090",
+        'OTHOR_APP_PORT="9090"',
+        "OTHOR_APP_PORT='9090'",
+        "OTHOR_APP_PORT=9090 # Custom port",
+        "# Comment\n\nOTHOR_APP_PORT=9090",
+    ],
+)
+def test_env_file_formats(
+    doctor: ModuleType,
+    tmp_path: Path,
+    content: str,
+) -> None:
+    (tmp_path / ".env").write_text(content, encoding="utf-8")
+
+    assert doctor.read_env()["OTHOR_APP_PORT"] == "9090"
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ("abc", "isn't a port number"),
+        ("0", "isn't a port number"),
+        ("65536", "isn't a port number"),
+        ("8026", "is set twice"),
+    ],
+)
+def test_bad_env_file_overrides(
+    doctor: ModuleType,
+    tmp_path: Path,
+    value: str,
+    problem: str,
+) -> None:
+    (tmp_path / ".env").write_text(
+        f"OTHOR_APP_PORT={value}\n",
+        encoding="utf-8",
+    )
+
+    out = "\n".join(lines(doctor))
+
+    assert problem in out
+    assert doctor.main() == 1
+
+
+def test_taken_env_file_port(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9090\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9090)
+
+    out = lines(doctor)
+
+    assert "✗ Port 9090 (OTHOR_APP_PORT) is taken. Free it, or run:" in out
+    assert doctor.main() == 1
+
+
+def test_empty_env_file_value(
+    doctor: ModuleType,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=\n",
+        encoding="utf-8",
+    )
+
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_empty_shell_overrides_env_file(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9090\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+
+    assert "✓ Port 8000 free for the app" in lines(doctor)
