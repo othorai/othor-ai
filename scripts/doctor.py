@@ -6,6 +6,7 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+A port override counts from the shell or from the root .env, the two places Compose reads.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -21,8 +22,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # beside docker-compose.yml
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +152,62 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def dotenv(path: Path) -> dict[str, str]:
+    """The KEY=value lines of a .env as Compose reads them; {} when there's no file.
+    Handles comments, `export `, spaces round `=`, quotes and ` # comment`; a repeated key
+    takes its last value. Not handled: ${VAR} interpolation and multi-line values.
+    A .env that's there but can't be read raises OSError or UnicodeDecodeError."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")  # -sig: Notepad may start it with a BOM
+    except FileNotFoundError:
+        return {}  # no .env yet (`make dev` copies one from .env.example): the defaults apply
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.removeprefix("export ").partition("=")
+        if not sep:
+            continue
+        value = value.strip()
+        if value[:1] in ("'", '"') and value[0] in value[1:]:  # quoted: up to the closing quote
+            value = value[1 : value.index(value[0], 1)]
+        else:  # a # starts a comment only after a space, so 90#04 stays one (bad) value
+            value = re.split(r"\s+#", value, maxsplit=1)[0]
+        values[key.strip()] = value
+    return values
+
+
+def read_env_file() -> tuple[dict[str, str], Result | None]:
+    """The root .env's values, and a failed check when it's there but unreadable."""
+    try:
+        return dotenv(ENV_FILE), None
+    except UnicodeDecodeError:
+        problem = Result(
+            False,
+            ".env isn't UTF-8 text, so its port settings can't be checked.",
+            "Save .env as UTF-8 (in Notepad: File › Save as › Encoding: UTF-8).",
+        )
+    except OSError as e:
+        problem = Result(
+            False,
+            f".env can't be read ({e.strerror or e}), so its port settings can't be checked.",
+            "Make .env a file you can read: ls -l .env",
+        )
+    return {}, problem
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_file: dict[str, str]
+) -> Result:
+    if var in os.environ:  # the shell wins over .env, even set to "", as in Compose
+        raw, where, fix = os.environ[var].strip(), "", f"export {var}=<1-65535>"
+    else:
+        raw, where, fix = env_file.get(var, "").strip(), " in .env", f"In .env: {var}=<1-65535>"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -171,7 +224,9 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_file, problem = read_env_file()
+    results += [problem] if problem else []
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
