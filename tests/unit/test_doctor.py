@@ -47,7 +47,7 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
@@ -58,6 +58,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
+    monkeypatch.setattr(mod, "DATA_DIR", tmp_path / "data")
     return mod
 
 
@@ -293,6 +294,37 @@ def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(mod.subprocess, "run", boom)
     assert mod.run(["docker", "version"]) is None
+
+
+def test_no_data_dir_yet_is_not_a_problem(doctor: ModuleType) -> None:
+    assert not any("data/" in line for line in lines(doctor))
+
+
+def test_writable_data_dir_passes(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "data" / "sample").mkdir(parents=True)
+    assert "✓ data/ is writable" in lines(doctor)
+
+
+@pytest.mark.parametrize("unwritable", ["data", "sample"])
+def test_root_owned_data_dir_says_how_to_hand_it_back(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, unwritable: str
+) -> None:
+    (tmp_path / "data" / "sample").mkdir(parents=True)
+    monkeypatch.setattr(doctor, "writable", lambda path: path.name != unwritable)
+    out = lines(doctor)
+    i = next(i for i, line in enumerate(out) if line.startswith("✗ data/"))
+    assert out[i + 1] == "    sudo chown -R $USER:$USER data"
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_data_dir_is_not_checked_on_windows(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "data").mkdir()
+    monkeypatch.setattr(doctor, "writable", lambda path: False)
+    monkeypatch.setattr(doctor, "OS", "win32")
+    assert not any("data/" in line for line in lines(doctor))
 
 
 def test_make_doctor_target_has_help() -> None:
