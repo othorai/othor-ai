@@ -136,7 +136,7 @@ def check_tool(name: str, fix: str) -> Result:
         return Result(
             False,
             f"{name} is installed but its `--version` command failed.",
-            f"Check the {name} installation, then run {name} --version again.",
+            fix,
         )
     found = version_in(out.stdout)
     return Result(True, f"{name} {found}")
