@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,18 +150,42 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """Read literal port assignments from Compose's project .env file."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    keys = {var for var, _, _ in PORTS}
+    overrides: dict[str, str] = {}
+    for line in lines:
+        assignment = re.fullmatch(r"(?:export\s+)?(\w+)\s*[:=](.*)", line.strip())
+        if not assignment or assignment.group(1) not in keys:
+            continue
+        key, value = assignment.groups()
+        quoted = re.fullmatch(r"""\s*(['"])(.*?)\1(?:\s*#.*)?""", value)
+        value = quoted.group(2) if quoted else re.split(r"\s+#", value, maxsplit=1)[0]
+        overrides[key] = value.strip()
+    return overrides
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
+    digits = raw.lstrip("0")
+    if raw and not (re.fullmatch(r"[0-9]{1,5}", digits) and 1 <= int(digits) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+    port = int(digits) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    spare = next((p for p in range(port + 80, min(port + 180, 65536)) if port_free(p)), None)
+    if spare is None:
+        return Result(
+            False, f"{label} is taken.", f"Free it or choose another port for {var}.", True
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +195,17 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    path = Path.cwd() / ".env"
+    try:
+        overrides = read_port_overrides(path)
+    except (OSError, UnicodeError):
+        results.append(Result(False, "Could not read .env.", "Make sure .env is readable UTF-8."))
+        overrides = {}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, os.environ.get(var, overrides.get(var, "")).strip())
+        for var, default, what in PORTS
+    ]
     return results
 
 
