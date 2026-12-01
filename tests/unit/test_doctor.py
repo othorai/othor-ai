@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and
+    no .env (the tests never read the real one)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,105 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def checked_ports(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Replace the socket test with one that records which ports doctor asked about."""
+    asked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        asked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    return asked
+
+
+def test_a_port_set_only_in_dotenv_is_checked(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    asked = checked_ports(doctor, monkeypatch)
+    out = lines(doctor)
+    assert asked[0] == 9000
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+def test_a_shell_value_beats_dotenv_as_in_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    asked = checked_ports(doctor, monkeypatch)
+    out = lines(doctor)
+    assert asked[0] == 9100
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_no_dotenv_means_the_default_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert asked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_an_unreadable_dotenv_is_treated_as_missing(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.mkdir()  # reading a folder raises OSError
+    asked = checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert asked[0] == 8000
+
+
+def test_other_dotenv_keys_are_not_host_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # OTHOR_PUBLIC_PORT is the port in email links, not a port Docker publishes
+    doctor.ENV_FILE.write_text("OTHOR_PUBLIC_PORT=7000\nOTHOR_SECRET_KEY=hunter2\n")
+    asked = checked_ports(doctor, monkeypatch)
+    out = "\n".join(lines(doctor))
+    assert 7000 not in asked
+    assert "hunter2" not in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "OTHOR_APP_PORT=9000",
+        "OTHOR_APP_PORT = 9000",
+        "export OTHOR_APP_PORT=9000",
+        'OTHOR_APP_PORT="9000"',
+        "OTHOR_APP_PORT='9000'",
+        "OTHOR_APP_PORT=9000 # my port",
+        'OTHOR_APP_PORT="9000" # my port',
+        "\ufeffOTHOR_APP_PORT=9000",  # a BOM, as some Windows editors write
+        "# OTHOR_APP_PORT=1234\n\nOTHOR_APP_PORT=9000\n",
+        "OTHOR_APP_PORT=1234\nOTHOR_APP_PORT=9000\n",  # the last line wins, as in Compose
+    ],
+)
+def test_dotenv_lines_are_read_like_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    doctor.ENV_FILE.write_text(text)
+    asked = checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert asked[0] == 9000
+
+
+def test_a_bad_port_in_dotenv_says_where_to_fix_it(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='abc' in .env isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT in .env to a number from 1 to 65535."
+    assert doctor.main() == 1
+
+
+def test_a_port_used_twice_across_dotenv_and_defaults_is_caught(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_MAILPIT_PORT=8000\n")  # the app's default port
+    out = "\n".join(lines(doctor))
+    assert "Port 8000 (OTHOR_MAILPIT_PORT in .env) is set twice." in out
 
 
 class _Socket:
