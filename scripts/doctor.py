@@ -149,8 +149,28 @@ def port_free(port: int) -> bool:
     return True
 
 
+def env_value(var: str) -> str:
+    if var in os.environ:
+        return os.environ[var].strip()
+
+    env_file = os.path.join(os.path.dirname(__file__), "..", ".env")
+    try:
+        with open(env_file, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                if key.strip() == var:
+                    return value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+
+    return ""
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = env_value(var)
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default

@@ -299,3 +299,19 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_port_reads_override_from_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9123\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "__file__", str(scripts_dir / "doctor.py"))
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "app", set())
+
+    assert result.ok
+    assert result.found == "Port 9123 (OTHOR_APP_PORT) free for app"
