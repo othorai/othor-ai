@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -33,6 +35,7 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+PORT_VARS = frozenset(var for var, _, _ in PORTS)
 
 
 @dataclass(frozen=True)
@@ -149,10 +152,126 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+def _parse_dotenv_value(rhs: str) -> tuple[str | None, str | None]:
+    """Parse one `.env` value without shell execution or variable interpolation.
+
+    Supports empty values, unquoted values with whitespace-preceded `#` comments,
+    and single- or double-quoted values. Variable interpolation (`$VAR`, `${VAR}`)
+    and multiline quoted values are deliberately unsupported.
+    """
+    stripped = rhs.lstrip()
+    if not stripped:
+        return "", None
+    if stripped[0] == '"':
+        chars: list[str] = []
+        i = 1
+        closed = False
+        rest = ""
+        while i < len(stripped):
+            ch = stripped[i]
+            if ch == "\\" and i + 1 < len(stripped):
+                chars.append(stripped[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                closed = True
+                rest = stripped[i + 1 :].strip()
+                break
+            chars.append(ch)
+            i += 1
+        if not closed:
+            return None, "an unterminated double-quoted value"
+        if rest and not rest.startswith("#"):
+            return None, "unexpected text after the closing quote"
+        return "".join(chars), None
+    if stripped[0] == "'":
+        end = stripped.find("'", 1)
+        if end == -1:
+            return None, "an unterminated single-quoted value"
+        rest = stripped[end + 1 :].strip()
+        if rest and not rest.startswith("#"):
+            return None, "unexpected text after the closing quote"
+        return stripped[1:end], None
+    return re.split(r"\s+#", stripped, maxsplit=1)[0].strip(), None
+
+
+def load_dotenv(
+    path: Path, keys: Collection[str]
+) -> tuple[dict[str, str], dict[str, str], str | None]:
+    """Read selected keys from a project `.env` file without mutating `os.environ`."""
+    if not path.exists() and not path.is_symlink():
+        return {}, {}, None
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        return {}, {}, f"Couldn't read {path.name}: {exc}"
+
+    values: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    for lineno, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export") and len(line) > 6 and line[6].isspace():
+            line = line[6:].lstrip()
+        if "=" not in line:
+            continue
+        key, rhs = line.split("=", 1)
+        key = key.strip()
+        if key not in keys:
+            continue
+        val, err = _parse_dotenv_value(rhs)
+        if err is not None:
+            errors.setdefault(key, f"{path.name} line {lineno}: {key} has {err}.")
+            values.pop(key, None)
+        else:
+            values[key] = val or ""
+    return values, errors, None
+
+
+def resolve_port_override(
+    var: str,
+    dotenv_values: Mapping[str, str],
+    dotenv_errors: Mapping[str, str],
+) -> tuple[str, str, str | None]:
+    """Resolve `var` with Compose precedence: process env > `.env` > default."""
+    if var in dotenv_errors:
+        return "", "dotenv", dotenv_errors[var]
+    if var in os.environ:
+        return os.environ[var].strip(), "env", None
+    if var in dotenv_values:
+        return dotenv_values[var].strip(), "dotenv", None
+    return "", "default", None
+
+
+def _suggest_spare_port(port: int) -> int | None:
+    upper = range(port + 80, min(port + 180, 65536))
+    lower = range(max(1024, port - 180), port) if port + 180 > 65536 else ()
+    return next((p for p in (*upper, *lower) if port_free(p)), None)
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv_values: Mapping[str, str] | None = None,
+    dotenv_errors: Mapping[str, str] | None = None,
+) -> Result:
+    raw, source, err = resolve_port_override(var, dotenv_values or {}, dotenv_errors or {})
+    if err is not None:
+        return Result(False, err, f"Set {var}=<1-65535> in {ENV_FILE.name}.")
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+        if source == "dotenv":
+            fix = (
+                f"Set {var}=<1-65535> literally in {ENV_FILE.name} "
+                "(variable expansion isn't supported)."
+                if "$" in raw
+                else f"Set {var}=<1-65535> in {ENV_FILE.name}."
+            )
+        else:
+            fix = f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -160,8 +279,9 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    spare = _suggest_spare_port(port)
+    hint = f"{var}={spare} make demo" if spare is not None else f"{var}=<1-65535> make demo"
+    return Result(False, f"{label} is taken. Free it, or run:", hint, True)
 
 
 def checks() -> list[Result]:
@@ -170,8 +290,20 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv_values, dotenv_errors, dotenv_error = load_dotenv(ENV_FILE, PORT_VARS)
+    if dotenv_error is not None:
+        results.append(
+            Result(
+                False,
+                dotenv_error,
+                f"Ensure {ENV_FILE.name} is a readable UTF-8 file, or remove it.",
+            )
+        )
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, dotenv_values, dotenv_errors)
+        for var, default, what in PORTS
+    ]
     return results
 
 
