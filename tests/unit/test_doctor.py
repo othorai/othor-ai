@@ -136,6 +136,26 @@ def test_missing_tool_says_how_to_install(
     assert out[i + 1] == f"    {fix}"
 
 
+@pytest.mark.parametrize("failure", ["nonzero", "unavailable"])
+@pytest.mark.parametrize("tool", ["uv", "make"])
+def test_installed_tool_version_check_failure_is_reported(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+    failure: str,
+) -> None:
+    answers = dict(VERSIONS)
+    if failure == "nonzero":
+        answers[(tool, "--version")] = (1, "")
+        fake_run(monkeypatch, doctor, answers)
+    else:
+        answers.pop((tool, "--version"))
+        fake_run(monkeypatch, doctor, answers)
+    out = lines(doctor)
+    i = out.index(f"✗ {tool} is installed but its `--version` command failed.")
+    assert out[i + 1] == f"    Check the {tool} installation, then run {tool} --version again."
+
+
 def test_make_on_linux_uses_apt(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor, "OS", "linux")
     monkeypatch.setattr(doctor.shutil, "which", {"docker": "/d", "uv": "/u"}.get)
