@@ -5,8 +5,9 @@
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
-Standard library only and no network calls, so it runs before anything is installed.
+per check. Honours OTHOR_*_PORT overrides from the environment and .env (environment wins,
+matching Docker Compose). Every failed check says how to fix it. Exits 0 when everything
+passes. Standard library only and no network calls, so it runs before anything is installed.
 """
 
 from __future__ import annotations
@@ -19,10 +20,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +153,84 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def _parse_env_value(raw: str) -> str:
+    """Parse one .env assignment value using Docker Compose's quoting and comment rules."""
+    val = raw.lstrip()
+    if not val:
+        return ""
+    quote = val[0]
+    if quote in ("'", '"'):
+        escaped = False
+        chars: list[str] = []
+        for ch in val[1:]:
+            if quote == '"' and escaped:
+                chars.append({"n": "\n", "r": "\r", "t": "\t"}.get(ch, ch))
+                escaped = False
+            elif quote == '"' and ch == "\\":
+                escaped = True
+            elif ch == quote:
+                return "".join(chars)
+            else:
+                chars.append(ch)
+        return val[1:].strip()
+    # Unquoted: '#' starts an inline comment only when preceded by whitespace.
+    m = re.search(r"\s+#", val)
+    if m:
+        val = val[: m.start()]
+    elif val.startswith("#"):
+        return ""
+    return val.strip()
+
+
+def load_env(path: Path | None = None) -> dict[str, str]:
+    """Read KEY=VALUE pairs from a Compose .env file; returns {} if missing or unreadable."""
+    target = ENV_FILE if path is None else path
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    except UnicodeDecodeError:
+        text = target.read_text(encoding="utf-8-sig", errors="replace")
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        m = re.match(r"^export\s+(.*)$", stripped)
+        if m:
+            stripped = m.group(1).strip()
+        if "=" not in stripped:
+            continue
+        key, raw_val = stripped.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        values[key] = _parse_env_value(raw_val)
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    file_env: Mapping[str, str] | None = None,
+) -> Result:
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        source = ""
+    elif file_env and var in file_env:
+        raw = file_env[var].strip()
+        source = " in .env"
+    else:
+        raw = ""
+        source = ""
+
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"Set {var}=<1-65535> in .env" if source else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r}{source} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -164,14 +240,15 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(env_file: Path | None = None) -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    file_env = load_env(env_file)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, file_env) for var, default, what in PORTS]
     return results
 
 

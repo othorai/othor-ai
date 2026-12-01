@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -228,6 +229,123 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "\ufeff# comment\r\n"
+        "OTHOR_APP_PORT=9000   # inline comment\r\n"
+        'export OTHOR_MAILPIT_PORT="9026"\r\n'
+        "OTHOR_SMTP_PORT = '1126'\r\n"
+        "OTHOR_META_DB_PORT=\r\n"
+        "OTHOR_ERP_DB_PORT=3310\r\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 9026, 1126, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 9026 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+    assert "✓ Port 1126 (OTHOR_SMTP_PORT in .env) free for the test mailbox's SMTP" in out
+    assert "✓ Port 5442 free for the metadata Postgres" in out
+
+
+def test_env_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9026\nOTHOR_SMTP_PORT=1126\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9001")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")  # explicit empty env falls back to default
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9001, 8026, 1126, 5442, 5443, 3307]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+    assert "✓ Port 1126 (OTHOR_SMTP_PORT in .env) free for the test mailbox's SMTP" in out
+
+
+@pytest.mark.parametrize(
+    ("content", "problem", "fix"),
+    [
+        ("OTHOR_APP_PORT=abc\n", "OTHOR_APP_PORT='abc' in .env isn't a port number.", "in .env"),
+        (
+            "OTHOR_APP_PORT=70000\n",
+            "OTHOR_APP_PORT='70000' in .env isn't a port number.",
+            "in .env",
+        ),
+        (
+            "OTHOR_MAILPIT_PORT=8000\n",
+            "Port 8000 (OTHOR_MAILPIT_PORT in .env) is set twice.",
+            "no other",
+        ),
+    ],
+)
+def test_bad_dotenv_overrides(
+    doctor: ModuleType, tmp_path: Path, content: str, problem: str, fix: str
+) -> None:
+    (tmp_path / ".env").write_text(content, encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert problem in out
+    assert fix in out
+    assert doctor.main() == 1
+
+
+def test_taken_dotenv_port_suggests_free_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080 make demo"
+    assert doctor.main() == 1
+
+
+def test_load_env_parses_compose_syntax_and_survives_unreadable(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_path = tmp_path / ".env"
+    assert mod.load_env(env_path) == {}
+    assert mod.load_env(tmp_path) == {}  # directory raises OSError on read
+    env_path.write_text(
+        "# full-line comment\n"
+        "IGNORED_LINE_WITHOUT_EQUALS\n"
+        "=missing_key\n"
+        "A=bar#not-a-comment\n"
+        "B=bar # inline comment\n"
+        "C=#empty\n"
+        "D='9000 # kept'\n"
+        'E="9001 # kept" # trailing comment\n'
+        'F="9002\\"x"\n'
+        "OTHOR_APP_PORT=8001\n"
+        "OTHOR_APP_PORT=8002\n",
+        encoding="utf-8",
+    )
+    assert mod.load_env(env_path) == {
+        "A": "bar#not-a-comment",
+        "B": "bar",
+        "C": "",
+        "D": "9000 # kept",
+        "E": "9001 # kept",
+        "F": '9002"x',
+        "OTHOR_APP_PORT": "8002",
+    }
 
 
 class _Socket:
