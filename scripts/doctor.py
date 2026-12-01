@@ -132,7 +132,13 @@ def check_tool(name: str, fix: str) -> Result:
     if shutil.which(name) is None:
         return Result(False, f"{name} isn't installed.", fix)
     out = run([name, "--version"])
-    found = version_in(out.stdout if out else "")
+    if out is None or out.returncode != 0:
+        return Result(
+            False,
+            f"{name} is installed but its `--version` command failed.",
+            fix,
+        )
+    found = version_in(out.stdout)
     return Result(True, f"{name} {found}")
 
 
