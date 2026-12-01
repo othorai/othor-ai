@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and
+    no .env (a contributor's own .env mustn't change the results)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,104 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def checked_ports(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    doctor.checks()
+    return checked
+
+
+def test_env_file_sits_beside_docker_compose() -> None:
+    assert _doctor().ENV_FILE == ROOT / ".env"  # the file Compose reads for ${OTHOR_*_PORT}
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "# Othor AI v0.1\n"
+        "OTHOR_ENV=dev\n"
+        "OTHOR_APP_PORT=9000\n"
+        "export OTHOR_MAILPIT_PORT = 9026\n"
+        'OTHOR_SMTP_PORT="2026"  # quoted, then a comment\n'
+        "OTHOR_META_DB_PORT=6442   # a comment\n"
+        "OTHOR_SALES_DW_PORT=\n"  # empty: the default, as ${VAR:-5443} gives
+        "OTHOR_ERP_DB_PORT=3308\n"
+        "OTHOR_ERP_DB_PORT='3310'\n"  # repeated: the last one wins
+    )
+    assert checked_ports(doctor, monkeypatch) == [9000, 9026, 2026, 6442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in lines(doctor)
+    assert "✓ Port 5443 free for the sample PostgreSQL" in lines(doctor)
+
+
+@pytest.mark.parametrize(("shell", "port"), [("9100", 9100), ("", 8000)])
+def test_the_shell_beats_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, shell: str, port: int
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)  # set, even empty, wins as in Compose
+    assert checked_ports(doctor, monkeypatch)[0] == port
+
+
+def test_no_env_file_means_the_defaults(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert not doctor.ENV_FILE.exists()
+    assert doctor.dotenv(doctor.ENV_FILE) == {}
+    assert checked_ports(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3307]
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize(
+    ("value", "problem", "fix"),
+    [
+        ("abc", "✗ OTHOR_APP_PORT='abc' in .env isn't a port number.", "In .env: OTHOR_APP_PORT="),
+        ("70000", "✗ OTHOR_APP_PORT='70000' in .env isn't a port number.", "In .env: OTHOR_APP_"),
+        ("90#04", "✗ OTHOR_APP_PORT='90#04' in .env isn't a port number.", "In .env: OTHOR_APP_"),
+        ("8026", "✗ Port 8026 is set twice.", "Give OTHOR_MAILPIT_PORT a port"),  # Mailpit's
+    ],
+)
+def test_bad_env_file_overrides(doctor: ModuleType, value: str, problem: str, fix: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n")
+    out = lines(doctor)
+    i = out.index(problem)
+    assert out[i + 1].startswith(f"    {fix}")
+    assert doctor.main() == 1
+
+
+def test_a_non_utf8_env_file_is_a_problem_not_ignored(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_bytes(b"OTHOR_APP_PORT=9000 # caf\xe9\n")  # Latin-1, not UTF-8
+    out = lines(doctor)
+    i = out.index("✗ .env isn't UTF-8 text, so its port settings can't be checked.")
+    assert out[i + 1] == "    Save .env as UTF-8 (in Notepad: File › Save as › Encoding: UTF-8)."
+    assert "✓ Port 8000 free for the app" in out  # the ports are still checked, at defaults
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_an_unreadable_env_file_is_a_problem_not_ignored(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.mkdir()  # there, but not a file read_text can open, on every OS
+    out = lines(doctor)
+    i = next(i for i, line in enumerate(out) if line.startswith("✗ .env can't be read ("))
+    assert out[i].endswith("), so its port settings can't be checked.")
+    assert out[i + 1] == "    Make .env a file you can read: ls -l .env"
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_a_shell_port_and_an_env_file_port_can_clash(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_MAILPIT_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    assert "✗ Port 9000 (OTHOR_MAILPIT_PORT in .env) is set twice." in lines(doctor)
 
 
 class _Socket:
