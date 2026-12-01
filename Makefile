@@ -15,7 +15,7 @@ demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set u
 	$(MAKE) seed
 	docker compose exec -T app othor demo --currency $(CURRENCY)
 
-doctor:  ## before `make demo`: Docker + Compose v2, uv, make, WSL 2 and the six host ports, each with its fix
+doctor:  ## before `make demo`: Docker + Compose v2, uv, make, WSL 2 and the six host ports (`.env` honoured), each with its fix
 	@python3 scripts/doctor.py
 
 down:
