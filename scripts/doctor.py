@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,10 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# Resolve .env from the repository, not from the caller's current working directory.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PORT_VARIABLES = frozenset(var for var, _, _ in PORTS)
 
 
 @dataclass(frozen=True)
@@ -149,19 +154,178 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
-    if port in taken:
-        return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
-    taken.add(port)
-    if port_free(port):
-        return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+def _dotenv_value(raw: str) -> str:
+    """Parse a simple .env value, preserving # inside quotes."""
+    value = raw.strip()
+    if not value or value.startswith("#"):
+        return ""
+
+    if value[0] in {"'", '"'}:
+        closing = value.find(value[0], 1)
+        if closing == -1:
+            return value
+        trailing = value[closing + 1 :].strip()
+        if trailing and not trailing.startswith("#"):
+            return value
+        return value[1:closing]
+
+    comment = re.search(r"\s+#", value)
+    if comment:
+        value = value[: comment.start()]
+    return value.strip()
+
+
+def load_dotenv() -> dict[str, str]:
+    """Read only the six supported port overrides from the repository's .env file.
+
+    Missing, unreadable, or non-UTF-8 files are treated as absent. Later definitions
+    of the same variable replace earlier ones, matching common .env file behavior.
+    """
+    try:
+        content = (PROJECT_ROOT / ".env").read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return {}
+
+    values: dict[str, str] = {}
+    for line in content.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+
+        exported = re.match(r"export\s+", line)
+        if exported:
+            line = line[exported.end() :]
+
+        name, separator, raw_value = line.partition("=")
+        name = name.strip()
+        if name in PORT_VARIABLES:
+            values[name] = _dotenv_value(raw_value) if separator else ""
+    return values
+
+
+def resolve_port(var: str, default: int, dotenv: dict[str, str]) -> tuple[int | None, str, str]:
+    """Return (port, raw value, source); shell values take precedence over .env."""
+    if var in os.environ:
+        raw = os.environ[var]
+        source = "shell"
+    elif var in dotenv:
+        raw = dotenv[var]
+        source = ".env"
+    else:
+        return default, "", "default"
+
+    # Compose's ${VAR:-default} uses the default when the selected value is empty.
+    if raw == "":
+        return default, "", "default"
+
+    if not re.fullmatch(r"[0-9]+", raw):
+        return None, raw, source
+
+    try:
+        port = int(raw)
+    except ValueError:
+        return None, raw, source
+
+    if not 1 <= port <= 65535:
+        return None, raw, source
+    return port, raw, source
+
+
+def _port_label(port: int, var: str, source: str) -> str:
+    if source == "shell":
+        return f"Port {port} ({var})"
+    if source == ".env":
+        return f"Port {port} ({var} from .env)"
+    return f"Port {port}"
+
+
+def _source_detail(var: str, source: str) -> str:
+    return f"{var} ({source})"
+
+
+def suggest_spare_port(port: int, reserved: set[int]) -> int | None:
+    """Find a genuinely free port, avoiding every configured port.
+
+    Search at most 100 candidates. Wrap around at 65535, and never invent a
+    fallback when no candidate has actually passed the socket check.
+    """
+    for offset in range(80, 180):
+        candidate = ((port + offset - 1) % 65535) + 1
+        if candidate not in reserved and port_free(candidate):
+            return candidate
+    return None
+
+
+def check_ports() -> list[Result]:
+    """Resolve all configured ports before checking duplicates or socket availability."""
+    dotenv = load_dotenv()
+    settings: list[tuple[str, str, int | None, str, str]] = []
+
+    for var, default, what in PORTS:
+        port, raw, source = resolve_port(var, default, dotenv)
+        settings.append((var, what, port, raw, source))
+
+    by_port: dict[int, list[tuple[str, str]]] = {}
+    for var, _, port, _, source in settings:
+        if port is not None:
+            by_port.setdefault(port, []).append((var, source))
+
+    duplicates = {port: entries for port, entries in by_port.items() if len(entries) > 1}
+    reserved = set(by_port)
+    reported_duplicates: set[int] = set()
+    results: list[Result] = []
+
+    for var, what, port, raw, source in settings:
+        if port is None:
+            fix = (
+                f"export {var}=<1-65535>"
+                if source == "shell"
+                else f"Set {var}=<1-65535> in the project .env file."
+            )
+            results.append(
+                Result(
+                    False,
+                    f"{var}={raw!r} from {source} isn't a port number.",
+                    fix,
+                )
+            )
+            continue
+
+        if port in duplicates:
+            if port not in reported_duplicates:
+                details = ", ".join(
+                    _source_detail(name, origin) for name, origin in duplicates[port]
+                )
+                results.append(
+                    Result(
+                        False,
+                        f"Port {port} is set twice: {details}.",
+                        "Give one of these variables a different port in the shell or .env file.",
+                    )
+                )
+                reported_duplicates.add(port)
+            continue
+
+        label = _port_label(port, var, source)
+        if port_free(port):
+            results.append(Result(True, f"{label} free for {what}"))
+            continue
+
+        spare = suggest_spare_port(port, reserved)
+        if spare is None:
+            fix = f"Free port {port}, or choose another valid port for {var}."
+            results.append(Result(False, f"{label} is taken.", fix, True))
+        else:
+            results.append(
+                Result(
+                    False,
+                    f"{label} is taken. Free it, or run:",
+                    f"{var}={spare} make demo",
+                    True,
+                )
+            )
+
+    return results
 
 
 def checks() -> list[Result]:
@@ -170,8 +334,7 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
-    taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += check_ports()
     return results
 
 
@@ -192,7 +355,9 @@ def report(results: Sequence[Result]) -> str:
 
 def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(encoding="utf-8")  # PowerShell's code page can't print ✓ or ✗
+        sys.stdout.reconfigure(
+            encoding="utf-8"
+        )  # Reconfigure UTF-8 so Windows consoles can display the status marks.
     results = checks()
     print(report(results))
     return 0 if all(r.ok for r in results) else 1
