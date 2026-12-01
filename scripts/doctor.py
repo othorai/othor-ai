@@ -149,29 +149,59 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env_ports: dict[str, str],
+) -> Result:
+
+    if var in os.environ:
+        raw = os.environ[var].strip()
+    elif var in env_ports:
+        raw = env_ports[var].strip()
+    else:
+        raw = ""
+
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+
     port = int(raw) if raw else default
+
     label = f"Port {port}" + (f" ({var})" if raw else "")
+
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
+
     taken.add(port)
+
     if port_free(port):
         return Result(True, f"{label} free for {what}")
+
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
 def checks() -> list[Result]:
     kind = wsl_kind()
+
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
+
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
+
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
+
     results.append(check_tool("make", make_fix))
+
+    env_ports = read_env()
+
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+
+    for var, default, what in PORTS:
+        results.append(check_port(var, default, what, taken, env_ports))
+
     return results
 
 
@@ -196,6 +226,40 @@ def main() -> int:
     results = checks()
     print(report(results))
     return 0 if all(r.ok for r in results) else 1
+
+
+def read_env() -> dict[str, str]:
+    """Read supported port overrides from the local .env file."""
+    port: dict[str, str] = {}
+
+    try:
+        with open(".env", encoding="utf-8") as file:
+            for line in file:
+                line = line.strip()
+
+                if not line or line.startswith("#"):
+                    continue
+
+                if "=" in line:
+                    key, value = line.split("=", 1)
+
+                    key = key.strip()
+                    value = value.strip()
+
+                    if key not in {var for var, _, _ in PORTS}:
+                        continue
+
+                    value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+                    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                        value = value[1:-1]
+
+                    port[key] = value
+
+    except FileNotFoundError:
+        pass
+
+    return port
 
 
 if __name__ == "__main__":
