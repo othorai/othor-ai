@@ -21,10 +21,12 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
-
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 # (override variable, default host port, what listens there), as in docker-compose.yml
+
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
     ("OTHOR_MAILPIT_PORT", 8026, "the test mailbox"),
@@ -33,6 +35,35 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+
+def read_env_file() -> dict[str, str]:
+    """Read port overrides from the repository's .env file."""
+    values: dict[str, str] = {}
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+
+    port_vars = {var for var, _, _ in PORTS}
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+
+        key = key.strip()
+        if key in port_vars:
+            value = value.strip().strip("'\"")
+            values[key] = value
+
+    return values
 
 
 @dataclass(frozen=True)
@@ -150,7 +181,10 @@ def port_free(port: int) -> bool:
 
 
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = os.environ.get(var)
+    if raw is None:
+        raw = read_env_file().get(var, "")
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
