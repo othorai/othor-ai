@@ -21,8 +21,35 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+
+def load_port_env() -> dict[str, str]:
+    """Read port overrides from .env, with shell environment taking priority."""
+    values: dict[str, str] = {}
+    env_file = Path(".env")
+
+    if env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+
+            if " #" in value:
+                value = value.split(" #", 1)[0].strip()
+
+            value = value.strip("\\\"'")
+            if key in {var for var, _, _ in PORTS}:
+                values[key] = value
+
+    return {**values, **os.environ}
+
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -150,7 +177,7 @@ def port_free(port: int) -> bool:
 
 
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = load_port_env().get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
