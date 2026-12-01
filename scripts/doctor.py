@@ -19,10 +19,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parent.parent
+ENV_FILE = ROOT / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,10 +152,87 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+_DOUBLE_ESCAPES = {
+    '"': '"',
+    "\\": "\\",
+    "$": "$",
+    "`": "`",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+}
+
+
+def _parse_env_value(raw_val: str) -> str:
+    """Parse a .env value supporting single/double quotes and unquoted inline comments."""
+    val = raw_val.lstrip()
+    if not val:
+        return ""
+    quote = val[0]
+    if quote in ('"', "'"):
+        chars: list[str] = []
+        i = 1
+        while i < len(val):
+            ch = val[i]
+            if quote == '"' and ch == "\\" and i + 1 < len(val):
+                nxt = val[i + 1]
+                if nxt in _DOUBLE_ESCAPES:
+                    chars.append(_DOUBLE_ESCAPES[nxt])
+                    i += 2
+                    continue
+            if ch == quote:
+                return "".join(chars)
+            chars.append(ch)
+            i += 1
+        return val[1:].strip()
+    if val.startswith("#"):
+        return ""
+    return re.split(r"\s+#", val, maxsplit=1)[0].strip()
+
+
+def load_dotenv(env_file: Path | None = None) -> dict[str, str]:
+    """Read KEY=VALUE pairs from a .env file using stdlib only; empty dict if absent."""
+    path = ENV_FILE if env_file is None else env_file
+    if path.is_dir():
+        path = path / ".env"
+    if not path.is_file():
+        return {}
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export") and len(line) > 6 and line[6].isspace():
+            line = line[6:].lstrip()
+        if "=" not in line:
+            continue
+        key, _, raw_val = line.partition("=")
+        key = key.strip()
+        if key:
+            values[key] = _parse_env_value(raw_val)
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        from_dotenv = False
+    else:
+        raw = (dotenv or {}).get(var, "").strip()
+        from_dotenv = bool(raw)
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+        fix = f"Set {var}=<1-65535> in .env" if from_dotenv else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -164,14 +244,15 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(env_file: Path | None = None) -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = load_dotenv(env_file)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
@@ -190,10 +271,10 @@ def report(results: Sequence[Result]) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def main(env_file: Path | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")  # PowerShell's code page can't print ✓ or ✗
-    results = checks()
+    results = checks(env_file=env_file)
     print(report(results))
     return 0 if all(r.ok for r in results) else 1
 
