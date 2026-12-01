@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, no .env."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # never the developer's own .env
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +229,157 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_port_is_checked_and_named(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n")
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+    assert "✓ Port 8026 free for the test mailbox" in out  # not in .env: the default
+    assert not any("Port 8000" in line for line in out)
+
+
+@pytest.mark.parametrize(
+    ("shell", "line"),
+    [
+        ("7000", "✓ Port 7000 (OTHOR_APP_PORT) free for the app"),
+        ("", "✓ Port 8000 free for the app"),  # set but empty still hides .env
+    ],
+)
+def test_shell_wins_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, shell: str, line: str
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    assert line in lines(doctor)
+
+
+# Each expected value was checked against `docker compose config` (v5.8.1).
+# None: the file doesn't set the variable.
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        (b"", None),
+        (b"OTHOR_APP_PORT=9000", "9000"),
+        (b"  OTHOR_APP_PORT =\t9000  \n", "9000"),
+        (b"OTHOR_APP_PORT: 9000\n", "9000"),
+        (b"export\tOTHOR_APP_PORT=9000\n", "9000"),
+        (b'OTHOR_APP_PORT="9000"# note\n', "9000"),
+        (b"OTHOR_APP_PORT='9000' # note\n", "9000"),
+        (b'OTHOR_APP_PORT=" 9000 "\n', " 9000 "),
+        (b"OTHOR_APP_PORT=9000 # note\n", "9000"),
+        (b"OTHOR_APP_PORT=9000#x\n", "9000#x"),  # a comment needs a space before its #
+        (b"OTHOR_APP_PORT=9000\t# x\n", "9000\t# x"),  # a tab doesn't count
+        (b"OTHOR_APP_PORT= # x\n", "# x"),
+        (b"  # OTHOR_APP_PORT=9000\n", None),
+        (b"OTHOR_APP_PORT=\nOTHER=1\n", ""),
+        (b"OTHOR_APP_PORT=9000\nOTHOR_APP_PORT=9100\n", "9100"),
+        (b"OTHOR_APP_PORT=9000\nOTHOR_APP_PORT=\n", ""),
+        (b"OTHOR_APP_PORT\n", None),  # no =: passed through from the shell
+        (b"OTHOR_APP_PORT=9000\nOTHOR_APP_PORT", "9000"),
+        (b"XOTHOR_APP_PORT=1\nOTHOR_APP_PORT_OLD=2\n", None),
+        (b"A=1\r\nOTHOR_APP_PORT=9000\r\n", "9000"),
+        (b"\xef\xbb\xbfOTHOR_APP_PORT=9000\n", "9000"),  # UTF-8 with a BOM
+        (b"NAME=caf\xe9\nOTHOR_APP_PORT=9000\n", "9000"),  # not UTF-8
+        (b"NAME=Let's go\nOTHOR_APP_PORT=9000\n", "9000"),
+        (b'NAME="a\\"b"\nOTHOR_APP_PORT=9000\n', "9000"),
+        (b'KEY="a\nOTHOR_APP_PORT=9000\nb"\n', None),  # inside a quoted value
+        (b"KEY='a\nb'\nOTHOR_APP_PORT=9000\n", "9000"),
+    ],
+)
+def test_dotenv_is_read_like_compose(text: bytes, value: str | None) -> None:
+    assert _doctor().parse_dotenv(text).get("OTHOR_APP_PORT") == value
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        (b'OTHOR_APP_PORT=9000\n\nAPI_KEY="hunter2\n', 3),
+        (b"# note\nhunter2 key=1\n", 2),
+        (b'A="x\ny"\nhunter2!=1\n', 3),
+        (b"=hunter2\n", 1),
+        (b"export =hunter2\n", 1),  # export without a name
+        (b"A=1\nexport\nB=hunter2\n", 2),
+        (b"A=" + b" " * 20_000 + b'"hunter2', 1),  # slow if the pattern backtracks badly
+        ("OTHOR_APP_PORT=9000\n".encode("utf-16"), 1),
+    ],
+)
+def test_broken_dotenv_is_one_problem_and_never_shows_its_contents(
+    doctor: ModuleType, text: bytes, line: int
+) -> None:
+    doctor.ENV_FILE.write_bytes(text)
+    out = lines(doctor)
+    assert f"✗ Docker Compose can't read line {line} of .env." in out
+    assert not any("Port" in row for row in out)  # which ports it would use isn't known
+    assert "hunter2" not in "\n".join(out)
+    assert out[-1] == "1 problem found."
+
+
+def test_unreadable_dotenv_is_one_problem(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.mkdir()
+    out = lines(doctor)
+    i = out.index("✗ .env can't be opened.")
+    assert out[i + 1] == "    Check that it's a file you can read: ls -ld .env"
+    assert out[-1] == "1 problem found."
+
+
+def test_taken_dotenv_port_suggests_a_shell_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080 make demo"  # the shell wins over .env
+
+
+def test_bad_dotenv_port_is_fixed_in_dotenv(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=banana\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='banana' in .env isn't a port number.")
+    assert out[i + 1] == "    Set it in .env: OTHOR_APP_PORT=<1-65535>"
+
+
+@pytest.mark.parametrize("value", ["$BASE_PORT", "${BASE_PORT:-9000}", '"${BASE_PORT}"'])
+def test_dotenv_port_from_another_variable_asks_for_the_number(
+    doctor: ModuleType, value: str
+) -> None:
+    doctor.ENV_FILE.write_text(f"BASE_PORT=9000\nOTHOR_APP_PORT={value}\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT in .env uses $, which make doctor can't work out.")
+    assert out[i + 1] == "    Use the number itself in .env: OTHOR_APP_PORT=<1-65535>"
+
+
+def test_same_port_in_shell_and_dotenv_is_set_twice(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_ERP_DB_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    assert "✗ Port 9000 (OTHOR_ERP_DB_PORT in .env) is set twice." in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["9²", "٩٠٠٠", " 9000 ", " ", "0", "65536"])
+def test_bad_numbers_are_caught_in_dotenv_and_the_shell(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    doctor.ENV_FILE.write_text(f'OTHOR_APP_PORT="{value}"\n', encoding="utf-8")
+    assert f"✗ OTHOR_APP_PORT={value!r} in .env isn't a port number." in lines(doctor)
+    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    assert f"✗ OTHOR_APP_PORT={value!r} isn't a port number." in lines(doctor)
+
+
+def test_dotenv_is_the_one_beside_the_compose_file() -> None:
+    assert _doctor().ENV_FILE == ROOT / ".env"  # wherever doctor is run from
+    assert (ROOT / "docker-compose.yml").is_file()
+
+
+def test_the_dotenv_make_dev_creates_moves_no_ports() -> None:
+    """Without a .env, `make demo` copies .env.example after doctor has run."""
+    mod = _doctor()
+    example = mod.parse_dotenv((ROOT / ".env.example").read_bytes())
+    assert example["OTHOR_ENV"] == "dev"
+    assert not {var for var, _, _ in mod.PORTS} & example.keys()
 
 
 class _Socket:
