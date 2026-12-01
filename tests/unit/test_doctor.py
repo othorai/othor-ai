@@ -153,7 +153,12 @@ def test_installed_tool_version_check_failure_is_reported(
         fake_run(monkeypatch, doctor, answers)
     out = lines(doctor)
     i = out.index(f"✗ {tool} is installed but its `--version` command failed.")
-    assert out[i + 1] == f"    Check the {tool} installation, then run {tool} --version again."
+    expected_fix = (
+        "curl -LsSf https://astral.sh/uv/install.sh | sh"
+        if tool == "uv"
+        else "xcode-select --install"
+    )
+    assert out[i + 1] == f"    {expected_fix}"
 
 
 def test_make_on_linux_uses_apt(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
