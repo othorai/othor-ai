@@ -6,6 +6,10 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+
+Port overrides come from the same two places `docker compose` reads them: the shell
+environment first, then the project's `.env` (the file `make dev` creates from
+`.env.example`), because Compose gives the shell precedence over that file.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -21,6 +25,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -34,6 +39,12 @@ PORTS = (
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
 
+# `docker compose` reads `.env` from the project directory: the folder holding docker-compose.yml,
+# which is where `make` runs too. `make dev` copies it there from `.env.example`.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+_DOUBLE_QUOTE_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+
 
 @dataclass(frozen=True)
 class Result:
@@ -41,6 +52,45 @@ class Result:
     found: str
     fix: str = ""  # shown under a failed check, one command or setting per line
     port_taken: bool = False  # `make down` frees it when the holder is Othor AI itself
+
+
+def _unquote(raw: str) -> str:
+    """A `.env` value with its quotes and Compose's escapes resolved."""
+    value = raw.strip()
+    if value.startswith("'"):  # single quotes are literal, as in Compose
+        end = value.find("'", 1)
+        return value[1:end] if end != -1 else value[1:]
+    if value.startswith('"'):
+        closed = re.match(r'"((?:[^"\\]|\\.)*)"', value)
+        body = closed.group(1) if closed else value[1:]
+        return re.sub(r"\\(.)", lambda m: _DOUBLE_QUOTE_ESCAPES.get(m.group(1), m.group(0)), body)
+    # Unquoted: an inline comment starts at whitespace + '#'; trailing spaces are dropped.
+    return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+
+def parse_env_file(text: str) -> dict[str, str]:
+    """`KEY=value` lines from a `.env`, as Compose reads them: `#` comments, a leading
+    `export`, quoted values and inline comments. Interpolation (`${OTHER}`) is left alone,
+    so a port written that way fails the check with a plain message instead of a wrong number."""
+    values: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        key, has_value, value = line.partition("=")
+        if has_value and key.strip():
+            values[key.strip()] = _unquote(value)
+    return values
+
+
+def env_file_values() -> dict[str, str]:
+    """The project's `.env`; empty when there isn't one, which is normal before `make dev`."""
+    try:
+        return parse_env_file(ENV_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):  # missing, a directory, or not UTF-8
+        return {}
 
 
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
@@ -149,19 +199,29 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str, default: int, what: str, taken: set[int], file_values: dict[str, str]
+) -> Result:
+    raw, from_file = os.environ.get(var, "").strip(), False
+    if not raw:  # the shell wins over `.env`, as it does for docker compose
+        raw = file_values.get(var, "").strip()
+        from_file = bool(raw)
+    where = " from .env" if from_file else ""
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"edit .env: {var}=<1-65535>" if from_file else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    fix = f"{var}={spare} make demo"
+    if from_file:  # the shell would win, but `.env` is where the port was chosen
+        fix += f"\nor edit {ENV_FILE.name}: {var}={spare}"
+    return Result(False, f"{label} is taken. Free it, or run:", fix, True)
 
 
 def checks() -> list[Result]:
@@ -171,7 +231,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_values = env_file_values()
+    results += [check_port(var, default, what, taken, file_values) for var, default, what in PORTS]
     return results
 
 
