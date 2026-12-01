@@ -247,7 +247,7 @@ def checked_ports(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[i
 def test_a_port_set_only_in_dotenv_is_checked(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
     asked = checked_ports(doctor, monkeypatch)
     out = lines(doctor)
     assert asked[0] == 9000
@@ -257,7 +257,7 @@ def test_a_port_set_only_in_dotenv_is_checked(
 def test_a_shell_value_beats_dotenv_as_in_compose(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
     monkeypatch.setenv("OTHOR_APP_PORT", "9100")
     asked = checked_ports(doctor, monkeypatch)
     out = lines(doctor)
@@ -286,7 +286,8 @@ def test_other_dotenv_keys_are_not_host_ports(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # OTHOR_PUBLIC_PORT is the port in email links, not a port Docker publishes
-    doctor.ENV_FILE.write_text("OTHOR_PUBLIC_PORT=7000\nOTHOR_SECRET_KEY=hunter2\n")
+    text = "OTHOR_PUBLIC_PORT=7000\nOTHOR_SECRET_KEY=hunter2\n"
+    doctor.ENV_FILE.write_text(text, encoding="utf-8")
     asked = checked_ports(doctor, monkeypatch)
     out = "\n".join(lines(doctor))
     assert 7000 not in asked
@@ -311,14 +312,14 @@ def test_other_dotenv_keys_are_not_host_ports(
 def test_dotenv_lines_are_read_like_compose(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, text: str
 ) -> None:
-    doctor.ENV_FILE.write_text(text)
+    doctor.ENV_FILE.write_text(text, encoding="utf-8")
     asked = checked_ports(doctor, monkeypatch)
     lines(doctor)
     assert asked[0] == 9000
 
 
 def test_a_bad_port_in_dotenv_says_where_to_fix_it(doctor: ModuleType) -> None:
-    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n")
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
     out = lines(doctor)
     i = out.index("✗ OTHOR_APP_PORT='abc' in .env isn't a port number.")
     assert out[i + 1] == "    Set OTHOR_APP_PORT in .env to a number from 1 to 65535."
@@ -326,9 +327,57 @@ def test_a_bad_port_in_dotenv_says_where_to_fix_it(doctor: ModuleType) -> None:
 
 
 def test_a_port_used_twice_across_dotenv_and_defaults_is_caught(doctor: ModuleType) -> None:
-    doctor.ENV_FILE.write_text("OTHOR_MAILPIT_PORT=8000\n")  # the app's default port
+    # 8000 is the app's default port
+    doctor.ENV_FILE.write_text("OTHOR_MAILPIT_PORT=8000\n", encoding="utf-8")
     out = "\n".join(lines(doctor))
     assert "Port 8000 (OTHOR_MAILPIT_PORT in .env) is set twice." in out
+
+
+def test_a_shell_variable_set_but_empty_means_the_default_not_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Compose: a variable set in the shell, even empty, wins, and ${VAR:-8000} gives 8000
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    asked = checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert asked[0] == 8000
+
+
+def test_a_bad_shell_value_is_reported_even_when_dotenv_is_fine(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "abc")
+    assert "✗ OTHOR_APP_PORT='abc' isn't a port number." in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["", '""'])
+def test_an_empty_dotenv_value_means_the_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    asked = checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert asked[0] == 8000
+
+
+@pytest.mark.parametrize("value", ["²", "٨٠٨٠"])  # str.isdigit() accepts these, int() does not
+def test_non_ascii_digits_are_a_failed_check_not_a_traceback(
+    doctor: ModuleType, value: str
+) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert f"✗ OTHOR_APP_PORT='{value}' in .env isn't a port number." in lines(doctor)
+    assert doctor.main() == 1
+
+
+def test_a_dotenv_that_is_not_utf8_is_treated_as_missing(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_bytes(b"\xff\xfe\x00")  # e.g. a UTF-16 file from a Windows tool
+    asked = checked_ports(doctor, monkeypatch)
+    lines(doctor)
+    assert asked[0] == 8000
 
 
 class _Socket:

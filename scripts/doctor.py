@@ -181,13 +181,12 @@ def dotenv_ports() -> dict[str, str]:
 def check_port(
     var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str] | None = None
 ) -> Result:
-    # The same order Compose uses: the shell, then .env, then the default
-    shell = os.environ.get(var, "").strip()
-    in_env = (dotenv or {}).get(var, "")
-    raw = shell or in_env
-    from_env = not shell and bool(in_env)
+    # The same order Compose uses: the shell, then .env, then the default. A variable set in
+    # the shell wins even when empty (Compose then uses the default, not .env).
+    from_env = var not in os.environ
+    raw = (dotenv or {}).get(var, "") if from_env else os.environ[var].strip()
     where = f"{var} in .env" if from_env else var
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
         if from_env:
             return Result(
                 False,
