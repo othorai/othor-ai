@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,38 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+PORT_VARIABLES = frozenset(var for var, _, _ in PORTS)
+
+
+def dotenv_ports() -> dict[str, str]:
+    """Read simple port assignments from the repository's .env file."""
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    values: dict[str, str] = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or key not in PORT_VARIABLES:
+            continue
+        value = value.strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end != -1:
+                value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+        values[key] = value
+    return values
 
 
 @dataclass(frozen=True)
@@ -149,8 +182,17 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    file_values: dict[str, str] | None = None,
+) -> Result:
+    raw = os.environ.get(var)
+    if raw is None:
+        raw = (file_values or {}).get(var, "")
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +213,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_values = dotenv_ports()
+    results += [check_port(var, default, what, taken, file_values) for var, default, what in PORTS]
     return results
 
 
