@@ -247,9 +247,7 @@ def checks() -> list[Result]:
         )
         return results
     taken: set[int] = set()
-    results += [
-        check_port(var, default, what, taken, dotenv) for var, default, what in PORTS
-    ]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
