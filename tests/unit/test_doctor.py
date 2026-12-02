@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +217,47 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_checks_ports_resolved_by_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Path(".env").write_text('OTHOR_APP_PORT="9000"\nOTHOR_MAILPIT_PORT=9026\n')
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "9126")
+    fake_run(
+        monkeypatch,
+        doctor,
+        {
+            **VERSIONS,
+            ("docker", "compose", "config", "--environment"): (
+                0,
+                "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9126\nUNRELATED=value=with=equals\n",
+            ),
+        },
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    assert "✗ Port 9000 (OTHOR_APP_PORT) is taken. Free it, or run:" in out
+    assert "✓ Port 9126 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 1026 free for the test mailbox's SMTP" in out
+
+
+def test_compose_configuration_error_is_reported_without_dumping_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Path(".env").write_text("OTHOR_APP_PORT='unterminated")
+    fake_run(
+        monkeypatch,
+        doctor,
+        {
+            **VERSIONS,
+            ("docker", "compose", "config", "--environment"): (1, "private diagnostic"),
+        },
+    )
+    out = "\n".join(lines(doctor))
+    assert "✗ Docker Compose could not resolve port overrides." in out
+    assert "private diagnostic" not in out
+    assert doctor.main() == 1
 
 
 @pytest.mark.parametrize(
