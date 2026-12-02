@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # a path the tests can swap
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,10 +151,74 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+_SINGLE_QUOTED = re.compile(r"^'([^']*)'(?:\s*(?:#.*)?)?$")
+_DOUBLE_QUOTED = re.compile(r'^"((?:\\.|[^"\\])*)"(?:\s*(?:#.*)?)?$')
+_DOUBLE_ESCAPE = re.compile(r'\\(["\\])')
+_UNQUOTED_COMMENT = re.compile(r"(?:^|\s+)#.*$")
+
+
+def _parse_env_value(raw: str) -> str:
+    """Extract a `.env` value, stripping matching quotes and inline `#` comments."""
+    val = raw.strip()
+    if not val:
+        return ""
+    if val[0] == "'":
+        match = _SINGLE_QUOTED.match(val)
+        return match.group(1) if match else val
+    if val[0] == '"':
+        match = _DOUBLE_QUOTED.match(val)
+        return _DOUBLE_ESCAPE.sub(r"\1", match.group(1)) if match else val
+    return _UNQUOTED_COMMENT.sub("", val).rstrip()
+
+
+def load_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Read key=value pairs from the repo-root `.env` file (last duplicate wins).
+
+    Intentionally does not expand `${VAR}` references or honour `--env-file` /
+    `COMPOSE_ENV_FILES`. Returns `{}` if the file is missing or unreadable.
+    """
+    target = ENV_FILE if path is None else path
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+
+    values: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export") and len(line) > 6 and line[6].isspace():
+            line = line[6:].lstrip()
+        if "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if not key:
+            continue
+        values[key] = _parse_env_value(value)
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    env_file_vars = dotenv if dotenv is not None else {}
+    from_dotenv = False
+    if var in os.environ:
+        raw = os.environ[var].strip()
+    elif var in env_file_vars:
+        raw = env_file_vars[var].strip()
+        from_dotenv = True
+    else:
+        raw = ""
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        bad_fix = f"Set {var}=<1-65535> in .env" if from_dotenv else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", bad_fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -171,7 +237,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = load_dotenv()
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
