@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,28 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def dotenv_ports(path: Path) -> dict[str, str]:
+    """Read port overrides from the local .env file."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    names = {name for name, _, _ in PORTS}
+    ports: dict[str, str] = {}
+    for line in lines:
+        key, separator, value = line.strip().removeprefix("export ").partition("=")
+        key = key.strip()
+        if separator and key in names:
+            value = re.sub(r"\s+#.*$", "", value).strip()
+            if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+                value = value[1:-1]
+            ports[key] = value
+    return ports
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +192,10 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_ports = dotenv_ports(Path(".env"))
+    for var, default, what in PORTS:
+        raw = os.environ.get(var, file_ports.get(var, ""))
+        results.append(check_port(var, default, what, taken, raw))
     return results
 
 
