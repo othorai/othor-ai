@@ -299,3 +299,120 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_read_env_file_parses_ports(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Comment line\n"
+        "OTHOR_APP_PORT=9090\n"
+        'export OTHOR_MAILPIT_PORT="8090"\n'
+        "OTHOR_SMTP_PORT='1090'\n"
+    )
+    parsed = mod.read_env_file(env_file)
+    assert parsed.get("OTHOR_APP_PORT") == "9090"
+    assert parsed.get("OTHOR_MAILPIT_PORT") == "8090"
+    assert parsed.get("OTHOR_SMTP_PORT") == "1090"
+
+
+def test_env_file_port_overrides_honoured(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9090\n")
+
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    results = doctor.checks(env_path=env_file)
+    out = doctor.report(results)
+    assert checked[0] == 9090
+    assert "✓ Port 9090 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_process_env_overrides_env_file(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9090\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9999")
+
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    results = doctor.checks(env_path=env_file)
+    out = doctor.report(results)
+    assert checked[0] == 9999
+    assert "✓ Port 9999 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_read_env_file_missing_file_returns_empty(tmp_path: Path) -> None:
+    mod = _doctor()
+    assert mod.read_env_file(tmp_path / "does-not-exist.env") == {}
+
+
+def test_read_env_file_skips_blank_and_malformed_lines(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("\n   \nNOT_A_PAIR\nOTHOR_APP_PORT=9090\n")
+    assert mod.read_env_file(env_file) == {"OTHOR_APP_PORT": "9090"}
+
+
+def test_read_env_file_empty_value(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=\n")
+    assert mod.read_env_file(env_file) == {"OTHOR_APP_PORT": ""}
+
+
+def test_read_env_file_keeps_hash_inside_quotes(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text('GREETING="a # b"\n')
+    assert mod.read_env_file(env_file) == {"GREETING": "a # b"}
+
+
+def test_read_env_file_splits_on_first_equals_only(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("DATABASE_URL=postgres://host/db?sslmode=require\n")
+    assert mod.read_env_file(env_file) == {"DATABASE_URL": "postgres://host/db?sslmode=require"}
+
+
+def test_check_port_rejects_non_numeric_env_file_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor = _doctor()
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": "abc"})
+    assert not result.ok
+    assert "isn't a port number" in result.found
+
+
+def test_check_port_rejects_out_of_range_env_file_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor = _doctor()
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    result = doctor.check_port(
+        "OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": "70000"}
+    )
+    assert not result.ok
+    assert "isn't a port number" in result.found
+
+
+def test_check_port_empty_env_file_value_uses_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor = _doctor()
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": ""})
+    assert result.ok
+    assert "Port 8000" in result.found
+    assert "(OTHOR_APP_PORT)" not in result.found
