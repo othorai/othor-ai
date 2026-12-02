@@ -6,6 +6,7 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+A port override counts whether it is set in the shell or in `.env`, as Docker Compose reads it.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,10 +20,14 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+# Compose reads `.env` from the project directory, the one holding docker-compose.yml
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +154,52 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+_ENV_LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*[=:]\s*(.*)")
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """The variables in a `.env` file, read the way Docker Compose reads them: `KEY=value` or
+    `KEY: value`, an optional `export`, quoted values, and ` # comments` after an unquoted
+    value. The last line for a key wins. No file, or one that can't be read, gives {}."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        m = _ENV_LINE.fullmatch(line)  # a comment or blank line doesn't match
+        if not m:
+            continue
+        value = m.group(2).strip()
+        end = value.find(value[:1], 1) if value[:1] in ("'", '"') else -1
+        found[m.group(1)] = value[1:end] if end > 0 else re.split(r"\s+#", value, maxsplit=1)[0]
+    return found
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_file: Mapping[str, str]
+) -> Result:
+    # the shell wins over .env, and an empty value means the default, as in Docker Compose
+    in_env_file = var not in os.environ and var in env_file
+    raw = (env_file[var] if in_env_file else os.environ.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        where = " in .env" if in_env_file else ""
+        fix = (
+            f"Set {var} in .env to a number from 1 to 65535."
+            if in_env_file
+            else f"export {var}=<1-65535>"
+        )
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{' in .env' if in_env_file else ''})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    if in_env_file:
+        return Result(False, f"{label} is taken. Free it, or set in .env:", f"{var}={spare}", True)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -171,7 +210,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_file = read_env_file(ENV_FILE)
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
