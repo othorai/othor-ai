@@ -10,7 +10,6 @@ Standard library only and no network calls, so it runs before anything is instal
 """
 
 from __future__ import annotations
-from pathlib import Path
 
 import io
 import os
@@ -22,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -48,10 +48,15 @@ def read_env_file(path: Path | str = ".env") -> dict[str, str]:
         if "=" in line:
             key, val = line.split("=", 1)
             key, val = key.strip(), val.strip()
-            if len(val) >= 2 and ((val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))):
+            if len(val) >= 2 and (
+                (val.startswith('"') and val.endswith('"'))
+                or (val.startswith("'") and val.endswith("'"))
+            ):
                 val = val[1:-1]
             env_vars[key] = val
     return env_vars
+
+
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
     ("OTHOR_MAILPIT_PORT", 8026, "the test mailbox"),
@@ -176,7 +181,9 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int], env_vars: dict[str, str] | None = None) -> Result:
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_vars: dict[str, str] | None = None
+) -> Result:
     raw = os.environ.get(var)
     if raw is None and env_vars:
         raw = env_vars.get(var)
