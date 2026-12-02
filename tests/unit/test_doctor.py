@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -299,3 +300,80 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_env_all_ports(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, available: bool
+) -> None:
+    ports = list(range(18080, 18086))
+    (tmp_path / ".env").write_text(
+        "\n".join(f"{var}={port}" for (var, _, _), port in zip(doctor.PORTS, ports, strict=True)),
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return available or port not in ports
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    results = doctor.checks()[-6:]
+    assert [port for port in checked if port in ports] == ports
+    for result, port in zip(results, ports, strict=True):
+        assert result.ok is available
+        assert f"Port {port}" in result.found
+        assert ("free" if available else "taken") in result.found
+        if not available:
+            assert "make demo" in result.fix
+
+
+@pytest.mark.parametrize(("shell", "expected"), [(None, 18080), ("19090", 19090), ("", 8000)])
+def test_env_precedence(
+    doctor: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shell: str | None,
+    expected: int,
+) -> None:
+    (tmp_path / ".env").write_text('OTHOR_APP_PORT="18080" # app\n', encoding="utf-8")
+    if shell is not None:
+        monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    assert doctor.checks()[-6].ok
+    assert checked[0] == expected
+
+
+@pytest.mark.parametrize("source", [".env", "the shell"])
+@pytest.mark.parametrize("value", ["abc", "0", "65536", "-1"])
+def test_invalid_port_source(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str, value: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    if source == "the shell":
+        monkeypatch.setenv("OTHOR_APP_PORT", value)
+    result = doctor.checks()[-6]
+    assert not result.ok
+    assert source in result.found
+    assert "OTHOR_APP_PORT" in result.fix
+    assert doctor.main() == 1
+
+
+def test_duplicate_across_sources(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=18080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "18080")
+    assert "set twice" in doctor.checks()[-5].found
+    assert doctor.main() == 1
+
+
+def test_env_syntax(doctor: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / ".env"
+    path.write_text(
+        "# comment\n\nexport OTHOR_APP_PORT = '18080' # app\n"
+        "OTHOR_SMTP_PORT=11026 # smtp\nOTHER=value\n",
+        encoding="utf-8",
+    )
+    assert doctor.read_port_env(path) == {"OTHOR_APP_PORT": "18080", "OTHOR_SMTP_PORT": "11026"}
