@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +229,107 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text(
+        "# custom ports\n"
+        "OTHOR_APP_PORT=8080\n"
+        'export OTHOR_ERP_DB_PORT="3310" # double-quoted with comment\n'
+        "OTHOR_META_DB_PORT='5542' # single-quoted with comment\n"
+        "OTHOR_SALES_DW_PORT=5543 # unquoted with comment\n"
+        "MALFORMED_LINE_WITHOUT_EQUALS\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [8080, 8026, 1026, 5542, 5543, 3310]
+    assert "✓ Port 8080 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 5542 (OTHOR_META_DB_PORT) free for the metadata Postgres" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_shell_env_overrides_dotenv(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked[0] == 9090
+    assert "✓ Port 9090 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_bad_dotenv_override_fails(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT='not-a-port' # bad value\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert "OTHOR_APP_PORT='not-a-port' isn't a port number." in out
+    assert "Set OTHOR_APP_PORT=<1-65535> in .env" in out
+    assert doctor.main() == 1
+
+
+def test_empty_shell_env_overrides_dotenv_and_uses_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Empty shell var shadows `.env` and falls back to default (Compose `${VAR:-default}`)."""
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked[0] == 8000
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_load_dotenv_edge_cases(doctor: ModuleType, tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(
+        (
+            "\ufeffOTHOR_APP_PORT=8080\r\n"
+            "OTHOR_APP_PORT = 8081\r\n"
+            'export OTHOR_ERP_DB_PORT="3310" # comment\r\n'
+            "export_unrelated=keep\r\n"
+            'ESCAPED="a\\"b\\\\c"\r\n'
+            'UNTERMINATED="8090\r\n'
+            "EMPTY_VAL=\r\n"
+            "COMMENT_ONLY=# ignored\r\n"
+            "=missing-key\r\n"
+            "NO_EQUALS_LINE\r\n"
+        ).encode("utf-8")
+    )
+    parsed = doctor.load_dotenv(env_file)
+    assert parsed == {
+        "OTHOR_APP_PORT": "8081",
+        "OTHOR_ERP_DB_PORT": "3310",
+        "export_unrelated": "keep",
+        "ESCAPED": 'a"b\\c',
+        "UNTERMINATED": '"8090',
+        "EMPTY_VAL": "",
+        "COMMENT_ONLY": "",
+    }
+
+
+def test_load_dotenv_missing_or_unreadable_returns_empty(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    assert doctor.load_dotenv(tmp_path / "does-not-exist.env") == {}
+    # Passing a directory triggers IsADirectoryError (OSError) safely even under root in CI
+    assert doctor.load_dotenv(tmp_path) == {}
 
 
 class _Socket:
