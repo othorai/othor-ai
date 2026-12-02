@@ -299,3 +299,55 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_read_env_file_parses_ports(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Comment line\n"
+        "OTHOR_APP_PORT=9090\n"
+        'export OTHOR_MAILPIT_PORT="8090"\n'
+        "OTHOR_SMTP_PORT='1090'\n"
+    )
+    parsed = mod.read_env_file(env_file)
+    assert parsed.get("OTHOR_APP_PORT") == "9090"
+    assert parsed.get("OTHOR_MAILPIT_PORT") == "8090"
+    assert parsed.get("OTHOR_SMTP_PORT") == "1090"
+
+
+def test_env_file_port_overrides_honoured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9090\n")
+
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    results = doctor.checks(env_path=env_file)
+    out = doctor.report(results)
+    assert checked[0] == 9090
+    assert "✓ Port 9090 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_process_env_overrides_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9090\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9999")
+
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    results = doctor.checks(env_path=env_file)
+    out = doctor.report(results)
+    assert checked[0] == 9999
+    assert "✓ Port 9999 (OTHOR_APP_PORT) free for the app" in out

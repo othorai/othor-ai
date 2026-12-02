@@ -10,6 +10,7 @@ Standard library only and no network calls, so it runs before anything is instal
 """
 
 from __future__ import annotations
+from pathlib import Path
 
 import io
 import os
@@ -25,6 +26,32 @@ from dataclasses import dataclass
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
+
+
+def read_env_file(path: Path | str = ".env") -> dict[str, str]:
+    """Parse key=value pairs from a .env file if it exists."""
+    p = Path(path)
+    if not p.is_file():
+        return {}
+    env_vars: dict[str, str] = {}
+    try:
+        content = p.read_text(encoding="utf-8")
+    except OSError:
+        return env_vars
+
+    for line in content.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" in line:
+            key, val = line.split("=", 1)
+            key, val = key.strip(), val.strip()
+            if len(val) >= 2 and ((val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))):
+                val = val[1:-1]
+            env_vars[key] = val
+    return env_vars
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
     ("OTHOR_MAILPIT_PORT", 8026, "the test mailbox"),
@@ -149,8 +176,11 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(var: str, default: int, what: str, taken: set[int], env_vars: dict[str, str] | None = None) -> Result:
+    raw = os.environ.get(var)
+    if raw is None and env_vars:
+        raw = env_vars.get(var)
+    raw = (raw or "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -164,14 +194,15 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(env_path: Path | str = ".env") -> list[Result]:
+    env_vars = read_env_file(env_path)
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, env_vars) for var, default, what in PORTS]
     return results
 
 
