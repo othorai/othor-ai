@@ -53,10 +53,7 @@ def _dotenv_value(raw: str, line_number: int) -> str:
                 if trailing and not trailing.startswith("#"):
                     raise ValueError(f"Invalid .env syntax on line {line_number}.")
                 return raw[1:index]
-            if char == "\\" and not escaped:
-                escaped = True
-            else:
-                escaped = False
+            escaped = char == "\\" and not escaped
         raise ValueError(f"Invalid .env syntax on line {line_number}.")
     return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
 
