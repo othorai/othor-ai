@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -227,6 +228,48 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_dotenv_ports_and_shell_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Path(".env").write_text(
+        "# OTHOR_SMTP_PORT=9003\n"
+        "OTHOR_APP_PORT=9000\n"
+        "export OTHOR_MAILPIT_PORT = '9026' # mailbox\n"
+        'OTHOR_SMTP_PORT="9126"# SMTP\n'
+        "OTHOR_META_DB_PORT = 9442 # metadata\n"
+        "OTHOR_SALES_DW_PORT=9443\n"
+        "OTHOR_SALES_DW_PORT=\n"
+        "OTHOR_ERP_DB_PORT=9307\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    assert doctor.main() == 0
+    assert checked == [9100, 9026, 9126, 9442, 5443, 3307]
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"), [("abc", "isn't a port number"), ("8026", "is set twice")]
+)
+def test_invalid_dotenv_ports(doctor: ModuleType, value: str, problem: str) -> None:
+    Path(".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert problem in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_unreadable_dotenv(doctor: ModuleType) -> None:
+    Path(".env").mkdir()
+    assert "✗ Can't read .env." in lines(doctor)
     assert doctor.main() == 1
 
 

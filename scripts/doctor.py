@@ -5,7 +5,8 @@
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
+per check. Port overrides come from the shell or .env. Every failed check says how to fix it.
+Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,8 +20,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,9 +151,28 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """Read literal port assignments without sourcing or changing the environment."""
+    port_vars = {var for var, _, _ in PORTS}
+    overrides: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        key, separator, value = line.strip().removeprefix("export ").partition("=")
+        key = key.strip()
+        if not separator or key not in port_vars:
+            continue
+        value = value.strip()
+        # A quoted value can be followed immediately by a comment. For unquoted
+        # values Compose requires whitespace before an inline comment.
+        quoted = re.fullmatch(r"""(['"])(.*?)\1\s*(?:#.*)?""", value)
+        overrides[key] = quoted[2] if quoted else re.split(r"\s+#", value, maxsplit=1)[0]
+    return overrides
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], overrides: Mapping[str, str]
+) -> Result:
+    raw = os.environ.get(var, overrides.get(var, "")).strip()
+    if raw and not (re.fullmatch(r"[0-9]{1,5}", raw) and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
@@ -170,8 +191,17 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        overrides = read_port_overrides(Path(".env"))
+    except FileNotFoundError:
+        overrides = {}
+    except (OSError, UnicodeError):
+        results.append(
+            Result(False, "Can't read .env.", "Check that .env is a readable UTF-8 text file.")
+        )
+        return results
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, overrides) for var, default, what in PORTS]
     return results
 
 
