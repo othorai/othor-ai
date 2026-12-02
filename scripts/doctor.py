@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,8 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -164,14 +165,47 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def compose_port_environment() -> dict[str, str] | None:
+    """Use Compose's local interpolation rules, including shell-over-file precedence."""
+    out = run(["docker", "compose", "config", "--environment"])
+    if not out or out.returncode != 0:
+        return None
+    port_vars = {var for var, _, _ in PORTS}
+    overrides = {}
+    for line in out.stdout.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key in port_vars:
+            overrides[key] = value
+    return overrides
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
-    results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
+    compose = check_compose()
+    results = [r for r in (check_windows(kind), check_docker(kind), compose) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    environment: Mapping[str, str] = os.environ
+    if Path(".env").exists() or os.environ.get("COMPOSE_ENV_FILES"):
+        if not compose or not compose.ok:
+            return results
+        resolved = compose_port_environment()
+        if resolved is None:
+            results.append(
+                Result(
+                    False,
+                    "Docker Compose could not resolve port overrides.",
+                    "Run docker compose config --quiet and fix the reported configuration error.",
+                )
+            )
+            return results
+        environment = resolved
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, environment.get(var, ""))
+        for var, default, what in PORTS
+    ]
     return results
 
 
