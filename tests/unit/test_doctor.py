@@ -230,6 +230,89 @@ def test_bad_overrides(
     assert doctor.main() == 1
 
 
+def test_env_file_reads_all_six_port_overrides(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    values = ["9000", "8126", "1126", "5542", "5543", "4307"]
+    env_file = tmp_path / ".env"
+    entries = (f"{var}={value}" for (var, _, _), value in zip(doctor.PORTS, values, strict=True))
+    env_file.write_text(
+        "\n".join(entries),
+        encoding="utf-8",
+    )
+
+    doctor.load_env_file(env_file)
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked == [int(value) for value in values]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_environment_wins_over_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\nOTHOR_MAILPIT_PORT=8127\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+
+    doctor.load_env_file(env_file)
+
+    assert doctor.os.environ["OTHOR_APP_PORT"] == "9002"
+    assert doctor.os.environ["OTHOR_MAILPIT_PORT"] == "8127"
+
+
+def test_env_file_ignores_comments_blank_lines_and_unrelated_keys(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# comment\n\nUNRELATED_SETTING=secret\nOTHOR_APP_PORT=9003 # inline comment\n",
+        encoding="utf-8",
+    )
+
+    doctor.load_env_file(env_file)
+
+    assert doctor.os.environ["OTHOR_APP_PORT"] == "9003"
+    assert "UNRELATED_SETTING" not in doctor.os.environ
+
+
+@pytest.mark.parametrize(
+    ("assignment", "expected"),
+    [
+        ('OTHOR_APP_PORT="9004"', "9004"),
+        ("OTHOR_APP_PORT='9005'", "9005"),
+        ("export OTHOR_APP_PORT = 9006", "9006"),
+        ('OTHOR_APP_PORT="9007 # kept"', "9007 # kept"),
+    ],
+)
+def test_env_file_parses_quotes_and_export(
+    doctor: ModuleType, tmp_path: Path, assignment: str, expected: str
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(assignment + "\n", encoding="utf-8")
+
+    doctor.load_env_file(env_file)
+
+    assert doctor.os.environ["OTHOR_APP_PORT"] == expected
+
+
+def test_missing_env_file_keeps_defaults(doctor: ModuleType, tmp_path: Path) -> None:
+    doctor.load_env_file(tmp_path / "missing.env")
+    assert "OTHOR_APP_PORT" not in doctor.os.environ
+
+
+def test_main_loads_project_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    called: list[Path | None] = []
+    monkeypatch.setattr(doctor, "load_env_file", lambda path=None: called.append(path))
+
+    assert doctor.main() == 0
+    assert called == [None]
+
+
 class _Socket:
     def __init__(self, refuse: bool, bound: list[tuple[str, int]], opts: list[int]) -> None:
         self.refuse, self.bound, self.opts = refuse, bound, opts
