@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,11 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9100\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    assert "✓ Port 9100 (OTHOR_APP_PORT in .env) free for the app" in lines(doctor)
