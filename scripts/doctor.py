@@ -19,10 +19,14 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+# Docker Compose reads the port overrides from here too; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -136,6 +140,33 @@ def check_tool(name: str, fix: str) -> Result:
     return Result(True, f"{name} {found}")
 
 
+def read_dotenv(path: Path) -> dict[str, str]:
+    """KEY=value pairs from a .env file, read the way Docker Compose reads them.
+
+    Skips blank lines, comments and lines without '='; allows `export KEY=value`;
+    strips matching quotes, and a ` # comment` after an unquoted value. A missing or
+    unreadable file gives {}, so the doctor still runs."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        key, sep, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not sep or not key or key.startswith("#"):
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        else:
+            value = re.split(r"\s#", value, maxsplit=1)[0].strip()
+        values[key] = value
+    return values
+
+
 def port_free(port: int) -> bool:
     """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
     Docker does, so a socket still closing after `make down` doesn't count as taken."""
@@ -149,12 +180,25 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: Mapping[str, str] | None = None
+) -> Result:
+    # as in Docker Compose: the shell wins over .env, and .env over the default
     raw = os.environ.get(var, "").strip()
+    source = var
+    if not raw and dotenv:
+        raw = dotenv.get(var, "").strip()
+        source = f"{var} in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        if source == var:
+            return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(
+            False,
+            f"{var}={raw!r} in .env isn't a port number.",
+            f"Edit .env and set {var}=<1-65535>",
+        )
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -171,7 +215,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_dotenv(ENV_FILE)
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
