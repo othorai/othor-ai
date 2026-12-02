@@ -377,6 +377,7 @@ def test_invalid_dotenv_port_fails_validation(
     out = lines(doctor)
 
     assert any("OTHOR_APP_PORT=" in line and "isn't a port number" in line for line in out)
+    assert any("Set OTHOR_APP_PORT=<1-65535> in .env." in line for line in out)
     assert "All good. Run make demo." not in out
 
 
@@ -390,6 +391,7 @@ def test_duplicate_ports_from_dotenv_are_reported(
     out = lines(doctor)
 
     assert any("Port 9000 (OTHOR_MAILPIT_PORT from .env) is set twice." in line for line in out)
+    assert any("Give OTHOR_MAILPIT_PORT a unique port in .env." in line for line in out)
 
 
 def test_malformed_dotenv_stops_port_checks_without_printing_values(
