@@ -299,3 +299,45 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_port_override_from_dotenv(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port == 8080)
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+
+    assert result.ok
+    assert "8080" in result.found
+
+
+def test_shell_port_override_takes_precedence_over_dotenv(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "8181")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port == 8181)
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+
+    assert result.ok
+    assert "8181" in result.found
+
+
+def test_invalid_port_in_dotenv_fails(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=invalid\n", encoding="utf-8")
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+
+    assert not result.ok
+    assert "isn't a port number" in result.found
+    assert "OTHOR_APP_PORT" in result.fix
