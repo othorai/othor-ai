@@ -217,12 +217,23 @@ def check_port(
     else:
         raw = dotenv.get(var, "").strip()
         source = f" ({var} from .env)" if raw else ""
+    from_dotenv = var not in os.environ and bool(raw)
     if raw and not (raw.isascii() and raw.isdecimal() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = (
+            f"Set {var}=<1-65535> in .env."
+            if from_dotenv
+            else f"export {var}=<1-65535>"
+        )
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + source
     if port in taken:
-        return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
+        fix = (
+            f"Give {var} a unique port in .env."
+            if from_dotenv
+            else f"Give {var} a port no other variable uses."
+        )
+        return Result(False, f"{label} is set twice.", fix)
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
