@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, no .env."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -227,6 +228,74 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_read_dotenv_reads_settings_like_compose(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "# a comment\n"
+        "\n"
+        "hello\n"
+        "OTHOR_APP_PORT=8080\n"
+        "  OTHOR_SMTP_PORT = 1030  \n"
+        'OTHOR_ERP_DB_PORT="3310"\n'
+        "OTHOR_META_DB_PORT='5450'\n"
+        "DATABASE_URL=postgres://a?x=1\n",
+        encoding="utf-8",
+    )
+    assert doctor.read_dotenv(doctor.ENV_FILE) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_SMTP_PORT": "1030",
+        "OTHOR_ERP_DB_PORT": "3310",
+        "OTHOR_META_DB_PORT": "5450",
+        "DATABASE_URL": "postgres://a?x=1",
+    }
+
+
+def test_read_dotenv_without_a_file_is_empty(doctor: ModuleType) -> None:
+    assert not doctor.ENV_FILE.exists()
+    assert doctor.read_dotenv(doctor.ENV_FILE) == {}
+
+
+def test_overrides_in_dotenv_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text('OTHOR_APP_PORT=8080\nOTHOR_ERP_DB_PORT="3310"\n', encoding="utf-8")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [8080, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 8080 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+@pytest.mark.parametrize(("shell", "port"), [("9000", 9000), ("", 8000)])
+def test_the_shell_wins_over_dotenv_like_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, shell: str, port: int
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    checked: list[int] = []
+
+    def port_free(p: int) -> bool:
+        checked.append(p)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = "\n".join(lines(doctor))
+    assert checked[0] == port
+    assert ".env" not in out
+
+
+def test_bad_override_in_dotenv_says_to_fix_the_file(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='abc' in .env isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT to a port from 1 to 65535 in .env"
     assert doctor.main() == 1
 
 
