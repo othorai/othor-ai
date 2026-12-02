@@ -15,12 +15,14 @@ import io
 import os
 import platform
 import re
+import shlex
 import shutil
 import socket
 import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +35,7 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+PORT_VARIABLES = frozenset(var for var, _, _ in PORTS)
 
 
 @dataclass(frozen=True)
@@ -164,6 +167,34 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def load_env_file(path: Path | None = None) -> None:
+    """Load the six Docker Compose port overrides from the project .env file.
+
+    Existing process environment values win, matching Docker Compose. This intentionally
+    supports simple dotenv assignments, optional ``export``, quotes, and comments; it does
+    not evaluate shell expressions or variable interpolation.
+    """
+    env_file = path if path is not None else Path(__file__).resolve().parents[1] / ".env"
+    try:
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return
+
+    for line in lines:
+        match = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$", line)
+        if not match:
+            continue
+        key, raw_value = match.groups()
+        if key not in PORT_VARIABLES or key in os.environ:
+            continue
+        try:
+            values = shlex.split(raw_value, comments=True, posix=True)
+        except ValueError:
+            continue
+        if len(values) <= 1:
+            os.environ[key] = values[0] if values else ""
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
@@ -191,6 +222,7 @@ def report(results: Sequence[Result]) -> str:
 
 
 def main() -> int:
+    load_env_file()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")  # PowerShell's code page can't print ✓ or ✗
     results = checks()
