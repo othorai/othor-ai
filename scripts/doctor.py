@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,25 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def dotenv_ports(path: Path) -> dict[str, str]:
+    """Read literal port assignments only. Leave unrelated settings out of the report."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+    names = {var for var, _, _ in PORTS}
+    ports: dict[str, str] = {}
+    for line in lines:
+        key, sep, value = line.strip().partition("=")
+        name = key.removeprefix("export ").strip()
+        if sep and name in names:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+            quoted = re.fullmatch(r"""(['"])(.*?)\1\s*(?:#.*)?""", value)
+            ports[name] = quoted[2] if quoted else value
+    return ports
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +189,16 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    try:
+        ports = dotenv_ports(Path(".env"))
+    except (OSError, UnicodeError):
+        results.append(
+            Result(False, "Cannot read .env.", "Check that .env is readable UTF-8 text.")
+        )
+        return results
+    for var, default, what in PORTS:
+        raw = os.environ.get(var, ports.get(var, "")).strip()
+        results.append(check_port(var, default, what, taken, raw))
     return results
 
 
