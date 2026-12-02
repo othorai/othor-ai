@@ -216,6 +216,50 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9001\n"
+        "OTHOR_ERP_DB_PORT='3311'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines_out = lines(doctor)
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in lines_out
+
+
+def test_shell_environment_overrides_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+    assert checked[0] == 9002
+
+
+def test_missing_dotenv_uses_default_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", tmp_path / ".env")
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
 
 
 @pytest.mark.parametrize(
