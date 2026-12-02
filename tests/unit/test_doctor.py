@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and
+    no .env yet (a checkout's own .env never leaks in)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,112 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def checked_ports(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> tuple[list[int], str]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(mod, "port_free", port_free)
+    out = "\n".join(lines(mod))
+    return checked, out
+
+
+def test_env_file_overrides_are_checked(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_ENV=dev\nOTHOR_APP_PORT=8080\nOTHOR_SMTP_PORT=1030\n")
+    checked, out = checked_ports(doctor, monkeypatch)
+    assert checked == [8080, 8026, 1030, 5442, 5443, 3307]
+    assert "✓ Port 8080 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+@pytest.mark.parametrize("text", [None, "", "\n# nothing set yet\n\n"])
+def test_no_env_file_or_an_empty_one_keeps_the_defaults(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, text: str | None
+) -> None:
+    if text is not None:
+        doctor.ENV_FILE.write_text(text)
+    checked, _ = checked_ports(doctor, monkeypatch)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_the_shell_wins_over_env_file(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\nOTHOR_MAILPIT_PORT=8030\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")  # set but empty: Compose's :- gives the default
+    checked, out = checked_ports(doctor, monkeypatch)
+    assert checked[:2] == [9000, 8026]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+@pytest.mark.parametrize("value", ["80a0", "70000", "0", "${APP_PORT}"])
+def test_a_bad_port_in_env_file_points_at_env_file(doctor: ModuleType, value: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n")
+    out = lines(doctor)
+    i = out.index(f"✗ OTHOR_APP_PORT='{value}' in .env isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT=<1-65535> in .env"
+    assert doctor.main() == 1
+
+
+def test_a_port_in_env_file_can_clash_with_another(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=5442\n")
+    out = "\n".join(lines(doctor))
+    assert "✗ Port 5442 is set twice." in out
+
+
+@pytest.mark.parametrize(
+    ("line", "value"),
+    [
+        ("OTHOR_APP_PORT=8080", "8080"),
+        ("  OTHOR_APP_PORT  =  8080  ", "8080"),
+        ('OTHOR_APP_PORT="8080"', "8080"),
+        ("OTHOR_APP_PORT='8080'", "8080"),
+        ('OTHOR_APP_PORT="8080"  # the app', "8080"),
+        ("OTHOR_APP_PORT=8080  # the app", "8080"),
+        ("OTHOR_APP_PORT=8080#no-space", "8080#no-space"),
+        ("export OTHOR_APP_PORT=8080", "8080"),
+        ("OTHOR_APP_PORT: 8080", "8080"),
+        ("OTHOR_APP_PORT=", ""),
+    ],
+)
+def test_env_file_lines(tmp_path: Path, line: str, value: str) -> None:
+    env = tmp_path / ".env"
+    env.write_text(f"# comment\n\n{line}\n")
+    assert _doctor().read_env_file(env) == {"OTHOR_APP_PORT": value}
+
+
+def test_env_file_skips_comments_and_keeps_the_last_value(tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        "#OTHOR_APP_PORT=1111\n"
+        "not an assignment\n"
+        "OTHOR_SMTP_URL=smtp://localhost:1026       # inbox at http://localhost:8026\n"
+        "OTHOR_APP_PORT=8080\n"
+        "OTHOR_APP_PORT=8081\n"
+    )
+    assert _doctor().read_env_file(env) == {
+        "OTHOR_SMTP_URL": "smtp://localhost:1026",
+        "OTHOR_APP_PORT": "8081",
+    }
+
+
+def test_the_env_example_parses_and_sets_no_port() -> None:
+    mod = _doctor()
+    values = mod.read_env_file(ROOT / ".env.example")
+    assert values["OTHOR_SECRET_KEY"] == "change-me"
+    assert not any(var in values for var, _, _ in mod.PORTS)
+
+
+def test_env_file_sits_next_to_the_compose_file() -> None:
+    assert _doctor().ENV_FILE == ROOT / ".env"
+    assert (ROOT / "docker-compose.yml").exists()
 
 
 class _Socket:
