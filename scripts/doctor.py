@@ -5,7 +5,8 @@
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
+per check. Port overrides come from the shell environment first, then the project's `.env`.
+Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -21,6 +22,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +35,9 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# the project's .env, where `make dev` looks for the same overrides; the shell wins over it
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
 @dataclass(frozen=True)
@@ -149,8 +154,36 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def env_file_ports(path: Path | None = None) -> dict[str, str]:
+    """The port overrides in the project's `.env`, keyed by variable; `check_port` still
+    prefers the shell over these. Standard library only and no Docker: a missing file,
+    blank lines, comments and whitespace are all fine. Only the six port keys are kept, so
+    no other value in the file — a secret among them — is ever read into the report."""
+    wanted = {var for var, _, _ in PORTS}
+    try:
+        text = (ENV_FILE if path is None else path).read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    ports: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if key not in wanted:
+            continue
+        value = re.split(r"\s+#", value, maxsplit=1)[0].strip()  # an inline comment
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1].strip()
+        ports[key] = value
+    return ports
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], in_file: str = "") -> Result:
+    raw = os.environ.get(var, "").strip() or in_file.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +203,12 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    from_file = env_file_ports()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, from_file.get(var, ""))
+        for var, default, what in PORTS
+    ]
     return results
 
 
