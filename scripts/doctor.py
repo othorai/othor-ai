@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,73 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# Project root (scripts/doctor.py lives in scripts/) and the .env file we read.
+# This is the same project-root .env that Docker Compose reads for `make dev` /
+# `make demo` (the Makefile runs `docker compose` from this directory).
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
+
+
+def load_env_file(path: Path) -> dict[str, str]:
+    """Parse a .env file the way Docker Compose does (a small, stdlib-only subset).
+
+    Supported: blank lines, `#` comments, `KEY=value`, an optional `export ` prefix,
+    surrounding whitespace, matching single or double quotes around the value, and an
+    inline ` # comment` after an unquoted value. A `#` inside quotes is kept as part
+    of the value. Lines without `=` are skipped (malformed).
+    Not supported: `${VAR}` interpolation, multi-line values, nested quotes.
+    Returns {} when the file is missing.
+    """
+    if not path.is_file():
+        return {}
+    env: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :]
+        # cut an inline comment that is not inside quotes
+        if "#" in line:
+            in_single = in_double = False
+            cut: int | None = None
+            for i, ch in enumerate(line):
+                if ch == "'" and not in_double:
+                    in_single = not in_single
+                elif ch == '"' and not in_single:
+                    in_double = not in_double
+                elif ch == "#" and not in_single and not in_double:
+                    cut = i
+                    break
+            if cut is not None:
+                line = line[:cut]
+        if "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if not key:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        env[key] = value
+    return env
+
+
+def resolve_port(var: str, default: int, env: dict[str, str]) -> tuple[int, str]:
+    """Resolve one port. Precedence: shell environment > .env > default.
+
+    Matches Docker Compose: a variable already set in the shell wins over .env.
+    An empty .env value is treated as unset (falls back to default).
+    Returns (port, source) where source is "environment", ".env" or "default".
+    """
+    raw = os.environ.get(var, "")
+    if raw.strip():
+        return int(raw.strip()), "environment"
+    if var in env and env[var].strip():
+        return int(env[var].strip()), ".env"
+    return default, "default"
 
 
 @dataclass(frozen=True)
@@ -149,12 +217,21 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def check_port(var: str, default: int, what: str, env: dict[str, str], taken: set[int]) -> Result:
     raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    if raw:
+        if not (raw.isdigit() and 1 <= int(raw) <= 65535):
+            return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+    elif var in env:
+        value = env[var].strip()
+        if value and not (value.isdigit() and 1 <= int(value) <= 65535):
+            return Result(False, f"{var}={value!r} isn't a port number.", f"export {var}=<1-65535>")
+    port, source = resolve_port(var, default, env)
+    label = f"Port {port}"
+    if source == "environment":
+        label += f" ({var})"
+    elif source == ".env":
+        label += f" ({var} from .env)"
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -170,8 +247,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    env = load_env_file(ENV_FILE)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, env, taken) for var, default, what in PORTS]
     return results
 
 
