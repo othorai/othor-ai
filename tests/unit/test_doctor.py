@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # missing until a test writes it
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -228,6 +229,107 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def write_env(doctor: ModuleType, text: str) -> None:
+    doctor.ENV_FILE.write_text(text, encoding="utf-8")  # type: ignore[attr-defined]
+
+
+def checked_ports(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Run every port check and record the ports it probed, in order."""
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    doctor.checks()
+    return checked
+
+
+def test_ports_come_from_the_env_file(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_env(
+        doctor,
+        "# the six host ports\n"
+        "OTHOR_APP_PORT=9100\n"
+        "OTHOR_MAILPIT_PORT=8036\n"
+        "OTHOR_SMTP_PORT=1036\n"
+        "OTHOR_META_DB_PORT=5452\n"
+        "OTHOR_SALES_DW_PORT=5443\n"
+        "OTHOR_ERP_DB_PORT=3310\n",
+    )
+    out = lines(doctor)
+    assert checked_ports(doctor, monkeypatch) == [9100, 8036, 1036, 5452, 5443, 3310]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_shell_environment_beats_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9100\nOTHOR_ERP_DB_PORT=3310\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")
+    assert checked_ports(doctor, monkeypatch) == [9200, 8026, 1026, 5442, 5443, 3310]
+    out = lines(doctor)
+    assert "✓ Port 9200 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_missing_env_file_keeps_the_defaults(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert not doctor.ENV_FILE.exists()  # type: ignore[attr-defined]
+    assert checked_ports(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3307]
+    out = lines(doctor)
+    assert "✓ Port 8000 free for the app" in out
+    assert not any("(OTHOR_" in line for line in out)  # nothing was overridden
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "70000", "-1", "8000.5"])
+def test_invalid_port_in_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    write_env(doctor, f"OTHOR_APP_PORT={value}\n")
+    out = "\n".join(lines(doctor))
+    assert f"✗ OTHOR_APP_PORT={value!r} isn't a port number." in out
+    assert "    export OTHOR_APP_PORT=<1-65535>" in out
+    assert doctor.main() == 1
+
+
+def test_env_file_comments_blanks_and_whitespace(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(
+        doctor,
+        "\n"
+        "# Othor AI — copy to .env\n"
+        "   # an indented comment\n"
+        "\n"
+        "  OTHOR_APP_PORT = 9100   # the app\n"
+        "\texport OTHOR_SMTP_PORT=1036\n"
+        "OTHOR_META_DB_PORT='5452'\n"
+        'OTHOR_SALES_DW_PORT="5453"\n'
+        "OTHOR_UNRELATED_PORT=1234\n"
+        "not a port line\n"
+        "\n",
+    )
+    assert checked_ports(doctor, monkeypatch) == [9100, 8026, 1036, 5452, 5453, 3307]
+    assert lines(doctor)[-1] == "All good. Run make demo."
+
+
+def test_env_file_secrets_are_never_printed(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(
+        doctor,
+        "OTHOR_SECRET_KEY=super-secret-value\n"
+        "OTHOR_MODEL_API_KEY=sk-please-do-not-print\n"
+        "OTHOR_APP_PORT=9100\n",
+    )
+    out = "\n".join(lines(doctor))
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "super-secret-value" not in out
+    assert "sk-please-do-not-print" not in out
 
 
 class _Socket:
