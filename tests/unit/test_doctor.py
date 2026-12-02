@@ -299,3 +299,139 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+OVERRIDE_VARS = (
+    "OTHOR_APP_PORT",
+    "OTHOR_MAILPIT_PORT",
+    "OTHOR_SMTP_PORT",
+    "OTHOR_META_DB_PORT",
+    "OTHOR_SALES_DW_PORT",
+    "OTHOR_ERP_DB_PORT",
+)
+
+
+@pytest.fixture(autouse=True)
+def no_real_env_file(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Keep a developer's own .env, and their shell, out of every test."""
+    monkeypatch.setattr(doctor, "ENV_FILE", str(tmp_path / "missing.env"))
+    for var in OVERRIDE_VARS:
+        monkeypatch.delenv(var, raising=False)
+
+
+def write_env(tmp_path: Path, text: str) -> str:
+    path = tmp_path / ".env"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_env_file_is_read_like_compose(doctor: ModuleType, tmp_path: Path) -> None:
+    path = write_env(
+        tmp_path,
+        "# ports\n"
+        "\n"
+        "OTHOR_APP_PORT=8080\n"
+        'OTHOR_SMTP_PORT="2525"\n'
+        "OTHOR_MAILPIT_PORT='8027' # mail catcher\n"
+        "OTHOR_META_DB_PORT=5500 # my own db\n"
+        "OTHOR_ERP_DB_PORT: 3400\n"
+        "  OTHOR_SALES_DW_PORT = 5600  \n",
+    )
+    assert doctor.read_env_file(path) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_SMTP_PORT": "2525",
+        "OTHOR_MAILPIT_PORT": "8027",
+        "OTHOR_META_DB_PORT": "5500",
+        "OTHOR_ERP_DB_PORT": "3400",
+        "OTHOR_SALES_DW_PORT": "5600",
+    }
+
+
+def test_env_file_hash_without_a_space_is_part_of_the_value(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    path = write_env(tmp_path, "OTHOR_APP_PORT=80# not a comment\nOTHOR_SMTP_PORT=#x\n")
+    assert doctor.read_env_file(path) == {
+        "OTHOR_APP_PORT": "80# not a comment",
+        "OTHOR_SMTP_PORT": "#x",
+    }
+
+
+def test_env_file_skips_lines_it_cannot_use(doctor: ModuleType, tmp_path: Path) -> None:
+    path = write_env(tmp_path, "just some words\n=8080\nGOOD=1\n")
+    assert doctor.read_env_file(path) == {"GOOD": "1"}
+
+
+def test_missing_env_file_gives_nothing(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.read_env_file(str(tmp_path / "nope.env")) == {}
+
+
+def test_env_file_with_windows_line_endings_and_bom(doctor: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / ".env"
+    path.write_bytes(b"\xef\xbb\xbfOTHOR_APP_PORT=8080\r\nOTHOR_SMTP_PORT=2525\r\n")
+    assert doctor.read_env_file(str(path)) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_SMTP_PORT": "2525",
+    }
+
+
+def test_port_from_env_file_is_the_one_checked(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", write_env(tmp_path, "OTHOR_APP_PORT=8080\n"))
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8080)
+    result = doctor.check_port(
+        "OTHOR_APP_PORT", 8000, "the web app", set(), doctor.env_with_dotenv()
+    )
+    assert not result.ok
+    assert "8080 (OTHOR_APP_PORT)" in result.found
+    assert "OTHOR_APP_PORT=" in result.fix
+
+
+def test_free_port_from_env_file_passes(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", write_env(tmp_path, "OTHOR_APP_PORT=8080\n"))
+    monkeypatch.setattr(doctor, "port_free", lambda port: port == 8080)
+    result = doctor.check_port(
+        "OTHOR_APP_PORT", 8000, "the web app", set(), doctor.env_with_dotenv()
+    )
+    assert result.ok
+    assert "8080" in result.found
+
+
+def test_shell_wins_over_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        doctor, "ENV_FILE", write_env(tmp_path, "OTHOR_APP_PORT=8080\nOTHOR_SMTP_PORT=2525\n")
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")
+    env = doctor.env_with_dotenv()
+    assert env["OTHOR_APP_PORT"] == "9090"
+    assert env["OTHOR_SMTP_PORT"] == "2525"
+
+
+def test_bad_port_in_env_file_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", write_env(tmp_path, "OTHOR_APP_PORT=abc\n"))
+    result = doctor.check_port(
+        "OTHOR_APP_PORT", 8000, "the web app", set(), doctor.env_with_dotenv()
+    )
+    assert not result.ok
+    assert "isn't a port number" in result.found
+
+
+def test_two_variables_on_one_port_in_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", write_env(tmp_path, "OTHOR_APP_PORT=8026\n"))
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+    env = doctor.env_with_dotenv()
+    taken: set[int] = set()
+    first = doctor.check_port("OTHOR_MAILPIT_PORT", 8026, "the mail catcher", taken, env)
+    second = doctor.check_port("OTHOR_APP_PORT", 8000, "the web app", taken, env)
+    assert first.ok
+    assert not second.ok
+    assert "set twice" in second.found

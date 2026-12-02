@@ -149,8 +149,60 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+# The project's .env, next to docker-compose.yml. Docker Compose reads it too.
+ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+
+
+def _env_value(rest: str) -> str:
+    """The value on a .env line, read the way Docker Compose reads it.
+
+    Quotes are removed, and a `#` after a space starts a comment. `${...}`
+    is not expanded.
+    """
+    value = rest.strip()
+    if value[:1] in ('"', "'"):
+        end = value.find(value[0], 1)
+        # Anything after the closing quote is an inline comment.
+        return value[1:end] if end != -1 else value
+    for i in range(1, len(rest)):
+        if rest[i] == "#" and rest[i - 1].isspace():
+            return rest[:i].strip()
+    return value
+
+
+def read_env_file(path: str) -> dict[str, str]:
+    """KEY=VALUE pairs from a .env file; an empty dict if it can't be read."""
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in lines:
+        text = raw_line.strip()
+        if not text or text.startswith("#"):
+            continue
+        cut = min((i for i in (text.find("="), text.find(":")) if i != -1), default=-1)
+        key = text[:cut].strip()
+        if cut < 1 or not key or " " in key:
+            continue
+        values[key] = _env_value(text[cut + 1 :])
+    return values
+
+
+def env_with_dotenv() -> dict[str, str]:
+    """The settings as Docker Compose sees them: the shell wins over .env."""
+    return {**read_env_file(ENV_FILE), **os.environ}
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env: dict[str, str] | None = None,
+) -> Result:
+    raw = (os.environ if env is None else env).get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +223,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env = env_with_dotenv()
+    results += [check_port(var, default, what, taken, env) for var, default, what in PORTS]
     return results
 
 
