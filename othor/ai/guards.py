@@ -18,7 +18,9 @@ from typing import Any
 from othor.core.numerals import _NUM as _NUM
 from othor.core.numerals import _WORD as _WORD
 from othor.core.numerals import _word_numbers as _word_numbers
+from othor.core.numerals import coefficients_from_scale as coefficients_from_scale
 from othor.core.numerals import numerals as numerals
+from othor.core.numerals import units_grounded as units_grounded
 
 _FORBIDDEN_KEYS = {"password", "secret", "token", "access_token", "refresh_token", "rows", "values"}
 
@@ -50,8 +52,15 @@ def allowed_numerals(inputs: Any) -> set[str]:
 
 def numbers_grounded(output: str, inputs: Any) -> bool:
     """Every numeral in the output appears in the input JSON (an input date's day, month and
-    year count in any display form)."""
-    return numerals(output) <= allowed_numerals(inputs)
+    year count in any display form), and a scale word is that number's own scale. "2 L" does
+    not allow "2 crore", and a bare 5 does not allow "5 million"."""
+    text = json.dumps(inputs, ensure_ascii=False, default=str)
+    allowed = numerals(text) | _date_numerals(text)
+    if not units_grounded(output, text):
+        return False
+    # "2 lakh" still contributes the coefficient 2. That 2 is allowed when the input
+    # holds 200000, which is the same amount, as well as when it holds 2 itself.
+    return numerals(output) - coefficients_from_scale(output, allowed) <= allowed
 
 
 def check_input(inputs: Any, personal_names: Iterable[str] = ()) -> None:

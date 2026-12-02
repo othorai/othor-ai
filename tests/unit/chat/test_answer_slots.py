@@ -107,3 +107,13 @@ def test_problems_names_each_rule() -> None:
     assert problems("3 suppressed.", s) == ["digit"]
     assert problems("Three suppressed.", s) == ["number-word"]
     assert problems("One of them was suppressed.", s) == []  # "one" alone isn't a figure
+
+
+def test_a_scale_the_model_adds_to_a_slot_drops_the_sentence() -> None:
+    s = Slots()
+    s.new("₹2 L", "Open orders: ₹2 L")
+    assert problems("{n1} still open.", s) == []
+    assert problems("{n1} crore still open.", s) == ["unit"]
+    bare = Slots()
+    bare.new("5", "Orders: 5")
+    assert problems("{n1} million orders.", bare) == ["unit"]
