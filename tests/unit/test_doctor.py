@@ -153,6 +153,32 @@ def test_wsl1_is_caught_with_the_readme_fix(
     ]
 
 
+def test_daemon_fix_on_linux_without_systemd(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A container or CI image: `systemctl` may be on disk, but PID 1 isn't systemd."""
+    monkeypatch.setattr(doctor, "OS", "linux")
+    monkeypatch.setattr(doctor.os.path, "exists", lambda path: False)
+    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
+    out = lines(doctor)
+    assert out[0] == "✗ Docker is installed but its daemon isn't answering."
+    assert out[1] == "    No systemd here (common in containers and CI). Start the daemon directly:"
+    assert out[2] == "    sudo dockerd &"
+
+
+def test_daemon_fix_on_linux_with_systemd(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "OS", "linux")
+    monkeypatch.setattr(doctor.os.path, "exists", lambda path: True)
+    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
+    out = lines(doctor)
+    assert out[:2] == [
+        "✗ Docker is installed but its daemon isn't answering.",
+        "    sudo systemctl start docker",
+    ]
+
+
 def test_wsl2_passes_and_daemon_fix_names_wsl_integration(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
