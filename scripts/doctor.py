@@ -86,6 +86,12 @@ def check_windows(kind: str) -> Result | None:
     return None  # Linux or macOS: nothing to check
 
 
+def has_systemd() -> bool:
+    """False in most containers and CI images (and a few minimal VMs): `systemctl` is often
+    still on disk there, but PID 1 isn't systemd, so `systemctl start` can't reach it."""
+    return os.path.exists("/run/systemd/system")
+
+
 def check_docker(kind: str) -> Result:
     if shutil.which("docker") is None:
         fix = (
@@ -108,8 +114,13 @@ def check_docker(kind: str) -> Result:
             fix = (
                 "Start Docker Desktop, wait for it to say it's running, then run make doctor again."
             )
-        else:
+        elif has_systemd():
             fix = "sudo systemctl start docker"
+        else:
+            fix = (
+                "No systemd here (common in containers and CI). Start the daemon directly:\n"
+                "sudo dockerd &"
+            )
         return Result(False, "Docker is installed but its daemon isn't answering.", fix)
     return Result(True, f"Docker {version_in(server.group(1))} · daemon answering")
 
