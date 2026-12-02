@@ -323,7 +323,10 @@ def test_docker_permission_denied(doctor: ModuleType, monkeypatch: pytest.Monkey
 
 
 def test_unwritable_data_dir_is_reported(
-    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -333,3 +336,30 @@ def test_unwritable_data_dir_is_reported(
     out = capsys.readouterr().out
     assert "✗ Directory 'data' is not writable" in out
     assert 'sudo chown -R "$USER:$USER" data' in out
+
+
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        '# comment\nOTHOR_APP_PORT=9100\nexport OTHOR_ERP_DB_PORT="3312"\n',
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked == [9100, 8026, 1026, 5442, 5443, 3312]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_env_var_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9100\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    doctor.checks()
+    assert checked[0] == 9200

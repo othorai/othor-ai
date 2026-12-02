@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -156,6 +157,36 @@ def port_free(port: int) -> bool:
     return True
 
 
+def _load_dotenv(path: Path = Path(".env")) -> dict[str, str]:
+    """Parse simple KEY=VALUE overrides from a .env file using standard library only."""
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        if key:
+            values[key] = val
+    return values
+
+
+def _apply_dotenv_port_overrides(path: Path = Path(".env")) -> None:
+    dotenv_vals = _load_dotenv(path)
+    for var, _, _ in PORTS:
+        if var not in os.environ and var in dotenv_vals:
+            os.environ[var] = dotenv_vals[var]
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     raw = os.environ.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
@@ -190,6 +221,7 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    _apply_dotenv_port_overrides()
     taken: set[int] = set()
     results += [check_port(var, default, what, taken) for var, default, what in PORTS]
     data_check = check_data_dir()
