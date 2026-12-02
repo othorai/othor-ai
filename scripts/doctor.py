@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -97,8 +98,15 @@ def check_docker(kind: str) -> Result:
         return Result(False, "Docker isn't installed.", fix)
     out = run(["docker", "version"])
     text = out.stdout if out else ""
+    combined = f"{text}\n{out.stderr or ''}" if out else ""
     server = re.search(r"^Server:.*?^\s*Version:\s*(\S+)", text, re.MULTILINE | re.DOTALL)
     if not out or out.returncode != 0 or not server:
+        if "permission denied" in combined.lower():
+            return Result(
+                False,
+                "Docker daemon refused permission (not in the docker group).",
+                "sudo usermod -aG docker $USER && newgrp docker",
+            )
         if kind.startswith("wsl"):
             fix = (
                 "Start Docker Desktop and turn on WSL integration for this distribution\n"
@@ -149,6 +157,36 @@ def port_free(port: int) -> bool:
     return True
 
 
+def _load_dotenv(path: Path = Path(".env")) -> dict[str, str]:
+    """Parse simple KEY=VALUE overrides from a .env file using standard library only."""
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        if key:
+            values[key] = val
+    return values
+
+
+def _apply_dotenv_port_overrides(path: Path = Path(".env")) -> None:
+    dotenv_vals = _load_dotenv(path)
+    for var, _, _ in PORTS:
+        if var not in os.environ and var in dotenv_vals:
+            os.environ[var] = dotenv_vals[var]
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     raw = os.environ.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
@@ -164,14 +202,31 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def check_data_dir() -> Result | None:
+    data_dir = Path("data") if "Path" in globals() else __import__("pathlib").Path("data")
+    if not data_dir.exists():
+        return None
+    if not os.access(data_dir, os.W_OK):
+        return Result(
+            False,
+            f"Directory '{data_dir}' is not writable by {os.environ.get('USER', 'current user')}.",
+            f'sudo chown -R "$USER:$USER" {data_dir}',
+        )
+    return Result(True, f"Directory '{data_dir}' is writable")
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    _apply_dotenv_port_overrides()
     taken: set[int] = set()
     results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    data_check = check_data_dir()
+    if data_check is not None:
+        results.append(data_check)
     return results
 
 
