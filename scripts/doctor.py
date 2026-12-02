@@ -219,11 +219,7 @@ def check_port(
         source = f" ({var} from .env)" if raw else ""
     from_dotenv = var not in os.environ and bool(raw)
     if raw and not (raw.isascii() and raw.isdecimal() and 1 <= int(raw) <= 65535):
-        fix = (
-            f"Set {var}=<1-65535> in .env."
-            if from_dotenv
-            else f"export {var}=<1-65535>"
-        )
+        fix = f"Set {var}=<1-65535> in .env." if from_dotenv else f"export {var}=<1-65535>"
         return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + source
