@@ -177,7 +177,8 @@ def parse_env(text: str) -> dict[str, str]:
 
 
 def _env_value(raw: str) -> str:
-    if raw[:1] in "\"'":
+    # `"" in "'"` is True in Python, so an empty `KEY=` must not be treated as a quote.
+    if raw and raw[0] in "\"'":
         quote = raw[0]
         end = raw.find(quote, 1)
         if end != -1:

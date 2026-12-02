@@ -251,6 +251,23 @@ not a line
     assert "not" not in parsed
 
 
+def test_parse_env_keeps_empty_values(doctor: ModuleType) -> None:
+    """`.env.example` has `KEY=` lines. An empty value is not a quote."""
+    parsed = doctor.parse_env("OTHOR_APP_PORT=\nOTHOR_MAILPIT_PORT=\"\"\nOTHOR_SECRET_KEY=\n")
+    assert parsed["OTHOR_APP_PORT"] == ""
+    assert parsed["OTHOR_MAILPIT_PORT"] == ""
+    assert parsed["OTHOR_SECRET_KEY"] == ""
+
+
+def test_an_env_file_with_empty_keys_does_not_crash(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_POSTMARK_TOKEN=\nOTHOR_MODEL_API_KEY=\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "dotenv_path", lambda: env_file)
+    assert doctor.main() == 0
+
+
 def test_dotenv_file_sets_ports_when_the_shell_does_not(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
