@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from othor.ai.guards import _word_numbers, numbers_grounded
+from othor.core.numerals import units_grounded
 
 SLOT = re.compile(r"\{n(\d+)\}")
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
@@ -101,9 +102,9 @@ def used(text: str) -> set[str]:
 def problems(sentence: str, slots: Slots, allowed: str = "") -> list[str]:
     """Why one sentence of the model's can't be shown ([] = it can): a slot it wasn't given, a
     digit outside a slot (one the owner typed in `allowed` excepted), a number in words that
-    `allowed` doesn't have (#118)."""
+    `allowed` doesn't have (#118), or a scale the figure doesn't wear ("{n1} crore" on a lakh)."""
     out: list[str] = []
-    _, unknown = slots.fill(sentence)
+    filled, unknown = slots.fill(sentence)
     if unknown:
         out.append("unknown-slot")
     bare = SLOT.sub(" ", sentence)
@@ -115,6 +116,9 @@ def problems(sentence: str, slots: Slots, allowed: str = "") -> list[str]:
             break
     if _word_numbers(bare) - _word_numbers(allowed):
         out.append("number-word")
+    source = "\n".join(part for part in (allowed, *slots.values.values()) if part)
+    if not units_grounded(filled, source):
+        out.append("unit")
     return out
 
 
