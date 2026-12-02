@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,147 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_ports_are_read_with_compose_syntax(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        """
+# Host ports can be exported, quoted, or use Compose's colon delimiter.
+export OTHOR_APP_PORT="9000" # app
+OTHOR_MAILPIT_PORT: 8127
+OTHOR_SMTP_PORT='1027'
+OTHOR_META_DB_PORT=5542 # metadata
+OTHOR_SALES_DW_PORT=5543
+OTHOR_ERP_DB_PORT=4307
+OTHOR_SECRET_KEY=do-not-print-this
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked == [9000, 8127, 1027, 5542, 5543, 4307]
+    assert "✓ Port 9000 (OTHOR_APP_PORT from .env) free for the app" in out
+    assert "✓ Port 8127 (OTHOR_MAILPIT_PORT from .env) free for the test mailbox" in out
+    assert not any("do-not-print-this" in line for line in out)
+
+
+def test_shell_values_win_and_empty_shell_values_use_compose_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=8127\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked == [9100, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+def test_empty_dotenv_value_uses_the_compose_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked[0] == 8000
+    assert "✓ Port 8000 free for the app" in out
+
+
+@pytest.mark.parametrize("value", ["0", "65536", "١٢٣", "not-a-port"])
+def test_invalid_dotenv_port_fails_validation(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, value: str
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = lines(doctor)
+
+    assert any("OTHOR_APP_PORT=" in line and "isn't a port number" in line for line in out)
+    assert "All good. Run make demo." not in out
+
+
+def test_duplicate_ports_from_dotenv_are_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = lines(doctor)
+
+    assert any("Port 9000 (OTHOR_MAILPIT_PORT from .env) is set twice." in line for line in out)
+
+
+def test_malformed_dotenv_stops_port_checks_without_printing_values(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT='9000\nOTHOR_SECRET_KEY=private-value\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    def unexpected_socket_check(port: int) -> bool:
+        raise AssertionError(f"port check should not run for malformed .env: {port}")
+
+    monkeypatch.setattr(doctor, "port_free", unexpected_socket_check)
+    out = lines(doctor)
+
+    assert any("The project .env file is invalid." in line for line in out)
+    assert any("Invalid .env syntax on line 1." in line for line in out)
+    assert "private-value" not in "\n".join(out)
+    assert "All good. Run make demo." not in out
+
+
+def test_unreadable_dotenv_fails_closed(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A directory at the .env path produces the same OSError path as an unreadable file.
+    monkeypatch.setattr(doctor, "ENV_FILE", tmp_path)
+
+    def unexpected_socket_check(port: int) -> bool:
+        raise AssertionError(f"port check should not run for unreadable .env: {port}")
+
+    monkeypatch.setattr(doctor, "port_free", unexpected_socket_check)
+    out = lines(doctor)
+
+    assert any("The project .env file is invalid." in line for line in out)
+    assert any("could not be read" in line for line in out)
+
+
+def test_bare_dotenv_variable_uses_compose_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked[0] == 8000
+    assert "✓ Port 8000 free for the app" in out

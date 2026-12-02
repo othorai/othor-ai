@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,65 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# Compose reads the project .env file as well as the shell environment.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+PORT_VARIABLES = frozenset(var for var, _, _ in PORTS)
+
+
+def _dotenv_value(raw: str, line_number: int) -> str:
+    """Read one Compose-style dotenv value without exposing it in parse errors."""
+    raw = raw.strip()
+    if raw.startswith(('"', "'")):
+        quote = raw[0]
+        escaped = False
+        for index in range(1, len(raw)):
+            char = raw[index]
+            if char == quote and not escaped:
+                trailing = raw[index + 1 :].strip()
+                if trailing and not trailing.startswith("#"):
+                    raise ValueError(f"Invalid .env syntax on line {line_number}.")
+                return raw[1:index]
+            if char == "\\" and not escaped:
+                escaped = True
+            else:
+                escaped = False
+        raise ValueError(f"Invalid .env syntax on line {line_number}.")
+    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+
+
+def parse_dotenv(text: str) -> dict[str, str]:
+    """Parse the dotenv syntax needed for Compose port interpolation."""
+    values: dict[str, str] = {}
+    for line_number, raw_line in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)(?:\s*(?:=|:)\s*(.*))?", line)
+        if not match:
+            raise ValueError(f"Invalid .env syntax on line {line_number}.")
+        name, raw_value = match.groups()
+        raw_value = raw_value or ""
+        value = _dotenv_value(raw_value, line_number)
+        if name in PORT_VARIABLES:
+            values[name] = value
+    return values
+
+
+def read_dotenv() -> tuple[dict[str, str], str | None]:
+    """Read the project .env once; a missing file is the normal default case."""
+    try:
+        content = ENV_FILE.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}, None
+    except (OSError, UnicodeError):
+        return {}, ".env could not be read; check its permissions and UTF-8 encoding."
+    try:
+        return parse_dotenv(content), None
+    except ValueError as exc:
+        return {}, str(exc)
 
 
 @dataclass(frozen=True)
@@ -149,12 +209,21 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: Mapping[str, str]
+) -> Result:
+    # A present shell variable wins even when empty: Compose's default operator
+    # then uses the default rather than falling back to the .env value.
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        source = f" ({var})" if raw else ""
+    else:
+        raw = dotenv.get(var, "").strip()
+        source = f" ({var} from .env)" if raw else ""
+    if raw and not (raw.isascii() and raw.isdecimal() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + source
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -165,13 +234,25 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
 
 
 def checks() -> list[Result]:
+    dotenv, dotenv_error = read_dotenv()
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    if dotenv_error:
+        results.append(
+            Result(
+                False,
+                "The project .env file is invalid.",
+                f"{dotenv_error} Fix it and rerun make doctor.",
+            )
+        )
+        return results
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, dotenv) for var, default, what in PORTS
+    ]
     return results
 
 
