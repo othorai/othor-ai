@@ -5,7 +5,9 @@
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
+per check. Every failed check says how to fix it. Exits 0 when everything passes. Port
+overrides resolve as Docker Compose does: the OS environment wins, then the `.env` file
+Compose reads too, then the default.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -21,8 +23,12 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -33,6 +39,7 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+PORT_VARS = frozenset(var for var, _, _ in PORTS)
 
 
 @dataclass(frozen=True)
@@ -149,18 +156,116 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+def read_dotenv(path: Path) -> dict[str, tuple[str, bool]] | Result:
+    """Port overrides from a .env file, parsed like Compose: blank lines and `#` comments
+    skipped, optional `export` prefix, quotes (unclosed quotes fail with the line number),
+    inline `#` comments after whitespace on unquoted values, and a UTF-8 BOM ignored. Only
+    the six port names are kept, so secrets in the file are never stored or printed. A
+    missing file gives {}; an unreadable or undecodable one fails without showing contents."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        return Result(
+            False,
+            "Couldn't open .env.",
+            "Check that .env is a readable file: ls -ld .env",
+        )
+    except UnicodeDecodeError:
+        return Result(
+            False,
+            "Couldn't read .env as UTF-8.",
+            "Save .env with UTF-8 encoding.",
+        )
+    values: dict[str, tuple[str, bool]] = {}
+    for lineno, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        line = re.sub(r"^export[ \t]+", "", line)
+        if "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if key not in PORT_VARS:
+            continue
+        if value[:1] in {'"', "'"}:
+            quote = value[0]
+            pattern = r'^"((?:\\.|[^"\\])*)"' if quote == '"' else r"^'((?:\\.|[^'\\])*)'"
+            m = re.match(pattern, value)
+            if not m:
+                return Result(
+                    False,
+                    f"Line {lineno} of .env has an unclosed quote.",
+                    "Close the quote in .env, or remove it.",
+                )
+            values[key] = (m.group(1), quote == '"')
+        else:
+            # `#` starts an inline comment only after whitespace, never at the start of a value
+            values[key] = (re.split(r"[ \t]+#", value, maxsplit=1)[0].rstrip(), True)
+    return values
+
+
+def valid_port(raw: str) -> int | None:
+    """Parse an ASCII port number in 1..65535 without risking int() on huge digit strings."""
+    if not (raw.isascii() and raw.isdigit()):
+        return None
+    trimmed = raw.lstrip("0")
+    if not trimmed or len(trimmed) > 5:
+        return None
+    port = int(trimmed)
+    return port if 1 <= port <= 65535 else None
+
+
+# Compose's order for `${VAR:-default}`: the OS environment (which wins even when empty),
+# then .env, then the default. Shell values aren't stripped because Compose rejects spaces.
+def port_setting(var: str, dotenv: dict[str, tuple[str, bool]]) -> tuple[str, str, bool]:
+    if var in os.environ:
+        return os.environ[var], "the environment", False
+    if var in dotenv:
+        value, can_interpolate = dotenv[var]
+        return value, ".env", can_interpolate
+    return "", "", False
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, tuple[str, bool]]
+) -> Result:
+    raw, source, can_interpolate = port_setting(var, dotenv)
+    if raw and can_interpolate and "$" in raw:
+        # Compose interpolates `${OTHER:-9}`; doctor doesn't, so it says so instead of guessing
+        return Result(
+            False,
+            f"{var}={raw!r} in .env uses $, which make doctor can't work out.",
+            "Set a plain port number in .env.",
+        )
+    if raw:
+        parsed = valid_port(raw)
+        if parsed is None:
+            if source == ".env":
+                return Result(
+                    False,
+                    f"{var}={raw!r} in .env isn't a port number.",
+                    f"Set {var}=<1-65535> in .env, or delete that line.",
+                )
+            return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        port = parsed
+    else:
+        port = default
+    label = f"Port {port}"
+    if raw:
+        label += f" ({var} in .env)" if source == ".env" else f" ({var})"
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    candidates = (
+        range(port + 80, min(port + 180, 65536)) if port + 80 <= 65535 else range(8080, 8180)
+    )
+    spare = next((p for p in candidates if port_free(p)), candidates.start)
+    # the shell override, not .env: `othor seed` reads these ports from the shell only
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -171,7 +276,11 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_dotenv(ENV_FILE)
+    if isinstance(dotenv, Result):
+        results.append(dotenv)
+        dotenv = {}
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
