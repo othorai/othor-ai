@@ -21,8 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # the file Docker Compose reads
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +151,42 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_env_file(path: Path) -> dict[str, str]:
+    """KEY=value lines from a .env file, read as Docker Compose reads them; {} if there's none."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line.removeprefix("export ").lstrip()
+        key, eq, value = line.partition("=")
+        if not eq or line.startswith("#"):
+            continue
+        value = value.strip()
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        else:
+            value = value.split(" #")[0].strip()  # a comment after the value, as in .env.example
+        values[key.strip()] = value
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str]
+) -> Result:
+    # as in Compose: the shell's environment wins over .env, and .env over the default
+    in_shell = var in os.environ
+    raw = (os.environ[var] if in_shell else dotenv.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"export {var}=<1-65535>" if in_shell else f"Set {var}=<1-65535> in .env"
+        where = "" if in_shell else " in .env"
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    source = var if in_shell else f"{var} from .env"
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -171,7 +203,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_env_file(ENV_FILE)
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 

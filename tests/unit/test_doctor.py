@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, no .env."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -227,6 +228,47 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_env_file_is_read_like_compose(tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    assert _doctor().read_env_file(env) == {}  # no .env is fine
+    env.write_text(
+        "# a comment\n"
+        "\n"
+        "OTHOR_APP_PORT=8080\n"
+        "export OTHOR_MAILPIT_PORT=8030\n"
+        "  OTHOR_SMTP_PORT = 1030  \n"
+        'OTHOR_META_DB_PORT="5450"\n'
+        "OTHOR_SALES_DW_PORT='5451'\n"
+        "OTHOR_ERP_DB_PORT=3310   # the sample MySQL\n"
+        "not a setting\n"
+    )
+    assert _doctor().read_env_file(env) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_MAILPIT_PORT": "8030",
+        "OTHOR_SMTP_PORT": "1030",
+        "OTHOR_META_DB_PORT": "5450",
+        "OTHOR_SALES_DW_PORT": "5451",
+        "OTHOR_ERP_DB_PORT": "3310",
+    }
+
+
+def test_env_file_ports_and_shell_wins(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\nOTHOR_MAILPIT_PORT=8030\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8030 (OTHOR_MAILPIT_PORT from .env) free for the test mailbox" in out
+
+
+@pytest.mark.parametrize("value", ["abc", "70000"])
+def test_bad_port_in_env_file(doctor: ModuleType, value: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n")
+    out = lines(doctor)
+    i = out.index(f"✗ OTHOR_APP_PORT={value!r} in .env isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT=<1-65535> in .env"
     assert doctor.main() == 1
 
 
