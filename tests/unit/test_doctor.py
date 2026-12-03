@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -227,6 +228,74 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_dotenv_overrides_every_port(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text(
+        "# literal port mappings\n"
+        "OTHOR_APP_PORT=8888\n"
+        "export OTHOR_APP_PORT = 9001  # last assignment wins\n"
+        "OTHOR_MAILPIT_PORT='9002'\n"
+        'OTHOR_SMTP_PORT="9003" # mailbox\n'
+        "OTHOR_META_DB_PORT=9004\nOTHOR_SALES_DW_PORT=9005\nOTHOR_ERP_DB_PORT=9006\n"
+        "UNRELATED_SETTING=ignored\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def available(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", available)
+    assert doctor.main() == 0
+    assert checked == [9001, 9002, 9003, 9004, 9005, 9006]
+
+
+@pytest.mark.parametrize(("shell", "expected"), [("9090", 9090), ("", 8000)])
+def test_shell_wins_over_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, shell: str, expected: int
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\nOTHOR_SMTP_PORT=1027\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    out = "\n".join(lines(doctor))
+    assert f"Port {expected} " in out and "Port 1027 " in out
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [("8080#x", "isn't a port number"), ("8026", "is set twice"), ("65536", "isn't a port number")],
+)
+def test_bad_dotenv_port(doctor: ModuleType, value: str, message: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert message in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_busy_dotenv_port(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8080)
+    assert any("Port 8080 (OTHOR_APP_PORT) is taken" in line for line in lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_busy_high_port_suggests_a_valid_port(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=65535\n", encoding="utf-8")
+
+    def available(port: int) -> bool:
+        assert 1 <= port <= 65535
+        return port != 65535
+
+    monkeypatch.setattr(doctor, "port_free", available)
+    assert "    OTHOR_APP_PORT=8080 make demo" in lines(doctor)
+
+
+def test_unreadable_dotenv_reports_a_fix(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_bytes(b"\xff")
+    assert any("readable UTF-8" in line for line in lines(doctor))
     assert doctor.main() == 1
 
 

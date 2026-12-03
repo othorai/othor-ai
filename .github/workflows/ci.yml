@@ -75,6 +75,9 @@ jobs:
           version: "0.13.7"
       - name: Install
         run: uv sync --frozen
+      - name: Doctor preflight tests without Docker services
+        if: needs.changes.outputs.code == 'true'
+        run: uv run pytest --noconftest tests/unit/test_doctor.py
       - name: Lint, types, import contracts, SPDX lines, licences, CSS build
         run: make lint type contracts spdx licences css
       # 0.39: every shipped module imports with the production dependencies alone (0.37 left
