@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parents[1]
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -136,6 +138,125 @@ def check_tool(name: str, fix: str) -> Result:
     return Result(True, f"{name} {found}")
 
 
+def expand_dotenv_value(
+    value: str,
+    values: dict[str, str],
+    environ: Mapping[str, str],
+) -> str:
+    """Expand the Compose interpolation forms relevant to .env values."""
+
+    def replacement(match: re.Match[str]) -> str:
+        expression = match.group(1)
+        operator = None
+        name = expression
+        operator_value = ""
+        for candidate in (":-", "-", ":+", "+", ":?", "?"):
+            if candidate in expression:
+                name, operator_value = expression.split(candidate, 1)
+                operator = candidate
+                break
+
+        if operator is None:
+            found = environ.get(name)
+            if found is None:
+                found = values.get(name)
+            return found if found is not None else ""
+
+        shell_value = environ.get(name)
+        dotenv_value = shell_value if shell_value is not None else values.get(name)
+        is_set = dotenv_value is not None
+        is_nonempty = is_set and dotenv_value != ""
+
+        if operator == ":-":
+            return (dotenv_value if is_nonempty else "") or operator_value
+        if operator == "-":
+            return dotenv_value if is_set else operator_value
+        if operator == ":+":
+            return operator_value if is_nonempty else ""
+        if operator == "+":
+            return operator_value if is_set else ""
+        if operator in (":?", "?"):
+            raise ValueError(f"{name}: {operator_value}")
+
+        return ""
+
+    def substitute(match: re.Match[str]) -> str:
+        if match.group(0) == "$$":
+            return "$"
+        if match.group(1) is not None:
+            return replacement(match)
+        name = match.group(2)
+        found = environ.get(name)
+        if found is None:
+            found = values.get(name)
+        return found if found is not None else ""
+
+    return re.sub(
+        r"\$\$|\$\{([^}]+)\}|\$([A-Za-z_][A-Za-z0-9_]*)",
+        substitute,
+        value,
+    )
+
+
+def parse_dotenv(
+    text: str,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Read a Compose-style .env text using the standard library only."""
+    environment = os.environ if environ is None else environ
+    values: dict[str, str] = {}
+
+    for original in text.splitlines():
+        line = original.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export ") and len(line) > 7:
+            line = line[7:].lstrip()
+        if "=" not in line:
+            continue
+
+        name, raw = line.split("=", 1)
+        name = name.strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            continue
+
+        raw = raw.strip()
+        interpolate = True
+        if raw.startswith('"'):
+            closing = len(raw)
+            escaped = False
+            for i in range(1, len(raw)):
+                if raw[i] == '"' and not escaped:
+                    closing = i
+                    break
+                escaped = raw[i] == "\\" and not escaped
+            value = raw[1:closing]
+            value = re.sub(
+                r"\\([nrt\\\"])",
+                lambda m: {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"'}[m.group(1)],
+                value,
+            )
+        elif raw.startswith("'"):
+            interpolate = False
+            closing = raw.find("'", 1)
+            value = raw[1:] if closing == -1 else raw[1:closing]
+        else:
+            comment = re.search(r"\s+#", raw)
+            value = raw[: comment.start()].rstrip() if comment else raw
+
+        values[name] = expand_dotenv_value(value, values, environment) if interpolate else value
+
+    return values
+
+
+def load_dotenv(path: Path | None = None) -> dict[str, str]:
+    env_path = ROOT / ".env" if path is None else path
+    try:
+        return parse_dotenv(env_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, UnicodeDecodeError):
+        return {}
+
+
 def port_free(port: int) -> bool:
     """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
     Docker does, so a socket still closing after `make down` doesn't count as taken."""
@@ -149,8 +270,17 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    raw = os.environ.get(var)
+    if raw is None and dotenv is not None:
+        raw = dotenv.get(var)
+    raw = (raw or "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +301,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = load_dotenv()
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
