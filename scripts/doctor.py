@@ -176,19 +176,28 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str, default: int, what: str, taken: set[int], file_values: dict[str, str]
+) -> Result:
+    from_shell = os.environ.get(var, "").strip()
+    from_file = file_values.get(var, "").strip()
+    raw = from_shell or from_file  # like Docker Compose: the shell beats .env
+    where = "" if from_shell else " in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"export {var}=<1-65535>" if from_shell else f"Edit {var} in .env (1-65535)"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    fix = f"{var}={spare} make demo"
+    if not from_shell and from_file:
+        fix += f"\nor change {var} in .env"
+    return Result(False, f"{label} is taken. Free it, or run:", fix, True)
 
 
 def checks() -> list[Result]:
@@ -198,7 +207,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_values = read_env_file(ENV_FILE)  # read once, not once per port
+    results += [check_port(var, default, what, taken, file_values) for var, default, what in PORTS]
     return results
 
 
