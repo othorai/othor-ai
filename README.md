@@ -206,6 +206,15 @@ http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 an
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
 `OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
 
+`make doctor` reads port overrides from the `.env` next to the development Compose file
+when run from the repository root. Exported shell values take precedence, and an empty
+effective value selects the default port. Use literal port numbers in `.env` (quotes and
+comments work). Doctor flags interpolation and double-quoted escapes in effective port
+values. Doctor assumes the bundled `docker-compose.yml` defines the port mappings. It
+reports local `compose.yaml` or `compose.yml` files and automatically loaded
+`compose.override.*` or `docker-compose.override.*` files. To check just the bundled file
+when those files are present, run `COMPOSE_FILE=docker-compose.yml make doctor`.
+
 ## Quick start
 
 ```sh

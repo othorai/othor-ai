@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,23 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+
+# Files Compose may prefer to, or merge with, the bundled docker-compose.yml.
+AUTO_COMPOSE_FILES = (
+    "compose.yaml",
+    "compose.yml",
+    "compose.override.yaml",
+    "compose.override.yml",
+    "docker-compose.override.yaml",
+    "docker-compose.override.yml",
+)
+
+DOTENV_ENTRY = re.compile(r"(?:export[ \t]+)?([\w.\[\]-]+)[ \t]*(?:[:=](.*))?")
+# Match the same closing quote, consuming escaped characters in pairs.
+DOTENV_QUOTED = {
+    quote: re.compile(rf"{quote}((?:\\.|[^{quote}\\])*){quote}", re.DOTALL) for quote in ("'", '"')
+}
 
 
 @dataclass(frozen=True)
@@ -149,18 +167,88 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+def read_dotenv(path: Path) -> dict[str, tuple[str, bool]]:
+    """Read port and Compose file settings, flagging values that require expansion."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+
+    names = {var for var, _, _ in PORTS} | {"COMPOSE_FILE", "COMPOSE_DISABLE_ENV_FILE"}
+    values: dict[str, tuple[str, bool]] = {}
+    offset = quoted_end = 0
+    for number, line in enumerate(text.split("\n"), 1):
+        start, line_end = offset, offset + len(line)
+        offset = line_end + 1
+        if start < quoted_end:  # a continuation of a quoted value, possibly an unrelated secret
+            continue
+        line = line.lstrip()
+        if not line or line.startswith("#"):
+            continue
+        entry = DOTENV_ENTRY.fullmatch(line)
+        if entry is None:
+            raise ValueError(f".env line {number} has an invalid variable assignment.")
+        name, value = entry.groups()
+        if value is None:  # a bare name inherits from the process or leaves the file value alone
+            continue
+
+        raw = value.lstrip()
+        quote = raw[:1]
+        if quote in DOTENV_QUOTED:
+            quoted = DOTENV_QUOTED[quote].match(text, line_end - len(raw))
+            if quoted is None:
+                raise ValueError(f".env line {number} has an unterminated quoted value.")
+            quoted_end = quoted.end()
+            end = text.find("\n", quoted_end)
+            suffix = text[quoted_end : len(text) if end == -1 else end].lstrip()
+            if suffix and not suffix.startswith("#"):
+                raise ValueError(f".env line {number} has unexpected text after a quoted value.")
+            raw = quoted[1]
+            needs_expansion = quote == '"' and ("$" in raw or "\\" in raw)
+        else:
+            raw = raw.partition(" #")[0].rstrip()
+            needs_expansion = "$" in raw
+        if name in names:
+            values[name] = (raw, needs_expansion)
+    return values
+
+
+def resolve_port(var: str, default: int, file_value: tuple[str, bool]) -> tuple[int, str] | Result:
+    """Resolve the effective port and its diagnostic label, or report an invalid setting."""
+    raw = os.environ.get(var)
+    if raw is None:
+        raw, needs_expansion = file_value
+        fix = f"Set {var} to a literal port number from 1 to 65535 in .env."
+        if needs_expansion:
+            return Result(False, f"{var} in .env uses interpolation or escapes.", fix)
+    else:
+        fix = f"export {var}={default}"
+
+    port = default
+    if raw:  # Compose's ${VAR:-default} also uses the default for an explicitly empty value.
+        digits = raw.removeprefix("+").lstrip("0")
+        port = int(digits) if re.fullmatch(r"[0-9]{1,5}", digits) else 0
+        if not 1 <= port <= 65535:
+            return Result(False, f"{var} isn't a port number.", fix)
     label = f"Port {port}" + (f" ({var})" if raw else "")
+    return port, label
+
+
+def check_port(
+    var: str, what: str, resolved: tuple[int, str], taken: set[int], configured: set[int]
+) -> Result:
+    port, label = resolved
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    start = port + 80 if port + 179 <= 65535 else port - 179
+    spare = next(
+        (p for p in range(start, start + 100) if p not in configured and port_free(p)), None
+    )
+    if spare is None:
+        return Result(False, f"{label} is taken.", f"Free it or give {var} a free port.", True)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +258,56 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    # The Makefile runs doctor and the development Compose file from the same directory.
+    try:
+        overrides = read_dotenv(Path(".env"))
+    except (OSError, UnicodeError):
+        result = Result(False, "Cannot read .env.", "Check its permissions and UTF-8 encoding.")
+        return [*results, result]
+    except ValueError as error:
+        result = Result(False, str(error), "Fix the indicated line in .env and rerun make doctor.")
+        return [*results, result]
+
+    compose_file = os.environ.get("COMPOSE_FILE", overrides.get("COMPOSE_FILE", ("", False))[0])
+    disable_env = os.environ.get(
+        "COMPOSE_DISABLE_ENV_FILE", overrides.get("COMPOSE_DISABLE_ENV_FILE", ("", False))[0]
+    )
+    if (
+        compose_file not in ("", "docker-compose.yml", "./docker-compose.yml")
+        or os.environ.get("COMPOSE_ENV_FILES")
+        or disable_env not in ("", "0", "false", "False", "FALSE")
+    ):
+        return [
+            *results,
+            Result(
+                False,
+                "Custom Compose file or .env selection is unsupported by make doctor.",
+                "Use the repository's default Compose file and .env selection, or check the "
+                "published ports with docker compose config.",
+            ),
+        ]
+
+    if not compose_file:
+        discovered = next((name for name in AUTO_COMPOSE_FILES if Path(name).is_file()), None)
+        if discovered:
+            result = Result(
+                False,
+                f"Compose automatically discovers {discovered}.",
+                "To check the bundled setup, run COMPOSE_FILE=docker-compose.yml make doctor.",
+            )
+            return [*results, result]
+
+    resolved = {
+        var: resolve_port(var, default, overrides.get(var, ("", False)))
+        for var, default, _ in PORTS
+    }
+    configured = {port[0] for port in resolved.values() if not isinstance(port, Result)}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    for var, _, what in PORTS:
+        port = resolved[var]
+        results.append(
+            port if isinstance(port, Result) else check_port(var, what, port, taken, configured)
+        )
     return results
 
 

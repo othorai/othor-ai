@@ -47,12 +47,14 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.delenv("WSL_INTEROP", raising=False)
+    for var in ("COMPOSE_FILE", "COMPOSE_ENV_FILES", "COMPOSE_DISABLE_ENV_FILE", "WSL_INTEROP"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -86,7 +88,14 @@ def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str
     assert "✓ Compose v2 plugin 2.29 (`docker compose`)" in out
     assert "✓ uv 0.5" in out and "✓ make 4.3" in out
     assert "✓ Port 8000 free for the app" in out
-    assert sum(line.startswith("✓ Port") for line in out) == 6
+    assert [line.split()[2] for line in out if line.startswith("✓ Port")] == [
+        "8000",
+        "8026",
+        "1026",
+        "5442",
+        "5443",
+        "3307",
+    ]
     assert out[-1] == "All good. Run make demo."
     assert not any("make down" in line for line in out)
     assert not any(line.startswith("✗") for line in out)
@@ -203,6 +212,34 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+@pytest.mark.parametrize(
+    ("contents", "shell_port", "occupied", "spare"),
+    [
+        ("OTHOR_APP_PORT=8000\nOTHOR_MAILPIT_PORT=8080\n", "", 8000, 8081),
+        ("OTHOR_APP_PORT=7946\nOTHOR_ERP_DB_PORT=8028\n", "8027", 7946, 8029),
+    ],
+    ids=["mailpit-override", "shell-file-and-default"],
+)
+def test_spare_port_skips_later_configured_ports(
+    doctor: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    contents: str,
+    shell_port: str,
+    occupied: int,
+    spare: int,
+) -> None:
+    (tmp_path / ".env").write_text(contents)
+    if shell_port:
+        monkeypatch.setenv("OTHOR_SMTP_PORT", shell_port)
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != occupied)
+
+    out = lines(doctor)
+    index = out.index(f"✗ Port {occupied} (OTHOR_APP_PORT) is taken. Free it, or run:")
+    assert out[index + 1] == f"    OTHOR_APP_PORT={spare} make demo"
+    assert doctor.main() == 1
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
@@ -216,6 +253,281 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9000\n"
+        "OTHOR_MAILPIT_PORT=9026\n"
+        "OTHOR_SMTP_PORT=9025\n"
+        "OTHOR_META_DB_PORT=9542\n"
+        "OTHOR_SALES_DW_PORT=9543\n"
+        "OTHOR_ERP_DB_PORT=9307\n"
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    assert doctor.main() == 0
+    assert checked == [9000, 9026, 9025, 9542, 9543, 9307]
+
+
+@pytest.mark.parametrize(
+    ("shell_value", "expected"),
+    [
+        (None, "✓ Port 9000 (OTHOR_APP_PORT) free for the app"),
+        ("9100", "✓ Port 9100 (OTHOR_APP_PORT) free for the app"),
+        ("", "✓ Port 8000 free for the app"),
+    ],
+)
+def test_port_source_precedence(
+    doctor: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shell_value: str | None,
+    expected: str,
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    if shell_value is not None:
+        monkeypatch.setenv("OTHOR_APP_PORT", shell_value)
+    assert expected in lines(doctor)
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize("value", ["", "   ", "''", '""'])
+def test_empty_dotenv_value_uses_default(doctor: ModuleType, tmp_path: Path, value: str) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT=9000\nOTHOR_APP_PORT={value}\n")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+    assert doctor.main() == 0
+
+
+def test_dotenv_literals_and_comments(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "# OTHOR_APP_PORT=7777\n"
+        "\n"
+        "   OTHOR_APP_PORT = 9000 # first assignment\n"
+        "   export OTHOR_APP_PORT : '9100' # last assignment\n"
+        "OTHOR_APP_PORT\n"
+        'OTHOR_MAILPIT_PORT="9126"# quoted comment\n'
+        "OTHOR_SMTP_PORT=  9125  # unquoted comment\n"
+        "OTHOR_META_DB_PORT=+0009542\n",
+        encoding="utf-8-sig",
+        newline="\r\n",
+    )
+    out = lines(doctor)
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 9126 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 9125 (OTHOR_SMTP_PORT) free for the test mailbox's SMTP" in out
+    assert "✓ Port 9542 (OTHOR_META_DB_PORT) free for the metadata Postgres" in out
+    assert doctor.main() == 0
+
+
+def test_unrelated_entries_are_ignored(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHER='begin\\'ning\n"
+        "OTHOR_APP_PORT=7777\n"
+        "end'\n"
+        'ANOTHER="begin\\"ning\n'
+        "OTHOR_ERP_DB_PORT=7777\n"
+        'end"\n'
+        "UNRELATED=${SOME_OTHER_SETTING:-ignored}\n"
+        "COMMAND=$(touch executed)\n"
+        "OTHOR_SMTP_PORT=9125\n"
+    )
+    out = lines(doctor)
+    assert "✓ Port 8000 free for the app" in out
+    assert "✓ Port 3307 free for the sample MySQL" in out
+    assert "✓ Port 9125 (OTHOR_SMTP_PORT) free for the test mailbox's SMTP" in out
+    assert not (tmp_path / "executed").exists()
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["private-text", "-1", "0", "65536", "9" * 5000, "²", "18080#literal", '" 18080 "'],
+    ids=["text", "negative", "zero", "range", "very-long", "unicode", "hash", "quoted-spaces"],
+)
+def test_invalid_dotenv_ports_fail_without_showing_the_value(
+    doctor: ModuleType, tmp_path: Path, value: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n")
+    out = lines(doctor)
+    index = out.index("✗ OTHOR_APP_PORT isn't a port number.")
+    assert (
+        out[index + 1] == "    Set OTHOR_APP_PORT to a literal port number from 1 to 65535 in .env."
+    )
+    assert all("private-text" not in line for line in out)
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize("shell_value", [" ", " 9000 "])
+def test_nonempty_shell_value_is_used_without_trimming(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shell_value: str
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell_value)
+    assert "✗ OTHOR_APP_PORT isn't a port number." in lines(doctor)
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize("value", ["${OTHER}", '"$OTHER"', r'"18080\t"'])
+def test_unsupported_expansion_is_reported_if_effective(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHER=9100\nOTHOR_APP_PORT={value}\n")
+    assert "✗ OTHOR_APP_PORT in .env uses interpolation or escapes." in lines(doctor)
+    assert doctor.main() == 1
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+    assert doctor.main() == 0
+
+
+def test_duplicate_ports_across_shell_dotenv_and_default(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "5442")
+    (tmp_path / ".env").write_text("OTHOR_MAILPIT_PORT=5442\n")
+    out = lines(doctor)
+    assert "✓ Port 5442 (OTHOR_APP_PORT) free for the app" in out
+    assert "✗ Port 5442 (OTHOR_MAILPIT_PORT) is set twice." in out
+    assert "✗ Port 5442 is set twice." in out
+    assert out[-1] == "2 problems found."
+    assert doctor.main() == 1
+
+
+def test_high_occupied_dotenv_port_suggests_a_valid_alternative(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=65535\n")
+
+    def port_free(port: int) -> bool:
+        assert 1 <= port <= 65535
+        return port != 65535
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    index = out.index("✗ Port 65535 (OTHOR_APP_PORT) is taken. Free it, or run:")
+    fix = out[index + 1].removeprefix("    OTHOR_APP_PORT=").removesuffix(" make demo")
+    assert 1 <= int(fix) < 65535
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize("contents", [None, b"\xff"], ids=["directory", "non-utf8"])
+def test_dotenv_read_failure(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: bytes | None
+) -> None:
+    dotenv = tmp_path / ".env"
+    if contents is None:
+        dotenv.mkdir()
+    else:
+        dotenv.write_bytes(contents)
+
+    def unexpected_port_check(port: int) -> bool:
+        pytest.fail(f"Port {port} was checked without knowing the configuration")
+
+    monkeypatch.setattr(doctor, "port_free", unexpected_port_check)
+    assert "✗ Cannot read .env." in lines(doctor)
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ('OTHOR_APP_PORT="private-text', "has an unterminated quoted value"),
+        ('OTHOR_APP_PORT="9000" private-text', "has unexpected text after a quoted value"),
+        ("OTHOR_APP_PORT private-text=9000", "has an invalid variable assignment"),
+    ],
+)
+def test_malformed_dotenv_reports_the_line_without_showing_its_value(
+    doctor: ModuleType, tmp_path: Path, entry: str, message: str
+) -> None:
+    (tmp_path / ".env").write_text(f"# comment\n{entry}\n")
+    out = lines(doctor)
+    assert f"✗ .env line 2 {message}." in out
+    assert all("private-text" not in line for line in out)
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "in_shell"),
+    [
+        ("COMPOSE_ENV_FILES", "alternate.env", True),
+        ("COMPOSE_DISABLE_ENV_FILE", "true", True),
+        ("COMPOSE_FILE", "../compose.yml", False),
+    ],
+)
+def test_custom_compose_selection_fails_clearly(
+    doctor: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    variable: str,
+    value: str,
+    in_shell: bool,
+) -> None:
+    if in_shell:
+        monkeypatch.setenv(variable, value)
+    else:
+        (tmp_path / ".env").write_text(f"{variable}={value}\n")
+    out = lines(doctor)
+    assert "✗ Custom Compose file or .env selection is unsupported by make doctor." in out
+    assert not any(line.startswith("✓ Port") for line in out)
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "compose.yaml",
+        "compose.yml",
+        "compose.override.yaml",
+        "compose.override.yml",
+        "docker-compose.override.yaml",
+        "docker-compose.override.yml",
+    ],
+)
+def test_automatically_discovered_compose_file_is_reported(
+    doctor: ModuleType, tmp_path: Path, filename: str
+) -> None:
+    (tmp_path / filename).touch()
+    out = lines(doctor)
+    assert f"✗ Compose automatically discovers {filename}." in out
+    assert not any(line.startswith("✓ Port") for line in out)
+    assert doctor.main() == 1
+
+
+def test_explicit_bundled_compose_file_disables_discovery(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    (tmp_path / "compose.yaml").touch()
+    (tmp_path / "docker-compose.override.yml").touch()
+    (tmp_path / ".env").write_text("COMPOSE_FILE=./docker-compose.yml\nOTHOR_APP_PORT=9000\n")
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+    assert doctor.main() == 0
+
+
+def test_lower_priority_legacy_compose_file_is_ignored(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "docker-compose.yml").touch()
+    (tmp_path / "docker-compose.yaml").touch()
+    assert doctor.main() == 0
+
+
+def test_each_invocation_reads_current_dotenv_without_exporting_values(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("OTHOR_APP_PORT=9000\n")
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+    assert "OTHOR_APP_PORT" not in doctor.os.environ
+    dotenv.write_text("OTHOR_APP_PORT=9100\n")
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+    dotenv.unlink()
+    assert "✓ Port 8000 free for the app" in lines(doctor)
 
 
 @pytest.mark.parametrize(
