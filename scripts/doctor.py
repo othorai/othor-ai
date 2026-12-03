@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # a path the tests can swap
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +151,81 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def _parse_env_value(raw: str) -> str:
+    val = raw.strip()
+    if len(val) >= 2 and val[0] in ("'", '"'):
+        quote = val[0]
+        end = val.find(quote, 1)
+        while end != -1 and quote == '"' and val[end - 1] == "\\":
+            end = val.find(quote, end + 1)
+        if end != -1 and (end == len(val) - 1 or val[end + 1 :].lstrip().startswith("#")):
+            inner = val[1:end]
+            return inner.replace(r"\"", '"') if quote == '"' else inner
+    if val.startswith("#"):
+        return ""
+    return re.sub(r"\s+#.*$", "", val).strip()
+
+
+def read_env(path: Path) -> dict[str, str]:
+    """Parse key=value pairs from a .env file, ignoring comments and blank lines."""
+    if not path.is_file():
+        return {}
+    env: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith(("export ", "export\t")):
+            stripped = stripped[6:].lstrip()
+        if "=" not in stripped:
+            continue
+        key, _, raw_val = stripped.partition("=")
+        key = key.strip()
+        if key:
+            env[key] = _parse_env_value(raw_val)
+    return env
+
+
+def _port_override(var: str, dotenv: Mapping[str, str]) -> tuple[str, str]:
+    """Return (value, source) with process env taking precedence over .env, like Compose."""
+    if var in os.environ:
+        return os.environ[var].strip(), "env"
+    if var in dotenv:
+        return dotenv[var].strip(), ".env"
+    return "", ""
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    raw, source = _port_override(var, dotenv or {})
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"Set {var}=<1-65535> in .env" if source == ".env" else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    if raw and source == ".env":
+        label = f"Port {port} ({var} in .env)"
+    elif raw:
+        label = f"Port {port} ({var})"
+    else:
+        label = f"Port {port}"
     if port in taken:
-        return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
+        fix = (
+            f"Give {var} a unique port in .env."
+            if source == ".env"
+            else f"Give {var} a port no other variable uses."
+        )
+        return Result(False, f"{label} is set twice.", fix)
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    if source == ".env":
+        return Result(False, f"{label} is taken. Free it, or set in .env:", f"{var}={spare}", True)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +235,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_env(ENV_FILE)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
