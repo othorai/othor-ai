@@ -299,3 +299,12 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_app_port_from_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+
+    assert "✓ Port 8080 (OTHOR_APP_PORT) free for the app" in lines(doctor)

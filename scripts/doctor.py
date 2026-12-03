@@ -149,8 +149,31 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_port_overrides() -> dict[str, str]:
+    """Read literal port assignments from the project's optional .env file."""
+    port_names = {name for name, _, _ in PORTS}
+    overrides: dict[str, str] = {}
+    try:
+        with open(".env", encoding="utf-8") as env_file:
+            for line in env_file:
+                key, separator, value = line.strip().removeprefix("export ").partition("=")
+                key = key.strip()
+                if separator and key in port_names:
+                    value = value.strip()
+                    if value.startswith(('"', "'")):
+                        value = value[1:].partition(value[0])[0]
+                    else:
+                        value = value.split(" #", 1)[0].strip()
+                    overrides[key] = value
+    except FileNotFoundError:
+        pass
+    return overrides
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], overrides: dict[str, str]
+) -> Result:
+    raw = os.environ.get(var, overrides.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +194,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    overrides = read_port_overrides()
+    results += [check_port(var, default, what, taken, overrides) for var, default, what in PORTS]
     return results
 
 
