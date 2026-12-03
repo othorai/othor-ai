@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -299,3 +300,48 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_env_file_port_overrides(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+
+    checked: list[int] = []
+    doctor.port_free = lambda port: checked.append(port) or True
+
+    out = lines(doctor)
+
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "Port 9000 (OTHOR_APP_PORT)" in " ".join(out)
+    assert "Port 3310 (OTHOR_ERP_DB_PORT)" in " ".join(out)
+
+
+def test_environment_variable_takes_priority_over_env_file(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=9000\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+
+    checked: list[int] = []
+    doctor.port_free = lambda port: checked.append(port) or True
+
+    lines(doctor)
+
+    assert checked[0] == 9100
+
+
+def test_invalid_port_in_env_file(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=invalid\n",
+        encoding="utf-8",
+    )
+
+    out = "\n".join(lines(doctor))
+
+    assert "OTHOR_APP_PORT='invalid' isn't a port number." in out
