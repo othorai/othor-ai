@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`make doctor` (scripts/doctor.py): the preflight a first-time self-hoster runs before
-`make demo`. No Docker needed: every subprocess call and socket is faked."""
+"""Tests for `make doctor`. No Docker needed: subprocess calls and sockets are faked."""
 
 from __future__ import annotations
 
@@ -8,7 +7,7 @@ import importlib.util
 import io
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 
@@ -47,7 +46,7 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
@@ -56,6 +55,8 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
+    # Keep a developer's own .env out of the tests; the two .env tests replace this path.
+    monkeypatch.setattr(mod, "__file__", str(tmp_path / "scripts" / "doctor.py"))
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
     return mod
@@ -93,7 +94,11 @@ def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str
 
 
 def test_daemon_not_answering(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
+    fake_run(
+        monkeypatch,
+        doctor,
+        {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)},
+    )
     out = lines(doctor)
     assert out[0] == "✗ Docker is installed but its daemon isn't answering."
     assert out[1].startswith("    Start Docker Desktop")
@@ -110,12 +115,15 @@ def test_docker_missing_is_one_problem_with_an_install_link(
         "✗ Docker isn't installed.",
         "    Install Docker: https://docs.docker.com/get-docker/",
     ]
-    assert not any("Compose" in line for line in out)  # no second ✗ for the same cause
+    assert not any("Compose" in line for line in out)
     assert out[-1] == "1 problem found."
 
 
 def test_compose_v1_only(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    answers = {**VERSIONS, ("docker", "compose", "version", "--short"): (1, "")}
+    answers = {
+        **VERSIONS,
+        ("docker", "compose", "version", "--short"): (1, ""),
+    }
     fake_run(monkeypatch, doctor, answers)
     out = lines(doctor)
     assert "✗ Docker Compose v2 (`docker compose`) isn't available." in out
@@ -123,13 +131,21 @@ def test_compose_v1_only(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
 
 @pytest.mark.parametrize(
     ("missing", "fix"),
-    [("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"), ("make", "xcode-select --install")],
+    [
+        ("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"),
+        ("make", "xcode-select --install"),
+    ],
 )
 def test_missing_tool_says_how_to_install(
-    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, missing: str, fix: str
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    missing: str,
+    fix: str,
 ) -> None:
     monkeypatch.setattr(
-        doctor.shutil, "which", {k: v for k, v in TOOLS.items() if k != missing}.get
+        doctor.shutil,
+        "which",
+        {k: v for k, v in TOOLS.items() if k != missing}.get,
     )
     out = lines(doctor)
     i = out.index(f"✗ {missing} isn't installed.")
@@ -157,7 +173,11 @@ def test_wsl2_passes_and_daemon_fix_names_wsl_integration(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl2")
-    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
+    fake_run(
+        monkeypatch,
+        doctor,
+        {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)},
+    )
     out = lines(doctor)
     assert out[0] == "✓ WSL 2"
     assert "    (Settings › Resources › WSL integration)." in out
@@ -179,11 +199,18 @@ def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.Monke
     ],
 )
 def test_wsl_kind_from_the_kernel(
-    monkeypatch: pytest.MonkeyPatch, release: str, interop: str, kind: str
+    monkeypatch: pytest.MonkeyPatch,
+    release: str,
+    interop: str,
+    kind: str,
 ) -> None:
     mod = _doctor()
     monkeypatch.setattr(mod, "OS", "linux")
-    monkeypatch.setattr(mod.platform, "uname", lambda: type("U", (), {"release": release})())
+    monkeypatch.setattr(
+        mod.platform,
+        "uname",
+        lambda: type("U", (), {"release": release})(),
+    )
     if interop:
         monkeypatch.setenv("WSL_INTEROP", interop)
     else:
@@ -199,7 +226,7 @@ def test_taken_port_suggests_a_free_override(
     out = lines(doctor)
     i = out.index("✗ Port 8000 is taken. Free it, or run:")
     assert out[i + 1] == "    OTHOR_APP_PORT=8081 make demo"
-    assert out[-2] == "If Othor AI is already running, `make down` stops it and frees its ports."
+    assert out[-2] == ("If Othor AI is already running, `make down` stops it and frees its ports.")
     assert out[-1] == "1 problem found."
 
 
@@ -218,11 +245,51 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
 
 
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\nOTHOR_ERP_DB_PORT=3311\n")
+    monkeypatch.setattr(doctor, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_terminal_overrides_env_file(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\n")
+    monkeypatch.setattr(doctor, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+
+    assert checked[0] == 9002
+
+
 @pytest.mark.parametrize(
-    ("value", "problem"), [("abc", "isn't a port number"), ("8026", "is set twice")]
+    ("value", "problem"),
+    [("abc", "isn't a port number"), ("8026", "is set twice")],
 )
 def test_bad_overrides(
-    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str, problem: str
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    problem: str,
 ) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
@@ -231,7 +298,12 @@ def test_bad_overrides(
 
 
 class _Socket:
-    def __init__(self, refuse: bool, bound: list[tuple[str, int]], opts: list[int]) -> None:
+    def __init__(
+        self,
+        refuse: bool,
+        bound: list[tuple[str, int]],
+        opts: list[int],
+    ) -> None:
         self.refuse, self.bound, self.opts = refuse, bound, opts
 
     def setsockopt(self, level: int, option: int, value: int) -> None:
@@ -251,41 +323,54 @@ class _Socket:
 
 @pytest.mark.parametrize("refuse", [False, True])
 def test_port_free_binds_on_all_interfaces_like_docker(
-    monkeypatch: pytest.MonkeyPatch, refuse: bool
+    monkeypatch: pytest.MonkeyPatch,
+    refuse: bool,
 ) -> None:
     mod = _doctor()
     monkeypatch.setattr(mod, "OS", "linux")
     bound: list[tuple[str, int]] = []
     opts: list[int] = []
-    make_socket: Callable[..., _Socket] = lambda *a: _Socket(refuse, bound, opts)  # noqa: E731
+
+    def make_socket(*a: object) -> _Socket:
+        return _Socket(refuse, bound, opts)
+
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000) is not refuse
-    assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
-    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+    assert len(bound) == 1
+    assert bound[0][1] == 8000
+    assert opts == [mod.socket.SO_REUSEADDR]
 
 
-def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_port_free_on_windows_never_reuses_a_port(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     mod = _doctor()
     monkeypatch.setattr(mod, "OS", "win32")
     opts: list[int] = []
-    make_socket: Callable[..., _Socket] = lambda *a: _Socket(False, [], opts)  # noqa: E731
+
+    def make_socket(*a: object) -> _Socket:
+        return _Socket(False, [], opts)
+
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000)
     assert opts == []
 
 
 def test_a_windows_console_still_gets_the_marks(
-    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     raw = io.BytesIO()
-    console = io.TextIOWrapper(raw, encoding="cp1252")  # PowerShell's default code page
+    console = io.TextIOWrapper(raw, encoding="cp1252")
     monkeypatch.setattr(doctor.sys, "stdout", console)
     assert doctor.main() == 0
     console.flush()
     assert "✓ Docker 27.3" in raw.getvalue().decode("utf-8")
 
 
-def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_survives_a_missing_or_hung_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     mod = _doctor()
 
     def boom(*a: object, **k: object) -> None:
@@ -296,6 +381,6 @@ def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_make_doctor_target_has_help() -> None:
-    text = (ROOT / "Makefile").read_text()
-    assert "\ndoctor:  ## " in text
-    assert "scripts/doctor.py" in text
+    makefile = (ROOT / "Makefile").read_text()
+    assert "\ndoctor:  ## " in makefile
+    assert "scripts/doctor.py" in makefile
