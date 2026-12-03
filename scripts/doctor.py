@@ -4,8 +4,9 @@
     make doctor          # or: python3 scripts/doctor.py
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
-Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports, moved as Docker
+Compose would move them by OTHOR_*_PORT in the shell or in .env) and prints one line per
+check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,10 +20,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+# beside docker-compose.yml, where Compose reads it
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +153,75 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+# One `KEY=value` of a .env file, by Docker Compose's rules: `export ` and YAML-style `KEY: value`
+# are allowed; a quoted value may span lines, so a line inside one is never read as a variable.
+DOTENV_LINE = re.compile(
+    r"""^[ \t]*(?:export[ \t]+)?(?P<key>[\w.\[\]-]+)[ \t]*[=:][ \t]*"""
+    r"""(?:(?P<q>["'])(?P<quoted>(?:\\.|(?!(?P=q))[^\\])*)(?P=q)|(?P<plain>[^\n]*))""",
+    re.MULTILINE,
+)
+
+
+def read_dotenv(path: Path) -> dict[str, str]:
+    """The variables Docker Compose takes from .env: quotes removed, ` #` starting a comment in an
+    unquoted value, the last line winning. `${VAR}` in a value is left as it is. A missing or
+    unreadable file has none."""
+    try:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")  # -sig: Notepad's BOM
+    except OSError:
+        return {}
+    found: dict[str, str] = {}
+    for m in DOTENV_LINE.finditer(text):
+        if m["q"]:
+            found[m["key"]] = re.sub(r"\\(.)", r"\1", m["quoted"])
+        else:
+            found[m["key"]] = m["plain"].split(" #", 1)[0].rstrip()
+    return found
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: dict[int, tuple[str, bool]],  # port -> (the variable that has it, set in .env?)
+    dotenv: Mapping[str, str],
+) -> Result:
+    # Compose takes a variable that is set in the shell, even to nothing, over .env
+    in_shell = var in os.environ
+    raw = (os.environ[var] if in_shell else dotenv.get(var, "")).strip()
+    in_dotenv = bool(raw) and not in_shell
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+        if in_dotenv:
+            return Result(
+                False,
+                f"{var}={raw!r} in .env isn't a port number.",
+                f"In .env, set {var}=<1-65535> or delete that line.",
+            )
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    port = int(raw) if raw else default  # empty is the default, as `${VAR:-default}` makes it
+    hidden = dotenv.get(var, "").strip() if in_shell else ""
+    if hidden and hidden != raw:
+        label = f"Port {port} ({var} from your shell, not .env's {hidden})"
+    elif in_dotenv:
+        label = f"Port {port} ({var} from .env)"
+    else:
+        label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
-        return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
-    taken.add(port)
+        first, first_in_dotenv = taken[port]
+        # the fix moves whichever of the two was overridden, never a default nobody set
+        move, move_in_dotenv = (var, in_dotenv) if raw else (first, first_in_dotenv)
+        fix = (
+            f"{'In .env, give' if move_in_dotenv else 'Give'} {move} a port no other variable uses."
+        )
+        return Result(False, f"{label} is set twice: {first} uses it too.", fix)
+    taken[port] = (var, in_dotenv)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    if in_dotenv:
+        return Result(
+            False, f"{label} is taken. Free it, or change it in .env:", f"{var}={spare}", True
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +231,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
-    taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    taken: dict[int, tuple[str, bool]] = {}
+    dotenv = read_dotenv(ENV_FILE)
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
