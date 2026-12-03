@@ -47,17 +47,24 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
+
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
+
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
+
     return mod
 
 
@@ -299,3 +306,43 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_env_file_port_override(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_environment_overrides_env_file(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    out = lines(doctor)
+    assert "✓ Port 9002 (OTHOR_APP_PORT) free for the app" in out
+    assert not any("Port 9001" in line for line in out)
+
+
+def test_env_file_quoted_value_and_comment(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "# custom app port\nOTHOR_APP_PORT='9003'\n",
+        encoding="utf-8",
+    )
+    out = lines(doctor)
+    assert "✓ Port 9003 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_missing_env_file_uses_defaults(doctor: ModuleType) -> None:
+    out = lines(doctor)
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_env_file_quoted_value_with_inline_comment(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        'OTHOR_APP_PORT="9004" # custom app port\n',
+        encoding="utf-8",
+    )
+    out = lines(doctor)
+    assert "✓ Port 9004 (OTHOR_APP_PORT) free for the app" in out
