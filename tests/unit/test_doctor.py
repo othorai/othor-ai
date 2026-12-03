@@ -47,13 +47,14 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # a file that doesn't exist
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
@@ -299,3 +300,118 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def ports_checked(monkeypatch: pytest.MonkeyPatch, mod: ModuleType) -> list[int]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(mod, "port_free", port_free)
+    return checked
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n")
+    checked = ports_checked(monkeypatch, doctor)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_the_shell_beats_the_env_file(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked[0] == 9100
+
+
+def test_an_empty_shell_variable_still_beats_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked[0] == 8000
+
+
+def test_without_an_env_file_the_defaults_apply(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_an_unreadable_env_file_is_ignored(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.mkdir()
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_env_file_comments_blank_lines_and_other_variables_are_ignored(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "# OTHOR_APP_PORT=9000\n\nOTHOR_SECRET_KEY=change-me\nOTHOR_SMTP_PORT=1030\n"
+    )
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked == [8000, 8026, 1030, 5442, 5443, 3307]
+
+
+@pytest.mark.parametrize(
+    ("line", "port"),
+    [
+        ("OTHOR_APP_PORT=9001", 9001),
+        ('OTHOR_APP_PORT="9002"', 9002),
+        ("OTHOR_APP_PORT='9003'", 9003),
+        ("export OTHOR_APP_PORT=9004", 9004),
+        ("OTHOR_APP_PORT=9005 # my note", 9005),
+        ("OTHOR_APP_PORT = 9006", 9006),
+        ("OTHOR_APP_PORT=", 8000),
+    ],
+)
+def test_env_file_syntax_matches_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, line: str, port: int
+) -> None:
+    doctor.ENV_FILE.write_text(f"{line}\n")
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked[0] == port
+
+
+def test_a_hash_without_a_space_before_it_is_part_of_the_value(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9007#note\n")
+    assert "✗ OTHOR_APP_PORT='9007#note' in .env isn't a port number." in lines(doctor)
+
+
+def test_a_bad_port_in_the_env_file_says_to_edit_the_env_file(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n")
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='abc' in .env isn't a port number." in out
+    assert "    Set OTHOR_APP_PORT to a number from 1 to 65535 in .env." in out
+    assert doctor.main() == 1
+
+
+def test_env_file_accepts_windows_crlf(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_bytes(b"OTHOR_APP_PORT=9008\r\n")
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked[0] == 9008
+
+
+def test_env_file_accepts_utf8_bom(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_bytes(b"\xef\xbb\xbfOTHOR_APP_PORT=9009\n")
+    checked = ports_checked(monkeypatch, doctor)
+    lines(doctor)
+    assert checked[0] == 9009
