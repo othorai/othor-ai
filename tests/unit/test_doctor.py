@@ -47,9 +47,14 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> ModuleType:
+    """A machine where everything passes, with an isolated environment file."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
+
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -431,7 +436,7 @@ def test_env_file_overrides_are_honoured(
         "OTHOR_APP_PORT=9001\nOTHOR_ERP_DB_PORT: 3311\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
 
     checked: list[int] = []
 
@@ -451,7 +456,7 @@ def test_shell_environment_takes_precedence_over_env_file(
 ) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
-    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
     monkeypatch.setenv("OTHOR_APP_PORT", "9002")
 
     checked: list[int] = []
@@ -483,7 +488,7 @@ def test_bad_env_file_overrides(
 ) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
-    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
 
     out = "\n".join(lines(doctor))
 
@@ -494,7 +499,7 @@ def test_missing_env_file_uses_default_ports(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     env_file = tmp_path / ".env"
-    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
 
     checked: list[int] = []
 
@@ -507,3 +512,86 @@ def test_missing_env_file_uses_default_ports(
     lines(doctor)
 
     assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_read_env_file_parses_compose_syntax_and_interpolates(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# full-line comment\n"
+        "\n"
+        "export\tOTHOR_APP_PORT = 18081 # inline comment=ignored\n"
+        "OTHOR_ERP_DB_PORT: 18082 # colon comment=ignored\n"
+        "OTHOR_SMTP_PORT='18083'\n"
+        'OTHOR_MAILPIT_PORT="${BASE_PORT}" # quoted comment\n'
+        "BASE_PORT=18084\n"
+        "OTHOR_META_DB_PORT=${BASE_PORT}\n"
+        "OTHOR_SALES_DW_PORT=$BASE_PORT\n"
+        "LITERAL_VALUE='${BASE_PORT}'\n"
+        "DEFAULT_VALUE=${MISSING_PORT:-18085}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.delenv("BASE_PORT", raising=False)
+    monkeypatch.delenv("MISSING_PORT", raising=False)
+
+    values = doctor.read_env_file()
+
+    assert values["OTHOR_APP_PORT"] == "18081"
+    assert values["OTHOR_ERP_DB_PORT"] == "18082"
+    assert values["OTHOR_SMTP_PORT"] == "18083"
+    assert values["OTHOR_MAILPIT_PORT"] == ""  # BASE_PORT is defined later
+    assert values["OTHOR_META_DB_PORT"] == "18084"
+    assert values["OTHOR_SALES_DW_PORT"] == "18084"
+    assert values["LITERAL_VALUE"] == "${BASE_PORT}"
+    assert values["DEFAULT_VALUE"] == "18085"
+
+
+def test_read_env_file_accepts_utf8_bom(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(b"\xef\xbb\xbfOTHOR_APP_PORT=9001\n")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    assert doctor.read_env_file()["OTHOR_APP_PORT"] == "9001"
+
+
+def test_checks_reads_env_file_once(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = doctor.read_env_file
+    calls = 0
+
+    def read_once() -> dict[str, str]:
+        nonlocal calls
+        calls += 1
+        return original()
+
+    monkeypatch.setattr(doctor, "read_env_file", read_once)
+
+    lines(doctor)
+
+    assert calls == 1
+
+
+def test_read_env_file_uses_shell_environment_for_references(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "BASE_PORT=18084\nOTHOR_APP_PORT=${BASE_PORT}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.setenv("BASE_PORT", "18086")
+
+    assert doctor.read_env_file()["OTHOR_APP_PORT"] == "18086"
