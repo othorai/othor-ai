@@ -19,10 +19,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,10 +152,77 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def _parse_env_value(raw: str) -> str:
+    val = raw.strip()
+    if not val or val.startswith("#"):
+        return ""
+    if val[0] == "'":
+        end = val.find("'", 1)
+        if end != -1 and (not val[end + 1 :].strip() or val[end + 1 :].lstrip().startswith("#")):
+            return val[1:end]
+        return val
+    if val[0] == '"':
+        chars: list[str] = []
+        i = 1
+        while i < len(val):
+            ch = val[i]
+            if ch == "\\" and i + 1 < len(val) and val[i + 1] in ('"', "\\"):
+                chars.append(val[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                rest = val[i + 1 :].lstrip()
+                if not rest or rest.startswith("#"):
+                    return "".join(chars)
+                break
+            chars.append(ch)
+            i += 1
+        return val
+    return re.split(r"\s+#", val, maxsplit=1)[0].strip()
+
+
+def load_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Read literal single-line KEY=VALUE pairs from `.env` (Docker Compose's env file).
+
+    Supports blank lines, `#` comments, optional `export ` prefixes, single/double quotes,
+    and inline `#` comments preceded by whitespace. Does not expand `${...}` references or
+    multiline values.
+    """
+    target = ENV_FILE if path is None else path
+    if not target.is_file():
+        return {}
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    env: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if re.match(r"^export\s+", line):
+            line = line.split(None, 1)[1]
+        if "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        if key:
+            env[key] = _parse_env_value(val)
+    return env
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    from_env = var in os.environ
+    raw = (os.environ[var] if from_env else (dotenv or {}).get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"export {var}=<1-65535>" if from_env else f"Set {var}=<1-65535> in .env"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -170,8 +240,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = load_dotenv()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
