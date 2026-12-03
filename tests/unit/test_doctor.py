@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and
+    no .env (so a developer's own .env can't change what the tests see)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "DOTENV", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,104 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def write_dotenv(mod: ModuleType, text: str) -> None:
+    Path(mod.DOTENV).write_text(text, encoding="utf-8")
+
+
+def test_overrides_in_dotenv_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_dotenv(doctor, "OTHOR_APP_PORT=8080\nOTHOR_MAILPIT_PORT=8126\n")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [8080, 8126, 1026, 5442, 5443, 3307]
+    assert "✓ Port 8080 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 8126 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+
+
+def test_the_shell_wins_over_dotenv_as_in_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_dotenv(doctor, "OTHOR_APP_PORT=8080\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_an_empty_shell_variable_still_hides_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Compose's ${OTHOR_APP_PORT:-8000} sees the shell's empty value and falls back to 8000
+    write_dotenv(doctor, "OTHOR_APP_PORT=8080\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_a_taken_dotenv_port_says_to_change_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_dotenv(doctor, "OTHOR_APP_PORT=8080\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8080)
+    out = lines(doctor)
+    i = out.index("✗ Port 8080 (OTHOR_APP_PORT in .env) is taken. Free it, or change .env to:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=8160"
+    assert doctor.main() == 1
+
+
+def test_a_bad_dotenv_value_points_at_dotenv(doctor: ModuleType) -> None:
+    write_dotenv(doctor, "OTHOR_APP_PORT=eighty\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='eighty' in .env isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT=<1-65535> in .env"
+
+
+def test_a_dotenv_port_clashing_with_a_default_is_set_twice(doctor: ModuleType) -> None:
+    write_dotenv(doctor, "OTHOR_APP_PORT=8026\n")  # the test mailbox's default
+    out = lines(doctor)
+    assert "✓ Port 8026 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✗ Port 8026 is set twice." in out
+
+
+def test_read_dotenv_reads_it_like_compose(tmp_path: Path) -> None:
+    mod = _doctor()
+    env = tmp_path / ".env"
+    env.write_text(
+        "# Othor AI v0.1 — copy to .env\n"
+        "\n"
+        "OTHOR_APP_PORT=8080\n"
+        "export OTHOR_SMTP_PORT=1126\n"
+        'OTHOR_META_DB_PORT="5452"\n'
+        "OTHOR_SALES_DW_PORT='5453'\n"
+        "OTHOR_ERP_DB_PORT=3317 # the sample MySQL\n"
+        "  OTHOR_MAILPIT_PORT = 8126  \n"
+        "OTHOR_SECRET_KEY=a#b\n"
+        "not a setting\n",
+        encoding="utf-8",
+    )
+    assert mod.read_dotenv(env) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_SMTP_PORT": "1126",
+        "OTHOR_META_DB_PORT": "5452",
+        "OTHOR_SALES_DW_PORT": "5453",
+        "OTHOR_ERP_DB_PORT": "3317",
+        "OTHOR_MAILPIT_PORT": "8126",
+        "OTHOR_SECRET_KEY": "a#b",  # a # inside a value isn't a comment
+    }
+
+
+def test_no_dotenv_means_no_overrides(tmp_path: Path) -> None:
+    assert _doctor().read_dotenv(tmp_path / "missing.env") == {}
+
+
+def test_dotenv_points_at_the_repository_root() -> None:
+    assert _doctor().DOTENV == ROOT / ".env"  # where `make dev` copies .env.example
 
 
 class _Socket:
