@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -228,6 +229,90 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "\ufeff# port overrides\n"
+        "\n"
+        'OTHOR_APP_PORT="9000"  # quoted with inline comment\r\n'
+        "export OTHOR_MAILPIT_PORT='8036'\n"
+        "OTHOR_SMTP_PORT=1030 # inline comment\n"
+        "OTHOR_META_DB_PORT= # empty falls back to default\n"
+        "OTHOR_ERP_DB_PORT = 3310\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8036, 1030, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 5442 free for the metadata Postgres" in out
+
+
+def test_env_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9001")
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_taken_port_from_dotenv_suggests_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080 make demo"
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    ("line", "problem"),
+    [("OTHOR_APP_PORT=abc\n", "isn't a port number"), ("OTHOR_APP_PORT=8026\n", "is set twice")],
+)
+def test_bad_dotenv_overrides(doctor: ModuleType, tmp_path: Path, line: str, problem: str) -> None:
+    (tmp_path / ".env").write_text(line)
+    assert problem in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_read_dotenv_handles_comments_and_unusual_lines(tmp_path: Path) -> None:
+    mod = _doctor()
+    assert mod.read_dotenv(tmp_path / "missing.env") == {}
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "not_an_assignment\n"
+        "  =ignored\n"
+        "export_key=kept\n"
+        "OTHOR_DB_URL=postgres://u:p#1@localhost:5442/db\n"
+        "OTHOR_APP_PORT='9000' # comment\n",
+        encoding="utf-8",
+    )
+    assert mod.read_dotenv(env_file) == {
+        "export_key": "kept",
+        "OTHOR_DB_URL": "postgres://u:p#1@localhost:5442/db",
+        "OTHOR_APP_PORT": "9000",
+    }
 
 
 class _Socket:
