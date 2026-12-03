@@ -21,8 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +151,45 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def file_ports(path: Path) -> dict[str, str]:
+    """Read literal port assignments without exporting the rest of the project's .env."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+    keys = {var for var, _, _ in PORTS}
+    values = {}
+    for line in lines:
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        key = key.strip()
+        if not sep or key not in keys:
+            continue
+        # An unquoted # starts a comment only when separated by whitespace.
+        value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+        if len(value) >= 2 and value[0] in {"'", '"'} and value[-1] == value[0]:
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
+    raw = raw.strip()
+    digits = raw.lstrip("0")
+    if raw and not (re.fullmatch(r"[0-9]{1,5}", digits) and int(digits) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+    port = int(digits) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    start = port + 80 if port <= 65356 else 8080
+    spare = next((p for p in range(start, start + 100) if p not in taken and port_free(p)), None)
+    if spare is None:
+        return Result(
+            False, f"{label} is taken.", f"Free port {port} and run make doctor again.", True
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -171,7 +200,20 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    try:
+        overrides = file_ports(ENV_FILE)
+    except (OSError, UnicodeError):
+        results.append(
+            Result(
+                False,
+                "Cannot read the project .env file.",
+                "Check that .env is readable UTF-8 and run make doctor again.",
+            )
+        )
+        return results
+    for var, default, what in PORTS:
+        raw = os.environ.get(var, overrides.get(var, ""))
+        results.append(check_port(var, default, what, taken, raw))
     return results
 
 
