@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,35 @@ def port_free(port: int) -> bool:
     return True
 
 
+def dotenv_values(path: Path = Path(".env")) -> dict[str, str]:
+    """Read simple KEY=value entries from Compose's project .env without a dependency."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    values: dict[str, str] = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        if not key:
+            continue
+        if value[:1] in ("'", '"'):
+            quote = value[0]
+            end = value.find(quote, 1)
+            value = value[1:end] if end >= 0 else value[1:]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+        values[key] = value
+    return values
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    # Compose gives the shell environment priority over .env. An explicitly empty shell
+    # value also takes priority; `${VAR:-default}` then resolves it to this default.
+    raw = os.environ.get(var, dotenv_values().get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
