@@ -43,7 +43,7 @@ def read_env_file() -> dict[str, str]:
 
     try:
         lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
-    except OSError:
+    except (OSError, UnicodeError):
         return values
 
     for line in lines:
@@ -51,6 +51,10 @@ def read_env_file() -> dict[str, str]:
 
         if not line or line.startswith("#"):
             continue
+
+        # Support Docker Compose's export KEY=value syntax.
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
 
         key, separator, value = line.partition("=")
 
