@@ -50,6 +50,7 @@ def _doctor() -> ModuleType:
 def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "read_env_file", lambda: {})
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +217,85 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_read_env_file_reads_port_overrides(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Port configuration\n"
+        "OTHOR_APP_PORT=9000\n"
+        "OTHOR_ERP_DB_PORT=3310\n"
+        "OTHOR_SECRET_KEY=should-not-be-read\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+
+    assert mod.read_env_file() == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_ERP_DB_PORT": "3310",
+    }
+
+
+def test_read_env_file_ignores_inline_comments(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9000 # application port\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(mod, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+
+    assert mod.read_env_file() == {"OTHOR_APP_PORT": "9000"}
+
+
+def test_read_env_file_returns_empty_when_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+
+    assert mod.read_env_file() == {}
+
+
+def test_environment_overrides_env_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mod = _doctor()
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    monkeypatch.setattr(mod, "port_free", lambda port: True)
+
+    result = mod.check_port(
+        "OTHOR_APP_PORT",
+        8000,
+        "the app",
+        set(),
+        {"OTHOR_APP_PORT": "9000"},
+    )
+
+    assert result.found == "Port 9100 (OTHOR_APP_PORT) free for the app"
+
+
+def test_invalid_env_file_port_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mod = _doctor()
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+
+    result = mod.check_port(
+        "OTHOR_APP_PORT",
+        8000,
+        "the app",
+        set(),
+        {"OTHOR_APP_PORT": "abc"},
+    )
+
+    assert result.ok is False
+    assert "isn't a port number" in result.found
 
 
 @pytest.mark.parametrize(
