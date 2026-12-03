@@ -6,7 +6,8 @@ UV ?= uv
 dev:  ## app + metadata Postgres + sample MySQL/Postgres + Mailpit
 	@test -f .env || cp .env.example .env
 	docker compose up -d --build --wait
-	@echo "app http://localhost:$${OTHOR_APP_PORT:-8000}/healthz · mail http://localhost:$${OTHOR_MAILPIT_PORT:-8026}"
+	@. ./.env; \
+	echo "app http://localhost:$${OTHOR_APP_PORT:-8000}/healthz · mail http://localhost:$${OTHOR_MAILPIT_PORT:-8026}"
 
 CURRENCY ?= USD
 
