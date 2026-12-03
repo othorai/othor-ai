@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -218,6 +219,37 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
 
 
+def test_dotenv_port_overrides_are_honoured_and_environment_wins(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "# Compose port overrides\n"
+        "export OTHOR_APP_PORT='9000' # quoted value\n"
+        "OTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3311")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3311 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_invalid_dotenv_port_says_how_to_fix_the_file(
+    doctor: ModuleType,
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=not-a-port\n", encoding="utf-8")
+
+    out = lines(doctor)
+
+    i = out.index("✗ OTHOR_APP_PORT='not-a-port' isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT to a number from 1 to 65535 in .env."
+
+
 @pytest.mark.parametrize(
     ("value", "problem"), [("abc", "isn't a port number"), ("8026", "is set twice")]
 )
@@ -299,3 +331,4 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
