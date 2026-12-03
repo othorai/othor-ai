@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free,
+    and no .env (a developer's real one must never leak into these tests)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,84 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def write_env(mod: ModuleType, text: str) -> None:
+    mod.ENV_FILE.write_text(text, encoding="utf-8")
+
+
+def test_port_overrides_are_read_from_dotenv(doctor: ModuleType) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n")
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+    assert "✓ Port 8026 free for the test mailbox" in out  # not in .env: the default
+
+
+def test_a_port_taken_through_dotenv_gets_a_fix_that_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080 make demo"  # a command-line value wins in Compose
+
+
+def test_the_shell_beats_dotenv_as_in_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    out = lines(doctor)
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert not any("9000" in line for line in out)
+
+
+def test_a_bad_dotenv_value_points_at_the_file(doctor: ModuleType) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=eighty\n")
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='eighty' isn't a port number." in out
+    assert "    Set OTHOR_APP_PORT in .env to a port from 1 to 65535." in out
+
+
+def test_a_clash_between_dotenv_and_a_default_is_caught(doctor: ModuleType) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=8026\n")  # the mailbox's default
+    out = "\n".join(lines(doctor))
+    assert "✓ Port 8026 (OTHOR_APP_PORT in .env) free for the app" in out  # first to claim it
+    assert "✗ Port 8026 is set twice." in out  # the mailbox default now clashes
+    assert doctor.main() == 1
+
+
+def test_a_missing_dotenv_is_fine(doctor: ModuleType) -> None:
+    assert not doctor.ENV_FILE.exists()
+    assert doctor.main() == 0
+
+
+def test_an_unreadable_dotenv_is_ignored(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_bytes(b"OTHOR_APP_PORT=9000\n\xff\xfe\x00bad")
+    assert doctor.read_env_file(doctor.ENV_FILE) == {}
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("A=1\nB=2", {"A": "1", "B": "2"}),
+        ("# comment\n\nA=1", {"A": "1"}),
+        ("export A=1", {"A": "1"}),
+        ("A = 1 ", {"A": "1"}),
+        ("A=\"1\"\nB='2'", {"A": "1", "B": "2"}),
+        ("A=1 # the app", {"A": "1"}),
+        ('A="1 # kept"', {"A": "1 # kept"}),
+        ("A=1\nA=2", {"A": "2"}),  # the last line wins
+        ("A=1\r\nB=2\r\n", {"A": "1", "B": "2"}),  # a file saved on Windows
+        ("no equals sign", {}),
+        ("A=", {"A": ""}),
+    ],
+)
+def test_parse_env(doctor: ModuleType, text: str, expected: dict[str, str]) -> None:
+    assert doctor.parse_env(text) == expected
 
 
 class _Socket:
