@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # no .env unless a test writes one
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +229,65 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_overrides_in_dotenv_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "# ports\nOTHOR_APP_PORT=9000\nexport OTHOR_ERP_DB_PORT=3310\n", encoding="utf-8"
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+def test_the_shell_beats_dotenv_as_in_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_a_bad_port_in_dotenv_says_to_fix_dotenv(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=80OO\n", encoding="utf-8")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='80OO' in .env isn't a port number.")
+    assert out[i + 1].strip() == "Set OTHOR_APP_PORT=<1-65535> in .env"
+    assert doctor.main() == 1
+
+
+def test_read_env_file_follows_compose_rules(tmp_path: Path) -> None:
+    mod = _doctor()
+    env = tmp_path / ".env"
+    env.write_text(
+        "# a comment\n\nOTHOR_SECRET_KEY=change-me # signs sessions\n"
+        "export OTHOR_APP_PORT=9000\nOTHOR_SMTP_PORT='1030'\n"
+        'OTHOR_MAILPIT_PORT="8030"\nnot a setting\n',
+        encoding="utf-8",
+    )
+    assert mod.read_env_file(env) == {
+        "OTHOR_SECRET_KEY": "change-me",
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_SMTP_PORT": "1030",
+        "OTHOR_MAILPIT_PORT": "8030",
+    }
+    assert mod.read_env_file(tmp_path / "missing") == {}
+
+
+def test_the_env_that_make_dev_copies_sets_no_ports() -> None:
+    mod = _doctor()
+    values = mod.read_env_file(ROOT / ".env.example")
+    assert values["OTHOR_SECRET_KEY"] == "change-me"  # the inline comment is cut off
+    assert not any(var in values for var, _, _ in mod.PORTS)
 
 
 class _Socket:
