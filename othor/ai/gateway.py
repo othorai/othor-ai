@@ -463,6 +463,7 @@ class ModelGateway:
             )
             if hit is not None and hit.output is not None:
                 return Result(_parse(hit.output, schema), hit.output, "passed", cached=True)
+            now = self._now()
             # the monthly cap (open sign-up, owner 16 Nov 2026): past it, no new call reaches the
             # provider until the 1st; callers fall back as for any unavailable draft (rule 4)
             # a company's own model (its key, its own server) is outside it (owner, 25 Nov 2026)
@@ -475,7 +476,7 @@ class ModelGateway:
                     company.ai_cap_tokens,
                     self.monthly_tokens,
                     ZoneInfo(company.timezone),
-                    self._now(),
+                    now,
                 )
             ):
                 return Result(None, None, "capped")
@@ -517,6 +518,7 @@ class ModelGateway:
                     latency_ms=int((time.perf_counter() - t0) * 1000),
                     guard_result=guard,
                     own_key=own,
+                    created_at=now,
                 )
             )
             s.commit()
