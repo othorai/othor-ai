@@ -271,6 +271,38 @@ def test_missing_dotenv_uses_defaults(
     assert "✓ Port 8000 free for the app" in out
 
 
+def test_unreadable_dotenv_is_reported(
+    doctor: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_path = tmp_path / ".env"
+    monkeypatch.setattr(doctor, "ROOT", tmp_path)
+    original_read_text = Path.read_text
+
+    def read_text(path: Path, *args: object, **kwargs: object) -> str:
+        if path == env_path:
+            raise PermissionError("access denied")
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    out = lines(doctor)
+    assert "✗ Project .env could not be loaded: access denied" in out
+    assert out[-1] == "1 problem found."
+
+
+def test_required_dotenv_interpolation_error_is_reported(
+    doctor: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=${MISSING:?set a port}\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ROOT", tmp_path)
+    out = lines(doctor)
+    assert "✗ Project .env could not be loaded: MISSING: set a port" in out
+    assert out[-1] == "1 problem found."
+
+
 def test_dotenv_individual_and_multiple_overrides(
     doctor: ModuleType,
     tmp_path: Path,

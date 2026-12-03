@@ -253,7 +253,7 @@ def load_dotenv(path: Path | None = None) -> dict[str, str]:
     env_path = ROOT / ".env" if path is None else path
     try:
         return parse_dotenv(env_path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, OSError, UnicodeDecodeError):
+    except FileNotFoundError:
         return {}
 
 
@@ -301,7 +301,17 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    dotenv = load_dotenv()
+    try:
+        dotenv = load_dotenv()
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        results.append(
+            Result(
+                False,
+                f"Project .env could not be loaded: {exc}",
+                "Check that the project-root .env is readable UTF-8 with valid Compose interpolation.",
+            )
+        )
+        dotenv = {}
     results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
