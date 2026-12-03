@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)  # an empty directory: no .env from the repo leaks in
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +229,24 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_port_from_env_file_is_used(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.chdir(tmp_path)
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_bad_port_in_env_file_fails(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=notaport\n")
+    monkeypatch.chdir(tmp_path)
+    out = lines(doctor)
+    assert any("OTHOR_APP_PORT='notaport' isn't a port number." in line for line in out)
 
 
 class _Socket:
