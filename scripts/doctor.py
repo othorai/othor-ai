@@ -21,8 +21,11 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PORT_ENV: dict[str, str] = {}
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -136,6 +139,38 @@ def check_tool(name: str, fix: str) -> Result:
     return Result(True, f"{name} {found}")
 
 
+def read_dotenv(path: Path) -> dict[str, str]:
+    """Read the subset of Docker Compose's `.env` syntax needed for port overrides."""
+    values: dict[str, str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, raw = line.partition("=")
+        key = key.strip()
+        if not separator or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            continue
+
+        raw = raw.strip()
+        if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"'", '"'}:
+            values[key] = raw[1:-1]
+        else:
+            values[key] = raw.split(" #", 1)[0].strip()
+    return values
+
+
+def port_override(var: str, dotenv: dict[str, str]) -> str:
+    """Use the shell environment first, matching Docker Compose's precedence."""
+    return os.environ.get(var, "").strip() or dotenv.get(var, "").strip()
+
+
 def port_free(port: int) -> bool:
     """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
     Docker does, so a socket still closing after `make down` doesn't count as taken."""
@@ -150,7 +185,7 @@ def port_free(port: int) -> bool:
 
 
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = port_override(var, PORT_ENV)
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -165,6 +200,8 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
 
 
 def checks() -> list[Result]:
+    global PORT_ENV
+    PORT_ENV = read_dotenv(PROJECT_ROOT / ".env")
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
