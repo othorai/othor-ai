@@ -218,6 +218,43 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
 
 
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "# Compose project ports\n"
+        "OTHOR_APP_PORT=9001 # app\n"
+        "OTHOR_MAILPIT_PORT='8027'\n"
+        "OTHOR_SMTP_PORT=1027\n"
+        "OTHOR_META_DB_PORT=5444\n"
+        "OTHOR_SALES_DW_PORT=5445\n"
+        "OTHOR_ERP_DB_PORT=3308\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked == [9001, 8027, 1027, 5444, 5445, 3308]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_port_override_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+
+    assert checked[0] == 9002
+
+
 @pytest.mark.parametrize(
     ("value", "problem"), [("abc", "isn't a port number"), ("8026", "is set twice")]
 )
