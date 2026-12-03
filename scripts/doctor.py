@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,47 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def read_env_file() -> dict[str, str]:
+    """Read port settings from the project's .env file."""
+    values: dict[str, str] = {}
+
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+
+        if not line or line.startswith("#"):
+            continue
+
+        key, separator, value = line.partition("=")
+
+        if not separator:
+            key, separator, value = line.partition(":")
+
+        if not separator:
+            continue
+
+        key = key.strip()
+        value = value.strip()
+
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end != -1:
+                value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+        if key:
+            values[key] = value
+
+    return values
 
 
 @dataclass(frozen=True)
@@ -150,7 +192,8 @@ def port_free(port: int) -> bool:
 
 
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    file_values = read_env_file()
+    raw = os.environ.get(var, file_values.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default

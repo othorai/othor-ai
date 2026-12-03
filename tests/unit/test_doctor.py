@@ -299,3 +299,89 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9001\nOTHOR_ERP_DB_PORT: 3311\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+
+    checked: list[int] = []
+
+    def fake_port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", fake_port_free)
+
+    lines(doctor)
+
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
+
+
+def test_shell_environment_takes_precedence_over_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+
+    checked: list[int] = []
+
+    def fake_port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", fake_port_free)
+
+    lines(doctor)
+
+    assert checked[0] == 9002
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ("abc", "isn't a port number"),
+        ("8026", "is set twice"),
+    ],
+)
+def test_bad_env_file_overrides(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    value: str,
+    problem: str,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+
+    out = "\n".join(lines(doctor))
+
+    assert problem in out
+
+
+def test_missing_env_file_uses_default_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file, raising=False)
+
+    checked: list[int] = []
+
+    def fake_port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", fake_port_free)
+
+    lines(doctor)
+
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
