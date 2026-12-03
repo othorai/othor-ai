@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -41,6 +42,47 @@ class Result:
     found: str
     fix: str = ""  # shown under a failed check, one command or setting per line
     port_taken: bool = False  # `make down` frees it when the holder is Othor AI itself
+
+
+def env_file_path() -> Path:
+    """The .env Docker Compose reads: the repository root."""
+    return Path(__file__).resolve().parent.parent / ".env"
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """Parse a Compose-style .env file: KEY=VALUE or KEY: VALUE, comments, `export `, quotes.
+
+    ${OTHER} references are not expanded; a port written that way is reported as invalid.
+
+    Returns {} when the file doesn't exist, so `make doctor` still works before
+    `make dev` has copied .env.example to .env.
+    """
+    try:
+        # utf-8-sig drops the BOM some Windows editors add; a stray byte elsewhere is harmless
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except FileNotFoundError:
+        return {}
+    values: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        m = re.match(r"([^=:\s]+)\s*[=:](.*)", line)
+        if not m:
+            continue
+        key, value = m.group(1), m.group(2).strip()
+        quoted = re.match(r"""(["'])(.*?)\1(?:\s+#.*)?$""", value)
+        if quoted:
+            value = quoted.group(2)
+        else:
+            # Compose strips an inline comment from unquoted values: "8080 # local"
+            comment = value.find(" #")
+            if comment != -1:
+                value = value[:comment].rstrip()
+        values[key] = value
+    return values
 
 
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
@@ -149,12 +191,19 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(var: str, default: int, what: str, taken: set[int], env: dict[str, str]) -> Result:
+    # as Compose does: a variable set in the shell wins over .env, even when it is empty
+    in_shell = var in os.environ
+    raw = (os.environ[var] if in_shell else env.get(var, "")).strip()
+    source = "" if in_shell or not raw else " from .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(
+            False,
+            f"{var}={raw!r}{source} isn't a port number.",
+            f"Set {var}=<1-65535> in .env (or the shell).",
+        )
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -170,8 +219,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    env = read_env_file(env_file_path())
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, env) for var, default, what in PORTS]
     return results
 
 
