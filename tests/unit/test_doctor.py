@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -228,6 +229,99 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\ufeff# local overrides\n"
+        "\n"
+        "OTHOR_APP_PORT=8888\n"
+        "OTHOR_APP_PORT=9000 # later entry wins\n"
+        'export OTHOR_MAILPIT_PORT="8030" # inline comment after quote\n'
+        "OTHOR_ERP_DB_PORT='3310'\n"
+        "OTHOR_META_DB_PORT=\n"
+        "INVALID_LINE_WITHOUT_EQUALS\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8030, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 8030 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+
+
+def test_env_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=8030\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9001")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")  # exported empty in shell -> default port
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_lines"),
+    [
+        (
+            "OTHOR_APP_PORT=abc\n",
+            [
+                "✗ OTHOR_APP_PORT='abc' in .env isn't a port number.",
+                "    Set OTHOR_APP_PORT=<1-65535> in .env",
+            ],
+        ),
+        (
+            "OTHOR_MAILPIT_PORT=8000\n",
+            [
+                "✗ Port 8000 (OTHOR_MAILPIT_PORT in .env) is set twice.",
+                "    Give OTHOR_MAILPIT_PORT a port no other variable uses.",
+            ],
+        ),
+    ],
+)
+def test_bad_dotenv_overrides(
+    doctor: ModuleType, tmp_path: Path, content: str, expected_lines: list[str]
+) -> None:
+    (tmp_path / ".env").write_text(content)
+    out = lines(doctor)
+    for line in expected_lines:
+        assert line in out
+    assert doctor.main() == 1
+
+
+def test_taken_dotenv_port_suggests_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080 make demo"
+    assert doctor.main() == 1
+
+
+def test_unreadable_dotenv_is_ignored(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").mkdir()  # directory instead of a file -> OSError on read_text
+    assert doctor.main() == 0
 
 
 class _Socket:
