@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,30 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """Read literal port settings from the project's Compose .env file."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    port_names = {var for var, _, _ in PORTS}
+    overrides: dict[str, str] = {}
+    for line in lines:
+        entry = re.fullmatch(r"\s*(?:export\s+)?(\w+)\s*[=:](.*)", line)
+        if not entry or entry[1] not in port_names:
+            continue
+        var, value = entry.groups()
+        quoted = re.fullmatch(r"""\s*(['"])(.*?)\1\s*(?:#.*)?""", value)
+        overrides[var] = quoted[2] if quoted else re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    return overrides
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], overrides: dict[str, str]
+) -> Result:
+    # Compose gives the shell precedence over .env, even when the shell value is empty.
+    raw = os.environ.get(var, overrides.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +193,13 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        overrides = read_port_overrides(Path(".env"))
+    except (OSError, UnicodeError):
+        results.append(Result(False, "Could not read .env.", "Make .env a readable UTF-8 file."))
+        overrides = {}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, overrides) for var, default, what in PORTS]
     return results
 
 
