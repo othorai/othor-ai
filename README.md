@@ -177,6 +177,8 @@ configured by environment variables and a data directory.
 
 Needs Docker with Compose v2, [uv](https://docs.astral.sh/uv/) and `make`. It runs on Linux and
 macOS as it is. `make doctor` checks all of this, and the ports below, before you start.
+Run it from the repository directory. It reads literal port numbers from `.env`; shell
+environment settings take precedence, and empty settings use the default ports.
 
 **Windows:** use a WSL 2 terminal for `make demo` and every other `make` command; PowerShell and
 cmd won't run the Makefile. Check three things first:
