@@ -203,6 +203,116 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_alternative_skips_ports_reserved_by_other_services(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "8080")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+
+    out = lines(doctor)
+
+    i = out.index("✗ Port 8000 is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=8081 make demo"
+
+
+def test_no_available_alternative_port(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    taken = {8000, *range(8080, 8180)}
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in taken)
+
+    out = lines(doctor)
+
+    assert "✗ Port 8000 is taken and no alternative port was found." in out
+    assert "    Free a port manually and run make doctor again." in out
+    assert not any("OTHOR_APP_PORT=8080 make demo" in line for line in out)
+
+
+def test_env_file_port_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = lines(doctor)
+
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_env_file_parses_quoted_value_with_inline_comment(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text('OTHOR_APP_PORT="9000" # custom port\n', encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = lines(doctor)
+
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_process_environment_overrides_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+
+    out = lines(doctor)
+
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert not any("Port 9000" in line for line in out)
+
+
+def test_invalid_env_file_port_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=not-a-port\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = lines(doctor)
+
+    assert "✗ OTHOR_APP_PORT='not-a-port' isn't a port number." in out
+
+
+def test_missing_env_file_uses_default_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", tmp_path / "missing.env")
+
+    out = lines(doctor)
+
+    assert "✓ Port 8000 free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+def test_unreadable_env_file_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_read() -> dict[str, str]:
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(doctor, "read_env_file", fail_read)
+
+    out = lines(doctor)
+
+    assert any("Could not read the project's .env file" in line for line in out)
+    assert any("Permission denied" in line for line in out)
+
+
+def test_malformed_quoted_port_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text('OTHOR_APP_PORT="9000\n', encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = lines(doctor)
+
+    assert any("isn't a port number" in line for line in out)
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
