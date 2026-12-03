@@ -47,13 +47,14 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
@@ -228,6 +229,82 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+
+
+def test_shell_env_beats_dotenv(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=8126\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "")  # explicit empty env still overrides .env
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked == [9100, 8126, 1026, 5442, 5443, 3307]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8126 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+    assert "✓ Port 3307 free for the sample MySQL" in out
+
+
+def test_dotenv_parses_quotes_comments_export_and_crlf(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = (
+        "\ufeff# comment\r\n"
+        "\r\n"
+        'export OTHOR_APP_PORT="8080"  # app override\r\n'
+        "OTHOR_MAILPIT_PORT='8081'\r\n"
+        "OTHOR_SMTP_PORT=1080 # inline comment\r\n"
+        "OTHOR_META_DB_PORT=\r\n"
+        "OTHOR_SALES_DW_PORT=5543\r\n"
+        "OTHOR_SALES_DW_PORT=5643\r\n"
+        "NOT_AN_ASSIGNMENT\r\n"
+        "=missing_key\r\n"
+    )
+    doctor.ENV_FILE.write_bytes(content.encode("utf-8"))
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    assert lines(doctor)[-1] == "All good. Run make demo."
+    assert checked == [8080, 8081, 1080, 5442, 5643, 3307]
+
+
+def test_dotenv_bad_and_taken_ports(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=abc\nOTHOR_MAILPIT_PORT=1026\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 3310)
+    out = lines(doctor)
+    i_bad = out.index("✗ OTHOR_APP_PORT='abc' isn't a port number.")
+    assert out[i_bad + 1] == "    Set OTHOR_APP_PORT=<1-65535> in .env"
+    assert "✗ Port 1026 is set twice." in out
+    i_taken = out.index("✗ Port 3310 (OTHOR_ERP_DB_PORT in .env) is taken. Free it, or run:")
+    assert out[i_taken + 1] == "    OTHOR_ERP_DB_PORT=3390 make demo"
+    assert doctor.main() == 1
+
+
+def test_load_dotenv_survives_missing_or_binary_file(tmp_path: Path) -> None:
+    mod = _doctor()
+    assert mod.load_dotenv(tmp_path / "missing.env") == {}
+    bad = tmp_path / "bad.env"
+    bad.write_bytes(b"\xff\xfeOTHOR_APP_PORT=9000\n")
+    assert isinstance(mod.load_dotenv(bad), dict)
 
 
 class _Socket:
