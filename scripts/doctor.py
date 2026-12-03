@@ -21,10 +21,13 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
     ("OTHOR_MAILPIT_PORT", 8026, "the test mailbox"),
@@ -149,8 +152,74 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_env_file() -> dict[str, str]:
+    """Read simple KEY=VALUE entries from the project's .env file."""
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    values = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+
+        if not key:
+            continue
+
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            closing = value.find(quote, 1)
+            if closing != -1:
+                remainder = value[closing + 1 :].strip()
+                value = value[1:closing]
+                if remainder and not remainder.startswith("#"):
+                    value += remainder
+        else:
+            value = value.split(" #", 1)[0].rstrip()
+
+        values[key] = value
+
+    return values
+
+
+def port_value(var: str, env_values: dict[str, str]) -> str:
+    """Return a port override, preferring the process environment over .env."""
+    return os.environ.get(var, env_values.get(var, "")).strip()
+
+
+def configured_ports(env_values: dict[str, str]) -> set[int]:
+    """Return every port currently configured for an Othor service."""
+    ports = set()
+    for var, default, _ in PORTS:
+        raw = port_value(var, env_values)
+        port = int(raw) if raw.isdigit() and 1 <= int(raw) <= 65535 else default
+        ports.add(port)
+    return ports
+
+
+def find_available_port(start: int, reserved: set[int], attempts: int = 100) -> int | None:
+    """Find an available port that no other Othor service has reserved."""
+    for port in range(start, min(start + attempts, 65536)):
+        if port not in reserved and port_free(port):
+            return port
+    return None
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    reserved: set[int],
+    env_values: dict[str, str],
+) -> Result:
+    raw = port_value(var, env_values)
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -160,8 +229,22 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    spare = find_available_port(port + 80, reserved | taken)
+
+    if spare is None:
+        return Result(
+            False,
+            f"{label} is taken and no alternative port was found.",
+            "Free a port manually and run make doctor again.",
+            True,
+        )
+
+    return Result(
+        False,
+        f"{label} is taken. Free it, or run:",
+        f"{var}={spare} make demo",
+        True,
+    )
 
 
 def checks() -> list[Result]:
@@ -170,8 +253,24 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+
+    try:
+        env_values = read_env_file()
+    except (OSError, UnicodeError) as exc:
+        results.append(
+            Result(
+                False,
+                f"Could not read the project's .env file: {exc}",
+                "Check file permissions and ensure it uses UTF-8 encoding.",
+            )
+        )
+        return results
+
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    reserved = configured_ports(env_values)
+    results += [
+        check_port(var, default, what, taken, reserved, env_values) for var, default, what in PORTS
+    ]
     return results
 
 
