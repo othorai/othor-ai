@@ -6,6 +6,7 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Port overrides (OTHOR_*_PORT) come from the shell or from .env, as Docker Compose reads them.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,10 +20,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+# Docker Compose reads the port overrides from here too; a name the tests can swap
+DOTENV = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +153,60 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_dotenv(path: Path) -> dict[str, str]:
+    """The KEY=value lines of a .env file, read the way Docker Compose reads them: blank lines
+    and # comments skipped, an `export ` prefix allowed, one pair of quotes around a value
+    removed, and ` # comment` after an unquoted value dropped. No file means no overrides."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    pairs: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.removeprefix("export ").partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        else:
+            value = value.split(" #", 1)[0].rstrip()
+        pairs[key.strip()] = value
+    return pairs
+
+
+def port_setting(var: str, dotenv: Mapping[str, str]) -> tuple[str, str]:
+    """(value, where it came from) for an override, in Compose's order: the shell wins over
+    .env, even when it sets the variable empty; '' with no source means the default."""
+    if var in os.environ:
+        return os.environ[var].strip(), "shell"
+    if var in dotenv:
+        return dotenv[var].strip(), ".env"
+    return "", ""
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: Mapping[str, str]
+) -> Result:
+    raw, source = port_setting(var, dotenv)
+    in_dotenv = source == ".env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        where = " in .env" if in_dotenv else ""
+        fix = f"Set {var}=<1-65535> in .env" if in_dotenv else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{' in .env' if in_dotenv else ''})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    if in_dotenv:
+        return Result(
+            False, f"{label} is taken. Free it, or change .env to:", f"{var}={spare}", True
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -171,7 +217,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_dotenv(DOTENV)
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
