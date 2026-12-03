@@ -1,0 +1,2 @@
+# The manifest pins exact bytes; line-ending conversion would invalidate the hash.
+othor/web/static/js/alpine-csp.min.js -text
