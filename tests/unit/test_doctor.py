@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -227,6 +228,132 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_ENV=dev\nOTHOR_APP_PORT=9000\nOTHOR_SMTP_PORT=\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+    assert "✓ Port 1026 free for the test mailbox's SMTP" in out
+
+
+def test_environ_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=8126\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9500")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")  # empty env var falls back to default, as Compose
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9500, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9500 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+
+
+def test_load_dotenv_parses_compose_syntax(tmp_path: Path) -> None:
+    mod = _doctor()
+    assert mod.ENV_FILE == ROOT / ".env"
+    assert mod.load_dotenv(tmp_path / "missing.env") == {}
+    assert mod.load_dotenv(tmp_path) == {}  # unreadable directory -> OSError -> {}
+
+    env = tmp_path / ".env"
+    raw = "\r\n".join(
+        [
+            "\ufeffFIRST=bom_ok",
+            "",
+            "   \t  ",
+            "# full-line comment",
+            "  # indented comment",
+            "OTHOR_APP_PORT=8080   # inline comment",
+            "URL=https://othor.ai/#ports   # fragment kept",
+            "EMPTY_COMMENT=   # unset",
+            "SINGLE='sec#ret # 1'  # trailing",
+            'DOUBLE="sec#ret \\"2\\" # ok" # trailing',
+            "export OTHOR_ERP_DB_PORT=3310",
+            "export\tTABBED=yes",
+            "DSN=postgresql://u:p@localhost:5442/othor?sslmode=require",
+            "DUP=first",
+            "DUP=second",
+            "NO_EQUALS_HERE",
+            "=missing_key",
+            "export =empty_key",
+            "BAD KEY=1",
+        ]
+    )
+    env.write_bytes(raw.encode("utf-8"))
+    assert mod.load_dotenv(env) == {
+        "FIRST": "bom_ok",
+        "OTHOR_APP_PORT": "8080",
+        "URL": "https://othor.ai/#ports",
+        "EMPTY_COMMENT": "",
+        "SINGLE": "sec#ret # 1",
+        "DOUBLE": 'sec#ret "2" # ok',
+        "OTHOR_ERP_DB_PORT": "3310",
+        "TABBED": "yes",
+        "DSN": "postgresql://u:p@localhost:5442/othor?sslmode=require",
+        "DUP": "second",
+    }
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "70000", "-1"])
+def test_bad_dotenv_port_points_to_dotenv(doctor: ModuleType, value: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    out = lines(doctor)
+    assert f"✗ OTHOR_APP_PORT={value!r} isn't a port number." in out
+    assert "    Set OTHOR_APP_PORT=<1-65535> in .env" in out
+    assert doctor.main() == 1
+
+
+def test_duplicate_port_with_dotenv(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_ERP_DB_PORT=8000\n", encoding="utf-8")
+    assert "✗ Port 8000 (OTHOR_ERP_DB_PORT in .env) is set twice." in lines(doctor)
+    assert doctor.main() == 1
+
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9000\n", encoding="utf-8")
+    assert "✗ Port 9000 (OTHOR_MAILPIT_PORT in .env) is set twice." in lines(doctor)
+    assert doctor.main() == 1
+
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "9000")
+    assert "✗ Port 9000 (OTHOR_MAILPIT_PORT) is set twice." in lines(doctor)
+    assert doctor.main() == 1
+    assert doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set()).ok  # 4-arg call stays valid
+
+
+def test_taken_dotenv_port_suggests_override_and_make_down(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    taken = {9000, 9080}
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in taken)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9081 make demo"
+    assert out[-2] == "If Othor AI is already running, `make down` stops it and frees its ports."
+    assert out[-1] == "1 problem found."
     assert doctor.main() == 1
 
 
