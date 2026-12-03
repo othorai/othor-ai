@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,7 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
 @dataclass(frozen=True)
@@ -149,10 +151,60 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def dotenv_ports(path: Path | None = None) -> dict[str, str]:
+    """Read port overrides from Compose's project .env file, if present."""
+    if path is None:
+        path = ENV_FILE
+    variables = {var for var, _, _ in PORTS}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+
+    values: dict[str, str] = {}
+    for line in lines:
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        if entry.startswith("export "):
+            entry = entry[7:].lstrip()
+        key, separator, value = entry.partition("=")
+        key = key.strip()
+        if not separator or key not in variables:
+            continue
+
+        value = value.strip()
+        if value[:1] in {"'", '"'}:
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end >= 0:
+                trailing = value[end + 1 :].strip()
+                if not trailing or trailing.startswith("#"):
+                    value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+        values[key] = value
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    raw: str | None = None,
+    from_env_file: bool = False,
+) -> Result:
+    if raw is None:
+        raw = os.environ.get(var, "")
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = (
+            f"Set {var} to a number from 1 to 65535 in .env."
+            if from_env_file
+            else f"export {var}=<1-65535>"
+        )
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -171,7 +223,18 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_ports = dotenv_ports()
+    results += [
+        check_port(
+            var,
+            default,
+            what,
+            taken,
+            raw=os.environ.get(var, file_ports.get(var, "")),
+            from_env_file=var not in os.environ and var in file_ports,
+        )
+        for var, default, what in PORTS
+    ]
     return results
 
 
@@ -200,3 +263,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
