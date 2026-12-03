@@ -21,8 +21,11 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # where Docker Compose reads overrides
+
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -55,6 +58,30 @@ def version_in(text: str) -> str:
     """The first dotted version in a tool's output, shortened to major.minor."""
     m = re.search(r"(\d+)\.(\d+)", text)
     return f"{m.group(1)}.{m.group(2)}" if m else "?"
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """KEY=VALUE lines of a .env file, as Docker Compose reads them; {} when unreadable."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        line = line.removeprefix("export ")
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue  # not a setting
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]  # quoted: taken as is, a # inside stays
+        else:
+            value = re.split(r"\s#", value, maxsplit=1)[0].strip()  # ` # note` ends the value
+        values[key.strip()] = value  # a later duplicate wins
+    return values
 
 
 def wsl_kind() -> str:
@@ -149,19 +176,28 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str, default: int, what: str, taken: set[int], file_values: dict[str, str]
+) -> Result:
+    from_shell = os.environ.get(var, "").strip()
+    from_file = file_values.get(var, "").strip()
+    raw = from_shell or from_file  # like Docker Compose: the shell beats .env
+    where = "" if from_shell else " in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"export {var}=<1-65535>" if from_shell else f"Edit {var} in .env (1-65535)"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    fix = f"{var}={spare} make demo"
+    if not from_shell and from_file:
+        fix += f"\nor change {var} in .env"
+    return Result(False, f"{label} is taken. Free it, or run:", fix, True)
 
 
 def checks() -> list[Result]:
@@ -171,7 +207,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_values = read_env_file(ENV_FILE)  # read once, not once per port
+    results += [check_port(var, default, what, taken, file_values) for var, default, what in PORTS]
     return results
 
 

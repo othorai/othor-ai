@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # no such file
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,93 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("", {}),
+        ("# a comment\n\nOTHOR_APP_PORT=8080\n", {"OTHOR_APP_PORT": "8080"}),
+        ("export OTHOR_APP_PORT=8080\n", {"OTHOR_APP_PORT": "8080"}),
+        ('OTHOR_APP_PORT="8080"\n', {"OTHOR_APP_PORT": "8080"}),
+        ("OTHOR_APP_PORT='8080'\n", {"OTHOR_APP_PORT": "8080"}),
+        ("OTHOR_APP_PORT=8080 # my note\n", {"OTHOR_APP_PORT": "8080"}),
+        ('OTHOR_APP_PORT="80 # 80"\n', {"OTHOR_APP_PORT": "80 # 80"}),
+        ("KEY=a#b\n", {"KEY": "a#b"}),
+        ("not a setting\nOTHOR_APP_PORT=8080\n", {"OTHOR_APP_PORT": "8080"}),
+        ("OTHOR_APP_PORT=1\nOTHOR_APP_PORT=2\n", {"OTHOR_APP_PORT": "2"}),
+        ("  OTHOR_APP_PORT = 8080  \n", {"OTHOR_APP_PORT": "8080"}),
+    ],
+)
+def test_read_env_file(
+    doctor: ModuleType, tmp_path: Path, text: str, expected: dict[str, str]
+) -> None:
+    path = tmp_path / "custom.env"
+    path.write_text(text)
+    assert doctor.read_env_file(path) == expected
+
+
+def test_read_env_file_missing_is_empty(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.read_env_file(tmp_path / "nope.env") == {}
+
+
+def _env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    path = tmp_path / "wired.env"
+    path.write_text(text)
+    monkeypatch.setattr(doctor, "ENV_FILE", path)
+
+
+def test_port_from_env_file_is_checked_and_named(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _env_file(doctor, monkeypatch, tmp_path, "OTHOR_APP_PORT=9100\n")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked[0] == 9100
+    assert "✓ Port 9100 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+def test_shell_variable_beats_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _env_file(doctor, monkeypatch, tmp_path, "OTHOR_APP_PORT=9100\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")
+    out = lines(doctor)
+    assert "✓ Port 9200 (OTHOR_APP_PORT) free for the app" in out
+    assert not any("9100" in line for line in out)
+
+
+def test_bad_port_in_env_file_says_to_edit_it(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _env_file(doctor, monkeypatch, tmp_path, "OTHOR_APP_PORT=abc\n")
+    out = lines(doctor)
+    i = next(n for n, line in enumerate(out) if "isn't a port number" in line)
+    assert out[i].startswith("✗")
+    assert ".env" in out[i + 1]
+
+
+def test_taken_port_from_env_file_points_at_the_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _env_file(doctor, monkeypatch, tmp_path, "OTHOR_APP_PORT=9100\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9100)
+    out = lines(doctor)
+    i = out.index("✗ Port 9100 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9180 make demo"
+    assert out[i + 2] == "    or change OTHOR_APP_PORT in .env"
+
+
+def test_same_port_in_env_file_and_another_variable_is_set_twice(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _env_file(doctor, monkeypatch, tmp_path, "OTHOR_APP_PORT=8026\n")
+    assert "is set twice" in "\n".join(lines(doctor))
