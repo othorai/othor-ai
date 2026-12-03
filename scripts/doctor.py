@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,47 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """Read literal port overrides from a local .env file."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    overrides: dict[str, str] = {}
+    port_vars = {var for var, _, _ in PORTS}
+
+    for line in lines:
+        match = re.fullmatch(
+            r"(?:export\s+)?([A-Za-z_]\w*)\s*[:=](.*)",
+            line.strip(),
+        )
+        if not match:
+            continue
+
+        key, value = match.groups()
+        if key not in port_vars:
+            continue
+
+        quoted = re.fullmatch(
+            r"""(["'])(.*?)\1(?:\s*#.*)?""",
+            value.strip(),
+        )
+        value = quoted.group(2) if quoted else re.split(r"\s+#", value, maxsplit=1)[0]
+
+        overrides[key] = value.strip()
+
+    return overrides
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    overrides: dict[str, str] | None = None,
+) -> Result:
+    raw = os.environ.get(var, (overrides or {}).get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +210,17 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+
+    try:
+        overrides = read_port_overrides(Path(".env"))
+    except (OSError, UnicodeError):
+        results.append(
+            Result(False, "Cannot read .env.", "Check the file permissions and encoding.")
+        )
+        overrides = {}
+
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, overrides) for var, default, what in PORTS]
     return results
 
 
