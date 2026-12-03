@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)  # a developer's .env must not affect these tests
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +217,66 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_reads_literal_port_overrides_from_dotenv(doctor: ModuleType) -> None:
+    Path(".env").write_text(
+        "# OTHOR_SMTP_PORT=9126\n"
+        "OTHOR_APP_PORT=9001\n"
+        "export OTHOR_APP_PORT = 9000 # use the latest value\n"
+        "OTHOR_MAILPIT_PORT: '9026' # quoted override\n"
+        'OTHOR_ERP_DB_PORT="3310"\n'
+        "OTHOR_SALES_DW_PORT= # use the default\n"
+        "UNRELATED='first line\n"
+        "OTHOR_META_DB_PORT=9555\n"
+        "last line'\n",
+        encoding="utf-8-sig",
+    )
+    out = lines(doctor)
+    assert [line for line in out if line.startswith("✓ Port")] == [
+        "✓ Port 9000 (OTHOR_APP_PORT) free for the app",
+        "✓ Port 9026 (OTHOR_MAILPIT_PORT) free for the test mailbox",
+        "✓ Port 1026 free for the test mailbox's SMTP",
+        "✓ Port 5442 free for the metadata Postgres",
+        "✓ Port 5443 free for the sample PostgreSQL",
+        "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL",
+    ]
+
+
+@pytest.mark.parametrize(("value", "expected"), [("9001", 9001), ("", 8000)])
+def test_environment_wins_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str, expected: int
+) -> None:
+    Path(".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    out = lines(doctor)
+    assert any(line.startswith(f"✓ Port {expected} ") for line in out)
+    assert not any("Port 9000 " in line for line in out)
+
+
+def test_combined_sources_detect_duplicate_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Path(".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "9000")
+    assert "✗ Port 9000 (OTHOR_MAILPIT_PORT) is set twice." in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["65536", "0", "²", "9000#oops", "${HTTP_PORT}", "'9000"])
+def test_invalid_dotenv_port_points_to_the_file(doctor: ModuleType, value: str) -> None:
+    Path(".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT in .env isn't a port number." in out
+    assert "    Set OTHOR_APP_PORT in .env to a number from 1 to 65535." in out
+    assert doctor.main() == 1
+
+
+def test_unreadable_dotenv_is_a_preflight_failure(doctor: ModuleType) -> None:
+    Path(".env").write_bytes(b"\xff")
+    out = lines(doctor)
+    assert "✗ Could not read .env." in out
+    assert not any("Port" in line for line in out)
+    assert doctor.main() == 1
 
 
 @pytest.mark.parametrize(
