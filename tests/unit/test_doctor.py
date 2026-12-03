@@ -47,13 +47,14 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
@@ -227,6 +228,40 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured_and_env_takes_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(
+        b"\xef\xbb\xbf# Local overrides (with Windows UTF-8 BOM)\n"
+        b"OTHOR_APP_PORT=9000  # alternate app port\n"
+        b'export OTHOR_MAILPIT_PORT="8030"\n'
+        b"OTHOR_ERP_DB_PORT='3310'\n"
+        b"INVALID_LINE_WITHOUT_EQUALS\n"
+    )
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "8040")  # shell overrides .env, like Docker Compose
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8040, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 8040 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+
+
+def test_bad_override_in_dotenv_points_to_dotenv(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='abc' isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_APP_PORT=<1-65535> in .env"
     assert doctor.main() == 1
 
 
