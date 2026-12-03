@@ -21,8 +21,11 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # where Docker Compose reads overrides
+
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -55,6 +58,30 @@ def version_in(text: str) -> str:
     """The first dotted version in a tool's output, shortened to major.minor."""
     m = re.search(r"(\d+)\.(\d+)", text)
     return f"{m.group(1)}.{m.group(2)}" if m else "?"
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """KEY=VALUE lines of a .env file, as Docker Compose reads them; {} when unreadable."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        line = line.removeprefix("export ")
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue  # not a setting
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]  # quoted: taken as is, a # inside stays
+        else:
+            value = re.split(r"\s#", value, maxsplit=1)[0].strip()  # ` # note` ends the value
+        values[key.strip()] = value  # a later duplicate wins
+    return values
 
 
 def wsl_kind() -> str:

@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # no such file
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,31 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("", {}),
+        ("# a comment\n\nOTHOR_APP_PORT=8080\n", {"OTHOR_APP_PORT": "8080"}),
+        ("export OTHOR_APP_PORT=8080\n", {"OTHOR_APP_PORT": "8080"}),
+        ('OTHOR_APP_PORT="8080"\n', {"OTHOR_APP_PORT": "8080"}),
+        ("OTHOR_APP_PORT='8080'\n", {"OTHOR_APP_PORT": "8080"}),
+        ("OTHOR_APP_PORT=8080 # my note\n", {"OTHOR_APP_PORT": "8080"}),
+        ('OTHOR_APP_PORT="80 # 80"\n', {"OTHOR_APP_PORT": "80 # 80"}),
+        ("KEY=a#b\n", {"KEY": "a#b"}),
+        ("not a setting\nOTHOR_APP_PORT=8080\n", {"OTHOR_APP_PORT": "8080"}),
+        ("OTHOR_APP_PORT=1\nOTHOR_APP_PORT=2\n", {"OTHOR_APP_PORT": "2"}),
+        ("  OTHOR_APP_PORT = 8080  \n", {"OTHOR_APP_PORT": "8080"}),
+    ],
+)
+def test_read_env_file(
+    doctor: ModuleType, tmp_path: Path, text: str, expected: dict[str, str]
+) -> None:
+    path = tmp_path / "custom.env"
+    path.write_text(text)
+    assert doctor.read_env_file(path) == expected
+
+
+def test_read_env_file_missing_is_empty(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.read_env_file(tmp_path / "nope.env") == {}
