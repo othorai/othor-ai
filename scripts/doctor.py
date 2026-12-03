@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,9 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+PORT_VARIABLES = {var for var, _, _ in PORTS}
+ENV_ASSIGNMENT = re.compile(r"^[ \t]*(?:export[ \t]+)?(\w+)[ \t]*[:=](.*)$")
+QUOTED_VALUE = re.compile(r"""(['"])((?:\\[\s\S]|(?![\\]|\1)[\s\S])*)\1""")
 
 
 @dataclass(frozen=True)
@@ -149,11 +153,53 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """Read literal port settings in the project's .env; never execute or expand values."""
+    try:
+        contents = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+
+    overrides: dict[str, str] = {}
+    remaining = contents
+    while remaining:
+        line, separator, rest = remaining.partition("\n")
+        remaining = rest
+        assignment = ENV_ASSIGNMENT.match(line)
+        if assignment is None:
+            continue
+        key, value = assignment.groups()
+        raw = value.lstrip()
+        if raw.startswith(("'", '"')):
+            # Consume a quoted value as a unit so a line inside an unrelated
+            # multiline setting cannot be mistaken for a port assignment.
+            candidate = raw + separator + rest if raw[0] == "'" else raw
+            quoted = QUOTED_VALUE.match(candidate)
+            if quoted is not None:
+                tail, _, rest_after_quote = candidate[quoted.end() :].partition("\n")
+                if "\n" in quoted[0]:
+                    remaining = rest_after_quote
+                if not tail.strip() or tail.lstrip().startswith("#"):
+                    raw = quoted[2]
+        else:
+            raw = re.split(r"[ \t]+#", value, maxsplit=1)[0].strip()
+        if key in PORT_VARIABLES:
+            overrides[key] = raw
+    return overrides
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], overrides: dict[str, str]
+) -> Result:
+    # A set but empty environment variable takes precedence and uses the Compose default.
+    raw = os.environ.get(var, overrides.get(var, "")).strip()
+    digits = raw.lstrip("0")
+    if raw and (not re.fullmatch(r"[0-9]{1,5}", digits) or int(digits) > 65535):
+        source = var if var in os.environ else f"{var} in .env"
+        return Result(
+            False, f"{source} isn't a port number.", f"Set {source} to a number from 1 to 65535."
+        )
+    port = int(digits) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
@@ -170,8 +216,19 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        overrides = read_port_overrides(Path(".env"))
+    except (OSError, UnicodeError):
+        results.append(
+            Result(
+                False,
+                "Could not read .env.",
+                "Make .env a readable UTF-8 file and run make doctor again.",
+            )
+        )
+        return results
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, overrides) for var, default, what in PORTS]
     return results
 
 
