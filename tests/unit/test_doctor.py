@@ -299,3 +299,44 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_override(tmp_path, monkeypatch):
+    from scripts import doctor
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "app", set())
+
+    assert result.ok
+    assert "8080" in result.found
+
+
+def test_environment_overrides_dotenv(tmp_path, monkeypatch):
+    from scripts import doctor
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")
+    monkeypatch.setattr(doctor, "port_free", lambda port: True)
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "app", set())
+
+    assert result.ok
+    assert "9090" in result.found
+
+
+def test_dotenv_invalid_port(tmp_path, monkeypatch):
+    from scripts import doctor
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OTHOR_APP_PORT", raising=False)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=invalid\n")
+
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "app", set())
+
+    assert not result.ok
+    assert "isn't a port number" in result.found
