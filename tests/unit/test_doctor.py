@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -216,6 +217,45 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_port_overrides(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "# Port overrides\n"
+        "OTHOR_APP_PORT=8500\n"
+        'export OTHOR_APP_PORT = "9000" # the last setting wins\n'
+        "OTHOR_META_DB_PORT='5542'\n"
+        "OTHOR_MAILPIT_PORT=9026 # mailbox\n"
+        "OTHOR_ERP_DB_PORT=\n",
+        encoding="utf-8",
+    )
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 5542 (OTHOR_META_DB_PORT) free for the metadata Postgres" in out
+    assert "✓ Port 9026 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 3307 free for the sample MySQL" in out
+
+
+@pytest.mark.parametrize(("shell_value", "port"), [("9100", 9100), ("", 8000)])
+def test_shell_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, shell_value: str, port: int
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell_value)
+    source = " (OTHOR_APP_PORT)" if shell_value else ""
+    assert f"✓ Port {port}{source} free for the app" in lines(doctor)
+
+
+def test_bad_dotenv_override_fails_the_check(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=not-a-port\n", encoding="utf-8")
+    assert "✗ OTHOR_APP_PORT='not-a-port' isn't a port number." in lines(doctor)
+    assert doctor.main() == 1
+
+
+def test_unreadable_dotenv_fails_the_check(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").mkdir()
+    assert "✗ Could not read .env." in lines(doctor)
+    assert doctor.main() == 1
 
 
 @pytest.mark.parametrize(
