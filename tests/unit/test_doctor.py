@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -299,3 +300,53 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_overrides(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "# Local ports\n"
+        "\n"
+        "OTHOR_APP_PORT=9000\n"
+        'OTHOR_MAILPIT_PORT="9026" # Mailbox\n'
+        "OTHOR_ERP_DB_PORT='3310'\n",
+        encoding="utf-8",
+    )
+
+    out = lines(doctor)
+
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 9026 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_environment_takes_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ("abc", "isn't a port number"),
+        ("8026", "is set twice"),
+        ("65536", "isn't a port number"),
+    ],
+)
+def test_invalid_dotenv_ports(doctor: ModuleType, tmp_path: Path, value: str, problem: str) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+
+    assert problem in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_empty_environment_uses_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+
+    assert "✓ Port 8000 free for the app" in lines(doctor)
