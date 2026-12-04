@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -299,3 +300,157 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def _record_ports(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(mod, "port_free", port_free)
+    return checked
+
+
+def test_dotenv_overrides_all_six_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "\n".join(
+            [
+                "OTHOR_APP_PORT=8100",
+                "OTHOR_MAILPIT_PORT=8126",
+                "OTHOR_SMTP_PORT=1126",
+                "OTHOR_META_DB_PORT=5542",
+                "OTHOR_SALES_DW_PORT=5543",
+                "OTHOR_ERP_DB_PORT=3407",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    checked = _record_ports(doctor, monkeypatch)
+
+    out = lines(doctor)
+    assert checked == [8100, 8126, 1126, 5542, 5543, 3407]
+    assert "✓ Port 8100 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8126 (OTHOR_MAILPIT_PORT) free for the test mailbox" in out
+    assert "✓ Port 1126 (OTHOR_SMTP_PORT) free for the test mailbox's SMTP" in out
+    assert "✓ Port 5542 (OTHOR_META_DB_PORT) free for the metadata Postgres" in out
+    assert "✓ Port 5543 (OTHOR_SALES_DW_PORT) free for the sample PostgreSQL" in out
+    assert "✓ Port 3407 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+    assert doctor.main() == 0
+
+
+def test_shell_env_overrides_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=8111\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    checked = _record_ports(doctor, monkeypatch)
+
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_empty_shell_env_overrides_dotenv_and_falls_back_to_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8111\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    checked = _record_ports(doctor, monkeypatch)
+
+    out = lines(doctor)
+    assert checked[0] == 8000
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_empty_dotenv_value_falls_back_to_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        'OTHOR_APP_PORT=\nOTHOR_MAILPIT_PORT=""\nOTHOR_SMTP_PORT=   # empty\n',
+        encoding="utf-8",
+    )
+    checked = _record_ports(doctor, monkeypatch)
+
+    out = lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_missing_dotenv_uses_defaults(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert not (tmp_path / ".env").exists()
+    checked = _record_ports(doctor, monkeypatch)
+
+    assert doctor.main() == 0
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_load_dotenv_parsing_and_error_handling(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\ufeff"
+        "# full-line comment\n"
+        "\n"
+        "INVALID_LINE_WITHOUT_EQUALS\n"
+        "=orphan_value\n"
+        "OTHOR_APP_PORT=8100\n"
+        "OTHOR_APP_PORT=8101 # duplicate overrides earlier\n"
+        'OTHOR_MAILPIT_PORT="8126" # double-quoted + comment\n'
+        "OTHOR_SMTP_PORT='1126' # single-quoted + comment\n"
+        "export OTHOR_META_DB_PORT=5542\n"
+        "OTHOR_SALES_DW_PORT = 5543 \n"
+        'OTHOR_ERP_DB_PORT = "3407"\n',
+        encoding="utf-8",
+    )
+    parsed = mod.load_dotenv(env_file)
+    assert parsed == {
+        "OTHOR_APP_PORT": "8101",
+        "OTHOR_MAILPIT_PORT": "8126",
+        "OTHOR_SMTP_PORT": "1126",
+        "OTHOR_META_DB_PORT": "5542",
+        "OTHOR_SALES_DW_PORT": "5543",
+        "OTHOR_ERP_DB_PORT": "3407",
+    }
+    assert mod.load_dotenv(tmp_path / "missing.env") == {}
+    assert mod.load_dotenv(tmp_path) == {}  # directory, not a file
+
+
+@pytest.mark.parametrize(
+    ("line", "problem"),
+    [
+        ("OTHOR_APP_PORT=abc", "isn't a port number"),
+        ("OTHOR_APP_PORT=0", "isn't a port number"),
+        ("OTHOR_APP_PORT=65536", "isn't a port number"),
+        (f"OTHOR_APP_PORT={'9' * 5000}", "isn't a port number"),
+        ("OTHOR_APP_PORT=²", "isn't a port number"),
+        ('OTHOR_APP_PORT="8080', "isn't a port number"),
+        ('OTHOR_APP_PORT="8080"invalid', "isn't a port number"),
+        ("OTHOR_APP_PORT='8080'invalid", "isn't a port number"),
+        ("OTHOR_APP_PORT=8026", "is set twice"),
+    ],
+)
+def test_bad_dotenv_overrides(doctor: ModuleType, tmp_path: Path, line: str, problem: str) -> None:
+    (tmp_path / ".env").write_text(f"{line}\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert problem in out
+    assert doctor.main() == 1
+
+
+def test_dotenv_taken_port_suggests_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8111\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8111)
+    out = lines(doctor)
+    i = out.index("✗ Port 8111 (OTHOR_APP_PORT) is taken. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=8191 make demo"
+    assert doctor.main() == 1
