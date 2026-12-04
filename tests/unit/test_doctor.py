@@ -299,3 +299,71 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def _ports_checked(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The ports of host machine that doctor probed, in the same order."""
+    seen: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: seen.append(port) or True)
+    doctor.checks()
+    return seen
+
+
+def test_env_file_port_is_honoured(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    seen = _ports_checked(doctor, monkeypatch)
+    assert 8080 in seen
+    assert 8000 not in seen
+
+
+def test_without_an_env_file_the_defaults_are_checked(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_FILE", tmp_path / "absent.env")
+    assert _ports_checked(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_a_evnironment_variable_supersedes_the_env_file(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")
+    seen = _ports_checked(doctor, monkeypatch)
+    assert 9090 in seen
+    assert 8080 not in seen
+
+
+def test_the_env_file_may_be_commented_blank_or_quoted(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        "# the ports this machine needs\n"
+        "\n"
+        "OTHOR_APP_PORT = '8080'\n"
+        'OTHOR_SMTP_PORT="1106"\n'
+        "not a pair\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    seen = _ports_checked(doctor, monkeypatch)
+    assert 8080 in seen and 1106 in seen
+    assert 8000 not in seen and 1026 not in seen
+
+
+def test_a_bad_env_file_value_points_at_the_file(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env)
+    out = "\n".join(lines(doctor))
+    assert "isn't a port number" in out
+    assert ".env" in out
+    assert doctor.main() == 1

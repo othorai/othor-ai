@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,25 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+"""Reads `.env` from the root directory, and not the cwd. Avoids having to change wd with monkeypath later."""
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def env_file_value(name: str) -> str:
+    """Value of `name` from .env, or "" when the file or the key is absent."""
+    try:
+        text = ENV_FILE.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")  # partition 'coz we want to be inclusive of '='s.
+        if key.strip() == name:
+            return value.strip().strip("'\"")
+    return ""
 
 
 @dataclass(frozen=True)
@@ -151,8 +171,12 @@ def port_free(port: int) -> bool:
 
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     raw = os.environ.get(var, "").strip()
+    bad_fix = f"export {var}=<1-65535>"
+    if not raw:  # env varaiables first, then .env file, then the default fallback.
+        raw = env_file_value(var)
+        bad_fix = f"set {var}=<1-65535> in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(False, f"{var}={raw!r} isn't a port number.", bad_fix)
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
