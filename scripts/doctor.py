@@ -6,6 +6,7 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Port overrides are read the way Docker Compose reads them: the shell first, then `.env`.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -21,8 +22,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # the one Docker Compose reads
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,12 +152,42 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_env_file(path: Path) -> dict[str, str]:
+    """The `KEY=value` lines of a .env file, read as Docker Compose reads them: blank lines and
+    `# comments` skipped, an `export ` prefix allowed, quotes removed, and an unquoted value
+    ending at ` #`. A missing or unreadable file is empty."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.removeprefix("export ").strip()
+        value = value.strip()
+        if value[:1] in ("'", '"') and value[0] in value[1:]:
+            value = value[1 : value.index(value[0], 1)]  # quoted: '#' inside is kept
+        else:
+            value = re.split(r"\s#", value, maxsplit=1)[0].strip()  # `8080  # note` -> 8080
+        values[key] = value
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env_file: dict[str, str]
+) -> Result:
+    # Compose's order: a variable set in the shell wins over .env, even when it's empty
+    in_env_file = var not in os.environ and var in env_file
+    raw = (env_file[var] if in_env_file else os.environ.get(var, "")).strip()
+    source = f"{var} in .env" if in_env_file else var
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"Set {var}=<1-65535> in .env" if in_env_file else f"export {var}=<1-65535>"
+        return Result(False, f"{source}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -171,7 +204,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env_file = read_env_file(ENV_FILE)
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
