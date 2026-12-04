@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    # never the developer's own .env: each test starts without one and writes what it needs
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,80 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_overrides_in_env_file_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+def test_terminal_beats_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "8100")
+    assert "✓ Port 8100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'OTHOR_APP_PORT="9000"\n',
+        b"OTHOR_APP_PORT='9000'\n",
+        b"export OTHOR_APP_PORT=9000\n",
+        b"OTHOR_APP_PORT=9000   # my app\n",
+        b"  OTHOR_APP_PORT = 9000  \n",
+        b"\xef\xbb\xbfOTHOR_APP_PORT=9000\r\n",  # saved by a Windows editor: BOM and CRLF
+        b'OTHOR_APP_PORT="9000" # my app\n',
+    ],
+)
+def test_env_file_spellings(doctor: ModuleType, tmp_path: Path, content: bytes) -> None:
+    (tmp_path / ".env").write_bytes(content)
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in lines(doctor)
+
+
+def test_last_line_in_env_file_wins(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\nOTHOR_APP_PORT=9000\n")
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("content", ["# OTHOR_APP_PORT=9000\n", "OTHOR_APP_PORT=\n"])
+def test_env_file_without_a_value_keeps_the_default(
+    doctor: ModuleType, tmp_path: Path, content: str
+) -> None:
+    (tmp_path / ".env").write_text(content)
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_empty_terminal_variable_hides_env_file_like_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_bad_value_in_env_file_says_to_edit_the_file(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=abc\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='abc' in .env isn't a port number.")
+    assert out[i + 1] == "    Edit .env: OTHOR_APP_PORT=<1-65535>"
+    assert doctor.main() == 1
+
+
+def test_env_file_is_the_one_beside_docker_compose_yml() -> None:
+    assert _doctor().ENV_FILE == ROOT / ".env"
 
 
 class _Socket:
