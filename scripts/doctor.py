@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,30 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # where Docker Compose reads it
+_ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
+_QUOTED = re.compile(r"""(['"])(.*?)\1\s*(?:#.*)?""")
+
+
+def read_dotenv(path: Path) -> dict[str, str]:
+    """KEY=value pairs from a Compose-style .env file; {} when it is missing or unreadable."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.removeprefix("export ").partition("=")
+        key = key.strip()
+        if not sep or not _ENV_KEY.fullmatch(key):
+            continue  # not KEY=value: skip it; reporting .env syntax is Compose's job
+        value = value.strip()
+        quoted = _QUOTED.fullmatch(value)
+        values[key] = quoted.group(2) if quoted else re.split(r"\s#", value, maxsplit=1)[0].strip()
+    return values
 
 
 @dataclass(frozen=True)
@@ -149,12 +174,30 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    # Compose's order: the shell variable, then the .env file, then the default
     raw = os.environ.get(var, "").strip()
+    source = var
+    from_file = False
+    if not raw and dotenv:
+        raw = dotenv.get(var, "").strip()
+        from_file = bool(raw)
+        if from_file:
+            source = f"{var} from .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        if from_file:
+            fix = f"Set {var} in .env to a number from 1 to 65535."
+        else:
+            fix = f"export {var}=<1-65535>"
+        return Result(False, f"{source}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -171,7 +214,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_dotenv(ENV_FILE)
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
