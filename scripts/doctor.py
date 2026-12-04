@@ -21,8 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # Docker Compose reads overrides here too
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +151,57 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+def read_env(path: Path) -> dict[str, str]:
+    """Read literal overrides from the project's optional Compose `.env` file."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        assignment = re.fullmatch(r"(?:export\s+)?([^\s:=]+)\s*[:=](.*)", line)
+        if assignment is None:
+            continue
+        key, raw = assignment.groups()
+        value = raw.lstrip()
+        if quoted := re.fullmatch(r"(['\"])(.*?)\1\s*(?:#.*)?", value):
+            value = quoted.group(2)
+        else:
+            value = re.sub(r"\s+#.*$", "", raw).strip()
+        values[key] = value
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: dict[str, str],
+) -> Result:
+    shell_value = os.environ.get(var)
+    raw = (shell_value if shell_value is not None else dotenv.get(var, "")).strip()
+    digits = raw.lstrip("0")
+    port = default if not raw else 0
+    if re.fullmatch(r"[0-9]{1,5}", digits):
+        port = int(digits)
+    if not 1 <= port <= 65535:
+        fix = f"Set {var}=<1-65535> in .env." if shell_value is None else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    start = min(port + 80, 65536 - 100)
+    nearby = range(start, start + 100)
+    spare = next((p for p in nearby if p not in taken and port_free(p)), None)
+    if spare is None:
+        return Result(False, f"{label} is taken.", f"Free it or set {var} to a free port.", True)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +211,13 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        dotenv = read_env(ENV_FILE)
+    except (OSError, UnicodeError):
+        results.append(Result(False, "Couldn't read .env.", "Make .env a readable UTF-8 file."))
+        dotenv = {}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
