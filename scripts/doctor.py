@@ -4,7 +4,8 @@
     make doctor          # or: python3 scripts/doctor.py
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
-Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
+Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports, with any override
+from the shell or .env, as Compose reads them) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
@@ -19,10 +20,14 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+# Docker Compose reads the port overrides from the shell and from the .env next to
+# docker-compose.yml (`make dev` creates it from .env.example), so doctor reads both.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,18 +154,72 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_env_file(path: Path) -> dict[str, str]:
+    """The KEY=value lines of a .env file, read the way Docker Compose reads them.
+
+    Blank lines and `# comments` are skipped, `export ` in front is allowed, a quoted value is
+    taken as written and an unquoted one ends at ` #`. A later line wins. No file, no values.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line.removeprefix("export ").lstrip()
+        key, sep, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not sep or not key or key.startswith("#"):
+            continue
+        if value and value[0] in "\"'" and (end := value.find(value[0], 1)) > 0:
+            value = value[1:end]
+        else:
+            value = re.split(r"\s#", value, maxsplit=1)[0].rstrip()
+        values[key] = value
+    return values
+
+
+def port_setting(var: str, env_file: Mapping[str, str]) -> tuple[str, str]:
+    """(value, where it came from) for one override, with Compose's precedence: the shell
+    wins over .env, even when it's set but empty. ("", "") means neither sets it."""
+    if var in os.environ:
+        return os.environ[var].strip(), "shell"
+    if var in env_file:
+        return env_file[var].strip(), ".env"
+    return "", ""
+
+
+def check_port(
+    var: str, default: int, what: str, taken: dict[int, str], env_file: Mapping[str, str]
+) -> Result:
+    raw, source = port_setting(var, env_file)
+    in_env = " in .env" if source == ".env" else ""  # then the fix is an edit to .env
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
-    if port in taken:
-        return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
-    taken.add(port)
+        fix = (
+            f"Set {var} to a number from 1 to 65535 in .env."
+            if in_env
+            else f"export {var}=<1-65535>"
+        )
+        return Result(False, f"{var}={raw!r}{in_env} isn't a port number.", fix)
+    port = int(raw) if raw else default  # empty means the default, as ${VAR:-default} does
+    label = f"Port {port}" + (f" ({var}{in_env})" if raw else "")
+    who = f"{var}{in_env}" if raw else f"{var}'s default"
+    if port in taken:  # name both, so the variable the user set isn't blamed on the other
+        return Result(
+            False,
+            f"Port {port} is set twice: by {taken[port]} and by {who}.",
+            "Give one of them a port no other variable uses.",
+        )
+    taken[port] = who
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    if in_env:
+        return Result(
+            False, f"{label} is taken. Free it, or change .env to:", f"{var}={spare}", True
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +229,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
-    taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    taken: dict[int, str] = {}
+    env_file = read_env_file(ENV_FILE)
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
