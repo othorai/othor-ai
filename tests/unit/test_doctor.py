@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -203,6 +204,47 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_current_compose_ports_are_not_reported_as_conflicts(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "8081")
+    compose_output = (
+        '{"Publishers":[{"PublishedPort":8081},{"PublishedPort":0}]}\n'
+        '{"Publishers":[{"PublishedPort":5442}]}\n'
+    )
+    fake_run(
+        monkeypatch,
+        doctor,
+        {
+            **VERSIONS,
+            ("docker", "compose", "ps", "--format", "json"): (0, compose_output),
+        },
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: False)
+
+    out = lines(doctor)
+    assert "✓ Port 8081 (OTHOR_APP_PORT) already published by this Othor stack for the app" in out
+    assert "✓ Port 5442 already published by this Othor stack for the metadata Postgres" in out
+    assert not any(line.startswith("✗ Port 8081") for line in out)
+
+
+def test_unrelated_taken_port_remains_a_conflict(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_run(
+        monkeypatch,
+        doctor,
+        {
+            **VERSIONS,
+            ("docker", "compose", "ps", "--format", "json"): (0, ""),
+        },
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+
+    out = lines(doctor)
+    assert "✗ Port 8000 is taken. Free it, or run:" in out
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
@@ -216,6 +258,47 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "# Local port overrides\nOTHOR_APP_PORT=9001\nexport OTHOR_ERP_DB_PORT='3311'\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3311 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_shell_environment_overrides_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+
+    assert checked[0] == 9002
+    assert "✓ Port 9002 (OTHOR_APP_PORT) free for the app" in out
 
 
 @pytest.mark.parametrize(

@@ -12,6 +12,7 @@ Standard library only and no network calls, so it runs before anything is instal
 from __future__ import annotations
 
 import io
+import json
 import os
 import platform
 import re
@@ -21,6 +22,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +151,75 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def compose_published_ports() -> set[int]:
+    """Return host ports published by the current Docker Compose project."""
+    out = run(["docker", "compose", "ps", "--format", "json"])
+    if not out or out.returncode != 0:
+        return set()
+
+    ports: set[int] = set()
+    for line in out.stdout.splitlines():
+        try:
+            container = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(container, dict):
+            continue
+        publishers = container.get("Publishers", [])
+        if not isinstance(publishers, list):
+            continue
+        for publisher in publishers:
+            if not isinstance(publisher, dict):
+                continue
+            try:
+                port = int(publisher.get("PublishedPort", 0))
+            except (TypeError, ValueError):
+                continue
+            if 1 <= port <= 65535:
+                ports.add(port)
+    return ports
+
+
+def read_dotenv() -> dict[str, str]:
+    """Read simple KEY=VALUE settings from the project .env file."""
+    values: dict[str, str] = {}
+    try:
+        lines = Path(".env").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            continue
+
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+
+        values[key] = value
+
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    published: set[int],
+    env_values: dict[str, str],
+) -> Result:
+    raw = os.environ.get(var, env_values.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -158,6 +227,8 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
+    if port in published:
+        return Result(True, f"{label} already published by this Othor stack for {what}")
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
@@ -171,7 +242,11 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    published = compose_published_ports()
+    env_values = read_dotenv()
+    results += [
+        check_port(var, default, what, taken, published, env_values) for var, default, what in PORTS
+    ]
     return results
 
 
