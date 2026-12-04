@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,97 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+_ENV_ASSIGNMENT = re.compile(r"^(?:export[\t ]+)?([A-Za-z_][A-Za-z0-9_]*)[\t ]*[=:][\t ]*(.*)$")
+_ENV_REFERENCE = re.compile(
+    r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:-|-)([^}]*))?\}|"
+    r"\$([A-Za-z_][A-Za-z0-9_]*)"
+)
+
+
+def _parse_env_value(raw: str) -> tuple[str, bool]:
+    """Return a dotenv value and whether Compose-style interpolation applies."""
+    raw = raw.strip()
+    if raw.startswith(("'", '"')):
+        quote = raw[0]
+        escaped = False
+        end = -1
+        for index, character in enumerate(raw[1:], start=1):
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == quote:
+                end = index
+                break
+        if end < 0:
+            # Leave malformed quoted input intact so the port check reports it as invalid.
+            return raw, False
+
+        trailing = raw[end + 1 :]
+        if trailing.strip() and not re.fullmatch(r"\s*#.*", trailing):
+            return raw, False
+
+        value = raw[1:end]
+        if quote == "'":
+            return value.replace("\\'", "'"), False
+
+        escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"'}
+        value = re.sub(r"\\([nrt\\\"])", lambda match: escapes[match.group(1)], value)
+        return value, True
+
+    # Compose treats # as a comment delimiter in unquoted values only when preceded by
+    # whitespace. Splitting after the assignment separator also preserves '=' in comments.
+    return re.split(r"\s+#", raw, maxsplit=1)[0].strip(), True
+
+
+def read_env_file() -> dict[str, str]:
+    """Read port settings from the project's .env file."""
+    values: dict[str, str] = {}
+
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+
+        match = _ENV_ASSIGNMENT.match(line)
+        if not match:
+            continue
+
+        key, raw_value = match.groups()
+        value, interpolate = _parse_env_value(raw_value)
+
+        if interpolate:
+            protected_value = value.replace("$$", "\0")
+
+            def replace_reference(match: re.Match[str]) -> str:
+                name = match.group(1) or match.group(4)
+                operator = match.group(2)
+                default = match.group(3) or ""
+
+                if name in os.environ:
+                    resolved: str | None = os.environ[name]
+                else:
+                    resolved = values.get(name)
+
+                if operator == ":-" and not resolved:
+                    return default
+                if operator == "-" and resolved is None:
+                    return default
+
+                return resolved if resolved is not None else ""
+
+            value = _ENV_REFERENCE.sub(replace_reference, protected_value).replace("\0", "$")
+
+        values[key] = value
+
+    return values
 
 
 @dataclass(frozen=True)
@@ -149,17 +241,34 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    file_values: Mapping[str, str],
+) -> Result:
+    raw = os.environ.get(var)
+    if raw is None:
+        raw = file_values.get(var, "")
+    raw = raw.strip()
+
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = (
+            f"Set {var} to a number from 1 to 65535 in the repository "
+            ".env file or shell environment."
+        )
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
+
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
+
     if port_free(port):
         return Result(True, f"{label} free for {what}")
+
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
@@ -170,8 +279,12 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+
+    file_values = read_env_file()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results.extend(
+        check_port(var, default, what, taken, file_values) for var, default, what in PORTS
+    )
     return results
 
 
