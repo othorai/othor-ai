@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    (tmp_path / ".env").write_text("", encoding="utf-8")
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +218,106 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_fallback(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_shell_environment_wins(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    out = lines(doctor)
+    assert "✓ Port 9002 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_missing_dotenv_uses_default(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.unlink()
+    out = lines(doctor)
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_empty_dotenv_uses_default(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("", encoding="utf-8")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_dotenv_ignores_comments_and_blank_lines(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "\n# app port comment\n\nOTHOR_APP_PORT=9003\n",
+        encoding="utf-8",
+    )
+    assert "✓ Port 9003 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_dotenv_supports_quoted_values(doctor: ModuleType, quote: str) -> None:
+    doctor.ENV_FILE.write_text(
+        f"OTHOR_APP_PORT = {quote}9004{quote}\n",
+        encoding="utf-8",
+    )
+    assert "✓ Port 9004 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_dotenv_supports_export_and_inline_comment(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "export OTHOR_APP_PORT = 9005 # override\n",
+        encoding="utf-8",
+    )
+    assert "✓ Port 9005 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    ("var", "port"),
+    [
+        ("OTHOR_APP_PORT", 9001),
+        ("OTHOR_MAILPIT_PORT", 9002),
+        ("OTHOR_SMTP_PORT", 9003),
+        ("OTHOR_META_DB_PORT", 9004),
+        ("OTHOR_SALES_DW_PORT", 9005),
+        ("OTHOR_ERP_DB_PORT", 9006),
+    ],
+)
+def test_all_dotenv_port_overrides(doctor: ModuleType, var: str, port: int) -> None:
+    doctor.ENV_FILE.write_text(f"{var}={port}\n", encoding="utf-8")
+    checked: list[int] = []
+
+    def port_free(candidate: int) -> bool:
+        checked.append(candidate)
+        return True
+
+    doctor.port_free = port_free
+    assert f"Port {port} ({var})" in "\n".join(lines(doctor))
+    assert port in checked
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "65536"])
+def test_invalid_dotenv_ports_are_rejected(doctor: ModuleType, value: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert "OTHOR_APP_PORT=" in out
+    assert "isn't a port number" in out
+    assert doctor.main() == 1
+
+
+def test_malformed_quoted_dotenv_port_is_rejected(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text('OTHOR_APP_PORT="9001"junk\n', encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert "OTHOR_APP_PORT=" in out
+    assert "isn't a port number" in out
+
+
+def test_dotenv_duplicate_port_assignment_is_rejected(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "OTHOR_APP_PORT=9001\nOTHOR_MAILPIT_PORT=9001\n",
+        encoding="utf-8",
+    )
+    out = "\n".join(lines(doctor))
+    assert "Port 9001 (OTHOR_APP_PORT) free for the app" in out
+    assert "Port 9001 (OTHOR_MAILPIT_PORT) is set twice." in out
+    assert doctor.main() == 1
 
 
 @pytest.mark.parametrize(

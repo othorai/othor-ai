@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,43 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+
+def read_dotenv(path: Path) -> dict[str, str]:
+    """Read simple KEY=VALUE assignments, matching Docker Compose .env conventions."""
+    values: dict[str, str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            continue
+        key, raw = line.split("=", 1)
+        key = key.strip()
+        raw = raw.strip()
+        if not key:
+            continue
+        if raw.startswith(("'", '"')):
+            quote = raw[0]
+            end = raw.find(quote, 1)
+            if end == -1:
+                values[key] = raw
+                continue
+            remainder = raw[end + 1 :].strip()
+            values[key] = raw[1:end] if not remainder or remainder.startswith("#") else raw
+        else:
+            value = raw.split("#", 1)[0].strip()
+            values[key] = value
+    return values
 
 
 @dataclass(frozen=True)
@@ -149,8 +187,12 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str]
+) -> Result:
     raw = os.environ.get(var, "").strip()
+    if not raw:
+        raw = dotenv.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +212,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_dotenv(ENV_FILE)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
