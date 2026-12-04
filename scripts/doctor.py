@@ -150,8 +150,10 @@ def port_free(port: int) -> bool:
     return True
 
 
-def dotenv_values(path: Path = Path(".env")) -> dict[str, str]:
-    """Read simple KEY=value entries without overriding the process environment."""
+def dotenv_values(path: Path | None = None) -> dict[str, str]:
+    """Read the repository-root .env without overriding the process environment."""
+    if path is None:
+        path = Path(__file__).resolve().parent.parent / ".env"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:

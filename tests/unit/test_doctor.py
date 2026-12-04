@@ -50,7 +50,10 @@ def _doctor() -> ModuleType:
 def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
-    monkeypatch.chdir(tmp_path)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "work").mkdir()
+    monkeypatch.setattr(mod, "__file__", str(tmp_path / "scripts" / "doctor.py"))
+    monkeypatch.chdir(tmp_path / "work")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
