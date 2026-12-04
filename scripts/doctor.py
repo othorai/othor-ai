@@ -21,8 +21,11 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -49,6 +52,29 @@ def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
         return subprocess.run(list(cmd), capture_output=True, text=True, timeout=20, check=False)  # noqa: S603 - fixed commands from this file
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def read_env(path: Path | None = None) -> dict[str, str]:
+    """Read simple KEY=VALUE lines from .env; missing file means no overrides."""
+    path = path or ENV_FILE
+    if not path.is_file():
+        return {}
+    out: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().removeprefix("export ")
+        value = value.strip()
+        if (len(value) >= 2) and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+        out[key] = value
+    return out
 
 
 def version_in(text: str) -> str:
@@ -149,8 +175,13 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def check_port(
+    var: str, default: int, what: str, taken: set[int], env: dict[str, str] | None = None
+) -> Result:
+    env = env or {}
     raw = os.environ.get(var, "").strip()
+    if not raw:
+        raw = env.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +202,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env = read_env()
+    results += [check_port(var, default, what, taken, env) for var, default, what in PORTS]
     return results
 
 
