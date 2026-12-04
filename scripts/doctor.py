@@ -183,7 +183,7 @@ def port_free(port: int) -> bool:
 def check_port(
     var: str, default: int, what: str, taken: set[int], env_file: dict[str, str]
 ) -> Result:
-    raw = os.environ.get(var, env_file.get(var, '')).strip()
+    raw = os.environ.get(var, env_file.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -205,10 +205,7 @@ def checks() -> list[Result]:
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
     env_file = read_env_file()
-    results += [
-        check_port(var, default, what, taken, env_file)
-        for var, default, what in PORTS
-    ]
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
