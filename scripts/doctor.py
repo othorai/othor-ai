@@ -7,6 +7,8 @@ Checks what the README's "See it in 5 minutes" needs (Docker with a running daem
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
+Port overrides come from the shell, then the project .env, then the default. .env values must be
+literal numbers or empty: `${...}` isn't expanded, and a Compose `--env-file` isn't followed.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -136,32 +139,110 @@ def check_tool(name: str, fix: str) -> Result:
     return Result(True, f"{name} {found}")
 
 
-def port_free(port: int) -> bool:
-    """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
-    Docker does, so a socket still closing after `make down` doesn't count as taken."""
+def port_free(port: int) -> bool | None:
+    """True when the port is free, False when it's taken, None when the bind was refused and
+    neither can be established. Binds all interfaces with SO_REUSEADDR, as Docker does, so a
+    socket still closing after `make down` doesn't count as taken."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("0.0.0.0", port))  # noqa: S104 - a bind test, closed at once
+        except PermissionError:
+            return None
         except OSError:
             return False
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
-    if port in taken:
-        return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
-    taken.add(port)
-    if port_free(port):
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """The port settings in the project .env, read as literal values: no interpolation."""
+    try:
+        contents = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeError) as exc:
+        raise ValueError("Make sure .env is readable and saved as UTF-8.") from exc
+
+    port_vars = {var for var, _, _ in PORTS}
+    overrides: dict[str, str] = {}
+    lines = iter(enumerate(contents.split("\n"), 1))
+    for number, line in lines:
+        rest = line.lstrip()
+        while rest and not rest.startswith("#"):
+            assignment = re.fullmatch(r"(?:export[ \t]+)?([\w.\[\]-]+)\s*(?:[=:]\s*(.*))?", rest)
+            if assignment is None:
+                raise ValueError(f"Use NAME=value in .env on line {number}.")
+            var, value = assignment.groups()
+            rest = ""
+            if value is None:  # A bare key can only inherit an already-exported value.
+                break
+            if value.startswith(("'", '"')):
+                quote = value[0]
+                closing_quote = re.compile(rf"(?:\\.|[^\\{quote}])*{quote}(.*)")
+                end = closing_quote.match(value, 1)
+                if end is None:
+                    # Skip continuation lines before looking for another key.
+                    for _, continuation in lines:
+                        if end := closing_quote.match(continuation):
+                            break
+                    else:
+                        raise ValueError(f"Close the quoted value starting on .env line {number}.")
+                else:
+                    value = value[1 : end.start(1) - 1]
+                rest = end[1].lstrip()  # Compose takes another assignment after a quoted value.
+            else:
+                value = value.partition(" #")[0].rstrip()
+            if var in port_vars:
+                overrides[var] = value
+    return overrides
+
+
+def resolve_port(raw: str, default: int) -> int | None:
+    """Resolve an empty setting or validate a decimal TCP port."""
+    if not raw:
+        return default
+    digits = raw.lstrip("0")
+    if not re.fullmatch(r"[0-9]{1,5}", digits):
+        return None
+    port = int(digits)
+    return port if port <= 65535 else None
+
+
+def check_port(
+    var: str, port: int, what: str, source: str, seen: dict[int, str], reserved: set[int]
+) -> Result:
+    setting = f"{var} in {source}" if source else var
+    label = f"Port {port} ({setting})" if source else f"Port {port}"
+    if port in seen:
+        return Result(
+            False,
+            f"{label} is set twice (also used by {seen[port]}).",
+            f"Give {setting} an unused port.",
+        )
+    seen[port] = setting
+    free = port_free(port)
+    if free is None:  # EACCES: free or taken, we can't tell, so the check hasn't passed
+        return Result(
+            False,
+            f"{label} couldn't be checked: this user may not bind it.",
+            f"Give {setting} a port this user can bind.",
+        )
+    if free:
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    start = max(1024, min(port + 80, 65536 - 100))
+    spare = next(
+        (p for p in range(start, start + 100) if p not in reserved and port_free(p) is True), None
+    )
+    if spare is None:
+        return Result(
+            False, f"{label} is taken.", f"Free it, or give {setting} an unused port.", True
+        )
+    reserved.add(spare)
+    if source == ".env":
+        return Result(False, f"{label} is taken.", f"Free it, or set {var}={spare} in .env.", True)
+    command = f"export {var}={spare}" if source else f"{var}={spare} make demo"
+    return Result(False, f"{label} is taken. Free it, or run:", command, True)
 
 
 def checks() -> list[Result]:
@@ -170,8 +251,36 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
-    taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+
+    try:
+        overrides = read_port_overrides(Path(__file__).resolve().parents[1] / ".env")
+    except ValueError as exc:
+        results.append(
+            Result(False, "Couldn't read .env, so the six port checks were skipped.", str(exc))
+        )
+        return results
+
+    # An empty shell variable masks .env, then Compose's `:-` uses the default.
+    settings = {}
+    for var, default, _ in PORTS:
+        shell = os.environ.get(var)
+        raw, source = (
+            (shell, "the shell") if shell is not None else (overrides.get(var, ""), ".env")
+        )
+        settings[var] = resolve_port(raw, default), source if raw else ""
+    reserved = {port for port, _ in settings.values() if port is not None}
+    seen: dict[int, str] = {}
+    for var, _, what in PORTS:
+        port, source = settings[var]
+        if port is None:
+            fix = (
+                f"Run `unset {var}` to use .env or the default, or export a port from 1 to 65535."
+                if source == "the shell"
+                else f"Set {var} in .env to a literal port from 1 to 65535, or leave it empty."
+            )
+            results.append(Result(False, f"{var} in {source} isn't a port number.", fix))
+        else:
+            results.append(check_port(var, port, what, source, seen, reserved))
     return results
 
 
