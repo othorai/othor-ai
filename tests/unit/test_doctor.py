@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free,
+    and the .env it reads (none yet) in tmp_path."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,204 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_overrides_all_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "# OTHOR_APP_PORT=2000\r\n"
+        "export OTHOR_APP_PORT = 9000 # use this port\r\n"
+        "OTHOR_MAILPIT_PORT='9031'\r\n"
+        'OTHOR_SMTP_PORT="9032" # "quoted comment"\r\n'
+        "OTHOR_META_DB_PORT: 9033\r\n"
+        "OTHOR_SALES_DW_PORT=9034\r\n"
+        'UNRELATED="first line\r\nOTHOR_APP_PORT=9999\r\nlast line"\r\n'
+        "OTHOR_ERP_DB_PORT=9035\r\n"
+        "OTHOR_ERP_DB_PORT=9036\r\n",
+        encoding="utf-8-sig",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    assert "✓ Port 9000 (OTHOR_APP_PORT from .env) free for the app" in lines(doctor)
+    assert checked == [9000, 9031, 9032, 9033, 9034, 9036]
+
+
+@pytest.mark.parametrize(
+    ("shell", "shown"),
+    [
+        (None, "Port 9000 (OTHOR_APP_PORT from .env)"),
+        ("9100", "Port 9100 (OTHOR_APP_PORT)"),
+        ("", "Port 8000"),  # set but empty in the shell: Compose uses the default, not .env
+    ],
+)
+def test_shell_values_win_even_when_empty(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    shell: str | None,
+    shown: str,
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    if shell is not None:
+        monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    assert f"✓ {shown} free for the app" in lines(doctor)
+
+
+def test_empty_dotenv_values_use_defaults(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        'OTHOR_APP_PORT= # default\nOTHOR_MAILPIT_PORT=""\n', encoding="utf-8"
+    )
+    out = lines(doctor)
+    assert "✓ Port 8000 free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    ["0", "65536", "8" * 4400, "²", "9000#comment", "9000\t# tab", '"9000', "${UNSET:?set it}"],
+)
+def test_bad_dotenv_values_fail_without_echoing_contents(
+    doctor: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path, invalid: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={invalid}\n", encoding="utf-8")
+    assert doctor.main() == 1
+    out = capsys.readouterr().out
+    assert "✗ OTHOR_APP_PORT in .env isn't a port number." in out
+    assert "Set OTHOR_APP_PORT=<1-65535> in .env" in out
+    if len(invalid) > 1:
+        assert invalid not in out
+
+
+def test_duplicate_ports_from_file_and_shell(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9400\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "9400")
+    out = lines(doctor)
+    assert "✗ Port 9400 (OTHOR_MAILPIT_PORT) is set twice." in out
+
+
+def test_unreadable_dotenv_fails_without_claiming_port_checks(
+    doctor: ModuleType, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_bytes(bytes([255]))
+    out = lines(doctor)
+    assert "✗ Couldn't read .env; host ports were not checked." in out
+    assert not any(line.startswith("✓ Port") for line in out)
+
+
+def test_taken_override_does_not_suggest_another_configured_port(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9080\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    assert "✗ Port 9000 (OTHOR_APP_PORT from .env) is taken. Free it, or run:" in out
+    assert "    OTHOR_APP_PORT=9081 make demo" in out
+
+
+def test_taken_top_port_does_not_try_invalid_fallbacks(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "65535")
+
+    def port_free(port: int) -> bool:
+        assert 1 <= port <= 65535
+        return port != 65535
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert "✗ Port 65535 (OTHOR_APP_PORT) is taken." in out
+    assert (
+        "    Free port 65535, or set OTHOR_APP_PORT to an unused port and run make doctor again."
+        in out
+    )
+
+
+@pytest.mark.parametrize(
+    ("dotenv", "port"),
+    [
+        ("BASE=9000\nOTHOR_APP_PORT=${BASE}\n", 9000),
+        ("BASE=9000\nOTHOR_APP_PORT=$BASE\n", 9000),
+        ('BASE=900\nOTHOR_APP_PORT="${BASE}1"\n', 9001),
+        ("OTHOR_APP_PORT=${UNSET:-9002}\n", 9002),
+        ("BASE=\nOTHOR_APP_PORT=${BASE:-9003}\n", 9003),
+        ("BASE=\nOTHOR_APP_PORT=${BASE-9003}\n", 8000),  # set but empty: "-" keeps it
+        ("BASE=1\nOTHOR_APP_PORT=${BASE:+9004}\n", 9004),
+        ("OTHOR_APP_PORT=${FROM_SHELL}\nFROM_SHELL=1\n", 9005),  # the shell wins
+        ("OTHOR_APP_PORT=${LATER}\nLATER=9000\n", 8000),  # only earlier lines count
+    ],
+)
+def test_dotenv_values_are_interpolated_like_compose(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dotenv: str,
+    port: int,
+) -> None:
+    """Each case gives the port `docker compose config` publishes for the same .env."""
+    monkeypatch.setenv("FROM_SHELL", "9005")
+    (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
+    assert any(line.startswith(f"✓ Port {port} ") for line in lines(doctor))
+
+
+def test_single_quotes_are_not_interpolated(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("BASE=9000\nOTHOR_APP_PORT='${BASE}'\n", encoding="utf-8")
+    assert "✗ OTHOR_APP_PORT in .env isn't a port number." in lines(doctor)
+
+
+@pytest.mark.parametrize("var", ["OTHOR_ERP_DB_PORT", "OTHOR_SALES_DW_PORT"])
+def test_seed_port_only_in_dotenv_says_to_export_it(
+    doctor: ModuleType, tmp_path: Path, var: str
+) -> None:
+    """`make seed` runs on the host and reads these ports from the shell, never from .env:
+    Compose would move the database and seed would still connect to the old port."""
+    (tmp_path / ".env").write_text(f"{var}=9300\n", encoding="utf-8")
+    out = lines(doctor)
+    i = out.index(f"✗ {var}=9300 is in .env, but make seed reads it only from your shell. Run:")
+    assert out[i + 1] == f"    export {var}=9300"
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    ("dotenv", "shell"),
+    [
+        ("OTHOR_ERP_DB_PORT=9300\n", "9300"),  # exported too: seed sees it
+        ("OTHOR_ERP_DB_PORT=3307\n", None),  # the default: seed falls back to the same port
+        ("OTHOR_APP_PORT=9300\n", None),  # the app gets its port from Compose
+    ],
+)
+def test_no_seed_warning_when_seed_would_find_the_port(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dotenv: str,
+    shell: str | None,
+) -> None:
+    (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
+    if shell is not None:
+        monkeypatch.setenv("OTHOR_ERP_DB_PORT", shell)
+    assert lines(doctor)[-1] == "All good. Run make demo."
+
+
+def test_reads_the_env_next_to_the_compose_file_from_any_directory() -> None:
+    mod = _doctor()
+    assert mod.ENV_FILE == ROOT / ".env"
+    assert (mod.ENV_FILE.parent / "docker-compose.yml").is_file()
+
+
+def test_the_shipped_env_example_passes(doctor: ModuleType, tmp_path: Path) -> None:
+    """`make dev` copies .env.example to .env, so its comments and spacing must parse."""
+    (tmp_path / ".env").write_bytes((ROOT / ".env.example").read_bytes())
+    assert lines(doctor)[-1] == "All good. Run make demo."
 
 
 class _Socket:
