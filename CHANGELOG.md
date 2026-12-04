@@ -8,6 +8,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ### Added
 - `make doctor` checks a machine before `make demo`: Docker with its daemon answering and Compose v2, uv, `make`, WSL 2 on Windows, and the six host ports (each `OTHOR_*_PORT` override honoured). It prints one line per check, says the command or setting that fixes each problem, and exits non-zero when it finds one. It needs only Python's standard library, so it runs before anything else is installed.
+- On Windows (WSL 2), `make doctor` also checks the free space on the drive that holds Docker Desktop's disk, C: by default even when the clone is on another drive. A first `make demo` needs about 9 GB there, and `df` inside WSL can't show it: it reports WSL's virtual disk, not the drive behind it.
 
 ## [0.39.0] - 2026-11-25
 
