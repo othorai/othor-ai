@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,18 +150,76 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """Read literal port assignments, not shell code or Compose variable expansion.
+
+    Accept KEY=VALUE (or KEY: VALUE), optional export, quotes and inline comments.
+    Ignore unrelated settings: the preflight only needs the six published host ports.
+    """
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    ports = {var for var, _, _ in PORTS}
+    values: dict[str, str] = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        match = re.fullmatch(r"(?:export\s+)?(\w+)\s*[=:]\s*(.*)", line.strip())
+        if not match or match[1] not in ports:
+            continue
+        key, raw = match.groups()
+        if raw.startswith(("'", '"')):
+            quoted = re.fullmatch(r"""(?:"([^"]*)"|'([^']*)')\s*(?:#.*)?""", raw)
+            if quoted is None:
+                raise ValueError(f"Invalid quotes for {key} in .env on line {number}.")
+            value = next(group for group in quoted.groups() if group is not None)
+        else:
+            # Compose requires whitespace before an unquoted inline comment.
+            value = re.split(r"\s+#", raw, maxsplit=1)[0].rstrip()
+        values[key] = value
+    return values
+
+
+def port_number(raw: str, default: int) -> int | None:
+    """Parse Compose's literal decimal host ports without unbounded int conversion."""
+    if not raw:
+        return default
+    digits = raw.lstrip("0")
+    if raw.isascii() and raw.isdecimal() and 1 <= len(digits) <= 5 and int(digits) <= 65535:
+        return int(digits)
+    return None
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], environ: Mapping[str, str]
+) -> Result:
+    raw = environ.get(var, "")
+    # Quoted/shell whitespace is significant, as it is to Compose.
+    port = port_number(raw, default)
+    if port is None:
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    reserved = {port_number(environ.get(name, ""), fallback) for name, fallback, _ in PORTS}
+    start = port + 80 if port + 179 <= 65535 else 1024
+    spare = next(
+        (
+            p
+            for p in range(start, start + 100)
+            if p not in taken and p not in reserved and port_free(p)
+        ),
+        None,
+    )
+    if spare is None:
+        return Result(
+            False,
+            f"{label} is taken.",
+            f"Free port {port}, or set {var} to an unused port from 1 to 65535.",
+            True,
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +229,27 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        file_ports = read_port_overrides(Path(".env"))
+    except (OSError, UnicodeError):
+        file_ports = {}
+        results.append(
+            Result(
+                False,
+                ".env could not be read as UTF-8.",
+                "Use a readable UTF-8 .env file in the project directory, then run make doctor again.",
+            )
+        )
+    except ValueError as exc:
+        file_ports = {}
+        results.append(
+            Result(False, str(exc), "Use matching quotes around the port value in .env.")
+        )
+    # Membership matters: an explicitly empty shell value selects the Compose default,
+    # rather than falling back to a non-empty value from the file. Never mutate os.environ.
+    environ = {**file_ports, **os.environ}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, environ) for var, default, what in PORTS]
     return results
 
 
