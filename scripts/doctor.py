@@ -4,8 +4,9 @@
     make doctor          # or: python3 scripts/doctor.py
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
-Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Compose v2, uv, make, WSL 2 on Windows with room on the drive that holds Docker Desktop's
+disk, and the stack's six host ports) and prints one line per check. Every failed check says
+how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -23,6 +24,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+# Room a first `make demo` needs on the drive with Docker Desktop's disk (WSL 2): an unfinished
+# first build had already grown the disk to 6.4 GB, the sample databases add 1 GB, and uv's
+# environment 1 GB more when the clone is inside WSL (whose own disk is on that drive by
+# default). A re-run that reused the build cache passed with 9.4 GB free. In GB as Windows
+# Explorer counts them.
+DISK_GB = 9
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -44,9 +52,12 @@ class Result:
 
 
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
-    """Run a local command; None when it can't start or hangs."""
+    """Run a local command; None when it can't start or hangs. Bytes that aren't UTF-8 are
+    replaced, not raised: cmd.exe answers in the console's code page (José → Jos�)."""
     try:
-        return subprocess.run(list(cmd), capture_output=True, text=True, timeout=20, check=False)  # noqa: S603 - fixed commands from this file
+        return subprocess.run(  # noqa: S603 - fixed commands from this file
+            list(cmd), capture_output=True, text=True, errors="replace", timeout=20, check=False
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -128,6 +139,48 @@ def check_compose() -> Result | None:
     return Result(True, f"Compose v2 plugin {version_in(out.stdout)} (`docker compose`)")
 
 
+def windows_env() -> dict[str, str]:
+    """Windows' own environment, asked from WSL; empty when WSL can't start Windows programs."""
+    out = run(["cmd.exe", "/d", "/c", "set"])  # /d: skip the user's AutoRun commands
+    if not out or out.returncode != 0:
+        return {}
+    pairs = (line.split("=", 1) for line in out.stdout.splitlines() if "=" in line)
+    return {name: value.strip() for name, value in pairs}
+
+
+def docker_desktop_disk() -> tuple[str, str] | None:
+    """Docker Desktop's disk where it puts it, under %LOCALAPPDATA%\\Docker\\wsl (images, build
+    cache and volumes all live in it): its Windows path and the same file in WSL. None when it
+    isn't there, because it hasn't been created yet or was moved (Disk image location)."""
+    local = windows_env().get("LOCALAPPDATA")
+    if not local:
+        return None
+    disk = local + r"\Docker\wsl\disk\docker_data.vhdx"
+    out = run(["wslpath", "-u", disk])  # C:\Users\… → /mnt/c/Users/…
+    path = out.stdout.strip() if out and out.returncode == 0 else ""
+    return (disk, path) if path and os.path.isfile(path) else None
+
+
+def check_disk(kind: str) -> Result | None:
+    if kind != "wsl2":
+        return None  # WSL 2 hides it: `df` there shows the virtual disk's 1 TB, not the drive
+    found = docker_desktop_disk()
+    if found is None:
+        return None  # nothing to measure, and no guessing where the disk went
+    disk, path = found
+    free = round(shutil.disk_usage(path).free / 2**30, 1)  # judged as shown: 8.96 is "9 GB"
+    drive = disk[:2].upper()
+    where = f"{free:g} GB free on {drive}, where Docker Desktop keeps its disk"
+    if free >= DISK_GB:
+        return Result(True, where)
+    return Result(
+        False,
+        f"Only {where}; a first make demo needs about {DISK_GB} GB.",
+        f"Free up space on {drive}, or move Docker's disk to a drive with more room\n"
+        "(Docker Desktop › Settings › Resources › Advanced › Disk image location).",
+    )
+
+
 def check_tool(name: str, fix: str) -> Result:
     if shutil.which(name) is None:
         return Result(False, f"{name} isn't installed.", fix)
@@ -166,7 +219,9 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
 
 def checks() -> list[Result]:
     kind = wsl_kind()
-    results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
+    results = [
+        r for r in (check_windows(kind), check_docker(kind), check_compose(), check_disk(kind)) if r
+    ]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))

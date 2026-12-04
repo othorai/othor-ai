@@ -179,7 +179,7 @@ Needs Docker with Compose v2, [uv](https://docs.astral.sh/uv/) and `make`. It ru
 macOS as it is. `make doctor` checks all of this, and the ports below, before you start.
 
 **Windows:** use a WSL 2 terminal for `make demo` and every other `make` command; PowerShell and
-cmd won't run the Makefile. Check three things first:
+cmd won't run the Makefile. Check four things first:
 
 - `wsl -l -v` (in PowerShell) lists your Linux distribution with `VERSION 2`; `wsl --set-version
   <distro> 2` converts it.
@@ -187,6 +187,8 @@ cmd won't run the Makefile. Check three things first:
   integration).
 - Inside WSL, uv and `make` are installed (`sudo apt install make` on Ubuntu), and `docker version`
   answers with both a Client and a Server section.
+- About 9 GB is free on the drive that holds Docker Desktop's disk: C: unless you moved it
+  (Settings › Resources › Advanced › Disk image location). `df` inside WSL doesn't show it.
 
 ```sh
 git clone https://github.com/othorai/othor-ai.git && cd othor-ai

@@ -10,7 +10,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -293,6 +293,134 @@ def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(mod.subprocess, "run", boom)
     assert mod.run(["docker", "version"]) is None
+
+
+WIN_ENV = (
+    "ALLUSERSPROFILE=C:\\ProgramData\n"
+    "APPDATA=C:\\Users\\Ann\\AppData\\Roaming\n"
+    "LOCALAPPDATA=C:\\Users\\Ann\\AppData\\Local\n"
+    "SystemDrive=C:\n"
+)
+DOCKER_DISK = r"C:\Users\Ann\AppData\Local\Docker\wsl\disk\docker_data.vhdx"
+GIB = 2**30
+
+
+class Windows:
+    """The Windows side of WSL 2, faked: each drive is a folder under tmp_path."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.env: str | None = WIN_ENV  # what `cmd.exe /d /c set` prints; None: no interop
+        self.free_gb = 48.0
+        self.measured: list[Path] = []
+        self.commands: list[list[str]] = []
+
+    def path(self, windows: str) -> Path:
+        """C:\\Users\\Ann → <tmp_path>/c/Users/Ann, as wslpath maps it to /mnt/c/Users/Ann."""
+        return self.root / windows[0].lower() / windows[3:].replace("\\", "/")
+
+    def add(self, windows: str) -> None:
+        file = self.path(windows)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
+
+
+@pytest.fixture
+def windows(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Windows:
+    """WSL 2 where everything passes and Docker Desktop's disk is on C:, with 48 GB free."""
+    win = Windows(tmp_path)
+    win.add(DOCKER_DISK)
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl2")
+
+    def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
+        win.commands.append(list(cmd))
+        if list(cmd) == ["cmd.exe", "/d", "/c", "set"]:
+            return None if win.env is None else subprocess.CompletedProcess(cmd, 0, win.env, "")
+        if list(cmd[:2]) == ["wslpath", "-u"]:
+            return subprocess.CompletedProcess(cmd, 0, f"{win.path(cmd[2])}\n", "")
+        if tuple(cmd) in VERSIONS:
+            code, out = VERSIONS[tuple(cmd)]
+            return subprocess.CompletedProcess(cmd, code, out, "")
+        return None
+
+    def disk_usage(path: str) -> SimpleNamespace:
+        win.measured.append(Path(path))
+        return SimpleNamespace(total=500 * GIB, used=0, free=int(win.free_gb * GIB))
+
+    monkeypatch.setattr(doctor, "run", run)
+    monkeypatch.setattr(doctor.shutil, "disk_usage", disk_usage)
+    return win
+
+
+def test_wsl2_measures_the_drive_that_holds_docker_desktops_disk(
+    doctor: ModuleType, windows: Windows
+) -> None:
+    out = lines(doctor)
+    assert out[:4] == [
+        "✓ WSL 2",
+        "✓ Docker 27.3 · daemon answering",
+        "✓ Compose v2 plugin 2.29 (`docker compose`)",
+        "✓ 48 GB free on C:, where Docker Desktop keeps its disk",
+    ]
+    # the Windows drive behind the disk, not `/` inside WSL (which shows the virtual 1 TB)
+    assert windows.measured == [windows.path(DOCKER_DISK)]
+    assert doctor.main() == 0
+
+
+def test_a_drive_without_room_fails_with_the_fix(doctor: ModuleType, windows: Windows) -> None:
+    windows.free_gb = 0.49  # C: when a first build stopped with an input/output error
+    out = lines(doctor)
+    i = out.index(
+        "✗ Only 0.5 GB free on C:, where Docker Desktop keeps its disk; "
+        "a first make demo needs about 9 GB."
+    )
+    assert out[i + 1 : i + 3] == [
+        "    Free up space on C:, or move Docker's disk to a drive with more room",
+        "    (Docker Desktop › Settings › Resources › Advanced › Disk image location).",
+    ]
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize(
+    ("free_gb", "line"),
+    [
+        (8.94, "✗ Only 8.9 GB free on C:"),
+        (8.96, "✓ 9 GB free on C:"),  # never "Only 9.0 GB free … needs about 9 GB"
+        (9.42, "✓ 9.4 GB free on C:"),  # a re-run that reused the build cache passed with this
+    ],
+)
+def test_pass_or_fail_agrees_with_the_number_shown(
+    doctor: ModuleType, windows: Windows, free_gb: float, line: str
+) -> None:
+    windows.free_gb = free_gb
+    assert any(row.startswith(line) for row in lines(doctor))
+
+
+@pytest.mark.parametrize("case", ["no interop", "no disk there", "not WSL 2"])
+def test_no_disk_line_when_there_is_nothing_to_measure(
+    doctor: ModuleType, windows: Windows, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    if case == "no interop":
+        windows.env = None  # [interop] enabled=false in wsl.conf, or cmd.exe not on PATH
+    elif case == "no disk there":
+        windows.path(DOCKER_DISK).unlink()  # Docker Desktop never started, or its disk was moved
+    else:
+        monkeypatch.setattr(doctor, "wsl_kind", lambda: "")  # Linux or macOS
+    out = lines(doctor)
+    assert not any("Docker Desktop keeps its disk" in line for line in out)
+    assert windows.measured == []
+    assert doctor.main() == 0
+    if case == "not WSL 2":
+        assert not any(cmd[0] == "cmd.exe" for cmd in windows.commands)
+
+
+def test_run_survives_output_in_a_windows_code_page() -> None:
+    """cmd.exe prints a user name like José in code page 437 (é is byte 0x82), not UTF-8."""
+    mod = _doctor()
+    out = mod.run([sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'Jos\x82')"])
+    assert out is not None
+    assert out.stdout.startswith("Jos")
 
 
 def test_make_doctor_target_has_help() -> None:
