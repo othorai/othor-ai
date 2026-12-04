@@ -21,8 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,10 +151,52 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def dotenv_port_overrides() -> dict[str, str]:
+    """Read only the six Compose port overrides from the project .env file."""
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    wanted = {var for var, _, _ in PORTS}
+    values: dict[str, str] = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or key not in wanted:
+            continue
+
+        value = value.strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end >= 0:
+                remainder = value[end + 1 :].strip()
+                if not remainder or remainder.startswith("#"):
+                    value = value[1:end]
+        else:
+            # In Compose env files, an unquoted inline comment needs preceding whitespace.
+            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+        values[key] = value
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], file_overrides: dict[str, str]
+) -> Result:
+    # A shell-provided variable wins even when empty, just as it does for Compose.
+    raw = os.environ[var].strip() if var in os.environ else file_overrides.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(
+            False,
+            f"{var}={raw!r} isn't a port number.",
+            f"Set {var}=<1-65535> in .env or the environment.",
+        )
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
@@ -171,7 +215,10 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_overrides = dotenv_port_overrides()
+    results += [
+        check_port(var, default, what, taken, file_overrides) for var, default, what in PORTS
+    ]
     return results
 
 

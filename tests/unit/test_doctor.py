@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +217,63 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "\n".join(
+            [
+                "OTHOR_APP_PORT=9001 # app",
+                "OTHOR_MAILPIT_PORT='8031'",
+                'OTHOR_SMTP_PORT="1031" # smtp',
+                "OTHOR_META_DB_PORT=5452",
+                "OTHOR_SALES_DW_PORT=5453",
+                "export OTHOR_ERP_DB_PORT=3310",
+                "UNRELATED_SETTING=1234",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    out = lines(doctor)
+
+    assert checked == [9001, 8031, 1031, 5452, 5453, 3310]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_environment_overrides_dotenv_and_empty_environment_uses_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\nOTHOR_MAILPIT_PORT=8031\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+
+    assert checked[:2] == [9002, 8026]
+
+
+def test_invalid_dotenv_port_reports_a_fix(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=not-a-port\n", encoding="utf-8")
+
+    out = lines(doctor)
+
+    assert "✗ OTHOR_APP_PORT='not-a-port' isn't a port number." in out
+    assert "    Set OTHOR_APP_PORT=<1-65535> in .env or the environment." in out
+
+
+def test_dotenv_port_duplicate_is_reported(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8026\n", encoding="utf-8")
+
+    out = lines(doctor)
+
+    assert "✗ Port 8026 is set twice." in out
 
 
 @pytest.mark.parametrize(
