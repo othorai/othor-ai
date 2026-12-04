@@ -6,7 +6,8 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
-Standard library only and no network calls, so it runs before anything is installed.
+Port overrides come from the environment, then the repository's `.env` (which Docker Compose
+reads too). Standard library only and no network calls, so it runs before anything is installed.
 """
 
 from __future__ import annotations
@@ -19,10 +20,14 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+# `make demo` runs docker compose from the repository root, which reads this file.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -55,6 +60,60 @@ def version_in(text: str) -> str:
     """The first dotted version in a tool's output, shortened to major.minor."""
     m = re.search(r"(\d+)\.(\d+)", text)
     return f"{m.group(1)}.{m.group(2)}" if m else "?"
+
+
+_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
+
+
+def env_value(raw: str) -> str:
+    """One value from a Compose-style `.env` line, without quotes or a trailing comment."""
+    if raw.startswith('"'):
+        out: list[str] = []
+        i = 1
+        while i < len(raw):
+            char = raw[i]
+            if char == "\\" and i + 1 < len(raw):
+                out.append(_ESCAPES.get(raw[i + 1], raw[i + 1]))
+                i += 2
+                continue
+            if char == '"':
+                return "".join(out)
+            out.append(char)
+            i += 1
+        return "".join(out)  # unterminated: take the rest, as Compose does
+    if raw.startswith("'"):
+        end = raw.find("'", 1)
+        return raw[1:end] if end != -1 else raw[1:]
+    comment = re.search(r"\s#", raw)  # a bare # only starts a comment after whitespace
+    if comment:
+        raw = raw[: comment.start()]
+    return raw.strip()
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """KEY=VALUE pairs from a Compose-style `.env` file; {} when the file isn't there."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line.removeprefix("export ").lstrip()
+        key, sep, raw = line.partition("=")
+        key = key.strip()
+        if sep and key:
+            values[key] = env_value(raw.strip())
+    return values
+
+
+def settings() -> dict[str, str]:
+    """The environment over `.env`, as Docker Compose resolves `${VAR:-default}` (an empty
+    variable set in the shell wins over the file, then the default applies)."""
+    return {**read_env_file(ENV_FILE), **os.environ}
 
 
 def wsl_kind() -> str:
@@ -149,8 +208,10 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str, default: int, what: str, taken: set[int], values: Mapping[str, str]
+) -> Result:
+    raw = values.get(var, "").strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -171,7 +232,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    values = settings()
+    results += [check_port(var, default, what, taken, values) for var, default, what in PORTS]
     return results
 
 

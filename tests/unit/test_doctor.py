@@ -47,7 +47,7 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
@@ -55,6 +55,8 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
+    # never pick up a real developer .env: that would make the test depend on the machine
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
@@ -228,6 +230,100 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def ports_checked(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    lines(doctor)
+    return checked
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text(
+        "# overrides, as Docker Compose reads them\n"
+        "OTHOR_APP_PORT=9100\n"
+        "export OTHOR_ERP_DB_PORT='3310'\n",
+        encoding="utf-8",
+    )
+    assert ports_checked(doctor, monkeypatch) == [9100, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_shell_environment_beats_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9001")
+    assert ports_checked(doctor, monkeypatch)[0] == 9001
+
+
+def test_an_empty_shell_value_wins_then_the_default_applies(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Compose's ${VAR:-default} uses the default when the winning value is empty.
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    assert ports_checked(doctor, monkeypatch)[0] == 8000
+
+
+def test_a_missing_env_file_is_ignored(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not doctor.ENV_FILE.exists()
+    assert ports_checked(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_bad_env_file_override_is_caught(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert "OTHOR_APP_PORT='abc' isn't a port number." in out
+    assert doctor.main() == 1
+
+
+def test_env_file_takes_part_in_the_duplicate_check(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8026\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert "✓ Port 8026 (OTHOR_APP_PORT) free for the app" in out
+    assert "✗ Port 8026 is set twice." in out
+
+
+@pytest.mark.parametrize(
+    ("raw", "value"),
+    [
+        ("8080", "8080"),
+        (" 8080 ", "8080"),
+        ('"8080"', "8080"),
+        ("'8080'", "8080"),
+        ("8080 # the app", "8080"),
+        ('"80#80"', "80#80"),
+        ('"80\\"80"', '80"80'),
+    ],
+)
+def test_env_value(doctor: ModuleType, raw: str, value: str) -> None:
+    assert doctor.env_value(raw) == value
+
+
+def test_read_env_file(doctor: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / "custom.env"
+    path.write_text(
+        "# a comment\n"
+        "\n"
+        "export OTHOR_APP_PORT = 9100\n"
+        "this line has no equals sign\n"
+        "OTHOR_MAILPIT_PORT='a b'\n",
+        encoding="utf-8",
+    )
+    assert doctor.read_env_file(path) == {
+        "OTHOR_APP_PORT": "9100",
+        "OTHOR_MAILPIT_PORT": "a b",
+    }
+    assert doctor.read_env_file(tmp_path / "missing.env") == {}
 
 
 class _Socket:
