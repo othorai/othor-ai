@@ -47,8 +47,9 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+    monkeypatch.chdir(tmp_path)
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
@@ -257,6 +258,47 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_dotenv_port_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "# Local port overrides\nOTHOR_APP_PORT=9001\nexport OTHOR_ERP_DB_PORT='3311'\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3311 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_shell_environment_overrides_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+
+    assert checked[0] == 9002
+    assert "✓ Port 9002 (OTHOR_APP_PORT) free for the app" in out
 
 
 @pytest.mark.parametrize(

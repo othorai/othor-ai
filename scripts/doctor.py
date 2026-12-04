@@ -22,6 +22,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -179,8 +180,46 @@ def compose_published_ports() -> set[int]:
     return ports
 
 
-def check_port(var: str, default: int, what: str, taken: set[int], published: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_dotenv() -> dict[str, str]:
+    """Read simple KEY=VALUE settings from the project .env file."""
+    values: dict[str, str] = {}
+    try:
+        lines = Path(".env").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            continue
+
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+
+        values[key] = value
+
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    published: set[int],
+    env_values: dict[str, str],
+) -> Result:
+    raw = os.environ.get(var, env_values.get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -204,7 +243,10 @@ def checks() -> list[Result]:
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
     published = compose_published_ports()
-    results += [check_port(var, default, what, taken, published) for var, default, what in PORTS]
+    env_values = read_dotenv()
+    results += [
+        check_port(var, default, what, taken, published, env_values) for var, default, what in PORTS
+    ]
     return results
 
 
