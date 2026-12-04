@@ -517,6 +517,9 @@ class ModelGateway:
                     latency_ms=int((time.perf_counter() - t0) * 1000),
                     guard_result=guard,
                     own_key=own,
+                    # the clock the cap reads (`over_cap` above), so the log and the allowance
+                    # agree on a call's month; the column's default is the wall clock
+                    created_at=self._now(),
                 )
             )
             s.commit()
