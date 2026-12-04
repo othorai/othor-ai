@@ -203,6 +203,47 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_current_compose_ports_are_not_reported_as_conflicts(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "8081")
+    compose_output = (
+        '{"Publishers":[{"PublishedPort":8081},{"PublishedPort":0}]}\n'
+        '{"Publishers":[{"PublishedPort":5442}]}\n'
+    )
+    fake_run(
+        monkeypatch,
+        doctor,
+        {
+            **VERSIONS,
+            ("docker", "compose", "ps", "--format", "json"): (0, compose_output),
+        },
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: False)
+
+    out = lines(doctor)
+    assert "✓ Port 8081 (OTHOR_APP_PORT) already published by this Othor stack for the app" in out
+    assert "✓ Port 5442 already published by this Othor stack for the metadata Postgres" in out
+    assert not any(line.startswith("✗ Port 8081") for line in out)
+
+
+def test_unrelated_taken_port_remains_a_conflict(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_run(
+        monkeypatch,
+        doctor,
+        {
+            **VERSIONS,
+            ("docker", "compose", "ps", "--format", "json"): (0, ""),
+        },
+    )
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+
+    out = lines(doctor)
+    assert "✗ Port 8000 is taken. Free it, or run:" in out
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
