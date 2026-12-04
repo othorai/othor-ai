@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,29 @@ def port_free(port: int) -> bool:
     return True
 
 
+def dotenv_ports() -> dict[str, str]:
+    """Read port overrides from the local .env file."""
+    values: dict[str, str] = {}
+    names = {var for var, _, _ in PORTS}
+    try:
+        lines = Path(".env").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return values
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].strip()
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if sep and key in names:
+            value = value.strip()
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+            values[key] = value.strip("'\"")
+    return values
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = os.environ.get(var, dotenv_ports().get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
