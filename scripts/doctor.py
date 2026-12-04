@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,11 +151,81 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def _parse_dotenv_value(val: str) -> str:
+    """Parse one .env value: strip quotes/whitespace and unquoted inline comments."""
+    val = val.strip()
+    if not val or val.startswith("#"):
+        return ""
+    if val[0] in ('"', "'"):
+        quote = val[0]
+        if quote == "'":
+            end = val.find("'", 1)
+            if end == -1:
+                return val
+            rest = val[end + 1 :].strip()
+            return val[1:end] if not rest or rest.startswith("#") else val
+        chars: list[str] = []
+        i = 1
+        while i < len(val):
+            ch = val[i]
+            if ch == "\\" and i + 1 < len(val) and val[i + 1] in ('"', "\\"):
+                chars.append(val[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                rest = val[i + 1 :].strip()
+                return "".join(chars) if not rest or rest.startswith("#") else val
+            chars.append(ch)
+            i += 1
+        return val
+    return re.split(r"\s+#", val, maxsplit=1)[0].strip()
+
+
+def load_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Read KEY=VALUE overrides from a .env file; returns {} if missing or unreadable."""
+    target = ENV_FILE if path is None else path
+    try:
+        if not target.is_file():
+            return {}
+        text = target.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return {}
+    env: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export") and len(stripped) > 6 and stripped[6].isspace():
+            stripped = stripped[6:].lstrip()
+        if "=" not in stripped:
+            continue
+        key, _, val = stripped.partition("=")
+        key = key.strip()
+        if not key:
+            continue
+        env[key] = _parse_dotenv_value(val)
+    return env
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    if var in os.environ:
+        raw = os.environ[var].strip()
+    elif dotenv is not None:
+        raw = dotenv.get(var, "").strip()
+    else:
+        raw = ""
+    digits = raw.lstrip("0")
+    if raw and not (
+        raw.isascii() and raw.isdigit() and digits and len(digits) <= 5 and int(digits) <= 65535
+    ):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+    port = int(digits) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
@@ -170,8 +242,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = load_dotenv()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
