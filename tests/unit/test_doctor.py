@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +229,46 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_port_override(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_environment_takes_precedence_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    out = lines(doctor)
+    assert "✓ Port 9002 (OTHOR_APP_PORT) free for the app" in out
+    assert not any("Port 9001" in line for line in out)
+
+
+def test_dotenv_missing_file_uses_defaults(doctor: ModuleType) -> None:
+    assert doctor.load_dotenv() == {}
+    out = lines(doctor)
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_dotenv_ignores_comments_and_unrelated_variables(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text(
+        "# local configuration\nOTHER_SETTING=secret\nexport OTHOR_APP_PORT='9003'\n",
+        encoding="utf-8",
+    )
+    assert doctor.load_dotenv() == {"OTHOR_APP_PORT": "9003"}
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [("abc", "isn't a port number"), ("8026", "is set twice")],
+)
+def test_invalid_or_duplicate_dotenv_port(doctor: ModuleType, value: str, problem: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert problem in out
 
 
 class _Socket:
