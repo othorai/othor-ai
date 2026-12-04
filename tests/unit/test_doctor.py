@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -98,6 +99,58 @@ def test_daemon_not_answering(doctor: ModuleType, monkeypatch: pytest.MonkeyPatc
     assert out[0] == "✗ Docker is installed but its daemon isn't answering."
     assert out[1].startswith("    Start Docker Desktop")
     assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "\n".join(
+            [
+                "# custom port overrides",
+                "OTHOR_APP_PORT=9100",
+                'OTHOR_MAILPIT_PORT="8126"',
+                "OTHOR_ERP_DB_PORT=3317 # custom",
+                "export OTHOR_META_DB_PORT=5542",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9100, 8126, 1026, 5542, 5443, 3317]
+    assert "✓ Port 9100 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+def test_shell_env_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9100\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked[0] == 9200
+    assert "✓ Port 9200 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_bad_dotenv_override(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=notaport\n", encoding="utf-8")
+    out = "\n".join(lines(doctor))
+    assert "OTHOR_APP_PORT in .env='notaport' isn't a port number" in out
     assert doctor.main() == 1
 
 

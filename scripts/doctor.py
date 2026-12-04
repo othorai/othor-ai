@@ -21,8 +21,11 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"  # a name the tests can swap
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -55,6 +58,32 @@ def version_in(text: str) -> str:
     """The first dotted version in a tool's output, shortened to major.minor."""
     m = re.search(r"(\d+)\.(\d+)", text)
     return f"{m.group(1)}.{m.group(2)}" if m else "?"
+
+
+def dotenv_values(path: Path | None = None) -> dict[str, str]:
+    """Read KEY=VALUE pairs from a .env file (Docker Compose syntax, stdlib only)."""
+    target = ENV_FILE if path is None else path
+    if not target.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in target.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        elif " #" in val or "\t#" in val:
+            val = re.split(r"\s+#", val, maxsplit=1)[0].strip()
+        if key:
+            values[key] = val
+    return values
 
 
 def wsl_kind() -> str:
@@ -149,12 +178,21 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env_file: dict[str, str] | None = None,
+) -> Result:
+    from_shell = os.environ.get(var, "").strip()
+    from_file = (env_file or {}).get(var, "").strip()
+    raw = from_shell or from_file
+    source = var if from_shell else f"{var} in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        return Result(False, f"{source}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -170,8 +208,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    env_file = dotenv_values()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, env_file) for var, default, what in PORTS]
     return results
 
 
