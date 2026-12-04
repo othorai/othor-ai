@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -225,6 +226,96 @@ def test_bad_overrides(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str, problem: str
 ) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", value)
+    out = "\n".join(lines(doctor))
+    assert problem in out
+    assert doctor.main() == 1
+
+
+def _record_ports(monkeypatch: pytest.MonkeyPatch, mod: ModuleType) -> list[int]:
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(mod, "port_free", port_free)
+    return checked
+
+
+def test_dotenv_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8")
+    checked = _record_ports(monkeypatch, doctor)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_shell_env_overrides_dotenv(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    checked = _record_ports(monkeypatch, doctor)
+    out = lines(doctor)
+    assert checked == [9100, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_empty_shell_env_falls_back_to_dotenv_or_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "   ")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")
+    checked = _record_ports(monkeypatch, doctor)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+def test_missing_dotenv_uses_defaults(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert not doctor.ENV_FILE.exists()
+    checked = _record_ports(monkeypatch, doctor)
+    out = lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+    assert "✓ Port 8000 free for the app" in out
+
+
+def test_dotenv_parsing_quotes_comments_export_blank_crlf_and_secrets(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = (
+        "# Full-line comment\r\n"
+        "\r\n"
+        "  OTHOR_SECRET_KEY = super-secret-value  # must never be printed\r\n"
+        "OTHOR_APP_PORT = 8999\r\n"
+        '  OTHOR_APP_PORT = "9000"  # last duplicate wins + inline comment\r\n'
+        "OTHOR_MAILPIT_PORT='8126' # single quotes\r\n"
+        "export OTHOR_SMTP_PORT=1126\r\n"
+        "OTHOR_META_DB_PORT=\r\n"
+        "OTHOR_SALES_DW_PORT=   # blank before inline comment\r\n"
+        "MALFORMED_LINE_WITHOUT_EQUALS\r\n"
+    )
+    doctor.ENV_FILE.write_bytes(content.encode("utf-8"))
+    checked = _record_ports(monkeypatch, doctor)
+    out = lines(doctor)
+    assert checked == [9000, 8126, 1126, 5442, 5443, 3307]
+    joined = "\n".join(out)
+    assert "super-secret-value" not in joined
+    assert "OTHOR_SECRET_KEY" not in joined
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ("abc", "isn't a port number"),
+        ("0", "isn't a port number"),
+        ("70000", "isn't a port number"),
+        ("8026", "is set twice"),
+    ],
+)
+def test_dotenv_bad_overrides(doctor: ModuleType, value: str, problem: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
