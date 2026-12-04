@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,78 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+# Ports `make seed` reads from the shell alone; Compose also reads them from .env.
+SEED_READS_SHELL_ONLY = ("OTHOR_ERP_DB_PORT", "OTHOR_SALES_DW_PORT")
+
+
+# The .env Docker Compose reads: the one next to docker-compose.yml, wherever doctor runs from.
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+# Consume a whole quoted value, even for unrelated settings, so text inside it cannot
+# masquerade as a port assignment.
+_QUOTED = r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\""
+_DOTENV_ASSIGNMENT = re.compile(
+    rf"^[ \t]*(?:export[ \t]+)?(?P<name>[A-Za-z_][\w.]*)[ \t]*[=:]"
+    rf"(?:[ \t]*(?P<quoted>{_QUOTED})[ \t]*(?:\#[^\n]*)?|(?P<plain>[^\n]*))$",
+    re.MULTILINE,
+)
+# $$, $NAME, ${NAME}, and ${NAME} with :-default, -default, :+alt, +alt, :?error, ?error
+_REFERENCE = re.compile(
+    r"\$(?:(?P<dollar>\$)|(?P<plain>[A-Za-z_]\w*)"
+    r"|\{(?P<name>[A-Za-z_]\w*)(?:(?P<op>:?[-+?])(?P<arg>[^}]*))?\})"
+)
+
+
+def expand(value: str, earlier: dict[str, str]) -> str:
+    """Interpolate a .env value as Compose does: from the shell first, then earlier lines."""
+
+    def sub(m: re.Match[str]) -> str:
+        if m["dollar"]:
+            return "$"
+        name, op, arg = m["plain"] or m["name"], m["op"] or "", m["arg"]
+        found = os.environ.get(name, earlier.get(name))
+        is_set = found is not None and (found != "" or not op.startswith(":"))
+        if op.endswith("-"):
+            return (found or "") if is_set else arg
+        if op.endswith("+"):
+            return arg if is_set else ""
+        if op.endswith("?") and not is_set:
+            return m[0]  # Compose refuses to start; left as is, it fails the port check
+        return found or ""
+
+    return _REFERENCE.sub(sub, value)
+
+
+def read_port_overrides(path: Path) -> dict[str, str]:
+    """The port settings in .env, interpolated as Compose would, or {} when there's no .env."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    keys = {var for var, _, _ in PORTS}
+    earlier: dict[str, str] = {}
+    for match in _DOTENV_ASSIGNMENT.finditer(text):
+        quoted, plain = match["quoted"], match["plain"]
+        if quoted is not None and quoted.startswith("'"):
+            value = quoted[1:-1]  # single quotes: taken literally, no ${...}
+        elif quoted is not None:
+            value = expand(quoted[1:-1], earlier)
+        else:
+            # Compose starts an inline comment at " #" (a space, then a hash), nowhere else.
+            value = expand(plain.split(" #", 1)[0].strip(" \t"), earlier)
+        earlier[match["name"]] = value
+    return {name: value for name, value in earlier.items() if name in keys}
+
+
+def port_number(raw: str, default: int) -> int | None:
+    if not raw:
+        return default
+    digits = raw.lstrip("0")
+    if digits.isascii() and digits.isdecimal() and len(digits) <= 5:
+        port = int(digits)
+        if port <= 65535:
+            return port
+    return None
 
 
 @dataclass(frozen=True)
@@ -149,19 +222,39 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+def check_port(
+    var: str, port: int | None, what: str, source: str, taken: set[int], configured: set[int]
+) -> Result:
+    """source is "" for the default, "shell" or ".env": where the setting came from."""
+    if port is None:
+        if source == ".env":
+            fix = f"Set {var}=<1-65535> in .env, or remove that line to use the default."
+            return Result(False, f"{var} in .env isn't a port number.", fix)
+        fix = f"Set {var} to a port from 1 to 65535, or run: unset {var}"
+        return Result(False, f"{var} in your shell environment isn't a port number.", fix)
+    label = f"Port {port}" + {"": "", "shell": f" ({var})", ".env": f" ({var} from .env)"}[source]
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    nearby = (p for p in range(port + 80, min(port + 180, 65536)) if p not in configured)
+    spare = next((p for p in nearby if port_free(p)), None)
+    if spare is None:
+        fix = f"Free port {port}, or set {var} to an unused port and run make doctor again."
+        return Result(False, f"{label} is taken.", fix, True)
+    # The shell form works for every step of make demo; a .env-only value doesn't reach seed.
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+
+
+def check_seed_sees(var: str, port: int) -> Result:
+    """`make seed` runs on this machine and reads these ports from the shell only, not from
+    .env (othor/cli.py), so a port moved only in .env sends it to the old one mid-demo."""
+    return Result(
+        False,
+        f"{var}={port} is in .env, but make seed reads it only from your shell. Run:",
+        f"export {var}={port}",
+    )
 
 
 def checks() -> list[Result]:
@@ -170,8 +263,32 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        overrides = read_port_overrides(ENV_FILE)
+    except (OSError, UnicodeError):
+        results.append(
+            Result(
+                False,
+                "Couldn't read .env; host ports were not checked.",
+                "Make .env a readable UTF-8 file and run make doctor again.",
+            )
+        )
+        return results
+    # Compose's order: the shell wins, even when set to "", then .env, then the default.
+    source = {
+        var: "shell" if var in os.environ else ".env" if var in overrides else ""
+        for var, _, _ in PORTS
+    }
+    raw = {var: os.environ.get(var, overrides.get(var, "")) for var, _, _ in PORTS}
+    ports = {var: port_number(raw[var], default) for var, default, _ in PORTS}
+    configured = {port for port in ports.values() if port is not None}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    for var, default, what in PORTS:
+        src = source[var] if raw[var] else ""  # an empty value means the default
+        results.append(check_port(var, ports[var], what, src, taken, configured))
+        port = ports[var]
+        if var in SEED_READS_SHELL_ONLY and src == ".env" and port not in (None, default):
+            results.append(check_seed_sees(var, port))
     return results
 
 
