@@ -299,3 +299,73 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def _dotenv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, doctor: ModuleType, text: str
+) -> tuple[list[int], list[str]]:
+    """Run the checks with `text` as the .env doctor can see, and return the
+    ports it checked (in order) and the lines it printed."""
+    (tmp_path / ".env").write_text(text)
+    monkeypatch.chdir(tmp_path)
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    return checked, lines(doctor)
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    checked, out = _dotenv(
+        monkeypatch, tmp_path, doctor, "OTHOR_APP_PORT=9001\nOTHOR_ERP_DB_PORT=3311\n"
+    )
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
+    assert "✓ Port 9001 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_shell_environment_beats_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+    checked, _ = _dotenv(monkeypatch, tmp_path, doctor, "OTHOR_APP_PORT=9001\n")
+    assert checked[0] == 9002  # the same precedence Docker Compose uses
+
+
+def test_dotenv_parsing(doctor: ModuleType) -> None:
+    text = (
+        "# a comment\n"
+        "\n"
+        "OTHOR_APP_PORT=9001\n"
+        "export OTHOR_SMTP_PORT='1027'\n"
+        'OTHOR_META_DB_PORT="5444"  \n'
+        "A_LINE_WITHOUT_AN_EQUALS_SIGN\n"
+        "OTHOR_ERP_DB_PORT=3308 # the sample MySQL\n"
+    )
+    assert doctor.parse_dotenv(text) == {
+        "OTHOR_APP_PORT": "9001",
+        "OTHOR_SMTP_PORT": "1027",
+        "OTHOR_META_DB_PORT": "5444",
+        "OTHOR_ERP_DB_PORT": "3308",
+    }
+
+
+def test_missing_dotenv_means_no_overrides(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.load_dotenv(tmp_path / ".env") == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [("OTHOR_APP_PORT=abc\n", "isn't a port number"), ("OTHOR_APP_PORT=8026\n", "is set twice")],
+)
+def test_bad_dotenv_overrides(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, problem: str
+) -> None:
+    (tmp_path / ".env").write_text(text)
+    monkeypatch.chdir(tmp_path)
+    assert problem in "\n".join(lines(doctor))
+    assert doctor.main() == 1
