@@ -21,9 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
-
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
@@ -149,12 +150,17 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str]
+) -> Result:
+    from_shell = os.environ.get(var, "").strip()
+    raw = from_shell or dotenv.get(var, "").strip()  # a shell variable beats .env
+    source = var if from_shell else f"{var} in .env"
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"export {var}=<1-65535>" if from_shell else f"Set {var}=<1-65535> in .env"
+        return Result(False, f"{var}={raw!r} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
@@ -164,6 +170,29 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
+def read_dotenv(path: Path) -> dict[str, str]:
+    """KEY=value pairs from a Compose-style .env file; {} when it's missing or unreadable."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")  # -sig drops the mark Notepad can add
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip().removeprefix("export ")
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        if not sep or not key.strip():
+            continue
+        value = value.strip()
+        if len(value) > 1 and value[0] in "'\"" and value.endswith(value[0]):
+            value = value[1:-1]  # quoted: keep everything inside the quotes
+        else:
+            value = value.split(" #", 1)[0].strip()  # unquoted: drop a trailing comment
+        values[key.strip()] = value
+    return values
+
+
 def checks() -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
@@ -171,7 +200,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    dotenv = read_dotenv(ENV_FILE)
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
