@@ -105,6 +105,20 @@ def test_a_companys_own_cap_overrides_and_cached_answers_still_return(
     assert new.guard == "capped" and p.calls == 1
 
 
+def test_a_call_counts_in_the_month_of_the_gateways_clock(session_factory, two_companies):
+    """The cap and the call log read one clock. With the wall clock in the log, a call made under
+    a fixed clock counted in the real month instead, and this file failed from 1 Dec 2026."""
+    a, _ = two_companies
+    then = dt.datetime(2001, 1, 15, 9, 0, tzinfo=dt.UTC)  # a month that is never the real one
+    p = Counting()  # each call: 400 tokens in, 100 out
+    gw = ModelGateway(session_factory, p, clock=lambda: then, monthly_tokens=500)
+    assert gw.complete(a, "brief_rewrite", "v1", {"x": 7}).guard == "passed"
+    with session_factory() as s, tenant_scope(a):
+        at = s.scalars(sa.select(ModelCall.created_at)).one()
+    assert (at if at.tzinfo else at.replace(tzinfo=dt.UTC)) == then  # SQLite hands back naive UTC
+    assert gw.complete(a, "brief_rewrite", "v1", {"x": 8}).guard == "capped" and p.calls == 1
+
+
 def test_resumes_on_the_first_of_next_month_in_the_companys_zone():
     ist = ZoneInfo("Asia/Kolkata")
     assert usage.resumes_on(ist, NOW) == dt.date(2026, 12, 1)
