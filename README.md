@@ -206,6 +206,10 @@ http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 an
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
 `OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
 
+`make doctor` also reads these port overrides from `.env` in the project directory. Shell
+variables take priority, and empty values use the default port. Use literal port numbers;
+quotes and comments are supported, but variable expansion such as `${OTHER_PORT}` is not.
+
 ## Quick start
 
 ```sh
