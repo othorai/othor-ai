@@ -299,3 +299,49 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_read_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _doctor()
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    script = scripts / "doctor.py"
+    script.touch()
+
+    (tmp_path / ".env").write_text(
+        "# test configuration\n"
+        "OTHOR_APP_PORT=9001\n"
+        "export OTHOR_ERP_DB_PORT='3311'\n"
+        "INVALID_LINE\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(mod, "__file__", str(script))
+
+    assert mod.read_dotenv() == {
+        "OTHOR_APP_PORT": "9001",
+        "OTHOR_ERP_DB_PORT": "3311",
+    }
+
+
+def test_checks_use_dotenv_port_overrides(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    script = scripts / "doctor.py"
+    script.touch()
+
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9001\nOTHOR_ERP_DB_PORT=3311\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(doctor, "__file__", str(script))
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3311]
