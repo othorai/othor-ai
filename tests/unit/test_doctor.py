@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # never the developer's own
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -227,6 +228,61 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_ports_are_read_from_dotenv(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nexport OTHOR_ERP_DB_PORT = '3310' # mine\n")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: not checked.append(port))
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+
+
+@pytest.mark.parametrize(("shell", "port"), [("9100", 9100), ("", 8000)])
+def test_environment_wins_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, shell: str, port: int
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    assert any(line.startswith(f"✓ Port {port}") for line in lines(doctor))
+
+
+@pytest.mark.parametrize(
+    ("raw", "value"),
+    [
+        ("9000", "9000"),
+        ('"9000"', "9000"),
+        ("'9000'  # app", "9000"),
+        ("9000 # app", "9000"),
+        ("9000#x", "9000#x"),
+        ("", ""),
+        ("# nothing", ""),
+    ],
+)
+def test_env_value(doctor: ModuleType, raw: str, value: str) -> None:
+    assert doctor.env_value(raw) == value
+
+
+def test_dotenv_with_bom_comments_and_repeats(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_bytes(
+        b"\xef\xbb\xbfOTHOR_APP_PORT=1\r\n# OTHOR_SMTP_PORT=2\r\nOTHOR_APP_PORT=9000\r\n"
+    )
+    assert doctor.read_env_file(doctor.ENV_FILE) == {"OTHOR_APP_PORT": "9000"}
+
+
+@pytest.mark.parametrize("value", ["abc", "70000", "²"])
+def test_bad_port_in_dotenv_says_to_edit_it(doctor: ModuleType, value: str) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    out = lines(doctor)
+    assert f"✗ OTHOR_APP_PORT in .env: {value!r} isn't a port number." in out
+    assert "    Edit .env: OTHOR_APP_PORT=<1-65535>" in out
+
+
+def test_unreadable_dotenv_is_a_problem_not_a_crash(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_bytes(b"\xff\xfe\x00")
+    assert "✗ .env can't be read." in lines(doctor)
     assert doctor.main() == 1
 
 
