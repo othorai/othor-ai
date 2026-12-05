@@ -21,8 +21,12 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+
+# The repository's .env file, alongside docker-compose.yml.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,17 +153,70 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_dotenv() -> dict[str, str]:
+    """Read simple KEY=VALUE entries from the repository's .env file."""
+    values: dict[str, str] = {}
+
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+
+        if not line or line.startswith("#"):
+            continue
+
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+
+        key = key.strip()
+        value = value.strip()
+
+        # Remove comments outside quoted values.
+        # Remove comments outside quoted values.
+        if value and value[0] in ("'", '"'):
+            quote = value[0]
+            closing = value.find(quote, 1)
+
+            if closing != -1:
+                trailing = value[closing + 1 :].strip()
+
+                if not trailing or trailing.startswith("#"):
+                    value = value[1:closing]
+        else:
+            value = re.sub(r"\s+#.*$", "", value).strip()
+
+        if key:
+            values[key] = value
+
+    return values
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: dict[str, str]
+) -> Result:
+    raw = os.environ.get(var, "").strip() or dotenv.get(var, "").strip()
+
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
+
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
+
     taken.add(port)
+
     if port_free(port):
         return Result(True, f"{label} free for {what}")
+
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
@@ -170,8 +227,9 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_dotenv()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
