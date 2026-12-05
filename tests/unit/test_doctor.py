@@ -47,9 +47,11 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and
+    no .env (the checkout's own .env, if any, must not leak into the tests)."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -228,6 +230,100 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def write_env(mod: ModuleType, text: str) -> None:
+    Path(mod.ENV_FILE).write_text(text)
+
+
+def test_overrides_in_env_file_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+def test_shell_wins_over_env_file_as_in_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9000\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+def test_taken_port_from_env_file_says_to_change_it_there(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=9000\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 9000)
+    out = lines(doctor)
+    i = out.index("✗ Port 9000 (OTHOR_APP_PORT in .env) is taken. Free it, or change it in .env:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=9080"
+    assert doctor.main() == 1
+
+
+def test_bad_port_in_env_file_points_at_env_file(doctor: ModuleType) -> None:
+    write_env(doctor, "OTHOR_SMTP_PORT=smtp\n")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_SMTP_PORT='smtp' in .env isn't a port number.")
+    assert out[i + 1] == "    Set OTHOR_SMTP_PORT=<1-65535> in .env"
+
+
+def test_port_set_twice_across_shell_and_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    write_env(doctor, "OTHOR_MAILPIT_PORT=9000\n")
+    assert "✗ Port 9000 (OTHOR_MAILPIT_PORT in .env) is set twice." in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    ("line", "value"),
+    [
+        ("OTHOR_APP_PORT=9000", "9000"),
+        ("  OTHOR_APP_PORT = 9000  ", "9000"),
+        ("export OTHOR_APP_PORT=9000", "9000"),
+        ('OTHOR_APP_PORT="9000"', "9000"),
+        ("OTHOR_APP_PORT='9000'", "9000"),
+        ("OTHOR_APP_PORT=9000    # the app, as .env.example writes notes", "9000"),
+        ('OTHOR_APP_PORT="9000" # quoted, then a note', "9000"),
+        ("OTHOR_APP_PORT=90#00", "90#00"),  # no space before #: part of the value, as in Compose
+        ("OTHOR_APP_PORT=", ""),
+    ],
+)
+def test_env_file_lines_read_like_compose(tmp_path: Path, line: str, value: str) -> None:
+    env = tmp_path / ".env"
+    env.write_text(f"# a comment\n\n{line}\nNOT_A_SETTING\n")
+    assert _doctor().read_env_file(env) == {"OTHOR_APP_PORT": value}
+
+
+def test_env_file_saved_by_notepad(tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_bytes("OTHOR_APP_PORT=9000\r\nOTHOR_SMTP_PORT=1030\r\n".encode("utf-8-sig"))
+    assert _doctor().read_env_file(env) == {"OTHOR_APP_PORT": "9000", "OTHOR_SMTP_PORT": "1030"}
+
+
+def test_no_env_file_means_no_overrides(tmp_path: Path) -> None:
+    assert _doctor().read_env_file(tmp_path / ".env") == {}
+
+
+def test_env_file_is_the_one_compose_reads() -> None:
+    mod = _doctor()
+    assert mod.ENV_FILE == ROOT / ".env"
+    assert (ROOT / "docker-compose.yml").is_file()  # Compose reads .env next to this file
+    example = mod.read_env_file(ROOT / ".env.example")  # what `make dev` copies to .env
+    assert example["OTHOR_MAIL_RELAY"] == "smtp"  # its ` # console | smtp | ...` note dropped
+    assert example["OTHOR_PUBLIC_PORT"] == "8000"
 
 
 class _Socket:
