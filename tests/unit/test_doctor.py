@@ -58,6 +58,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
     fake_run(monkeypatch, mod, VERSIONS)
     monkeypatch.setattr(mod, "port_free", lambda port: True)
+    monkeypatch.setattr(mod, "ENV_PATH", Path("/nonexistent/.env"))
     return mod
 
 
@@ -299,3 +300,63 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        '# comment\nOTHOR_APP_PORT=9000\nexport OTHOR_ERP_DB_PORT="3310"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "ENV_PATH", env_file)
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 3310 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_env_var_beats_dotenv_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_PATH", env_file)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+    out = lines(doctor)
+    assert checked[0] == 9100
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_missing_dotenv_is_ignored(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(doctor, "ENV_PATH", tmp_path / "missing.env")
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        ("OTHOR_APP_PORT=notaport\n", "isn't a port number"),
+        ("OTHOR_APP_PORT=8026\n", "is set twice"),
+    ],
+)
+def test_bad_dotenv_overrides(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    content: str,
+    problem: str,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_PATH", env_file)
+    out = "\n".join(lines(doctor))
+    assert problem in out
+    assert doctor.main() == 1
