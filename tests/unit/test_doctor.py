@@ -47,12 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
     monkeypatch.setattr(mod.shutil, "which", TOOLS.get)
@@ -228,6 +229,99 @@ def test_bad_overrides(
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+def test_dotenv_port_overrides_and_compose_syntax(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_bytes(
+        (
+            "\ufeff# local overrides alongside .env.example lines\n"
+            "OTHOR_SECRET_KEY=change-me                # signs sessions and links\n"
+            "OTHOR_APP_PORT=9010                       # inline comment\n"
+            'OTHOR_MAILPIT_PORT="8126"                 # double-quoted with comment\n'
+            "OTHOR_SMTP_PORT='1126'\n"
+            "export OTHOR_ERP_DB_PORT = 3310\n"
+            "OTHOR_META_DB_PORT=\n"
+            "NOT_AN_ASSIGNMENT\n"
+        ).encode("utf-8")
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9010, 8126, 1126, 5442, 5443, 3310]
+    assert "✓ Port 9010 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 5442 free for the metadata Postgres" in out
+    assert doctor.main() == 0
+
+
+def test_shell_environment_wins_over_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9010\nOTHOR_MAILPIT_PORT=8126\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9020")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "")  # `${VAR:-8026}` in Compose falls back to 8026
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked[:2] == [9020, 8026]
+    assert "✓ Port 9020 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+@pytest.mark.parametrize(
+    ("dotenv_line", "expected", "fix"),
+    [
+        (
+            "OTHOR_APP_PORT=not-a-port\n",
+            "✗ OTHOR_APP_PORT='not-a-port' in .env isn't a port number.",
+            "    Set OTHOR_APP_PORT=<1-65535> in .env",
+        ),
+        (
+            "OTHOR_APP_PORT=70000\n",
+            "✗ OTHOR_APP_PORT='70000' in .env isn't a port number.",
+            "    Set OTHOR_APP_PORT=<1-65535> in .env",
+        ),
+        (
+            "OTHOR_MAILPIT_PORT=8000\n",
+            "✗ Port 8000 (OTHOR_MAILPIT_PORT in .env) is set twice.",
+            "    Give OTHOR_MAILPIT_PORT a port no other variable uses.",
+        ),
+    ],
+)
+def test_bad_dotenv_overrides_point_to_dotenv(
+    doctor: ModuleType, dotenv_line: str, expected: str, fix: str
+) -> None:
+    doctor.ENV_FILE.write_text(dotenv_line, encoding="utf-8")
+    out = lines(doctor)
+    i = out.index(expected)
+    assert out[i + 1] == fix
+    assert doctor.main() == 1
+
+
+def test_taken_dotenv_port_skips_other_configured_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 8010 is taken; 8090 (`8010 + 80`) is free on the host but already claimed by sales-dw in .env
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8010\nOTHOR_SALES_DW_PORT=8090\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8010)
+    out = lines(doctor)
+    expected = (
+        "✗ Port 8010 (OTHOR_APP_PORT in .env) is taken. "
+        "Free it, set OTHOR_APP_PORT=8091 in .env, or run:"
+    )
+    i = out.index(expected)
+    assert out[i + 1] == "    OTHOR_APP_PORT=8091 make demo"
 
 
 class _Socket:

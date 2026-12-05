@@ -4,9 +4,10 @@
     make doctor          # or: python3 scripts/doctor.py
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
-Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
-Standard library only and no network calls, so it runs before anything is installed.
+Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports from the environment or
+`.env`) and prints one line per check. Every failed check says how to fix it. Exits 0 when
+everything passes. Standard library only and no network calls, so it runs before anything is
+installed.
 """
 
 from __future__ import annotations
@@ -19,10 +20,14 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = (
+    Path(__file__).resolve().parents[1] / ".env"
+)  # read like Docker Compose; swappable in tests
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,19 +154,82 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def _dotenv_value(raw: str) -> str:
+    """Parse the right-hand side of a `.env` assignment as Docker Compose's dotenv reader does."""
+    val = raw.strip()
+    if not val or val.startswith("#"):
+        return ""
+    if val[0] in ("'", '"'):
+        pattern = r"^'([^']*)'" if val[0] == "'" else r'^"((?:\\.|[^"\\])*)"'
+        m = re.match(pattern + r"(?:\s*(?:#.*)?)?$", val)
+        if m:
+            inner = m.group(1)
+            return inner if val[0] == "'" else re.sub(r'\\(["\\])', r"\1", inner)
+    return re.split(r"\s+#", val, maxsplit=1)[0].strip()
+
+
+def read_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Key-value pairs from `.env` (missing or unreadable -> `{}`), before shell overrides."""
+    target = ENV_FILE if path is None else path
+    try:
+        text = target.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith(("export ", "export\t")):
+            line = line.removeprefix("export").lstrip()
+        key, _, rhs = line.partition("=")
+        key = key.strip()
+        if key:
+            values[key] = _dotenv_value(rhs)
+    return values
+
+
+def _configured_port(var: str, dotenv: Mapping[str, str]) -> tuple[str, bool]:
+    """(trimmed override or '', True when it came from `.env` rather than `os.environ`)."""
+    if var in os.environ:
+        return os.environ[var].strip(), False
+    val = dotenv.get(var, "").strip()
+    return val, bool(val)
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+    reserved: set[int] | None = None,
+) -> Result:
+    raw, from_dotenv = _configured_port(var, dotenv or {})
+    source = f"{var} in .env" if from_dotenv else var
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        where = " in .env" if from_dotenv else ""
+        fix = f"Set {var}=<1-65535> in .env" if from_dotenv else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({source})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    busy = taken | (reserved or set())
+    spare = next(
+        (p for p in range(port + 80, port + 180) if p not in busy and port_free(p)), port + 80
+    )
+    if reserved is not None:
+        reserved.add(spare)
+    prompt = (
+        f"{label} is taken. Free it, set {var}={spare} in .env, or run:"
+        if from_dotenv
+        else f"{label} is taken. Free it, or run:"
+    )
+    return Result(False, prompt, f"{var}={spare} make demo", True)
 
 
 def checks() -> list[Result]:
@@ -170,8 +238,16 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = read_dotenv()
+    reserved = {
+        int(raw) if raw.isdigit() and 1 <= int(raw) <= 65535 else default
+        for var, default, _ in PORTS
+        for raw, _ in (_configured_port(var, dotenv),)
+    }
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, dotenv, reserved) for var, default, what in PORTS
+    ]
     return results
 
 
