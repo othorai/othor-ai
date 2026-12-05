@@ -204,7 +204,10 @@ If the link has expired, sign in at http://othor.localhost:8000/login as
 `owner@indigothread.example`; the six-digit code arrives in the bundled mail catcher at
 http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 and 3307; if one is
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
-`OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
+`OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. You can put numeric overrides in
+the project's `.env` (for example, `OTHOR_APP_PORT=8080`). Both `make doctor` and `make demo`
+use shell variables first, then `.env`, with an empty value falling back to the default.
+`make down` stops the stack.
 
 ## Quick start
 
