@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +217,99 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_ports_from_project_dotenv(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "# An inactive setting\n"
+        "# OTHOR_APP_PORT=8090\n"
+        "OTHOR_APP_PORT=8080\n"
+        "export OTHOR_APP_PORT = 8081 # last assignment wins\n"
+        "OTHOR_MAILPIT_PORT: '8126' # mailbox\n"
+        'OTHOR_SMTP_PORT="1126"# SMTP\n'
+        "OTHOR_META_DB_PORT = 5542   \n"
+        "OTHOR_SALES_DW_PORT=5543\n"
+        "OTHOR_ERP_DB_PORT=3407\n"
+        "OTHER_SETTING='first line\n"
+        "OTHOR_APP_PORT=8888\n"
+        "last line'\n",
+        encoding="utf-8-sig",
+        newline="\r\n",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [8081, 8126, 1126, 5542, 5543, 3407]
+    assert "✓ Port 8081 (OTHOR_APP_PORT) free for the app" in out
+    assert "OTHOR_APP_PORT" not in doctor.os.environ
+
+
+@pytest.mark.parametrize(("shell_value", "port"), [("8082", 8082), ("", 8000)])
+def test_shell_precedes_dotenv_even_when_empty(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    shell_value: str,
+    port: int,
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8081\nOTHOR_MAILPIT_PORT=''\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell_value)
+    out = lines(doctor)
+    assert any(line.startswith(f"✓ Port {port} ") for line in out)
+    assert "✓ Port 8026 free for the test mailbox" in out
+
+
+@pytest.mark.parametrize(
+    "raw", ["8080#typo", "²", "9" * 5000], ids=["hash", "unicode", "oversized"]
+)
+def test_invalid_dotenv_port_fails_cleanly(
+    doctor: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str], raw: str
+) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={raw}\n", encoding="utf-8")
+    assert doctor.main() == 1
+    out = capsys.readouterr().out
+    assert "isn't a port number." in out
+    assert "in .env or your shell." in out
+
+
+def test_dotenv_and_shell_ports_cannot_collide(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8081\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "8081")
+    assert "✗ Port 8081 (OTHOR_MAILPIT_PORT) is set twice." in lines(doctor)
+
+
+def test_occupied_dotenv_port_near_upper_limit(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=65535\n", encoding="utf-8")
+
+    def port_free(port: int) -> bool:
+        assert 1 <= port <= 65535
+        return port != 65535
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert "✗ Port 65535 (OTHOR_APP_PORT) is taken." in out
+    assert "    Free port 65535, then run make doctor." in out
+
+
+def test_unreadable_dotenv_reports_a_fix(
+    doctor: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / ".env").write_bytes(b"\xff")
+    assert doctor.main() == 1
+    out = capsys.readouterr().out
+    assert "✗ Can't read .env." in out
+    assert "Make sure .env is a readable UTF-8 text file." in out
 
 
 @pytest.mark.parametrize(
