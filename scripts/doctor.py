@@ -19,8 +19,9 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -41,6 +42,35 @@ class Result:
     found: str
     fix: str = ""  # shown under a failed check, one command or setting per line
     port_taken: bool = False  # `make down` frees it when the holder is Othor AI itself
+
+
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
+
+
+def load_dotenv(path: Path | None = None) -> dict[str, str]:
+    """Parse key=value pairs from a .env file using only the standard library."""
+    env_path = path if path is not None else Path(".env")
+    if not env_path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        values[key] = _unquote(raw_val)
+    return values
 
 
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
@@ -149,8 +179,19 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv_values: Mapping[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Result:
+    env_map = os.environ if environ is None else environ
+    dotenv_map = dotenv_values if dotenv_values is not None else load_dotenv()
+    raw_env = env_map.get(var, "").strip()
+    raw_dotenv = dotenv_map.get(var, "").strip()
+    raw = raw_env or raw_dotenv
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -164,14 +205,18 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(dotenv_path: Path | None = None) -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv_values = load_dotenv(dotenv_path)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, dotenv_values=dotenv_values)
+        for var, default, what in PORTS
+    ]
     return results
 
 
