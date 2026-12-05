@@ -19,9 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
@@ -149,8 +152,58 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def _unquote_env(raw: str) -> str:
+    """Unquote a .env value and strip trailing inline comments on unquoted values."""
+    val = raw.strip()
+    if not val or val.startswith("#"):
+        return ""
+    if val[0] in ("'", '"'):
+        quote = val[0]
+        out: list[str] = []
+        i = 1
+        while i < len(val):
+            ch = val[i]
+            if quote == '"' and ch == "\\" and i + 1 < len(val):
+                out.append(val[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                return "".join(out)
+            out.append(ch)
+            i += 1
+        return "".join(out)
+    return re.split(r"\s+#", val, maxsplit=1)[0].strip()
+
+
+def load_dotenv(path: Path = ENV_FILE) -> dict[str, str]:
+    """Read KEY=VALUE pairs from a .env file the way Docker Compose does."""
+    if not path.is_file():
+        return {}
+    env: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export "):
+            stripped = stripped[len("export ") :].lstrip()
+        if "=" not in stripped:
+            continue
+        key, val = stripped.split("=", 1)
+        key = key.strip()
+        if key:
+            env[key] = _unquote_env(val)
+    return env
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    dotenv: Mapping[str, str] | None = None,
+) -> Result:
+    # Shell environment overrides .env, matching Docker Compose; empty falls back to default.
+    raw = (os.environ[var] if var in os.environ else (dotenv or {}).get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -164,14 +217,15 @@ def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
-def checks() -> list[Result]:
+def checks(env_file: Path | None = None) -> list[Result]:
     kind = wsl_kind()
     results = [r for r in (check_windows(kind), check_docker(kind), check_compose()) if r]
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv = load_dotenv(ENV_FILE if env_file is None else env_file)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 
