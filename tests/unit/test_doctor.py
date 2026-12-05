@@ -203,6 +203,22 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_dotenv_value_reads_port(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "scripts" / "doctor.py"
+    script.parent.mkdir()
+    script.touch()
+    (tmp_path / ".env").write_text(
+        "# port settings\nOTHOR_APP_PORT='9100' # app port\nexport OTHOR_ERP_DB_PORT=3311\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(doctor, "__file__", str(script))
+
+    assert doctor.dotenv_value("OTHOR_APP_PORT") == "9100"
+    assert doctor.dotenv_value("OTHOR_ERP_DB_PORT") == "3311"
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
