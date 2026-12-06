@@ -112,3 +112,16 @@ def test_resumes_on_the_first_of_next_month_in_the_companys_zone():
     assert usage.resumes_on(ist, dt.datetime(2026, 12, 31, 20, 0, tzinfo=dt.UTC)) == dt.date(
         2027, 2, 1
     )
+
+
+def test_a_call_is_stamped_by_the_gateways_clock(session_factory, two_companies):
+    """The cap counts a month's calls by the gateway's clock, so each call is stamped with it.
+    Stamped by the wall clock instead, a gateway pinned to another month never sees its own
+    calls and the cap never trips (these tests broke on 1 Dec 2026 that way)."""
+    a, _ = two_companies
+    then = dt.datetime(2001, 1, 15, 6, 0, tzinfo=dt.UTC)  # a month that is never today
+    gw = ModelGateway(session_factory, Counting(), clock=lambda: then, monthly_tokens=0)
+    assert gw.complete(a, "brief_rewrite", "v1", {"x": 7}).guard == "passed"
+    with session_factory() as s, tenant_scope(a):
+        at = s.scalars(sa.select(ModelCall.created_at)).one()
+    assert (at if at.tzinfo else at.replace(tzinfo=dt.UTC)) == then
