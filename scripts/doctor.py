@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -149,8 +150,41 @@ def port_free(port: int) -> bool:
     return True
 
 
+def read_env_ports() -> dict[str, str]:
+    """Read port overrides from the local .env file."""
+    values: dict[str, str] = {}
+    path = Path(".env")
+    if not path.is_file():
+        return values
+
+    port_names = {var for var, _, _ in PORTS}
+
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if not sep or key not in port_names:
+            continue
+
+        value = value.strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            end = value.find(quote, 1)
+            if end != -1:
+                value = value[1:end]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0]
+
+        values[key] = value.strip()
+
+    return values
+
+
 def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+    raw = os.environ.get(var, read_env_ports().get(var, "")).strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default

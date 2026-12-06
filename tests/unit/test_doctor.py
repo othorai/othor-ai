@@ -299,3 +299,91 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_override(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert result.ok
+    assert "8080" in result.found
+
+
+def test_dotenv_shell_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert result.ok
+    assert "9090" in result.found
+
+
+def test_dotenv_missing_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert result.ok
+    assert "8000" in result.found
+
+
+def test_dotenv_quotes_and_comments(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        '# Comment\n\nOTHOR_APP_PORT = "8080" # App port\n'
+        "OTHOR_MAILPIT_PORT='9026'\n"
+        "UNRELATED=value\n",
+        encoding="utf-8",
+    )
+    assert doctor.read_env_ports() == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_MAILPIT_PORT": "9026",
+    }
+
+
+@pytest.mark.parametrize("value", ["abc", "70000", "0", "-1"])
+def test_dotenv_invalid_port(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    value: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set())
+    assert not result.ok
+    assert "isn't a port number" in result.found
+
+
+def test_dotenv_duplicate_port(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=8080\nOTHOR_MAILPIT_PORT=8080\n",
+        encoding="utf-8",
+    )
+    taken: set[int] = set()
+    first = doctor.check_port("OTHOR_APP_PORT", 8000, "app", taken)
+    second = doctor.check_port("OTHOR_MAILPIT_PORT", 8026, "mail", taken)
+    assert first.ok
+    assert not second.ok
+    assert "set twice" in second.found
+
+
+def test_dotenv_occupied_port(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8080)
+    result = doctor.check_port("OTHOR_APP_PORT", 8000, "app", set())
+    assert not result.ok
+    assert result.port_taken
+    assert "8080" in result.found
