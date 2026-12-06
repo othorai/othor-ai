@@ -30,12 +30,9 @@ ENV_FILE = Path(".env")
 
 _ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _UNQUOTED_COMMENT_RE = re.compile(r"\s+#")
-_ENV_VAR_RE = re.compile(
-    r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))"
-)
-_DQ_TOKEN_RE = re.compile(
-    r"\\(.)|\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))"
-)
+_VAR_EXPR = r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))"
+_ENV_VAR_RE = re.compile(_VAR_EXPR)
+_DQ_TOKEN_RE = re.compile(rf"\\(.)|{_VAR_EXPR}")
 _DQ_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\", "$": "$"}
 
 # (override variable, default host port, what listens there), as in docker-compose.yml

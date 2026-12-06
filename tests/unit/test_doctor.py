@@ -232,7 +232,12 @@ def test_bad_overrides(
 
 
 class _Socket:
-    def __init__(self, refuse: bool, bound: list[tuple[str, int]], opts: list[int]) -> None:
+    def __init__(
+        self,
+        refuse: bool | set[int],
+        bound: list[tuple[str, int]],
+        opts: list[int],
+    ) -> None:
         self.refuse, self.bound, self.opts = refuse, bound, opts
 
     def setsockopt(self, level: int, option: int, value: int) -> None:
@@ -246,7 +251,7 @@ class _Socket:
 
     def bind(self, addr: tuple[str, int]) -> None:
         self.bound.append(addr)
-        if self.refuse:
+        if self.refuse is True or (isinstance(self.refuse, set) and addr[1] in self.refuse):
             raise OSError(48, "Address already in use")
 
 
@@ -515,25 +520,50 @@ def test_dotenv_taken_port_uses_mocked_socket_and_suggests_override(
     (tmp_path / ".env").write_text("OTHOR_APP_PORT=9100\n", encoding="utf-8")
 
     bound: list[tuple[str, int]] = []
-
-    class _PortSocket:
-        def setsockopt(self, level: int, option: int, value: int) -> None:
-            return None
-
-        def __enter__(self) -> _PortSocket:
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            return None
-
-        def bind(self, addr: tuple[str, int]) -> None:
-            bound.append(addr)
-            if addr[1] == 9100:
-                raise OSError(48, "Address already in use")
-
-    monkeypatch.setattr(mod.socket, "socket", lambda *a: _PortSocket())
+    opts: list[int] = []
+    monkeypatch.setattr(mod.socket, "socket", lambda *a: _Socket({9100}, bound, opts))
     out = lines(mod)
     assert ("0.0.0.0", 9100) in bound  # noqa: S104 - where Docker publishes the port
     i = out.index("✗ Port 9100 (OTHOR_APP_PORT) is taken. Free it, or run:")
     assert out[i + 1] == "    OTHOR_APP_PORT=9180 make demo"
     assert mod.main() == 1
+
+
+def test_default_ports_are_checked_exactly_once(doctor: ModuleType, tmp_path: Path) -> None:
+    checked: list[int] = []
+    doctor.port_free = lambda port: checked.append(port) or True
+
+    out_no_env = lines(doctor)
+    assert checked == [8000, 8026, 1026, 5442, 5443, 3307]
+    assert sum("Port " in line for line in out_no_env) == 6
+    assert doctor.main() == 0
+
+    checked.clear()
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    out_with_env = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3307]
+    assert sum("Port " in line for line in out_with_env) == 6
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize(
+    ("var", "port"),
+    [
+        ("OTHOR_APP_PORT", 18001),
+        ("OTHOR_MAILPIT_PORT", 18027),
+        ("OTHOR_SMTP_PORT", 11027),
+        ("OTHOR_META_DB_PORT", 15444),
+        ("OTHOR_SALES_DW_PORT", 15445),
+        ("OTHOR_ERP_DB_PORT", 13308),
+    ],
+)
+def test_dotenv_individual_port_override(
+    doctor: ModuleType, tmp_path: Path, var: str, port: int
+) -> None:
+    (tmp_path / ".env").write_text(f"{var}={port}\n", encoding="utf-8")
+    checked: list[int] = []
+    doctor.port_free = lambda p: checked.append(p) or True
+    out = lines(doctor)
+    assert port in checked
+    assert any(f"✓ Port {port} ({var}) free for " in line for line in out)
+    assert doctor.main() == 0
