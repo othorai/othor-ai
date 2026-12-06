@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # not the developer's own
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -216,6 +217,40 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     out = lines(doctor)
     assert checked == [9000, 8026, 1026, 5442, 5443, 3310]
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
+
+
+def test_port_is_read_from_the_env_file(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("# ports\nOTHOR_APP_PORT=8080\n")
+    assert "✓ Port 8080 (OTHOR_APP_PORT in .env) free for the app" in lines(doctor)
+
+
+def test_shell_variable_wins_over_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=8080\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9000")
+    assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "export OTHOR_APP_PORT=8080",
+        'OTHOR_APP_PORT="8080"',
+        "OTHOR_APP_PORT='8080' # mine",
+        "OTHOR_APP_PORT = 8080 # mine",
+        "OTHOR_APP_PORT=9999\nOTHOR_APP_PORT=8080",
+        "\ufeffOTHOR_APP_PORT=8080\r\n",
+    ],
+)
+def test_env_file_formats(doctor: ModuleType, text: str) -> None:
+    doctor.ENV_FILE.write_text(text, encoding="utf-8")
+    assert doctor.read_env_file(doctor.ENV_FILE)["OTHOR_APP_PORT"] == "8080"
+
+
+def test_bad_port_in_the_env_file_says_to_edit_it(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=abc\n")
+    assert "    Set OTHOR_APP_PORT=<1-65535> in .env" in lines(doctor)
 
 
 @pytest.mark.parametrize(
