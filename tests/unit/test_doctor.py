@@ -110,7 +110,7 @@ def test_docker_missing_is_one_problem_with_an_install_link(
         "✗ Docker isn't installed.",
         "    Install Docker: https://docs.docker.com/get-docker/",
     ]
-    assert not any("Compose" in line for line in out)  # no second ✗ for the same cause
+    assert not any("Compose" in line for line in out)
     assert out[-1] == "1 problem found."
 
 
@@ -261,7 +261,7 @@ def test_port_free_binds_on_all_interfaces_like_docker(
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000) is not refuse
     assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
-    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+    assert opts == [mod.socket.SO_REUSEADDR]
 
 
 def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -278,7 +278,7 @@ def test_a_windows_console_still_gets_the_marks(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = io.BytesIO()
-    console = io.TextIOWrapper(raw, encoding="cp1252")  # PowerShell's default code page
+    console = io.TextIOWrapper(raw, encoding="cp1252")
     monkeypatch.setattr(doctor.sys, "stdout", console)
     assert doctor.main() == 0
     console.flush()
@@ -299,3 +299,70 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_load_env_file_reads_port_overrides(doctor: ModuleType, tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Port configuration\n"
+        "OTHOR_APP_PORT=9001\n"
+        "OTHOR_MAILPIT_PORT='8027'\n"
+        'export OTHOR_SMTP_PORT="1027"\n'
+        "UNRELATED_SETTING=ignored\n",
+        encoding="utf-8",
+    )
+
+    values = doctor.load_env_file(env_file)
+
+    assert values == {
+        "OTHOR_APP_PORT": "9001",
+        "OTHOR_MAILPIT_PORT": "8027",
+        "OTHOR_SMTP_PORT": "1027",
+    }
+
+
+def test_load_env_file_missing_returns_empty(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.load_env_file(tmp_path / "missing.env") == {}
+
+
+def test_checks_reads_ports_from_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+
+    assert checked == [9001, 8026, 1026, 5442, 5443, 3307]
+
+
+def test_terminal_environment_overrides_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9001\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9002")
+
+    checked: list[int] = []
+    monkeypatch.setattr(doctor, "port_free", lambda port: checked.append(port) or True)
+
+    lines(doctor)
+
+    assert checked[0] == 9002
+
+
+def test_invalid_port_in_env_file_is_reported(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=abc\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+
+    out = "\n".join(lines(doctor))
+
+    assert "OTHOR_APP_PORT='abc' isn't a port number." in out

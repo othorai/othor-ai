@@ -21,10 +21,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
-OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+OS = sys.platform
 
-# (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
     ("OTHOR_MAILPIT_PORT", 8026, "the test mailbox"),
@@ -34,13 +34,52 @@ PORTS = (
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
 
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
 
 @dataclass(frozen=True)
 class Result:
     ok: bool
     found: str
-    fix: str = ""  # shown under a failed check, one command or setting per line
-    port_taken: bool = False  # `make down` frees it when the holder is Othor AI itself
+    fix: str = ""
+    port_taken: bool = False
+
+
+def load_env_file(path: Path | None = None) -> dict[str, str]:
+    """Read port overrides from .env without changing the process environment."""
+    env_path = path if path is not None else ENV_FILE
+    values: dict[str, str] = {}
+    port_names = {var for var, _, _ in PORTS}
+
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+
+        if not line or line.startswith("#"):
+            continue
+
+        if line.startswith("export "):
+            line = line[7:].strip()
+
+        key, separator, value = line.partition("=")
+
+        if not separator:
+            continue
+
+        key = key.strip()
+        value = value.strip()
+
+        if value.startswith(("'", '"')) and value.endswith(("'", '"')):
+            value = value[1:-1]
+
+        if key in port_names:
+            values[key] = value
+
+    return values
 
 
 def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
@@ -64,7 +103,6 @@ def wsl_kind() -> str:
     release = platform.uname().release.lower()
     if "microsoft" not in release:
         return ""
-    # WSL 2 runs a real kernel ("...-microsoft-standard-WSL2"); WSL 1 has no WSL_INTEROP socket
     return "wsl2" if "wsl2" in release or os.environ.get("WSL_INTEROP") else "wsl1"
 
 
@@ -83,7 +121,7 @@ def check_windows(kind: str) -> Result | None:
         )
     if kind == "wsl2":
         return Result(True, "WSL 2")
-    return None  # Linux or macOS: nothing to check
+    return None
 
 
 def check_docker(kind: str) -> Result:
@@ -116,7 +154,7 @@ def check_docker(kind: str) -> Result:
 
 def check_compose() -> Result | None:
     if shutil.which("docker") is None:
-        return None  # the Docker line already says what to install
+        return None
     out = run(["docker", "compose", "version", "--short"])
     if not out or out.returncode != 0:
         return Result(
@@ -137,10 +175,9 @@ def check_tool(name: str, fix: str) -> Result:
 
 
 def port_free(port: int) -> bool:
-    """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
-    Docker does, so a socket still closing after `make down` doesn't count as taken."""
+    """True when Docker could publish the port."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
+        if OS != "win32":
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             s.bind(("0.0.0.0", port))  # noqa: S104 - a bind test, closed at once
@@ -149,17 +186,30 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env: dict[str, str] | None = None,
+) -> Result:
+    settings = os.environ if env is None else env
+    raw = settings.get(var, "").strip()
+
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+
     port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
+
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
+
     taken.add(port)
+
     if port_free(port):
         return Result(True, f"{label} free for {what}")
+
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
@@ -170,8 +220,12 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    env = load_env_file()
+    env.update(os.environ)
+
+    results += [check_port(var, default, what, taken, env) for var, default, what in PORTS]
     return results
 
 
@@ -192,7 +246,7 @@ def report(results: Sequence[Result]) -> str:
 
 def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(encoding="utf-8")  # PowerShell's code page can't print ✓ or ✗
+        sys.stdout.reconfigure(encoding="utf-8")
     results = checks()
     print(report(results))
     return 0 if all(r.ok for r in results) else 1
