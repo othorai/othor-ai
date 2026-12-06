@@ -299,3 +299,60 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_read_dotenv_parses_comments_quotes_and_export(doctor: ModuleType, tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n"
+        "# comment line\n"
+        "OTHOR_APP_PORT=8080\n"
+        'OTHOR_MAILPIT_PORT="8027"\n'
+        "export OTHOR_SMTP_PORT='1027'\n"
+        "OTHOR_META_DB_PORT=5444 # inline comment\n",
+        encoding="utf-8",
+    )
+    assert doctor.read_dotenv(env_file) == {
+        "OTHOR_APP_PORT": "8080",
+        "OTHOR_MAILPIT_PORT": "8027",
+        "OTHOR_SMTP_PORT": "1027",
+        "OTHOR_META_DB_PORT": "5444",
+    }
+
+
+def test_read_dotenv_missing_file_returns_empty(doctor: ModuleType, tmp_path: Path) -> None:
+    assert doctor.read_dotenv(tmp_path / ".env") == {}
+
+
+def test_check_port_reads_dotenv_and_env_takes_precedence(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dotenv = {"OTHOR_APP_PORT": "8080"}
+    res = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), dotenv)
+    assert res.ok
+    assert "Port 8080 (OTHOR_APP_PORT in .env)" in res.found
+
+    monkeypatch.setenv("OTHOR_APP_PORT", "9090")
+    res2 = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), dotenv)
+    assert res2.ok
+    assert "Port 9090 (OTHOR_APP_PORT)" in res2.found
+
+
+def test_check_port_invalid_dotenv_value(doctor: ModuleType) -> None:
+    res = doctor.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {"OTHOR_APP_PORT": "abc"})
+    assert not res.ok
+    assert "isn't a port number" in res.found
+    assert "in .env" in res.fix
+
+
+def test_checks_reads_env_file_ports(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=8123\n", encoding="utf-8")
+    monkeypatch.setattr(doctor, "ENV_FILE", env_file)
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8123)
+    results = doctor.checks()
+    failed = [r for r in results if not r.ok]
+    assert len(failed) == 1
+    assert "Port 8123 (OTHOR_APP_PORT in .env) is taken" in failed[0].found
