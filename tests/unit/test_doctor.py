@@ -299,3 +299,111 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_no_dotenv_file_defaults_to_all_ports(tmp_path: Path) -> None:
+    mod = _doctor()
+    dotenv = mod.read_dotenv(tmp_path / ".env")
+    taken: set[int] = set()
+    for var, default, what in mod.PORTS:
+        result = mod.check_port(var, default, what, taken, dotenv)
+        assert result.ok
+    assert taken == {8000, 8026, 1026, 5442, 5443, 3307}
+
+
+def test_empty_dotenv_file_uses_defaults(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("", encoding="utf-8")
+    assert mod.read_dotenv(env_file) == {}
+    assert mod.check_port("OTHOR_APP_PORT", 8000, "the app", set(), {}).ok
+
+
+def test_valid_dotenv_port_override(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    dotenv = mod.read_dotenv(env_file)
+    assert dotenv == {"OTHOR_APP_PORT": "9000"}
+    assert mod.check_port("OTHOR_APP_PORT", 8000, "the app", set(), dotenv).found.startswith(
+        "Port 9000"
+    )
+
+
+def test_multiple_dotenv_port_overrides(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=8126\nOTHOR_ERP_DB_PORT=3310\n",
+        encoding="utf-8",
+    )
+    dotenv = mod.read_dotenv(env_file)
+    assert dotenv == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_MAILPIT_PORT": "8126",
+        "OTHOR_ERP_DB_PORT": "3310",
+    }
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-1", "65536", "9.5"])
+def test_invalid_dotenv_port_value(tmp_path: Path, value: str) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    dotenv = mod.read_dotenv(env_file)
+    result = mod.check_port("OTHOR_APP_PORT", 8000, "the app", set(), dotenv)
+    assert not result.ok
+    assert "isn't a port number" in result.found
+
+
+def test_missing_dotenv_variables_keep_defaults(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHER_SETTING=value\n", encoding="utf-8")
+    assert mod.check_port(
+        "OTHOR_APP_PORT", 8000, "the app", set(), mod.read_dotenv(env_file)
+    ).found.startswith("Port 8000")
+
+
+def test_dotenv_comments_blank_lines_export_and_quotes(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n# comment\nexport OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT='8126'\n"
+        'OTHOR_SMTP_PORT="1126" # inbox\nBROKEN LINE\n',
+        encoding="utf-8",
+    )
+    assert mod.read_dotenv(env_file) == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_MAILPIT_PORT": "8126",
+        "OTHOR_SMTP_PORT": "1126",
+    }
+
+
+def test_malformed_dotenv_entries_are_ignored(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "not an assignment\n=9000\nBAD-KEY=9001\nOTHOR_APP_PORT=9000\n",
+        encoding="utf-8",
+    )
+    assert mod.read_dotenv(env_file) == {"OTHOR_APP_PORT": "9000"}
+
+
+def test_environment_variable_takes_precedence_over_dotenv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    dotenv = mod.read_dotenv(env_file)
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    result = mod.check_port("OTHOR_APP_PORT", 8000, "the app", set(), dotenv)
+    assert result.found == "Port 9100 (OTHOR_APP_PORT) free for the app"
+
+
+def test_duplicate_dotenv_port_uses_last_assignment(tmp_path: Path) -> None:
+    mod = _doctor()
+    env_file = tmp_path / ".env"
+    env_file.write_text("OTHOR_APP_PORT=9000\nOTHOR_APP_PORT=9100\n", encoding="utf-8")
+    assert mod.read_dotenv(env_file) == {"OTHOR_APP_PORT": "9100"}
