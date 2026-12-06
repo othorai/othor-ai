@@ -506,6 +506,7 @@ class ModelGateway:
             s.add(
                 ModelCall(
                     prompt_id=prompt_id,
+                    created_at=self._now(),
                     prompt_version=version,
                     provider=provider.name[:32],
                     model_id=(reply.model_id if reply else "")[:64],
