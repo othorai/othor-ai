@@ -8,7 +8,7 @@ import importlib.util
 import io
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
 
@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # none, unless a test writes one
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -64,13 +65,13 @@ def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 def fake_run(
     monkeypatch: pytest.MonkeyPatch,
     mod: ModuleType,
-    answers: dict[tuple[str, ...], tuple[int, str]],
+    answers: Mapping[tuple[str, ...], tuple[int, str] | tuple[int, str, str]],
 ) -> None:
     def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
         if tuple(cmd) not in answers:
             return None
-        code, out = answers[tuple(cmd)]
-        return subprocess.CompletedProcess(list(cmd), code, out, "")
+        code, out, *err = answers[tuple(cmd)]
+        return subprocess.CompletedProcess(list(cmd), code, out, "".join(err))
 
     monkeypatch.setattr(mod, "run", run)
 
@@ -173,7 +174,8 @@ def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.Monke
     [
         ("5.15.153.1-microsoft-standard-WSL2", "", "wsl2"),
         ("4.4.0-19041-Microsoft", "", "wsl1"),
-        ("5.10.16.3-microsoft-standard", "/run/WSL/1_interop", "wsl2"),
+        ("5.10.16.3-microsoft-standard", "", "wsl2"),  # older WSL 2: no "WSL2", no WSL_INTEROP
+        ("4.4.0-19041-Microsoft", "/run/WSL/1_interop", "wsl1"),  # the variable doesn't decide
         ("6.8.0-45-generic", "", ""),
         ("24.1.0", "", ""),
     ],
@@ -245,8 +247,10 @@ class _Socket:
 
     def bind(self, addr: tuple[str, int]) -> None:
         self.bound.append(addr)
-        if self.refuse:
+        if self.refuse or addr[0] == self.refuse_host:
             raise OSError(48, "Address already in use")
+
+    refuse_host = ""
 
 
 @pytest.mark.parametrize("refuse", [False, True])
@@ -260,8 +264,10 @@ def test_port_free_binds_on_all_interfaces_like_docker(
     make_socket: Callable[..., _Socket] = lambda *a: _Socket(refuse, bound, opts)  # noqa: E731
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000) is not refuse
-    assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
-    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+    # all interfaces, where Docker publishes the port, then loopback; a refusal stops early
+    expected = [("0.0.0.0", 8000)] if refuse else [("0.0.0.0", 8000), ("127.0.0.1", 8000)]  # noqa: S104
+    assert bound == expected
+    assert set(opts) == {mod.socket.SO_REUSEADDR}  # a socket still closing after `make down`
 
 
 def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -293,6 +299,119 @@ def test_run_survives_a_missing_or_hung_command(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(mod.subprocess, "run", boom)
     assert mod.run(["docker", "version"]) is None
+
+
+def test_a_port_held_on_loopback_only_is_taken(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "darwin")
+    bound: list[tuple[str, int]] = []
+    sock = _Socket(False, bound, [])
+    sock.refuse_host = "127.0.0.1"  # macOS lets the wildcard bind through
+    monkeypatch.setattr(mod.socket, "socket", lambda *a: sock)
+    assert not mod.port_free(5442)
+    assert bound == [("0.0.0.0", 5442), ("127.0.0.1", 5442)]  # noqa: S104
+
+
+def test_dotenv_reads_lines_as_compose_does(tmp_path: Path) -> None:
+    mod = _doctor()
+    env = tmp_path / ".env"
+    env.write_text(
+        "# ports\n\nOTHOR_APP_PORT=9000\nexport OTHOR_SMTP_PORT=1126\n"
+        'OTHOR_META_DB_PORT="5552"\nOTHOR_ERP_DB_PORT=3310 # moved\nnot a setting\n',
+        encoding="utf-8",
+    )
+    assert mod.dotenv(env) == {
+        "OTHOR_APP_PORT": "9000",
+        "OTHOR_SMTP_PORT": "1126",
+        "OTHOR_META_DB_PORT": "5552",
+        "OTHOR_ERP_DB_PORT": "3310",
+    }
+    assert mod.dotenv(tmp_path / "missing") == {}
+
+
+def test_env_file_overrides_are_honoured_and_the_shell_wins(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=9000\nOTHOR_ERP_DB_PORT=3310\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3320")
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert checked == [9000, 8026, 1026, 5442, 5443, 3320]
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 3320 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_a_bad_env_file_value_says_where_it_is(doctor: ModuleType) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=eighty\n", encoding="utf-8")
+    out = lines(doctor)
+    i = out.index("✗ OTHOR_APP_PORT='eighty' in .env isn't a port number.")
+    assert out[i + 1] == "    Fix OTHOR_APP_PORT in .env"
+
+
+NETSTAT = """
+Active Connections
+
+  Proto  Local Address          Foreign Address        State
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING
+  TCP    127.0.0.1:8000         0.0.0.0:0              ABHÖREN
+  TCP    192.168.1.5:51234      52.1.2.3:443           ESTABLISHED
+  TCP    [::]:8080              [::]:0                 LISTENING
+"""
+
+
+def test_windows_ports_reads_listeners_in_any_language(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_run(monkeypatch, doctor, {("netstat.exe", "-a", "-n", "-p", "TCP"): (0, NETSTAT)})
+    assert doctor.windows_ports() == {135, 8000, 8080}
+    fake_run(monkeypatch, doctor, {})  # netstat.exe missing: nothing known, nothing claimed
+    assert doctor.windows_ports() == set()
+
+
+def test_in_wsl2_a_port_windows_holds_is_taken(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl2")
+    monkeypatch.setattr(doctor, "windows_ports", lambda: {8000, 8080})
+    out = lines(doctor)
+    i = out.index("✗ Port 8000 is taken by a Windows program. Free it, or run:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=8081 make demo"  # 8080 is Windows' too
+
+
+def test_windows_ports_are_only_asked_inside_wsl2(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[bool] = []
+
+    def windows_ports() -> set[int]:
+        asked.append(True)
+        return set()
+
+    monkeypatch.setattr(doctor, "windows_ports", windows_ports)
+    lines(doctor)
+    assert asked == []
+
+
+def test_docker_permission_denied_names_the_group_fix(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "OS", "linux")
+    denied = "permission denied while trying to connect to the Docker daemon socket"
+    fake_run(
+        monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON, denied)}
+    )
+    out = lines(doctor)
+    assert out[:3] == [
+        "✗ Docker is running, but your user isn't allowed to use it.",
+        "    sudo usermod -aG docker $USER",
+        "    Then sign out and back in.",
+    ]
 
 
 def test_make_doctor_target_has_help() -> None:

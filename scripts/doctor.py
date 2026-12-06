@@ -4,8 +4,8 @@
     make doctor          # or: python3 scripts/doctor.py
 
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
-Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
-per check. Every failed check says how to fix it. Exits 0 when everything passes.
+Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports, moved by `OTHOR_*_PORT`
+in the shell or in .env as Compose reads them) and prints one line per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,10 +19,12 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # `make dev` creates it; Compose reads it
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -64,8 +66,41 @@ def wsl_kind() -> str:
     release = platform.uname().release.lower()
     if "microsoft" not in release:
         return ""
-    # WSL 2 runs a real kernel ("...-microsoft-standard-WSL2"); WSL 1 has no WSL_INTEROP socket
-    return "wsl2" if "wsl2" in release or os.environ.get("WSL_INTEROP") else "wsl1"
+    # every WSL 2 kernel says "microsoft-standard" ("5.15.153.1-microsoft-standard-WSL2", older
+    # ones "4.19.104-microsoft-standard"); WSL 1's is "4.4.0-19041-Microsoft"
+    return "wsl2" if "microsoft-standard" in release or "wsl2" in release else "wsl1"
+
+
+def dotenv(path: Path | None = None) -> dict[str, str]:
+    """The `KEY=value` lines of the project's .env, which Compose reads for `${OTHOR_*_PORT}`:
+    comments, blank lines, `export `, quotes and a trailing ` # comment` are handled as it does."""
+    try:
+        text = (path or ENV_FILE).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.removeprefix("export ").partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        else:
+            value = value.split(" #", 1)[0].strip()
+        values[key.strip()] = value
+    return values
+
+
+def windows_ports() -> set[int]:
+    """Ports Windows programs listen on. Inside WSL 2 a bind can't see them, but Docker Desktop
+    publishes on the Windows side, so `make demo` collides with them there."""
+    out = run(["netstat.exe", "-a", "-n", "-p", "TCP"])
+    if not out or out.returncode != 0:
+        return set()
+    # a listening row's far end is port 0 ("0.0.0.0:0"); its state word is translated, so unused
+    return {int(p) for p in re.findall(r"^\s*TCP\s+\S+:(\d+)\s+\S+:0\s", out.stdout, re.M)}
 
 
 def check_windows(kind: str) -> Result | None:
@@ -99,6 +134,12 @@ def check_docker(kind: str) -> Result:
     text = out.stdout if out else ""
     server = re.search(r"^Server:.*?^\s*Version:\s*(\S+)", text, re.MULTILINE | re.DOTALL)
     if not out or out.returncode != 0 or not server:
+        if out and "permission denied" in f"{out.stdout}{out.stderr}".lower():
+            return Result(
+                False,
+                "Docker is running, but your user isn't allowed to use it.",
+                "sudo usermod -aG docker $USER\nThen sign out and back in.",
+            )
         if kind.startswith("wsl"):
             fix = (
                 "Start Docker Desktop and turn on WSL integration for this distribution\n"
@@ -138,30 +179,49 @@ def check_tool(name: str, fix: str) -> Result:
 
 def port_free(port: int) -> bool:
     """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
-    Docker does, so a socket still closing after `make down` doesn't count as taken."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            s.bind(("0.0.0.0", port))  # noqa: S104 - a bind test, closed at once
-        except OSError:
-            return False
+    Docker does, so a socket still closing after `make down` doesn't count as taken. Loopback
+    is tried too: on macOS the wildcard bind succeeds while a program holds 127.0.0.1 alone."""
+    for host in ("0.0.0.0", "127.0.0.1"):  # noqa: S104 - bind tests, closed at once
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((host, port))
+            except OSError:
+                return False
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    file_env: Mapping[str, str],
+    windows: set[int],
+) -> Result:
+    # the shell wins over .env, as in Compose; an empty value means the default
+    raw, where = os.environ.get(var), ""
+    if raw is None:
+        raw, where = file_env.get(var, ""), " in .env"
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
+        fix = f"Fix {var} in .env" if where else f"export {var}=<1-65535>"
+        return Result(False, f"{var}={raw!r}{where} isn't a port number.", fix)
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
-    if port_free(port):
+    if port not in windows and port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    held = " by a Windows program" if port in windows else ""
+    spare = next(
+        (p for p in range(port + 80, port + 180) if p not in windows and port_free(p)), port + 80
+    )
+    return Result(
+        False, f"{label} is taken{held}. Free it, or run:", f"{var}={spare} make demo", True
+    )
 
 
 def checks() -> list[Result]:
@@ -171,7 +231,10 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    file_env, windows = dotenv(), windows_ports() if kind == "wsl2" else set()
+    results += [
+        check_port(var, default, what, taken, file_env, windows) for var, default, what in PORTS
+    ]
     return results
 
 
