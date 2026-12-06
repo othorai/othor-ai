@@ -6,6 +6,7 @@
 Checks what the README's "See it in 5 minutes" needs (Docker with a running daemon and
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
+A port override is read where Docker Compose reads it: the shell first, then `.env`.
 Standard library only and no network calls, so it runs before anything is installed.
 """
 
@@ -19,10 +20,14 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"  # beside docker-compose.yml
+# A .env setting as Docker Compose reads it: KEY=value or KEY: value, after an optional `export`
+ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*)")
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -136,6 +141,40 @@ def check_tool(name: str, fix: str) -> Result:
     return Result(True, f"{name} {found}")
 
 
+def env_value(raw: str) -> str:
+    """A .env value as Docker Compose reads it: what's between the quotes when it's quoted,
+    otherwise the text before ` #` (`8080#x` keeps its `#`, as Compose does)."""
+    if raw[:1] in ("'", '"') and (end := raw.find(raw[0], 1)) > 0:
+        return raw[1:end]
+    return raw.split(" #", 1)[0].rstrip()
+
+
+def read_env(path: Path) -> dict[str, str]:
+    """The settings in a .env file, a later line winning; {} when there's no file. Blank lines,
+    comments and lines that aren't settings are skipped. Raises OSError or UnicodeDecodeError
+    when the file is there but can't be read."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")  # -sig: drops the BOM Notepad may add
+    except FileNotFoundError:
+        return {}
+    return {m[1]: env_value(m[2]) for line in text.splitlines() if (m := ENV_LINE.fullmatch(line))}
+
+
+def env_file_settings() -> tuple[dict[str, str], Result | None]:
+    """ENV_FILE's settings, and a failed check when the file is there but can't be read."""
+    try:
+        return read_env(ENV_FILE), None
+    except UnicodeDecodeError:
+        why = "it isn't UTF-8 text"
+    except OSError as e:
+        why = e.strerror or type(e).__name__
+    return {}, Result(
+        False,
+        f".env can't be read ({why}), so the port overrides in it weren't checked.",
+        "Save .env as UTF-8 text you can read; docker compose reads it too.",
+    )
+
+
 def port_free(port: int) -> bool:
     """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
     Docker does, so a socket still closing after `make down` doesn't count as taken."""
@@ -149,18 +188,27 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+def check_port(
+    var: str, default: int, what: str, taken: set[int], dotenv: Mapping[str, str]
+) -> Result:
+    # the shell beats .env, even when empty; empty means the default (`${VAR:-default}`)
+    from_file = var not in os.environ and var in dotenv
+    raw = dotenv[var] if from_file else os.environ.get(var, "").strip()  # .env: as Compose reads it
+    where = " in .env" if from_file else ""
+    if raw and not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
+        if from_file:
+            found = f"{var}={raw!r} in .env isn't a port number. Change that line to:"
+            return Result(False, found, f"{var}=<1-65535>")
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
-    label = f"Port {port}" + (f" ({var})" if raw else "")
+    label = f"Port {port}" + (f" ({var}{where})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
     spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    # a shell override even when .env set the port: `make seed` reads these from the shell only
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
 
 
@@ -170,8 +218,10 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    dotenv, unreadable = env_file_settings()
+    results += [unreadable] if unreadable else []
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [check_port(var, default, what, taken, dotenv) for var, default, what in PORTS]
     return results
 
 

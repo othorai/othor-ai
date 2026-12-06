@@ -47,11 +47,13 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
+    """A machine where everything passes: tools installed, daemon up, macOS, ports free, and no
+    .env (never the checkout's own: tests write theirs in a temporary directory)."""
     mod = _doctor()
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")
     monkeypatch.delenv("WSL_INTEROP", raising=False)
     monkeypatch.setattr(mod, "OS", "darwin")
     monkeypatch.setattr(mod, "wsl_kind", lambda: "")
@@ -77,6 +79,23 @@ def fake_run(
 
 def lines(mod: ModuleType) -> list[str]:
     return str(mod.report(mod.checks())).splitlines()
+
+
+def checked_ports(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Run the checks with every port free; the ports they tried to bind, in order."""
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(mod, "port_free", port_free)
+    mod.checks()
+    return checked
+
+
+def write_env(mod: ModuleType, text: str) -> None:
+    Path(mod.ENV_FILE).write_text(text, encoding="utf-8")
 
 
 def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
@@ -227,6 +246,165 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+def test_env_file_is_the_one_docker_compose_reads() -> None:
+    assert _doctor().ENV_FILE == ROOT / ".env"  # beside docker-compose.yml, where make runs
+
+
+def test_without_env_file_the_defaults_are_checked(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert not doctor.ENV_FILE.exists()
+    assert checked_ports(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3307]
+    assert doctor.main() == 0
+
+
+def test_env_file_overrides_are_honoured(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(
+        doctor,
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9026\nOTHOR_SMTP_PORT=2026\n"
+        "OTHOR_META_DB_PORT=6442\nOTHOR_SALES_DW_PORT=6443\nOTHOR_ERP_DB_PORT=4307\n",
+    )
+    assert checked_ports(doctor, monkeypatch) == [9000, 9026, 2026, 6442, 6443, 4307]
+    out = lines(doctor)
+    assert "✓ Port 9000 (OTHOR_APP_PORT in .env) free for the app" in out
+    assert "✓ Port 4307 (OTHOR_ERP_DB_PORT in .env) free for the sample MySQL" in out
+
+
+def test_one_env_file_override_leaves_the_other_defaults(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the .env `make dev` copies from .env.example has other settings, OTHOR_PUBLIC_PORT among them
+    write_env(doctor, "OTHOR_ENV=dev\nOTHOR_PUBLIC_PORT=8000\nOTHOR_ERP_DB_PORT=3310\n")
+    assert checked_ports(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3310]
+
+
+@pytest.mark.parametrize(
+    ("shell", "port"),
+    [("9000", 9000), ("", 8000)],  # an empty shell variable still beats .env: the default
+)
+def test_the_shell_beats_env_file_as_in_docker_compose(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, shell: str, port: int
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=8080\n")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    assert checked_ports(doctor, monkeypatch)[0] == port
+
+
+# Each line as `docker compose config` reads it (Compose 2.40): OTHOR_APP_PORT's value, or None
+@pytest.mark.parametrize(
+    ("line", "value"),
+    [
+        ("OTHOR_APP_PORT=8080", "8080"),
+        ("export OTHOR_APP_PORT=8080", "8080"),
+        ("export\tOTHOR_APP_PORT=8080", "8080"),
+        ("  OTHOR_APP_PORT = 8080  ", "8080"),
+        ('OTHOR_APP_PORT="8080"', "8080"),
+        ("OTHOR_APP_PORT='8080'", "8080"),
+        ("OTHOR_APP_PORT=8080 # the app", "8080"),
+        ('OTHOR_APP_PORT="8080" # the app', "8080"),
+        ("OTHOR_APP_PORT=8080#x", "8080#x"),  # no space before #: not a comment
+        ("OTHOR_APP_PORT: 8080", "8080"),
+        ("OTHOR_APP_PORT=", ""),
+        ("# OTHOR_APP_PORT=8080", None),
+        ("   # OTHOR_APP_PORT=8080", None),
+        ("OTHOR_APP_PORT", None),  # no value: Compose takes it from the shell, if anywhere
+        ("", None),
+    ],
+)
+def test_env_file_lines_read_as_docker_compose_reads_them(
+    tmp_path: Path, line: str, value: str | None
+) -> None:
+    path = tmp_path / ".env"
+    path.write_text(f"OTHOR_ENV=dev\n{line}\n", encoding="utf-8")
+    assert _doctor().read_env(path).get("OTHOR_APP_PORT") == value
+
+
+def test_env_file_from_windows_with_bom_crlf_and_a_repeated_key(tmp_path: Path) -> None:
+    path = tmp_path / ".env"
+    path.write_bytes(
+        b"\xef\xbb\xbfOTHOR_APP_PORT=8080\r\nOTHOR_SMTP_PORT=2026\r\nOTHOR_SMTP_PORT=2027\r\n"
+    )
+    # the BOM doesn't hide the first key, and the later line wins
+    assert _doctor().read_env(path) == {"OTHOR_APP_PORT": "8080", "OTHOR_SMTP_PORT": "2027"}
+
+
+def test_env_example_reads_cleanly() -> None:
+    settings = _doctor().read_env(ROOT / ".env.example")
+    assert settings["OTHOR_SECRET_KEY"] == "change-me"  # its ` # signs sessions…` dropped
+    assert not any(var in settings for var, _, _ in _doctor().PORTS)
+
+
+@pytest.mark.parametrize(
+    ("line", "value"),
+    [
+        *[(v, v) for v in ["abc", "0", "70000", "-1", "8o8o", "²"]],
+        ("8080#x", "8080#x"),  # Compose: invalid hostPort
+        ("'  8099  '", "  8099  "),  # Compose keeps quoted spaces: invalid hostPort
+        ('"8095', '"8095'),  # an unclosed quote: Compose can't read the file
+    ],
+)
+def test_bad_port_in_env_file_says_where_to_fix_it(
+    doctor: ModuleType, line: str, value: str
+) -> None:
+    write_env(doctor, f"OTHOR_APP_PORT={line}\n")
+    out = lines(doctor)
+    i = out.index(f"✗ OTHOR_APP_PORT={value!r} in .env isn't a port number. Change that line to:")
+    assert out[i + 1] == "    OTHOR_APP_PORT=<1-65535>"
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_empty_port_in_env_file_means_the_default(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=\n")
+    assert checked_ports(doctor, monkeypatch)[0] == 8000  # `${OTHOR_APP_PORT:-8000}`
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+def test_taken_port_from_env_file_is_named_with_where_it_was_set(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_env(doctor, "OTHOR_APP_PORT=8080\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8080)
+    out = lines(doctor)
+    i = out.index("✗ Port 8080 (OTHOR_APP_PORT in .env) is taken. Free it, or run:")
+    # never the taken 8080 again; the shell beats .env, and `make seed` reads only the shell
+    assert out[i + 1] == "    OTHOR_APP_PORT=8160 make demo"
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_env_file_port_used_twice(doctor: ModuleType) -> None:
+    write_env(doctor, "OTHOR_MAILPIT_PORT=8000\n")
+    assert "✗ Port 8000 (OTHOR_MAILPIT_PORT in .env) is set twice." in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    ("make", "why"),
+    [
+        (lambda p: p.write_bytes(b"OTHOR_APP_PORT=\xff8080\n"), "it isn't UTF-8 text"),
+        (lambda p: p.mkdir(), ""),  # a folder called .env: the OS says why
+    ],
+)
+def test_unreadable_env_file_is_a_problem_not_a_traceback(
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    make: Callable[[Path], object],
+    why: str,
+) -> None:
+    make(doctor.ENV_FILE)
+    out = lines(doctor)
+    assert out[-1] == "1 problem found."
+    problem = next(line for line in out if line.startswith("✗"))
+    assert problem.startswith(f"✗ .env can't be read ({why}")
+    assert problem.endswith("so the port overrides in it weren't checked.")
+    assert checked_ports(doctor, monkeypatch) == [8000, 8026, 1026, 5442, 5443, 3307]
     assert doctor.main() == 1
 
 
