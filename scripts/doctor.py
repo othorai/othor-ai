@@ -7,6 +7,9 @@ Checks what the README's "See it in 5 minutes" needs (Docker with a running daem
 Compose v2, uv, make, WSL 2 on Windows, and the stack's six host ports) and prints one line
 per check. Every failed check says how to fix it. Exits 0 when everything passes.
 Standard library only and no network calls, so it runs before anything is installed.
+
+The project .env can set literal OTHOR_*_PORT values, with optional quotes and comments.
+Compose variable interpolation, multiline values and alternate env files are outside this check.
 """
 
 from __future__ import annotations
@@ -21,8 +24,10 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -149,19 +154,50 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
-        return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
+def dotenv_ports(path: Path) -> dict[str, str]:
+    """Read single-line, literal settings for the six ports from the project's .env."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+
+    keys = {var for var, _, _ in PORTS}
+    ports = {}
+    for line in text.splitlines():
+        assignment = re.fullmatch(r"\s*(?:export\s+)?(\w+)\s*[:=](.*)", line)
+        if not assignment or assignment[1] not in keys:
+            continue
+        var, value = assignment.groups()
+        value = value.lstrip()
+        if value.startswith(("'", '"')):
+            quoted = re.fullmatch(r"""(['"])(.*?)\1\s*(?:#.*)?""", value)
+            ports[var] = quoted[2] if quoted else value
+        else:
+            ports[var] = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    return ports
+
+
+def check_port(var: str, default: int, what: str, taken: set[int], raw: str) -> Result:
+    try:
+        port = int(raw) if raw else default
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535 or (raw and not (raw.isascii() and raw.isdecimal())):
+        return Result(False, f"{var} isn't a port number.", f"export {var}=<1-65535>")
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
-    return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+    spare = next((p for p in range(port + 80, min(port + 180, 65536)) if port_free(p)), None)
+    if spare is not None:
+        return Result(
+            False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True
+        )
+    return Result(
+        False, f"{label} is taken.", f"Set {var} to a free port, then run make demo.", True
+    )
 
 
 def checks() -> list[Result]:
@@ -170,8 +206,24 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    try:
+        overrides = dotenv_ports(ENV_FILE)
+    except (OSError, UnicodeError):
+        results.append(
+            Result(
+                False,
+                "Could not read the project .env file.",
+                "Make sure .env is a readable UTF-8 file, then run make doctor again.",
+            )
+        )
+        overrides = {}
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    # Compose prefers the shell even when a variable is set to an empty string. Its
+    # ${VAR:-default} then selects the default when the winning value is empty.
+    results += [
+        check_port(var, default, what, taken, os.environ.get(var, overrides.get(var, "")))
+        for var, default, what in PORTS
+    ]
     return results
 
 

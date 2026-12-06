@@ -47,9 +47,15 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def env_file(tmp_path: Path) -> Path:
+    return tmp_path / ".env"
+
+
+@pytest.fixture
+def doctor(monkeypatch: pytest.MonkeyPatch, env_file: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.setattr(mod, "ENV_FILE", env_file)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -85,8 +91,14 @@ def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str
     assert out[0] == "✓ Docker 27.3 · daemon answering"
     assert "✓ Compose v2 plugin 2.29 (`docker compose`)" in out
     assert "✓ uv 0.5" in out and "✓ make 4.3" in out
-    assert "✓ Port 8000 free for the app" in out
-    assert sum(line.startswith("✓ Port") for line in out) == 6
+    assert [line.split()[2] for line in out if line.startswith("✓ Port")] == [
+        "8000",
+        "8026",
+        "1026",
+        "5442",
+        "5443",
+        "3307",
+    ]
     assert out[-1] == "All good. Run make demo."
     assert not any("make down" in line for line in out)
     assert not any(line.startswith("✗") for line in out)
@@ -191,14 +203,19 @@ def test_wsl_kind_from_the_kernel(
     assert mod.wsl_kind() == kind
 
 
+@pytest.mark.parametrize("override", [False, True])
 def test_taken_port_suggests_a_free_override(
-    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, env_file: Path, override: bool
 ) -> None:
-    taken = {8000, 8080}
+    port = 9000 if override else 8000
+    if override:
+        env_file.write_text(f"OTHOR_APP_PORT={port}\n", encoding="utf-8")
+    label = f"Port {port} (OTHOR_APP_PORT)" if override else f"Port {port}"
+    taken = {port, port + 80}
     monkeypatch.setattr(doctor, "port_free", lambda port: port not in taken)
     out = lines(doctor)
-    i = out.index("✗ Port 8000 is taken. Free it, or run:")
-    assert out[i + 1] == "    OTHOR_APP_PORT=8081 make demo"
+    i = out.index(f"✗ {label} is taken. Free it, or run:")
+    assert out[i + 1] == f"    OTHOR_APP_PORT={port + 81} make demo"
     assert out[-2] == "If Othor AI is already running, `make down` stops it and frees its ports."
     assert out[-1] == "1 problem found."
 
@@ -218,16 +235,111 @@ def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPa
     assert "✓ Port 9000 (OTHOR_APP_PORT) free for the app" in out
 
 
+def test_all_dotenv_ports_are_checked(
+    doctor: ModuleType, env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file.write_text(
+        "\n"
+        " # OTHOR_APP_PORT=9001\n"
+        "  OTHOR_APP_PORT =  8080   # alternate app port\n"
+        "export OTHOR_MAILPIT_PORT='8126'\n"
+        'OTHOR_SMTP_PORT: "1126" # SMTP\n'
+        "OTHOR_META_DB_PORT=5542\n"
+        "OTHOR_SALES_DW_PORT=5543\n"
+        "OTHOR_ERP_DB_PORT=3407\n"
+        "OTHOR_PUBLIC_PORT=9876\n",
+        encoding="utf-8",
+    )
+    checked: list[int] = []
+
+    def port_free(port: int) -> bool:
+        checked.append(port)
+        return True
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    assert doctor.main() == 0
+    assert checked == [8080, 8126, 1126, 5542, 5543, 3407]
+
+
 @pytest.mark.parametrize(
-    ("value", "problem"), [("abc", "isn't a port number"), ("8026", "is set twice")]
+    ("shell", "expected"),
+    [("9000", "9000 (OTHOR_APP_PORT)"), ("", "8000")],
+)
+def test_shell_wins_even_when_empty(
+    doctor: ModuleType, env_file: Path, monkeypatch: pytest.MonkeyPatch, shell: str, expected: str
+) -> None:
+    env_file.write_text("OTHOR_APP_PORT=8080\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", shell)
+    assert f"✓ Port {expected} free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["", "  ", "''", '"" # use the default'])
+def test_empty_dotenv_override_uses_default(doctor: ModuleType, env_file: Path, value: str) -> None:
+    env_file.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize(
+    ("value", "in_file", "problem"),
+    [
+        ("abc", False, "isn't a port number"),
+        (" ", False, "isn't a port number"),
+        (" 8080 ", False, "isn't a port number"),
+        ("8026", False, "is set twice"),
+        ("abc", True, "isn't a port number"),
+        ("8080#suffix", True, "isn't a port number"),
+        (" # comment", True, "isn't a port number"),
+        ("' 8080 '", True, "isn't a port number"),
+        ("²", True, "isn't a port number"),
+        ("0", True, "isn't a port number"),
+        ("65536", True, "isn't a port number"),
+        ("8026", True, "is set twice"),
+    ],
 )
 def test_bad_overrides(
-    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str, problem: str
+    doctor: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    env_file: Path,
+    value: str,
+    problem: str,
+    in_file: bool,
 ) -> None:
-    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    if in_file:
+        env_file.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    else:
+        monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
     assert doctor.main() == 1
+
+
+@pytest.mark.parametrize("is_directory", [True, False])
+def test_unreadable_dotenv_reports_a_problem(
+    doctor: ModuleType, env_file: Path, is_directory: bool
+) -> None:
+    if is_directory:
+        env_file.mkdir()
+    else:
+        env_file.write_bytes(b"\xff")
+    out = lines(doctor)
+    assert "✗ Could not read the project .env file." in out
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
+
+
+def test_taken_high_port_does_not_probe_outside_valid_range(
+    doctor: ModuleType, env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file.write_text("OTHOR_APP_PORT=65535\n", encoding="utf-8")
+
+    def port_free(port: int) -> bool:
+        assert 1 <= port <= 65535
+        return port != 65535
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert any(line.startswith("✗ Port 65535 (OTHOR_APP_PORT) is taken.") for line in out)
+    assert out[-1] == "1 problem found."
 
 
 class _Socket:
