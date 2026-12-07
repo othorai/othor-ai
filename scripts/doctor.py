@@ -21,6 +21,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 
@@ -33,6 +34,9 @@ PORTS = (
     ("OTHOR_SALES_DW_PORT", 5443, "the sample PostgreSQL"),
     ("OTHOR_ERP_DB_PORT", 3307, "the sample MySQL"),
 )
+
+# docker-compose.yml and make doctor both use the project-root .env file.
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 @dataclass(frozen=True)
@@ -149,8 +153,65 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
-    raw = os.environ.get(var, "").strip()
+def read_env_file(path: Path | None = None) -> dict[str, str]:
+    """Read simple KEY=value entries from the project .env file.
+
+    Blank lines and comments are ignored. Quoted values and comments after unquoted
+    values are handled. Missing .env files are allowed because all ports have defaults.
+    """
+    env_path = ENV_FILE if path is None else path
+
+    try:
+        lines = env_path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+
+    values: dict[str, str] = {}
+
+    for line in lines:
+        line = line.strip()
+
+        if not line or line.startswith("#"):
+            continue
+
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+
+        key = key.strip()
+        value = value.strip()
+
+        if not key:
+            continue
+
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            closing_quote = value.find(quote, 1)
+            if closing_quote != -1:
+                value = value[1:closing_quote]
+        else:
+            value = value.split(" #", 1)[0].rstrip()
+
+        values[key] = value
+
+    return values
+
+
+def check_port(
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    env_values: dict[str, str] | None = None,
+) -> Result:
+    """Check a port, preferring shell variables, then .env, then the default."""
+    raw = os.environ.get(var)
+    if raw is None:
+        raw = (env_values or {}).get(var, "")
+    raw = raw.strip()
     if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
     port = int(raw) if raw else default
@@ -170,8 +231,13 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    # Load .env once; shell environment variables still take precedence in check_port().
+    env_values = read_env_file()
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    results += [
+        check_port(var, default, what, taken, env_values)
+        for var, default, what in PORTS
+    ]
     return results
 
 
