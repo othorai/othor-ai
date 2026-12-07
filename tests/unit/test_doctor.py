@@ -30,6 +30,7 @@ DOCKER_NO_DAEMON = """Client:
 """
 TOOLS = {"docker": "/usr/bin/docker", "uv": "/usr/bin/uv", "make": "/usr/bin/make"}
 VERSIONS = {
+    ("docker", "--version"): (0, "Docker version 27.3.1\n"),
     ("docker", "version"): (0, DOCKER_VERSION),
     ("docker", "compose", "version", "--short"): (0, "2.29.7\n"),
     ("uv", "--version"): (0, "uv 0.5.4 (Homebrew 2024-11-20)\n"),
@@ -47,9 +48,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -82,8 +84,9 @@ def lines(mod: ModuleType) -> list[str]:
 def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
     assert doctor.main() == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "✓ Docker 27.3 · daemon answering"
-    assert "✓ Compose v2 plugin 2.29 (`docker compose`)" in out
+    assert out[0] == "✓ Docker CLI 27.3"
+    assert out[1] == "✓ Docker 27.3 · daemon answering"
+    assert "✓ Compose v2+ plugin 2.29 (`docker compose`)" in out
     assert "✓ uv 0.5" in out and "✓ make 4.3" in out
     assert "✓ Port 8000 free for the app" in out
     assert sum(line.startswith("✓ Port") for line in out) == 6
@@ -95,8 +98,9 @@ def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str
 def test_daemon_not_answering(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
     out = lines(doctor)
-    assert out[0] == "✗ Docker is installed but its daemon isn't answering."
-    assert out[1].startswith("    Start Docker Desktop")
+    assert out[0] == "✓ Docker CLI 27.3"
+    assert out[1] == "✗ Docker is installed but its daemon isn't answering."
+    assert out[2].startswith("    Start Docker Desktop")
     assert out[-1] == "1 problem found."
     assert doctor.main() == 1
 
@@ -299,3 +303,153 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+def test_dotenv_port_overrides(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9000\n"
+        'OTHOR_MAILPIT_PORT="9026"\n'
+        "OTHOR_ERP_DB_PORT='3310'\n"
+        "OTHOR_SMTP_PORT=2026 # custom SMTP\n"
+        "OTHOR_META_DB_PORT=5542\n"
+        "OTHOR_SALES_DW_PORT=5543\n",
+        encoding="utf-8",
+    )
+    out = lines(doctor)
+    for var, port, what in (
+        ("OTHOR_APP_PORT", 9000, "the app"),
+        ("OTHOR_MAILPIT_PORT", 9026, "the test mailbox"),
+        ("OTHOR_ERP_DB_PORT", 3310, "the sample MySQL"),
+        ("OTHOR_SMTP_PORT", 2026, "the test mailbox's SMTP"),
+        ("OTHOR_META_DB_PORT", 5542, "the metadata Postgres"),
+        ("OTHOR_SALES_DW_PORT", 5543, "the sample PostgreSQL"),
+    ):
+        assert f"✓ Port {port} ({var}) free for {what}" in out
+    assert doctor.main() == 0
+
+
+def test_shell_overrides_dotenv(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9100")
+    out = lines(doctor)
+    assert "✓ Port 9100 (OTHOR_APP_PORT) free for the app" in out
+    assert not any("Port 9000" in line for line in out)
+
+
+def test_empty_shell_override_uses_default(
+    doctor: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OTHOR_APP_PORT=9000\n", encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "")
+    assert "✓ Port 8000 free for the app" in lines(doctor)
+
+
+@pytest.mark.parametrize("value", ["0", "65536", "-1", "abc", "²"])
+def test_invalid_dotenv_ports(doctor: ModuleType, tmp_path: Path, value: str) -> None:
+    (tmp_path / ".env").write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    assert "isn't a port number" in "\n".join(lines(doctor))
+    assert doctor.main() == 1
+
+
+def test_docker_cli_command_failure(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "--version"): (1, "")})
+    assert "✗ Docker CLI is installed but cannot run." in lines(doctor)
+    assert doctor.main() == 1
+
+
+def test_docker_socket_permission_denied(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "OS", "linux")
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl2")
+
+    def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
+        if tuple(cmd) == ("docker", "version"):
+            return subprocess.CompletedProcess(
+                list(cmd),
+                1,
+                DOCKER_NO_DAEMON,
+                "permission denied while connecting to /var/run/docker.sock",
+            )
+        if tuple(cmd) not in VERSIONS:
+            return None
+        code, out = VERSIONS[tuple(cmd)]
+        return subprocess.CompletedProcess(list(cmd), code, out, "")
+
+    monkeypatch.setattr(doctor, "run", run)
+    out = "\n".join(lines(doctor))
+    assert "✓ Docker CLI 27.3" in out
+    assert "✗ Docker daemon access denied." in out
+    assert "sudo usermod -aG docker $USER" in out
+    assert "root-level privileges" in out
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize("version", ["1.29.2", "unknown"])
+def test_unsupported_compose_version(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    fake_run(
+        monkeypatch, doctor, {**VERSIONS, ("docker", "compose", "version", "--short"): (0, version)}
+    )
+    assert "✗ Docker Compose version is unsupported or unrecognised." in lines(doctor)
+    assert doctor.main() == 1
+
+
+def test_newer_compose_version(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_run(
+        monkeypatch, doctor, {**VERSIONS, ("docker", "compose", "version", "--short"): (0, "5.8.1")}
+    )
+    assert "✓ Compose v2+ plugin 5.8 (`docker compose`)" in lines(doctor)
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize("name", ["uv", "make"])
+def test_tool_version_command_failure(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    fake_run(monkeypatch, doctor, {**VERSIONS, (name, "--version"): (1, "")})
+    assert f"✗ {name} is installed but its version command failed." in lines(doctor)
+    assert doctor.main() == 1
+
+
+def test_high_port_suggests_valid_alternative(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "65535")
+
+    def port_free(port: int) -> bool:
+        assert 1 <= port <= 65535
+        return port != 65535
+
+    monkeypatch.setattr(doctor, "port_free", port_free)
+    out = lines(doctor)
+    assert any("Port 65535" in line and "is taken" in line for line in out)
+    assert "    OTHOR_APP_PORT=65355 make demo" in out
+    assert doctor.main() == 1
+
+
+def test_no_free_alternative_port(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(doctor, "port_free", lambda port: False)
+    out = lines(doctor)
+    assert "✗ Port 8000 is taken." in out
+    assert "    Free the port or set OTHOR_APP_PORT to an unused port." in out
+    assert doctor.main() == 1
+
+
+def test_alternative_avoids_configured_ports(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_MAILPIT_PORT", "8080")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+    assert "    OTHOR_APP_PORT=8081 make demo" in lines(doctor)
+
+
+def test_duplicate_dotenv_ports(doctor: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        "OTHOR_APP_PORT=9000\nOTHOR_MAILPIT_PORT=9000\n", encoding="utf-8"
+    )
+    assert "is set twice" in "\n".join(lines(doctor))
+    assert doctor.main() == 1

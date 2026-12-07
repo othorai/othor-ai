@@ -174,7 +174,6 @@ ruptures · charts as a `ChartSpec` rendered to SVG/PNG on the server · one con
 configured by environment variables and a data directory.
 
 ## See it in 5 minutes
-
 Needs Docker with Compose v2, [uv](https://docs.astral.sh/uv/) and `make`. It runs on Linux and
 macOS as it is. `make doctor` checks all of this, and the ports below, before you start.
 
@@ -205,6 +204,28 @@ If the link has expired, sign in at http://othor.localhost:8000/login as
 http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 and 3307; if one is
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
 `OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
+**Troubleshooting: permission denied during seeding (Linux/WSL2)**
+
+If `make demo` fails with `PermissionError: [Errno 13] Permission denied: 'data/sample/sheets'`, check the ownership of the sample data directories:
+
+```bash
+ls -ld data data/sample
+```
+
+Docker may create the bind-mounted directories with root ownership, preventing `make seed` from writing sample files. If both directories are owned by root, restore ownership to your local user:
+
+```bash
+sudo chown "$USER":"$(id -gn)" data data/sample
+```
+
+If the demo containers are already running and healthy, resume the demo without rebuilding:
+
+```bash
+make seed
+docker compose exec -T app othor demo --currency USD
+```
+
+Use `INR` instead of `USD` if you selected INR for your demo. Run these commands from the repository root.
 
 ## Quick start
 
