@@ -47,9 +47,10 @@ def _doctor() -> ModuleType:
 
 
 @pytest.fixture
-def doctor(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     """A machine where everything passes: tools installed, daemon up, macOS, ports free."""
     mod = _doctor()
+    monkeypatch.chdir(tmp_path)
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -90,6 +91,35 @@ def test_everything_passes(doctor: ModuleType, capsys: pytest.CaptureFixture[str
     assert out[-1] == "All good. Run make demo."
     assert not any("make down" in line for line in out)
     assert not any(line.startswith("✗") for line in out)
+
+
+def test_dotenv_supplies_all_six_ports(doctor: ModuleType) -> None:
+    settings = [
+        f"export {var} = '{9100 + i}'  # demo" for i, (var, _, _) in enumerate(doctor.PORTS)
+    ]
+    Path(".env").write_text("\n".join(settings), encoding="utf-8-sig")
+    out = lines(doctor)
+    for i, (var, _, what) in enumerate(doctor.PORTS):
+        assert f"✓ Port {9100 + i} ({var}) free for {what}" in out
+
+
+def test_shell_overrides_dotenv_even_when_empty(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Path(".env").write_text('OTHOR_APP_PORT="9010"\nOTHOR_SMTP_PORT=9011\n', encoding="utf-8")
+    monkeypatch.setenv("OTHOR_APP_PORT", "9200")
+    monkeypatch.setenv("OTHOR_SMTP_PORT", "")
+    out = lines(doctor)
+    assert "✓ Port 9200 (OTHOR_APP_PORT) free for the app" in out
+    assert "✓ Port 1026 free for the test mailbox's SMTP" in out
+
+
+def test_dotenv_uses_existing_validation(doctor: ModuleType) -> None:
+    Path(".env").write_text("OTHOR_APP_PORT=oops\nOTHOR_SMTP_PORT=8026\n", encoding="utf-8")
+    out = lines(doctor)
+    assert "✗ OTHOR_APP_PORT='oops' isn't a port number." in out
+    assert "✗ Port 8026 (OTHOR_SMTP_PORT) is set twice." in out
+    assert doctor.main() == 1
 
 
 def test_daemon_not_answering(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
