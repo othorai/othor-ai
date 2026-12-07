@@ -19,6 +19,7 @@ FROM python:3.12.16-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0
 ARG TARGETARCH
 WORKDIR /src
 COPY --from=src /src/scripts/build_css.py scripts/build_css.py
+COPY .cache/tailwindcss-v4.3.3-linux-x64 .cache/tailwindcss-v4.3.3-linux-x64
 COPY --from=src /src/othor/web othor/web
 COPY --from=src /src/othor_site othor_site
 # the Enterprise Edition's templates (empty in the open core): app.css scans them for utilities
