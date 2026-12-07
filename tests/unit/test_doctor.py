@@ -203,6 +203,41 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_suggestions_never_land_on_another_variable_or_each_other(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 5442 and 5443 held by something else; OTHOR_ERP_DB_PORT already moved to 5522, which is
+    # where 5442's suggestion used to land
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "5522")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in {5442, 5443})
+    out = lines(doctor)
+    assert "    OTHOR_META_DB_PORT=5523 make demo" in out
+    assert "    OTHOR_SALES_DW_PORT=5524 make demo" in out
+    assert "✓ Port 5522 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_a_suggestion_is_a_port_it_checked(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # nothing near 8000 is free: say so, rather than offer 8080 unchecked
+    monkeypatch.setattr(doctor, "port_free", lambda port: not 8000 <= port < 8200)
+    out = lines(doctor)
+    i = out.index("✗ Port 8000 is taken, and no free port is near it.")
+    assert out[i + 1] == "    Free it, or set OTHOR_APP_PORT."
+    assert not any(line.startswith("    OTHOR_APP_PORT=") for line in out)
+    assert doctor.main() == 1
+
+
+def test_a_suggestion_is_never_past_65535(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "65500")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 65500)
+    out = lines(doctor)
+    assert "✗ Port 65500 (OTHOR_APP_PORT) is taken, and no free port is near it." in out
+    assert not any("65580" in line for line in out)  # main offered OTHOR_APP_PORT=65580
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")

@@ -149,19 +149,49 @@ def port_free(port: int) -> bool:
     return True
 
 
-def check_port(var: str, default: int, what: str, taken: set[int]) -> Result:
+def port_setting(var: str, default: int) -> int | None:
+    """The port a variable asks for (its default when unset); None when it isn't a port."""
     raw = os.environ.get(var, "").strip()
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+    if not raw:
+        return default
+    return int(raw) if raw.isdigit() and 1 <= int(raw) <= 65535 else None
+
+
+def check_port(
+    var: str, default: int, what: str, taken: set[int], avoid: set[int] | None = None
+) -> Result:
+    """`taken`: the ports checked so far. `avoid`: every port the stack will use or was offered,
+    so a suggestion never lands on another variable's port or on another suggestion."""
+    avoid = set(taken) if avoid is None else avoid
+    raw = os.environ.get(var, "").strip()
+    port = port_setting(var, default)
+    if port is None:
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
     label = f"Port {port}" + (f" ({var})" if raw else "")
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    spare = spare_port(port, avoid)
+    if spare is None:
+        return Result(
+            False,
+            f"{label} is taken, and no free port is near it.",
+            f"Free it, or set {var}.",
+            True,
+        )
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+
+
+def spare_port(port: int, avoid: set[int]) -> int | None:
+    """A port to offer instead, checked free and not one the stack uses or was already offered
+    (added to `avoid`); None when the next hundred ports have none, rather than a guess."""
+    near = range(port + 80, min(port + 180, 65536))
+    spare = next((p for p in near if p not in avoid and port_free(p)), None)
+    if spare is not None:
+        avoid.add(spare)
+    return spare
 
 
 def checks() -> list[Result]:
@@ -171,7 +201,8 @@ def checks() -> list[Result]:
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken) for var, default, what in PORTS]
+    avoid = {p for var, default, _ in PORTS if (p := port_setting(var, default)) is not None}
+    results += [check_port(var, default, what, taken, avoid) for var, default, what in PORTS]
     return results
 
 
