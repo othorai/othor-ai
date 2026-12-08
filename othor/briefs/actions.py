@@ -22,8 +22,10 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
-from othor.briefs import scope, values
+from othor.briefs import rules, scope, values
+from othor.briefs.title import ask_today
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.watches import can_draft, covers
 
 MAX = 3
@@ -160,9 +162,19 @@ def _names(f: dict[str, Any]) -> set[str]:
     return set(f.get("entities") or []) | set(open_) | set(paused)
 
 
-def _who(f: dict[str, Any], ask: dict[str, Any] | None, top: bool) -> dict[str, str] | None:
+def _who(
+    spec: dict[str, Any], f: dict[str, Any], ask: dict[str, Any] | None, top: bool
+) -> dict[str, str] | None:
     if top and ask and ask.get("to"):
         return {"name": str(ask["to"]), "role": str(ask.get("role") or "")}
+    if rules.at_least(2):
+        # #163 (rules 2): every item asks by Ask today's rule (the owner of what its drill-down
+        # explains), so who is asked never depends on its place; the first owner by name had
+        # the Head of Finance calling customers once the South fall was 2nd
+        got = ask_today([f], spec.get("owners") or [], spec)
+        if got and got.get("to"):
+            return {"name": str(got["to"]), "role": str(got.get("role") or "")}
+        return None
     q = (f.get("text") or {}).get("question") or {}
     to = (q.get("to") or [None])[0] if isinstance(q, dict) else None
     return {"name": str(to["name"]), "role": str(to.get("role") or "")} if to else None
@@ -178,16 +190,23 @@ def _goal_action(spec: dict[str, Any], g: dict[str, Any], line: dict[str, Any]) 
     up = g.get("direction", "at_least") == "at_least"
     # the gap between the two figures as shown (₹60 Cr − ₹56.7 Cr = ₹3.3 Cr), computed here, by
     # code (rule 1); money in crore to one decimal, as `values.rounded` shows a goal
-    step = Decimal("1000000") if unit == "inr" else Decimal("0.1")
+    step = fmt.MILLION if unit == "inr" else Decimal("0.1")  # ₹10 L (a crore to one decimal)
     shown_t = (target / step).quantize(Decimal(1)) * step
     shown_p = (proj / step).quantize(Decimal(1)) * step
     gap = values.rounded(unit, abs(shown_t - shown_p))
     t, p = values.rounded(unit, target), values.rounded(unit, proj)
+    if unit == "inr" and max(abs(target), abs(proj)) < fmt.CRORE:
+        # a rupee goal under ₹1 Cr (freight per litre ₹3.10) shows its figures and its gap to
+        # the goal's own paise: rounding both to ₹10 L said "down by ₹0" (ABG demo, 3 Dec 2026)
+        cent = Decimal("0.01")
+        t, p = values.rounded(unit, target, like=target), values.rounded(unit, proj, like=target)
+        gap = values.rounded(unit, abs(target.quantize(cent) - proj.quantize(cent)), like=target)
+    # figure style 9 (0.48): the one goal wording, "at today’s pace … against the … goal"
+    ends = "" if values.style_at_least(9) else "it ends at "
     text = (
-        f"Find {gap} more {low} by {by}: at today’s pace it ends at {p} against the {t} goal."
+        f"Find {gap} more {low} by {by}: at today’s pace {ends}{p} against the {t} goal."
         if up
-        else f"Bring {low} down by {gap} by {by}: at today’s pace it ends at {p} against the "
-        f"{t} goal."
+        else f"Bring {low} down by {gap} by {by}: at today’s pace {ends}{p} against the {t} goal."
     )
     return {
         "kind": "goal",
@@ -205,18 +224,10 @@ def _goal_action(spec: dict[str, Any], g: dict[str, Any], line: dict[str, Any]) 
 
 
 def _ind(v: Any, kind: str | None, unit: str | None, decimals: int | None = None) -> str:
-    """A watch's figure in its number's unit (as `watches.label` shows it): days in days, money
-    in ₹; `decimals` adds precision when a value and its limit would round to the same text."""
-    d = Decimal(str(v))
-    if unit == "days" and kind in ("value", "spread"):
-        return f"{fmt.num(d, decimals=1 if decimals is None else decimals)} days"
-    if unit == "inr" and kind == "value":
-        return fmt.inr(d) if decimals is None else fmt.inr(d, decimals=decimals)
-    if decimals is not None and kind == "value" and abs(d) < 1:
-        return fmt.pct(d, decimals=decimals)
-    if decimals is not None and kind not in ("vs_average", "finding_slot"):
-        return fmt.num(d, decimals=decimals)
-    return values.indicator_text(d, kind)
+    """A watch's figure in its number's unit (as `watches.label` shows it): the one formatter's
+    `values.indicator_text`; `decimals` adds precision when a value and its limit would round to
+    the same text."""
+    return values.indicator_text(v, kind, unit, decimals)
 
 
 def _watch_figures(w: dict[str, Any], unit: str | None) -> tuple[str, str]:
@@ -285,7 +296,12 @@ def _watch_action(spec: dict[str, Any], w: dict[str, Any]) -> dict[str, Any]:
 
 
 def _finding_action(
-    it: dict[str, Any], f: dict[str, Any], ask: dict[str, Any] | None, top: bool, status: str
+    spec: dict[str, Any],
+    it: dict[str, Any],
+    f: dict[str, Any],
+    ask: dict[str, Any] | None,
+    top: bool,
+    status: str,
 ) -> dict[str, Any]:
     c = it.get("consequence") or {}
     return {
@@ -303,7 +319,7 @@ def _finding_action(
         "text": finding_text(f),
         "why": [{"title": it.get("title", ""), "fingerprint": it["fingerprint"]}],
         "status": status,
-        "who": _who(f, ask, top),
+        "who": _who(spec, f, ask, top),
         # a dated consequence only ("November close in 29 days"), never a general line
         "by": str(c.get("text") or "") or None if c.get("date") else None,
         "money": it.get("money") or None,
@@ -341,6 +357,8 @@ def build(
         f = findings.get(it["fingerprint"])
         if f is None:
             continue
+        if rules.at_least(3) and (f.get("slots") or {}).get("good_news"):
+            continue  # good news (rules 3, 0.40): nothing to do about it
         mine = set(f.get("entities") or [])
         host = next(
             (
@@ -354,7 +372,7 @@ def build(
             host["fingerprints"].append(it["fingerprint"])
             host["why"].append({"title": it.get("title", ""), "fingerprint": it["fingerprint"]})
             continue
-        out.append(_finding_action(it, f, ask, n == 0, str(it.get("change") or "")))
+        out.append(_finding_action(spec, it, f, ask, n == 0, str(it.get("change") or "")))
         names.append(_names(f))
     # 3 · a quiet night (no items): the largest finding still open for a week, one at most
     # (0.33.1: the title named what was still open, What to do offered only the goal)
@@ -366,7 +384,12 @@ def build(
             it = {"fingerprint": r["fingerprint"], "title": r.get("title", ""), "money": None}
             out.append(
                 _finding_action(
-                    it, f, None, False, f"Still open · {fmt.num(r.get('days') or 0)} days"
+                    spec,
+                    it,
+                    f,
+                    None,
+                    False,
+                    f"Still open · {N.count(r.get('days') or 0)} days",
                 )
             )
             break

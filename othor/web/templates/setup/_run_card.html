@@ -5,7 +5,7 @@
 {% set stages = view.stages %}
   {% call el("section", "run-card", layout=mt|default(""), attrs={'aria-label': 'Run ' ~ view.number}) %}
     <div class="flex items-center justify-between gap-12">
-      {% call el("p", "strong") %}{{ fmt.num(view.stages_done) }} of {{ fmt.num(stages | length) }} done{% endcall %}
+      {% call el("p", "strong") %}{{ (N.count(view.stages_done) | show) }} of {{ (N.count(stages | length) | show) }} done{% endcall %}
       {% call el("span", "hint") %}{% if view.finished %}Done{% if view.elapsed %} · {{ view.elapsed | replace(" elapsed", "") }}{% endif %}{% elif view.elapsed %}{{ view.elapsed }}{% else %}Starting{% endif %}{% endcall %}
     </div>
     {% call el('progress', 'bar', attrs={'max': [stages | length, 1] | max, 'value': view.stages_done, 'aria-label': 'Run progress'}) %}{% endcall %}

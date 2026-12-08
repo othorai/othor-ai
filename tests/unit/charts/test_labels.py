@@ -132,3 +132,59 @@ def test_the_last_month_at_the_right_edge_stays_inside() -> None:
     assert any(s == "Oct" for s, *_ in labels)
     for s, x0, _y0, x1, _y1 in labels:
         assert x0 >= -1 and x1 <= w + 1, (s, x0, x1)
+
+
+def _spread_chart() -> object:
+    """The widening spread of nights 055–098 (#336): 4.2–4.3 days a day at Coimbatore, the spread
+    widening from 7 Sep, the night of 19 Sep; built by the finding chart's own code."""
+    import datetime as dt
+    import types
+
+    from othor.engine import finding_charts
+
+    start, end = dt.date(2026, 5, 20), dt.date(2026, 9, 18)
+    days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+    vals = [
+        4.2 + 0.9 * ((i * 7) % 5 - 2) / 2 * (2 if d >= dt.date(2026, 9, 7) else 1) / 3
+        for i, d in enumerate(days)
+    ]
+    series = types.SimpleNamespace(get=lambda *a: types.SimpleNamespace(periods=days, values=vals))
+    f = {
+        "fingerprint": "spread1",
+        "metric": "dispatch_time",
+        "breakdown": "plant",
+        "breakdown_value": "Coimbatore",
+        "window": ["2026-05-20", "2026-09-18"],
+        "slots": {"started": "2026-09-07", "mean_recent": "4.3"},
+    }
+    spec = {"metrics": {"dispatch_time": {"name": "Dispatch time", "unit": "days"}}}
+    return finding_charts._variance(f, series, spec)
+
+
+def test_a_spread_charts_line_says_one_average() -> None:
+    """#336: the line's label read 'average 4.3 d · 4.1 d' (its name held the finding's average,
+    its end the chart's last). From figure style 15 the name is "average" and the end its own
+    figure; a run sealed before keeps its name."""
+    from othor.briefs import values
+
+    chart = _spread_chart()
+    assert chart.series[0].name == "average"
+    svg = render_svg(chart, (560, 200))
+    said = [s for s, *_ in boxes(svg) if s.startswith("average")]
+    assert len(said) == 1 and said[0].count(" d") <= 1, said
+    with values.figure_style("14"):
+        assert _spread_chart().series[0].name == "average 4.3 d"
+
+
+@pytest.mark.parametrize("size", [(560, 200), (560, 120), (400, 160)])
+def test_no_label_is_written_across_a_marker_line(size: tuple[int, int]) -> None:
+    """#336: the 'spread starts widening' line ran through 'middle 80%' and the line's name;
+    its own label straddled it near the chart's right edge."""
+    chart = _spread_chart()
+    svg = render_svg(chart, size)
+    m = re.search(r'<line x1="([\d.]+)" x2="\1" y1="10"', svg)
+    assert m, "no marker line"
+    x = float(m.group(1))
+    top, bottom = 10, size[1] - 20  # the line's ends; the month row sits under it
+    crossing = [s for s, x0, y0, x1, y1 in boxes(svg) if x0 < x < x1 and y0 < bottom and y1 > top]
+    assert crossing == []

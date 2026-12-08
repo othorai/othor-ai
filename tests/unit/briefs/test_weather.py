@@ -277,10 +277,10 @@ def test_a_big_item_due_within_days_is_a_thunderstorm() -> None:
 def test_a_goal_whose_whole_band_misses() -> None:
     w = make(**CASES["thunderstorm"])
     assert w["line"] == (
-        "Even at the top of its band, net revenue reaches ₹220 Cr against the ₹240 Cr goal "
+        "Even at the top of its likely range, net revenue reaches ₹220 Cr against the ₹240 Cr goal "
         "for 30 Nov."
     )
-    assert w["why"] == ["Net revenue: band ₹200 Cr–₹220 Cr", "goal ₹240 Cr by 30 Nov"]
+    assert w["why"] == ["Net revenue: likely range ₹200 Cr–₹220 Cr", "goal ₹240 Cr by 30 Nov"]
     # due further out than 30 days: Heavy rain, not a storm ("only when the data says today")
     far = make(goals=[_goal("2000000000", "2200000000", "2100000000")])
     assert far["scene"] == "heavy_rain" and far["line"].endswith("goal for 31 Mar.")
@@ -301,7 +301,9 @@ def test_a_large_share_without_dates_is_heavy_rain() -> None:
 def test_an_amber_goal_is_overcast() -> None:
     w = make(goals=[_goal("2300000000", "2500000000", "2380000000")])
     assert w["scene"] == "overcast"
-    assert w["line"] == "Grey but steady: net revenue is tracking ₹238 Cr against ₹240 Cr."
+    assert w["line"] == (
+        "Grey but steady: net revenue at today’s pace ₹238 Cr against the ₹240 Cr goal."
+    )
 
 
 def test_too_little_history_is_fog() -> None:
@@ -339,7 +341,7 @@ def test_order_of_findings_does_not_change_the_weather() -> None:
 
 
 def test_no_number_is_typed_in_a_template() -> None:
-    for key, text in weather.LINES.items():
+    for key, text in {**weather.LINES, **weather.LINES_11}.items():
         assert not re.search(r"\d", text), key
 
 
@@ -537,3 +539,77 @@ def test_the_rule_follows_the_version_that_sealed_the_run() -> None:
         and weather.strict_for("1.0.0")
     )
     assert not weather.strict_for(None) and not weather.strict_for("dev")
+
+
+# --- #170: one forecast for a goal, as the brief shows it ---------------------------------------
+
+
+def _freight(projection: str, lower: str, upper: str, on_track: bool) -> dict[str, Any]:
+    return {
+        "key": "freight_goal",
+        "name": "Freight per litre back to ₹3.10 by 31 Mar",
+        "metric": "freight_per_litre",
+        "direction": "at_most",
+        "target": "3.10",
+        "by": "2027-03-31",
+        "projection": projection,
+        "lower": lower,
+        "upper": upper,
+        "on_track": on_track,
+    }
+
+
+# the forecast of record says the whole band misses; the one the brief shows says 53% likely
+FORECASTS = {
+    "goals": [_freight("3.57", "3.11", "4.03", False)],
+    "goals_shown": [{**_freight("3.03", "1.83", "4.22", True), "probability": "0.53"}],
+}
+
+
+def _freight_spec() -> dict[str, Any]:
+    spec = _spec()
+    spec["metrics"]["freight_per_litre"] = {"name": "Freight per litre", "unit": "inr_per_metre"}
+    return spec
+
+
+def test_the_weather_reads_the_goal_the_brief_shows(tmp_path: Path) -> None:
+    from othor.briefs import rules
+    from othor.engine.store import RunFiles, write_json
+
+    files = RunFiles(tmp_path, "r1")
+    files.outputs.mkdir(parents=True)
+    write_json(files.outputs / "forecasts.json", FORECASTS)
+    write_json(files.outputs_json, _outputs())
+    from othor.engine.forecast.goals_v2 import shown
+
+    assert weather.goals_of(FORECASTS) == FORECASTS["goals_shown"] == shown(FORECASTS)
+    assert weather.goals_of({"goals": FORECASTS["goals"]}) == FORECASTS["goals"]  # before 21 Nov
+    assert shown({"goals": FORECASTS["goals"]}) == FORECASTS["goals"] and shown(None) == []
+    assert weather.previous_of(files)["goals"] == {"freight_goal": True}
+    w = make(spec=_freight_spec(), goals=weather.goals_of(FORECASTS))
+    assert w["scene"] != "heavy_rain" and "band" not in w["line"]
+    # a run sealed before rules 4 reads the forecast of record, as it did (replay)
+    with rules.brief_rules("3"):
+        assert weather.goals_of(FORECASTS) == FORECASTS["goals"]
+        assert weather.previous_of(files)["goals"] == {"freight_goal": False}
+
+
+def test_a_goal_line_keeps_the_target_s_paise_and_its_unit() -> None:
+    """#170: '3.1 against the 3.1 goal' read a 3.11 edge against a 3.10 target."""
+    from othor.briefs import rules
+
+    w = make(spec=_freight_spec(), goals=FORECASTS["goals"])
+    assert w["scene"] == "heavy_rain"
+    assert w["line"] == (
+        "Even at the bottom of its likely range, freight per litre reaches ₹3.11 against the ₹3.10 "
+        "goal "
+        "for 31 Mar."
+    )
+    assert w["why"] == ["Freight per litre: likely range ₹3.11–₹4.03", "goal ₹3.10 by 31 Mar"]
+    amber = make(spec=_freight_spec(), goals=[_freight("3.24", "2.90", "3.60", False)])
+    assert amber["line"] == (
+        "Grey but steady: freight per litre at today’s pace ₹3.24 against the ₹3.10 goal."
+    )
+    with rules.brief_rules("3"):  # as a run sealed before wrote it
+        old = make(spec=_freight_spec(), goals=FORECASTS["goals"])
+        assert "reaches 3.1 against the 3.1 goal" in old["line"]

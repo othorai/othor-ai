@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from othor import __version__
+from othor import __version__, figures
 from othor.core.config import get_settings
 from othor.core.crypto import InstanceKey
+from othor.core.numbers import N
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Othor AI")
 
@@ -143,6 +144,10 @@ def web(
         reload_dirs=["othor"] if reload else None,
         workers=n,
         log_config=None,
+        server_header=False,  # no "server: uvicorn" on responses (VAPT X4, 28 Nov 2026)
+        # #161: uvicorn 0.54 kills a process that doesn't answer its health check in 5 s; the app
+        # takes ~7.8 s to start in the image, more while a night keeps the CPU busy
+        timeout_worker_healthcheck=60,
     )
 
 
@@ -174,7 +179,9 @@ def run(
     date: Annotated[str, typer.Option(help="Run date D: sees data up to D − 1")],
     kind: Annotated[str, typer.Option(help="nightly · dry · manual")] = "nightly",
 ) -> None:
-    """Run one company's run for a date, in this process; print its number, status and hashes."""
+    """Run one company's run for a date, in this process; print its number, status and hashes.
+    Then the worker's after-run steps (page index, plug-ins, brief wording, suggested briefs);
+    no email is sent and no alert queued (#201)."""
     from othor.core.tenancy import tenant_scope
     from othor.engine import orchestrator
 
@@ -198,6 +205,25 @@ def run(
     with tenant_scope(c.id):
         status = orchestrator.execute(ctx, run_id)
     _print_run(ctx, c.id, run_id, status)
+    _after_run(ctx, c.id, run_id, status)
+
+
+def _after_run(ctx, company_id, run_id, status) -> None:  # type: ignore[no-untyped-def]
+    """The worker's steps after a sealed run (othor.jobs.run_job.after_run), with the worker's
+    model gateway; never its alerts or check-in, so a re-run emails no one."""
+    from othor.ai.gateway import ModelGateway, provider_for
+    from othor.jobs.run_job import after_run
+    from othor.jobs.runner import WorkerContext
+
+    s = ctx.settings
+    wctx = WorkerContext(
+        s,
+        ctx.sf,
+        ctx.key,
+        clock=ctx.clock,
+        gateway=ModelGateway(ctx.sf, provider_for(s), monthly_tokens=s.ai_monthly_tokens),
+    )
+    after_run(wctx, company_id, run_id, status)
 
 
 @app.command()
@@ -210,8 +236,9 @@ def demo(
     ] = "USD",
 ) -> None:
     """Dev and demo only (`make demo`): the Indigo Thread sample company set up in this app, its
-    sample databases connected read-only and its Business Model confirmed; then one night run and
-    a one-time sign-in link (15 minutes). Needs `make dev && make seed` and OTHOR_ENV=dev. An
+    sample databases connected read-only and its Business Model confirmed, its own nightly runs
+    paused (#212: the sample's data ends 4 Nov); then one night run, a one-time sign-in link (15
+    minutes) and that night's brief link. Needs `make dev && make seed` and OTHOR_ENV=dev. An
     existing indigothread is left as it is."""
     import os
 
@@ -227,6 +254,7 @@ def demo(
     if currency not in app_demo.TIMEZONE:
         typer.echo(f"--currency is USD or INR, not {currency!r}", err=True)
         raise typer.Exit(2)
+    from othor.core import fmt
     from othor.core.auth import DEMO_LINK_TTL, AuthService
     from othor.core.tenancy import tenant_scope
     from othor.ontology import service as ontology_service
@@ -242,6 +270,7 @@ def demo(
                 err=True,
             )
             raise typer.Exit(1)
+    app_demo.hold(ctx, got.company_id)  # a demo made before #212: no night of the worker's own
     typer.echo(
         f"Indigo Thread Co. set up in {got.currency}: sample databases connected read-only, "
         "Business Model confirmed"
@@ -252,11 +281,18 @@ def demo(
     t = AuthService(ctx.sf, ctx.key).create_handoff(got.user_id, got.company_id, ttl=DEMO_LINK_TTL)
     link = get_settings().instance_url(app_demo.SLUG, f"/auth/demo?t={t}")
     login = get_settings().instance_url(app_demo.SLUG, "/login")
+    night = dt.date.fromisoformat(date)
+    brief = get_settings().instance_url(
+        app_demo.SLUG, app_demo.brief_path(ctx, got.company_id, night.isoformat())
+    )
     typer.echo(
         f"\nOpen {link}\n(it signs you in once, within 15 minutes).\n"
         f"Link expired? Sign in at {login} as {app_demo.EMAIL}; "
         "the six-digit code arrives in Mailpit: "
-        f"http://localhost:{os.environ.get('OTHOR_MAILPIT_PORT') or 8026}"
+        f"http://localhost:{os.environ.get('OTHOR_MAILPIT_PORT') or 8026}\n"
+        f"\nThe {fmt.day_month(night)} brief: {brief}\n"
+        f"(nightly runs are paused for the sample company: its data ends on "
+        f"{fmt.day_month(app_demo.AS_OF)})"
     )
 
 
@@ -369,14 +405,13 @@ def _cell(v: object) -> str:
     if isinstance(v, dt.date):
         return fmt.date_short(v)
     if isinstance(v, int):
-        return fmt.num(v)
+        return N.show(N.count(v))
     return str(v)
 
 
 def _mb(n: int) -> str:
-    from othor.core import fmt
 
-    return f"{fmt.num(n / 1_048_576, decimals=1)} MB"
+    return f"{N.number(n / 1_048_576):.1} MB"
 
 
 def _table(title: str, rows: list[dict[str, object]], cols: list[tuple[str, str]]) -> None:
@@ -708,7 +743,8 @@ def _print_run(ctx, company_id, run_id, status) -> None:  # type: ignore[no-unty
         sw = (r.summary or {}).get("sweep")
         if sw:  # computed counts from the run's summary (the Sweep screens are M6b)
             typer.echo(
-                f"  sweep {sw['tests']} tests · findings {sw['findings']} · new {sw['new']} · "
+                f"  sweep {figures.tests_run(sw)} tests · findings {sw['findings']} · "
+                f"new {sw['new']} · "
                 f"needs confirmation {sw['needs_confirmation']} · watching {sw['watching']} · "
                 f"resolved {sw['resolved']} · could not run {sw['could_not_run']}"
             )
@@ -1020,6 +1056,46 @@ def admin_propose_splits(
                 typer.echo(f"Proposed on Home: {p.text} · {p.evidence['line']}")
 
 
+@admin.command("suggest-directions")
+def admin_suggest_directions(
+    company: Annotated[str, typer.Argument(help="The company's slug")],
+    model: Annotated[
+        bool, typer.Option("--model/--no-model", help="Ask Othor AI for the unclear numbers")
+    ] = True,
+) -> None:
+    """Good direction (0.40), once for an existing company: code's choice (a goal's way, or
+    the number's name) is applied in one Business Model version, as for a new number; Othor
+    AI's for the rest are drafts in To review. A number the owner set is left as it is."""
+    import sqlalchemy as sa
+
+    from othor.ai.gateway import ModelGateway, provider_for
+    from othor.core.models import Company
+    from othor.core.tenancy import tenant_scope
+    from othor.home.directions_ai import for_company
+
+    settings = get_settings()
+    with _admin_session() as s:
+        co = s.scalars(sa.select(Company).where(Company.slug == company)).first()
+        if co is None:
+            typer.echo("No company with that slug.", err=True)
+            raise typer.Exit(1)
+        _refuse_closed(co)
+        gw = None
+        if model:
+            from othor.core.db import make_engine, make_session_factory
+
+            sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+            gw = ModelGateway(sf, provider_for(settings), monthly_tokens=settings.ai_monthly_tokens)
+        with tenant_scope(co.id):
+            made = for_company(s, gw, co.id, settings, _admin_now().date())
+            s.commit()
+            typer.echo(
+                f"{len(made.applied)} set from their names"
+                + (f" (Business Model v{made.version})" if made.version else "")
+                + f" · {len(made.drafts)} from Othor AI to review"
+            )
+
+
 @admin.command("invites")
 def admin_invites(as_json: _AdminJson = False) -> None:
     """Every invitation: who, when it expires, and whether it was used or revoked."""
@@ -1045,6 +1121,53 @@ def admin_invites(as_json: _AdminJson = False) -> None:
         ("status", "Status"),
     ]
     _admin_out(rows, as_json, lambda r: _table("Invitations", r, cols))
+
+
+person = typer.Typer(
+    help="One person's data on request (GDPR/DPDP, #186): export it, or erase it",
+    no_args_is_help=True,
+)
+admin.add_typer(person, name="person")
+
+
+@person.command("export")
+def admin_person_export(
+    email: Annotated[str, typer.Argument(help="The person's email address")],
+) -> None:
+    """Everything Othor AI holds about one person, as JSON: account, memberships, sessions,
+    sign-in codes (counts), invitations, brief recipient rows and their emails (counts), contact
+    requests, and how many audit events name them. No customer source rows."""
+    import json
+
+    from othor import people
+    from othor.core.tenancy import system_scope
+
+    with _admin_session() as s, system_scope("cli: one person's data, on request"):
+        out = people.held(s, email)
+    typer.echo(json.dumps(out, indent=2, default=str))
+
+
+@person.command("erase")
+def admin_person_erase(
+    email: Annotated[str, typer.Argument(help="The person's email address")],
+    yes: Annotated[bool, typer.Option("--yes", help="Don't ask to confirm")] = False,
+) -> None:
+    """Erase one person: memberships, sessions, codes, invitations and contact requests deleted,
+    brief recipient rows anonymised, the account deleted. Audit events keep their id. Refused
+    while they're a company's super admin. Logged as a platform event (no address)."""
+    from othor import people
+    from othor.core.tenancy import system_scope
+
+    if not yes and not typer.confirm(f"Erase everything held about {email}? This can't be undone."):
+        raise typer.Exit(1)
+    with _admin_session() as s, system_scope("cli: erase one person, on request"):
+        try:
+            done = people.erase(s, email, now=_admin_now())
+        except people.PersonError as e:
+            typer.echo(f"Refused: they're the super admin of {e.detail}.", err=True)
+            raise typer.Exit(1) from e
+        s.commit()
+    typer.echo("Erased: " + ", ".join(f"{k} {v}" for k, v in done.items()))
 
 
 # --- plug-in commands (M20.1) ---------------------------------------------------------------

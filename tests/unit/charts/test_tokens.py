@@ -14,6 +14,7 @@ def test_chart_roles_come_from_the_theme():
         "neutral": color("ink"),
         "muted": color("muted-2"),
         "edge": color("ink"),  # just outside its band, with a ring (M15.3)
+        "good": color("ok"),  # Sweep charts preview: a move the good way (0.40); owner to decide
     } == svg.ROLE
     assert color("accent") == "#2CCAFF" and color("neg") == "#D64545"
 

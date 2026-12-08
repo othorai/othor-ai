@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from othor.ai.guards import _word_numbers, numbers_grounded
+from othor.core import meaning
 
 SLOT = re.compile(r"\{n(\d+)\}")
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
@@ -38,6 +39,7 @@ _SPAN = re.compile(
     )
 )
 _DIGIT = re.compile(r"\d")
+_PARTS = re.compile(r"((?<=[.!?])\s+)")
 INSTRUCTION = (
     "Numbers, dates, percentages and amounts reach you only as slots: {n1}, {n2}, … Each slot "
     "says what it is. Write the slot itself where its figure belongs, exactly as given, and only "
@@ -51,25 +53,58 @@ class Slots:
     values: dict[str, str] = field(default_factory=dict)  # "{n1}" -> "2"
     labels: dict[str, str] = field(default_factory=dict)  # "{n1}" -> "Suppressed: 2"
     _by_value: dict[str, str] = field(default_factory=dict)
+    # 0.48 F3: the words that carry meaning the input says (a status, a direction), and the
+    # status words each figure is always said beside: a model may not add, change or drop one
+    meanings: set[str] = field(default_factory=set)
+    beside: dict[str, set[str]] = field(default_factory=dict)
+    _bare: set[str] = field(default_factory=set)
 
     def new(self, value: str, label: str) -> str:
         key = f"{{n{len(self.values) + 1}}}"
         self.values[key] = value
         self.labels[key] = label
+        self.meanings |= meaning.words(label)
         return key
 
     def text(self, text: str) -> str:
-        """Free text with each number replaced by a slot; one value is one slot."""
+        """Free text with each number replaced by a slot; one value is one slot. Its words that
+        carry meaning are noted, and the status each figure is said beside."""
+        self.meanings |= meaning.words(text)
+        out: list[str] = []
+        for part in _PARTS.split(text):
+            if not part or part.isspace():
+                out.append(part)
+                continue
+            said = meaning.status(part)
+            keys: list[str] = []
 
-        def one(m: re.Match[str]) -> str:
-            raw = m.group(0)
-            lead = raw[: len(raw) - len(raw.lstrip())]
-            val = raw.strip()
-            if val not in self._by_value:
-                self._by_value[val] = self.new(val, val)
-            return lead + self._by_value[val]
+            def one(m: re.Match[str], keys: list[str] = keys) -> str:
+                raw = m.group(0)
+                lead = raw[: len(raw) - len(raw.lstrip())]
+                val = raw.strip()
+                if val not in self._by_value:
+                    self._by_value[val] = self.new(val, val)
+                keys.append(self._by_value[val])
+                return lead + self._by_value[val]
 
-        return _SPAN.sub(one, text)
+            out.append(_SPAN.sub(one, part))
+            for k in keys:
+                if said:
+                    self.beside.setdefault(k, set()).update(said)
+                else:
+                    self._bare.add(k)
+        return "".join(out)
+
+    def back(self, text: str) -> str:
+        """A filled text with each figure as its slot again (nothing noted, nothing new)."""
+        for key, val in sorted(self.values.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            if val:
+                text = text.replace(val, key)
+        return text
+
+    def needs(self, key: str) -> set[str]:
+        """The status words a figure is always said beside (none when it is ever said bare)."""
+        return set() if key in self._bare else set(self.beside.get(key) or ())
 
     def walk(self, x: Any) -> Any:
         """Every string in a JSON-like value through `text`, in order."""
@@ -98,11 +133,28 @@ def used(text: str) -> set[str]:
     return {m.group(0) for m in SLOT.finditer(text)}
 
 
-def problems(sentence: str, slots: Slots, allowed: str = "") -> list[str]:
+def meaning_problems(sentence: str, slots: Slots, allowed: str = "") -> list[str]:
+    """0.48 F3: a word that carries meaning (a status, a direction) the input doesn't say
+    ("meaning-word": added or changed), or a figure without the status it is always said beside
+    ("dropped-meaning")."""
+    out: list[str] = []
+    if meaning.status(SLOT.sub(" ", sentence)) - slots.meanings - meaning.status(allowed):
+        out.append("meaning-word")
+    said = meaning.status(sentence)
+    for k in used(sentence):
+        need = slots.needs(k)
+        if need and not (need & said):
+            out.append("dropped-meaning")
+            break
+    return out
+
+
+def problems(sentence: str, slots: Slots, allowed: str = "", *, meanings: bool = True) -> list[str]:
     """Why one sentence of the model's can't be shown ([] = it can): a slot it wasn't given, a
     digit outside a slot (one the owner typed in `allowed` excepted), a number in words that
-    `allowed` doesn't have (#118)."""
-    out: list[str] = []
+    `allowed` doesn't have (#118); from 0.48 a word that carries meaning (a status, a direction)
+    the input doesn't say, or a figure without the status it is always said beside."""
+    out: list[str] = meaning_problems(sentence, slots, allowed) if meanings else []
     _, unknown = slots.fill(sentence)
     if unknown:
         out.append("unknown-slot")
@@ -169,7 +221,7 @@ def clean_field(
 ) -> str | None:
     """One short field (a title, an action): filled when every rule holds, else None. `only`:
     the slots this field may use (an action keeps its own figures)."""
-    if problems(text, slots, allowed):
+    if problems(text, slots, allowed, meanings=False):  # a field's meaning: the caller's check
         return None
     if only and not used(text) <= set(only):
         return None

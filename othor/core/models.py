@@ -135,6 +135,12 @@ class Membership(IdMixin, TenantMixin, Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("app_user.id"))
     role: Mapped[str] = mapped_column(sa.String(32), default="owner")
+    # Members 2.0 (0.49): a member's part of the business (othor.briefs.scope's shape, plus
+    # `only` and the switches); None for the super admin ("owner") and admins (everything). A
+    # member with none stored sees nothing (fail closed). `title`: what they look after, in the
+    # admin's words ("Sales head, North").
+    scope: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
+    title: Mapped[str | None] = mapped_column(sa.String(120), nullable=True)
 
     company: Mapped[Company] = relationship(back_populates="memberships")
 
@@ -284,7 +290,8 @@ class SetupState(IdMixin, TenantMixin, Base):
 
 class SummaryLayout(IdMixin, TenantMixin, Base):
     """The owner's Summary page (v0.16, M16.2): area order, hidden areas, the lead number they
-    picked per area, and the view they last chose (window, comparison, % or absolute, split)."""
+    picked per area, and the view they last chose (window, comparison, % or absolute, split).
+    The page is retired (owner, 3 Dec 2026); the table stays, unused, rather than dropped."""
 
     __tablename__ = "summary_layout"
     __table_args__ = (sa.UniqueConstraint("company_id"),)

@@ -6,9 +6,9 @@
 {# info: what the section is and its count, behind an (i) beside the title (#50) #}
 {% macro ont_section(n, title, count, sub=None, open=True, more=None, more_href=None, info=None) -%}
 {% from "components/icons.html" import icon %}
-{% from "components/buttons.html" import info as info_pop %}
+{% from "components/buttons.html" import info as info_pop, section_link %}
 <section class="ont-section" aria-label="{{ title }}">
-  <div class="ont-head"><p class="t"><span class="n">{% if n %}{{ icon(n) }}{% endif %}</span>{{ title }}{% if sub %}<span class="s">{{ sub }}</span>{% endif %}{% if info %} {{ info_pop(text=info, id="info-" ~ (title | lower | replace(" ", "-")), label="About " ~ title) }}{% endif %}</p>{% if count or more %}<p class="c">{{ count or "" }}{% if more %}{{ " · " if count else "" }}<a class="link" href="{{ more_href }}">{{ more }}</a>{% endif %}</p>{% endif %}</div>
+  <div class="ont-head"><p class="t"><span class="n">{% if n %}{{ icon(n) }}{% endif %}</span>{{ title }}{% if sub %}<span class="s">{{ sub }}</span>{% endif %}{% if info %} {{ info_pop(text=info, id="info-" ~ (title | lower | replace(" ", "-")), label="About " ~ title) }}{% endif %}</p>{% if count or more %}<p class="c">{{ count or "" }}{% if more %}{{ " · " if count else "" }}{% if more.endswith(" →") %}{{ section_link(more[:-2], more_href) }}{% else %}<a class="link" href="{{ more_href }}">{{ more }}</a>{% endif %}{% endif %}</p>{% endif %}</div>
   {{ caller() }}
 </section>
 {%- endmacro %}
@@ -67,6 +67,9 @@
 {% macro ont_cols(labels) -%}
 <div class="ont-row ont-cols">{% for l in labels %}<span class="h">{{ l }}</span>{% endfor %}<span></span></div>
 {%- endmacro %}
+
+{# 0.43 (#227): a number's technical words, one click away, never on its face #}
+{% macro worked_out(text, label="How this was worked out") -%}<details class="worked-out"><summary class="link">{{ label }}</summary><p class="hint">{{ text }}</p></details>{%- endmacro %}
 
 {% macro ont_sub(text) -%}<p class="ont-sub">{{ text }}</p>{%- endmacro %}
 
@@ -172,20 +175,55 @@
 {% if p.line_b %}{{ p.line_b[0] }}<b>{{ p.line_b[1] }}</b>{{ p.line_b[2] }}{% else %}{{ p.line }}{% endif %}
 {%- endmacro %}
 
-{% macro proposals_card(proposals, csrf_token, lead="") -%}
+{# Good direction (0.40, the owner's version B, 26 Nov 2026): in the To review tab the card has
+   no title (the tab names it); a direction row has its (i) reason, what it changes, the range's
+   ends for a range, the select and Accept. Every row's fields belong to one form (#dir-all):
+   a row's Accept posts its own pick, Accept all suggestions posts every row's. #}
+{% macro direction_row(d) -%}
+{% from "components/ui.html" import el %}
+{% from "components/buttons.html" import info %}
+{% from "components/forms.html" import select %}
+{% from "components/home.html" import confidence_pill %}
+<tr data-row="{{ d.id }}" data-direction="{{ d.key }}">
+  <td>{% call el("span", "kind-caps") %}{{ d.kind }}{% endcall %}</td>
+  {% call el("td", "wrap") %}
+    {% call el("p", "strong") %}{{ d.text }}{% if d.why %} {{ info(text=d.why, id="why-" ~ d.key, label="Why " ~ d.name) }}{% endif %}{% endcall %}
+    {% call el("p", "hint") %}{{ d.changes }}{% endcall %}
+    {% if d.can_range %}<div class="dir-range" data-dir-range{% if d.pick != "range" %} hidden{% endif %}><span>Between</span><input class="input sm num" form="dir-all" inputmode="decimal" name="low_{{ d.id }}" value="{{ d.low }}" aria-label="{{ d.name }}, from"><span>and</span><input class="input sm num" form="dir-all" inputmode="decimal" name="high_{{ d.id }}" value="{{ d.high }}" aria-label="{{ d.name }}, to"><span>{{ d.unit }}</span>{% if d.times %}<input type="hidden" form="dir-all" name="times_{{ d.id }}" value="1">{% endif %}</div>{% endif %}
+  {% endcall %}
+  {% call el("td", "wrap") %}{{ d.from }}{% endcall %}
+  <td>{{ confidence_pill(d.confidence) }}</td>
+  <td>{% call el("div", layout="flex items-center gap-6 justify-end") %}
+    {{ select("way_" ~ d.id, d.choices, selected=d.pick, small=True, id="dir-" ~ d.key, attrs='form="dir-all" data-dir-way aria-label="Good when for ' ~ d.name ~ '"') }}
+    <button class="btn sm soft" type="submit" form="dir-all" formaction="/ontology/directions/{{ d.id }}/accept">Accept</button>
+  {% endcall %}</td>
+</tr>
+{%- endmacro %}
+
+{% macro proposals_card(proposals, csrf_token, lead="", directions=(), note=None, accept_n=0, review_n=0) -%}
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button, link %}
 {% from "components/blocks.html" import toast %}
 {% from "components/forms.html" import action_form %}
 {% from "components/home.html" import confidence_pill %}
   {% call el("section", "card lines", attrs={"aria-label": "Proposals", "id": "proposals"}) %}
-    {% call el("div", "section-head") %}{% call el("p", "card-title") %}Proposals for the Business Model{% endcall %}{% call el("p", "hint") %}Accepted items apply from tonight’s run{% endcall %}{% endcall %}
-    {% if lead %}{% call el("p", "lede", attrs={"data-size-lead": true}) %}{{ lead[0] }}<b>{{ lead[1] }}</b>{{ lead[2] }}{% endcall %}{% endif %}
+    {# 0.40.1 (owner, 26 Nov 2026): one header row under the tabs, its left edge on the table's
+       first-column text: the size sentence, the directions' quiet line under it; on the right
+       Accept all suggestions (every row with a plain Accept, one version, Undo in the toast).
+       On a phone it stacks, the button full width. The rows' fields belong to #dir-all. #}
+    <form id="dir-all" data-inplace method="post" action="/ontology/review/accept-all"><input type="hidden" name="csrf" value="{{ csrf_token }}"></form>
+    {% if lead or note or accept_n > 1 %}<div class="review-head" data-review-head>
+      <div class="review-head-text">{% if lead %}<p class="lede" data-size-lead>{{ lead[0] }}<b>{{ lead[1] }}</b>{{ lead[2] }}</p>{% endif %}{% if note %}<p class="hint" data-directions-note>{{ note }}</p>{% endif %}</div>
+      {# 0.47.2: "all" only when every row waiting in To review can be accepted here; else its share #}
+      {% if accept_n > 1 %}{{ button(("Accept all " ~ accept_n ~ " suggestions") if accept_n >= review_n else ("Accept " ~ accept_n ~ " of " ~ review_n), "primary", size="sm", type="submit", attrs={"form": "dir-all", "data-accept-all": true}) }}{% endif %}
+    </div>{% endif %}
     {% call el("div", "table-wrap") %}{% call el("table", "table flush stack") %}<thead><tr><th>Kind</th><th>Proposal</th><th>From</th><th>Confidence</th><th></th></tr></thead><tbody data-rows>
-    {% for p in proposals %}{% if p.decided %}{% call el("tr", "is-decided", attrs={"data-row": p.id}) %}
+    {% set firsts = proposals | rejectattr("size", "equalto", "source") | list %}
+    {% set lasts = proposals | selectattr("size", "equalto", "source") | list %}
+    {% for p in firsts[:1] + ["directions"] + firsts[1:] + lasts %}{% if p == "directions" %}{% for d in directions %}{{ direction_row(d) }}{% endfor %}{% elif p.decided %}{% call el("tr", "is-decided", attrs={"data-row": p.id}) %}
       {% call el("td", attrs={"colspan": "5"}) %}{% call toast(p.decided, sub=p.text) %}{% call action_form("/home/proposals/" ~ p.id ~ "/undo?back=ontology", csrf_token) %}{{ button("Undo", type="submit") }}{% endcall %}{% endcall %}{% endcall %}
     {% endcall %}{% else %}<tr data-row="{{ p.id }}">
-      <td>{% call el("span", "chip soft") %}{{ p.kind }}{% endcall %}</td>
+      <td>{% call el("span", "kind-caps") %}{{ p.kind }}{% endcall %}</td>
       {% call el("td", "wrap") %}{% call el("p", "strong") %}{{ p.text }}{% endcall %}{% if p.line %}{% call el("p", "hint") %}{{ size_line(p) }}{% endcall %}{% endif %}{% endcall %}
       {% call el("td", "wrap") %}{{ p.from }}{% endcall %}
       <td>{% if p.size != "source" %}{{ confidence_pill(p.confidence) }}{% endif %}</td>
@@ -193,6 +231,9 @@
         {% if p.size == "source" %}{{ button("Connect a source", size="sm", href="/sources") }}
         {% elif p.size == "table" %}{{ button("Set it up", kind="soft", size="sm", href="/ontology?panel=othor&subject=ontology:add&say=" ~ (p.say | urlencode), attrs={"data-panel": true}) }}
         {% call action_form("/home/proposals/" ~ p.id ~ "/decline?back=ontology", csrf_token) %}{{ button("Not now", kind="quiet", size="sm", type="submit") }}{% endcall %}
+        {% elif p.kind_key == "member_change" %}{# 0.49, board e: a member's suggestion, applied on its own #}
+        {% call action_form("/home/proposals/" ~ p.id ~ "/accept?back=ontology", csrf_token) %}{{ button("Apply", kind="soft", size="sm", type="submit") }}{% endcall %}
+        {% call action_form("/home/proposals/" ~ p.id ~ "/decline?back=ontology", csrf_token) %}{{ button("Not now", size="sm", type="submit") }}{% endcall %}
         {% else %}
         {% call action_form("/home/proposals/" ~ p.id ~ "/accept?back=ontology", csrf_token) %}{{ button("Accept", kind="soft", size="sm", type="submit") }}{% endcall %}
         {{ button("Suggest edits", size="sm", href="/ontology?panel=othor&subject=proposal:" ~ p.id, attrs={"data-panel": true}) }}
@@ -201,4 +242,42 @@
     </tr>{% endif %}{% endfor %}
     </tbody>{% endcall %}{% endcall %}
   {% endcall %}
+{%- endmacro %}
+
+
+{# Good direction (0.40) · the number panel's Good when: one select, and for a range its two ends;
+   a pick saves in place (a range when both ends are in); the explanation behind the (i) #}
+{% macro direction_field(m, csrf) -%}
+{% from "components/forms.html" import select %}
+{% from "components/buttons.html" import info %}
+{% set d = m.direction %}
+<form class="dir-form" data-inplace data-dir-form method="post" action="/ontology/metric/{{ m.key }}/direction">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="flex items-center gap-8">{{ select("good_when", d.choices, d.way, small=True, attrs='data-dir-way aria-label="Good when"', id="good-" ~ m.key) }}{{ info(text=d.info, id="good-info-" ~ m.key, label="About good when") }}</div>
+  {% if d.can_range %}<div class="dir-range" data-dir-range{% if d.way != "range" %} hidden{% endif %}><span>Best between</span><input class="input sm num" inputmode="decimal" name="low" value="{{ d.low }}" aria-label="{{ m.name }}, from" data-dir-end><span>and</span><input class="input sm num" inputmode="decimal" name="high" value="{{ d.high }}" aria-label="{{ m.name }}, to" data-dir-end><span>{{ d.unit }}</span>{% if d.times %}<input type="hidden" name="times" value="1">{% endif %}</div>{% endif %}
+  <noscript><button class="btn sm" type="submit">Save</button></noscript>
+</form>
+{%- endmacro %}
+
+{# Good direction (0.40) · the Numbers tab's Good when cell #}
+{% macro direction_cell(g) -%}
+{% if g %}<span class="dir-way{{ ' waiting' if g.mark in ('waiting', 'none') else '' }}"><span class="mark {{ g.mark }}" aria-hidden="true">{{ {"up": "↑", "down": "↓", "range": "↔", "watch": "•", "waiting": "?", "none": "–"}[g.mark] }}</span>{{ g.text }}</span>{% endif %}
+{%- endmacro %}
+
+
+{# 0.42 (owner, 27 Nov 2026): the page header's version chip ("v2 · 27 Nov"), by its id, so any
+   in-place action that makes a new Business Model version brings it along: othor.js swaps every
+   [data-follow] element from the page an in-place form lands on, and an htmx partial (the floor)
+   sends it out of band (`oob`). #}
+{% macro version_chip(version, changed=None, oob=False) -%}
+{%- from "components/ui.html" import el -%}
+{% if version %}{% call el("span", "chip soft", attrs={"id": "bm-version", "data-follow": true, "hx-swap-oob": "outerHTML" if oob else None}) %}v{{ version }}{% if changed %} · {{ fmt.day_month(changed) }}{% endif %}{% endcall %}{% endif %}
+{%- endmacro %}
+
+{# Members 2.0 (0.49): the Business Model a member reads, their numbers only. rows: {name, text, area,
+   splits: ["Region · North only", …]}. Read only; a change is suggested in their chat. #}
+{% macro member_numbers(rows) -%}
+<ul class="mnum-list" aria-label="Your numbers">
+{%- for r in rows %}<li class="mnum-row"><div class="mnum-main"><p class="mnum-name">{{ r.name }}</p>{% if r.text %}<p class="mnum-text">{{ r.text }}</p>{% endif %}</div><div class="mnum-chips">{% if r.area %}<span class="chip soft">{{ r.area }}</span>{% endif %}{% for x in r.splits %}<span class="chip">{{ x }}</span>{% endfor %}</div></li>{% endfor %}
+</ul>
 {%- endmacro %}

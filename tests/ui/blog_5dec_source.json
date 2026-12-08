@@ -1,0 +1,599 @@
+{
+ "company": "Indigo Thread Co.",
+ "brief": "Leadership",
+ "date": "2026-11-27",
+ "run_number": 3,
+ "body": {
+  "actions": [
+   {
+    "by": "By 31 Mar",
+    "fingerprints": [],
+    "key": "goal:fy27_net_revenue",
+    "kind": "goal",
+    "metric": "net_revenue",
+    "money": "₹3.3 Cr",
+    "money_note": "short of the goal",
+    "status": "Off track",
+    "text": "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.7 Cr against the ₹60 Cr goal.",
+    "who": null,
+    "why": [
+     {
+      "goal": "fy27_net_revenue",
+      "title": "Net revenue FY27 · ₹60 Cr target · tracking ₹56.7 Cr (80% band ₹54.1–59.2 Cr) · 5% likely"
+     }
+    ]
+   },
+   {
+    "by": null,
+    "detector": "missing_records",
+    "fingerprints": [
+     "317748fe74417267983c0570"
+    ],
+    "key": "finding:317748fe74417267983c0570",
+    "kind": "finding",
+    "metric": "invoiced_value",
+    "money": "₹4.43 Cr",
+    "money_note": null,
+    "status": "Worse",
+    "text": "Have someone call the 17 customers still marked active who haven’t invoiced in 90+ days.",
+    "watch": {
+     "breakdown_value": null,
+     "can": true,
+     "entities": [
+      "Anvika Knit Works",
+      "Charu Knit Fab",
+      "Devana Apparels",
+      "Hamvi Garments",
+      "Inara Creations",
+      "Kavira Knitwear",
+      "Korana Clothing",
+      "Kurlan Weave",
+      "Maravi Linens",
+      "Navika Fashions",
+      "Nilavi Exports",
+      "Sanvi Weaves",
+      "Shree Varada Textiles",
+      "Tarini Garments",
+      "Tidewell Garments",
+      "Vaivra Textiles",
+      "Vihana Textiles"
+     ]
+    },
+    "who": {
+     "name": "Priya Menon",
+     "role": "Head of Sales"
+    },
+    "why": [
+     {
+      "fingerprint": "317748fe74417267983c0570",
+      "title": "17 customers still marked active haven’t invoiced in 90+ days"
+     }
+    ]
+   },
+   {
+    "by": "Next 60 days of revenue",
+    "detector": "concentration",
+    "fingerprints": [
+     "226703f10328b0ed3ec3e09f",
+     "d25c7394616f11c4ad91460b",
+     "77ac4f46054868149bf8cfde"
+    ],
+    "key": "finding:226703f10328b0ed3ec3e09f",
+    "kind": "finding",
+    "metric": "order_book",
+    "money": "₹1.75 Cr",
+    "money_note": null,
+    "status": "Worse",
+    "text": "Win orders beyond your biggest customers: four customers now hold 62% of the order book.",
+    "watch": {
+     "breakdown_value": null,
+     "can": false,
+     "entities": [
+      "Merai Apparels",
+      "Ravira Exports",
+      "Skarfab",
+      "Tessora EU"
+     ]
+    },
+    "who": {
+     "name": "Priya Menon",
+     "role": "Head of Sales"
+    },
+    "why": [
+     {
+      "fingerprint": "226703f10328b0ed3ec3e09f",
+      "title": "Four customers now hold 62% of the order book"
+     },
+     {
+      "fingerprint": "d25c7394616f11c4ad91460b",
+      "title": "Ravira Exports stopped invoicing on 9 Oct"
+     },
+     {
+      "fingerprint": "77ac4f46054868149bf8cfde",
+      "title": "Tessora EU stopped invoicing on 8 Oct"
+     }
+    ]
+   }
+  ],
+  "ahead": [
+   {
+    "metric": "net_revenue",
+    "card": {
+     "at": {
+      "expected": "56.6565",
+      "high": "59.2305",
+      "low": "54.0826",
+      "target": "60.0000"
+     },
+     "expected": "₹56.7 Cr",
+     "high": "₹59.2 Cr",
+     "label": "Net revenue · FY27",
+     "low": "₹54.1 Cr",
+     "target": "₹60 Cr",
+     "tone": "negative",
+     "verdict": "95% likely to miss the ₹60 Cr goal"
+    },
+    "says": "₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value"
+   }
+  ],
+  "ahead_note": "Known ahead for the whole business: Skarfab paused orders until 1 Dec (EU audit) (its effect not yet measured).",
+  "ask": {
+   "role": "Head of Sales",
+   "text": "Who owns an account that hasn’t cancelled but has stopped buying?",
+   "to": "Priya Menon"
+  },
+  "brief": {
+   "name": "Leadership",
+   "version": 1
+  },
+  "checks": {
+   "ask": [],
+   "title": [
+    "label"
+   ]
+  },
+  "date": "2026-11-27",
+  "format": 1,
+  "goals": [
+   {
+    "key": "dso_under_45",
+    "on_track": false,
+    "text": "DSO · 45 d target by 31 Mar · tracking 43 d (80% band 33–53 d) · 60% likely",
+    "tone": "risk"
+   },
+   {
+    "key": "fy27_net_revenue",
+    "on_track": false,
+    "text": "Net revenue FY27 · ₹60 Cr target · tracking ₹56.7 Cr (80% band ₹54.1–59.2 Cr) · 5% likely",
+    "tone": "off"
+   }
+  ],
+  "items": [
+   {
+    "change": "Worse",
+    "chart": null,
+    "confidence": null,
+    "consequence": {
+     "date": null,
+     "text": "₹4.43 Cr a year outside view"
+    },
+    "detector": "missing_records",
+    "fingerprint": "317748fe74417267983c0570",
+    "label": "Missing records",
+    "line": "Together ₹4.43 Cr over the last 12 months.",
+    "link": "calc",
+    "metric": "invoiced_value",
+    "money": "₹4.43 Cr",
+    "rank": 1,
+    "rows": {
+     "headers": [
+      "Account",
+      "Last invoice",
+      "Last 12 m"
+     ],
+     "more": 14,
+     "note": "No chart by design: these accounts produce no rows.",
+     "noun": "accounts",
+     "rows": [
+      [
+       "Shree Varada Textiles",
+       "12 Jul",
+       "₹55.3 L"
+      ],
+      [
+       "Hamvi Garments",
+       "19 Aug",
+       "₹48.7 L"
+      ],
+      [
+       "Kurlan Weave",
+       "19 Aug",
+       "₹48.5 L"
+      ]
+     ],
+     "total": 17
+    },
+    "score": "13284824.55",
+    "since": "2026-11-27",
+    "stale": false,
+    "state": "measured",
+    "title": "17 customers still marked active haven’t invoiced in 90+ days"
+   },
+   {
+    "change": "Worse",
+    "chart": "{\"alt_text\":\"Top 4 customers' share of the order book: 62% today, 42% in May.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"Today\",\"label\":\"Top 4 · 62%\",\"role\":\"neutral\",\"total\":false,\"value\":\"0.620000\"},{\"key\":\"May\",\"label\":\"42%\",\"role\":\"muted\",\"total\":false,\"value\":\"0.415001\"}],\"explore\":{},\"id\":\"finding:226703f10328b0ed3ec3e09f\",\"kind\":\"bars_share\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"226703f10328b0ed3ec3e09f\",\"metric_id\":\"order_book\"},\"series\":[],\"spec_version\":1,\"title\":\"Top 4 customers' share of the order book\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"percent\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "confidence": "medium",
+    "consequence": {
+     "date": "2027-01-26",
+     "text": "Next 60 days of revenue"
+    },
+    "detector": "concentration",
+    "fingerprint": "226703f10328b0ed3ec3e09f",
+    "label": "Concentration",
+    "line": "Up from 42% in May: Merai Apparels, Skarfab, Tessora EU, Ravira Exports.",
+    "link": "calc",
+    "metric": "order_book",
+    "money": "₹1.75 Cr",
+    "rank": 2,
+    "rows": null,
+    "score": "7340041.86",
+    "since": "2026-11-27",
+    "stale": false,
+    "state": "assessed",
+    "title": "Four customers now hold 62% of the order book"
+   },
+   {
+    "change": "Worse",
+    "chart": "{\"alt_text\":\"Ravira Exports, weekly invoices from 3 Aug: none since 9 Oct, 48 days.\",\"annotations\":[{\"at\":null,\"from\":\"2026-10-12\",\"label\":\"no invoices\",\"role\":null,\"style\":\"dashed\",\"to\":\"2026-11-26\",\"type\":\"region\",\"value\":null}],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"finding:d25c7394616f11c4ad91460b\",\"kind\":\"gap_block\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-11-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"d25c7394616f11c4ad91460b\",\"metric_id\":\"invoiced_value\"},\"series\":[{\"emphasis\":false,\"id\":\"inv\",\"name\":\"Invoices\",\"points\":[[\"2026-08-03\",\"1131123.090000\"],[\"2026-08-10\",\"1188783.830000\"],[\"2026-08-17\",\"1545061.780000\"],[\"2026-08-24\",\"2633541.500000\"],[\"2026-08-31\",\"1037155.360000\"],[\"2026-09-07\",\"1197887.040000\"],[\"2026-09-14\",\"951712.000000\"],[\"2026-09-21\",\"1363558.890000\"],[\"2026-09-28\",\"814968.310000\"],[\"2026-10-05\",\"1300876.090000\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Ravira Exports · invoices, weekly\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "confidence": null,
+    "consequence": {
+     "date": null,
+     "text": "Needs deal activity or a call"
+    },
+    "detector": "missing_records",
+    "fingerprint": "d25c7394616f11c4ad91460b",
+    "label": "Missing records",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "link": "reasons",
+    "metric": "invoiced_value",
+    "money": "₹73.2 L",
+    "rank": 3,
+    "rows": null,
+    "score": "1755852.69",
+    "since": "2026-11-27",
+    "stale": false,
+    "state": "not_determinable",
+    "title": "Ravira Exports stopped invoicing on 9 Oct"
+   },
+   {
+    "change": "New",
+    "chart": "{\"alt_text\":\"Tessora EU, weekly invoices from 3 Aug: none since 8 Oct, 49 days.\",\"annotations\":[{\"at\":null,\"from\":\"2026-10-12\",\"label\":\"no invoices\",\"role\":null,\"style\":\"dashed\",\"to\":\"2026-11-26\",\"type\":\"region\",\"value\":null}],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"finding:77ac4f46054868149bf8cfde\",\"kind\":\"gap_block\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-11-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"77ac4f46054868149bf8cfde\",\"metric_id\":\"invoiced_value\"},\"series\":[{\"emphasis\":false,\"id\":\"inv\",\"name\":\"Invoices\",\"points\":[[\"2026-08-03\",\"1513136.970000\"],[\"2026-08-10\",\"0.000000\"],[\"2026-08-17\",\"1588952.410000\"],[\"2026-08-24\",\"0.000000\"],[\"2026-08-31\",\"1433478.120000\"],[\"2026-09-07\",\"1395101.990000\"],[\"2026-09-14\",\"0.000000\"],[\"2026-09-21\",\"3041255.090000\"],[\"2026-09-28\",\"0.000000\"],[\"2026-10-05\",\"1127046.450000\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Tessora EU · invoices, weekly\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "confidence": null,
+    "consequence": {
+     "date": null,
+     "text": "Needs deal activity or a call"
+    },
+    "detector": "missing_records",
+    "fingerprint": "77ac4f46054868149bf8cfde",
+    "label": "Missing records",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "link": "reasons",
+    "metric": "invoiced_value",
+    "money": "₹47.3 L",
+    "rank": 4,
+    "rows": null,
+    "score": "1134897.38",
+    "since": "2026-11-27",
+    "stale": false,
+    "state": "not_determinable",
+    "title": "Tessora EU stopped invoicing on 8 Oct"
+   }
+  ],
+  "line": "",
+  "more_in_sweep": 2,
+  "prose": {
+   "source": "template"
+  },
+  "question": "Are we on track for ₹60 Cr this year, and where do I need to step in?",
+  "quiet": false,
+  "since": {
+   "better": 0,
+   "new": 1,
+   "open": 2,
+   "resolved": 3,
+   "worse": 3
+  },
+  "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct. Tessora EU stopped invoicing on 8 Oct.",
+  "stale": [],
+  "still_open": [
+   {
+    "days": 26,
+    "fingerprint": "2b7b32c5f8a79322b25382aa",
+    "title": "South fell ₹1.4 Cr; West’s rise hid it"
+   }
+  ],
+  "tests": 283,
+  "tiles": [
+   {
+    "chart": "{\"alt_text\":\"Net revenue, last 12 months to Oct: ₹4.62 Cr.\",\"annotations\":[],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"tile:net_revenue:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"net_revenue\"},\"series\":[{\"emphasis\":false,\"id\":\"net_revenue\",\"name\":\"Net revenue\",\"points\":[[\"2025-11-01\",\"4.532500\"],[\"2025-12-01\",\"4.717500\"],[\"2026-01-01\",\"4.486250\"],[\"2026-02-01\",\"4.532500\"],[\"2026-03-01\",\"5.226250\"],[\"2026-04-01\",\"4.656000\"],[\"2026-05-01\",\"4.752000\"],[\"2026-06-01\",\"4.896000\"],[\"2026-07-01\",\"4.752000\"],[\"2026-08-01\",\"4.464000\"],[\"2026-09-01\",\"4.810000\"],[\"2026-10-01\",\"4.619824\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Net revenue · monthly\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "comparison": {
+     "kind": "period",
+     "text": "−4% vs Sep"
+    },
+    "grain": "month",
+    "label": "Net revenue · Oct",
+    "metric": "net_revenue",
+    "period": "2026-10-01",
+    "raw": "46198243.180000",
+    "role": "neutral",
+    "stale": null,
+    "value": "₹4.62 Cr"
+   },
+   {
+    "chart": "{\"alt_text\":\"DSO, last 12 months to Oct: 46 d.\",\"annotations\":[],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"tile:dso:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"dso\"},\"series\":[{\"emphasis\":false,\"id\":\"dso\",\"name\":\"DSO\",\"points\":[[\"2025-11-01\",\"42.544085\"],[\"2025-12-01\",\"38.472321\"],[\"2026-01-01\",\"43.768359\"],[\"2026-02-01\",\"42.135563\"],[\"2026-03-01\",\"40.940405\"],[\"2026-04-01\",\"46.170205\"],[\"2026-05-01\",\"44.583937\"],[\"2026-06-01\",\"42.941340\"],[\"2026-07-01\",\"43.246242\"],[\"2026-08-01\",\"50.079093\"],[\"2026-09-01\",\"39.094726\"],[\"2026-10-01\",\"45.747824\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"DSO · monthly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"days\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "comparison": {
+     "kind": "goal",
+     "text": "target 45 · vs target"
+    },
+    "grain": "month",
+    "label": "DSO · Oct",
+    "metric": "dso",
+    "period": "2026-10-01",
+    "raw": "45.747824",
+    "role": "neutral",
+    "stale": null,
+    "value": "46 d"
+   },
+   {
+    "chart": "{\"alt_text\":\"Gross margin per metre, last 12 weeks to week of 2 Nov: ₹205.\",\"annotations\":[],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"tile:gross_margin_per_metre:week:2026-11-02\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-17\",\"grain\":\"week\",\"to\":\"2026-11-02\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"gross_margin_per_metre\"},\"series\":[{\"emphasis\":false,\"id\":\"gross_margin_per_metre\",\"name\":\"Gross margin per metre\",\"points\":[[\"2026-08-17\",\"42.235899\"],[\"2026-08-24\",\"38.709124\"],[\"2026-08-31\",\"47.664007\"],[\"2026-09-07\",\"41.930819\"],[\"2026-09-14\",\"40.846406\"],[\"2026-09-21\",\"41.391285\"],[\"2026-09-28\",\"52.516212\"],[\"2026-10-05\",\"54.195126\"],[\"2026-10-12\",\"53.751665\"],[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"45.172676\"],[\"2026-11-02\",\"205.125464\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Gross margin per metre · weekly\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "comparison": {
+     "kind": "period",
+     "text": "+354% vs week of 26 Oct"
+    },
+    "grain": "week",
+    "label": "Gross margin per metre · week of 2 Nov",
+    "metric": "gross_margin_per_metre",
+    "period": "2026-11-02",
+    "raw": "205.125464",
+    "role": "neutral",
+    "stale": null,
+    "value": "₹205"
+   },
+   {
+    "chart": "{\"alt_text\":\"Metres dispatched, last 12 weeks to week of 2 Nov: 22,026 m.\",\"annotations\":[],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"tile:metres_dispatched:week:2026-11-02\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-17\",\"grain\":\"week\",\"to\":\"2026-11-02\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"metres_dispatched\"},\"series\":[{\"emphasis\":false,\"id\":\"metres_dispatched\",\"name\":\"Metres dispatched\",\"points\":[[\"2026-08-17\",\"88692.319440\"],[\"2026-08-24\",\"162250.351840\"],[\"2026-08-31\",\"83071.379520\"],[\"2026-09-07\",\"113870.656480\"],[\"2026-09-14\",\"92079.173520\"],[\"2026-09-21\",\"115596.879920\"],[\"2026-09-28\",\"98271.300080\"],[\"2026-10-05\",\"87185.029280\"],[\"2026-10-12\",\"36734.609440\"],[\"2026-10-19\",\"175435.604400\"],[\"2026-10-26\",\"85506.395920\"],[\"2026-11-02\",\"22025.573040\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Metres dispatched · weekly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"metres\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "comparison": {
+     "kind": "period",
+     "text": "−74% vs week of 26 Oct"
+    },
+    "grain": "week",
+    "label": "Metres dispatched · week of 2 Nov",
+    "metric": "metres_dispatched",
+    "period": "2026-11-02",
+    "raw": "22025.573040",
+    "role": "neutral",
+    "stale": null,
+    "value": "22,026 m"
+   },
+   {
+    "chart": "{\"alt_text\":\"Receivables over 60 days, last 12 days to 26 Nov: ₹98.9 L.\",\"annotations\":[],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"tile:receivables_over_60:day:2026-11-26\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-23\",\"grain\":\"day\",\"to\":\"2026-11-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"receivables_over_60\"},\"series\":[{\"emphasis\":false,\"id\":\"receivables_over_60\",\"name\":\"Receivables over 60 days\",\"points\":[[\"2026-08-23\",\"0.843067\"],[\"2026-08-30\",\"0.860994\"],[\"2026-09-06\",\"0.941518\"],[\"2026-09-13\",\"0.908622\"],[\"2026-09-20\",\"0.947445\"],[\"2026-09-27\",\"0.934171\"],[\"2026-10-04\",\"1.023793\"],[\"2026-10-11\",\"0.959937\"],[\"2026-10-18\",\"0.980790\"],[\"2026-10-25\",\"0.763830\"],[\"2026-10-31\",\"0.797761\"],[\"2026-11-26\",\"0.988516\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Receivables over 60 days · daily\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+    "comparison": {
+     "kind": "period",
+     "text": "+24% vs 31 Oct"
+    },
+    "grain": "day",
+    "label": "Receivables over 60 days",
+    "metric": "receivables_over_60",
+    "period": "2026-11-26",
+    "raw": "9885159.850000",
+    "role": "neutral",
+    "stale": null,
+    "value": "₹98.9 L"
+   }
+  ],
+  "time": "06:00",
+  "title": "17 customers still marked active haven’t invoiced in 90+ days.",
+  "watching": [],
+  "week": {
+   "counts": {
+    "fixed": 3,
+    "in_items": 4,
+    "open": 5,
+    "reported": 1
+   },
+   "fixed": [
+    {
+     "date": "2026-11-27",
+     "fingerprint": "cf2a8b3571166a3f5e47b10a",
+     "how": "Back to normal on 27 Nov",
+     "title": "Receivables over 60 days stepped up in the week of 10 Aug"
+    },
+    {
+     "date": "2026-11-27",
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "how": "Back to normal on 27 Nov",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep"
+    },
+    {
+     "date": "2026-11-27",
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "how": "Back to normal on 27 Nov",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+    }
+   ],
+   "from": "2026-11-21",
+   "line": "Last 7 days: 1 reported · 3 fixed · 5 still open (4 in today’s items) · longest open: Ravira Exports stopped invoicing on 9 Oct, day 27",
+   "longest": {
+    "days": 27,
+    "fingerprint": "d25c7394616f11c4ad91460b",
+    "title": "Ravira Exports stopped invoicing on 9 Oct"
+   },
+   "open": [
+    {
+     "days": 27,
+     "fingerprint": "2b7b32c5f8a79322b25382aa",
+     "title": "South fell ₹1.4 Cr; West’s rise hid it",
+     "trend": "about the same"
+    }
+   ],
+   "suggest": {
+    "action": "snooze",
+    "fingerprint": "2b7b32c5f8a79322b25382aa",
+    "text": "Open 27 days, unchanged for 26: South fell ₹1.4 Cr; West’s rise hid it. Set it aside for a week?"
+   },
+   "word": "last week"
+  }
+ },
+ "prose": {
+  "source": "model",
+  "template": {
+   "title": "17 customers still marked active haven’t invoiced in 90+ days.",
+   "line": "",
+   "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct. Tessora EU stopped invoicing on 8 Oct."
+  },
+  "model": {
+   "title": "The year is tracking short of ₹60 Cr, and 17 customers still marked active haven’t invoiced in 90+ days.",
+   "line": "At today’s pace the year ends at ₹56.7 Cr against the ₹60 Cr goal.",
+   "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct, and Tessora EU on 8 Oct.",
+   "actions": [
+    "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace the year ends at ₹56.7 Cr against the ₹60 Cr goal.",
+    "Call the 17 customers still marked active who haven’t invoiced in 90+ days, and find out where each one stands.",
+    "Win orders beyond your biggest customers: four customers now hold 62% of the order book."
+   ]
+  },
+  "prompt": "brief_rewrite@v3",
+  "guard": "passed",
+  "actions_guard": "passed"
+ },
+ "call": {
+  "provider": "anthropic",
+  "model_id": "claude-opus-5-5",
+  "prompt": "brief_rewrite@v3",
+  "guard": "passed",
+  "input": {
+   "inputs": {
+    "question": "Are we on track for {n1} this year, and where do I need to step in?",
+    "title": "{n2} customers still marked active haven’t invoiced in {n3} days.",
+    "line": "",
+    "situation": "Four customers now hold {n4} of the order book. Ravira Exports stopped invoicing on {n5}. Tessora EU stopped invoicing on {n6}.",
+    "items": [
+     {
+      "title": "{n2} customers still marked active haven’t invoiced in {n3} days",
+      "consequence": "{n7} a year outside view"
+     },
+     {
+      "title": "Four customers now hold {n4} of the order book",
+      "consequence": "Next {n8} days of revenue"
+     },
+     {
+      "title": "Ravira Exports stopped invoicing on {n5}",
+      "consequence": "Needs deal activity or a call"
+     },
+     {
+      "title": "Tessora EU stopped invoicing on {n6}",
+      "consequence": "Needs deal activity or a call"
+     }
+    ],
+    "actions": [
+     "Find {n9} more net revenue by {n10}: at today’s pace it ends at {n11} against the {n1} goal.",
+     "Have someone call the {n2} customers still marked active who haven’t invoiced in {n3} days.",
+     "Win orders beyond your biggest customers: four customers now hold {n4} of the order book."
+    ],
+    "slots": {
+     "{n1}": "₹60 Cr",
+     "{n2}": "17",
+     "{n3}": "90+",
+     "{n4}": "62%",
+     "{n5}": "9 Oct",
+     "{n6}": "8 Oct",
+     "{n7}": "₹4.43 Cr",
+     "{n8}": "60",
+     "{n9}": "₹3.3 Cr",
+     "{n10}": "31 Mar",
+     "{n11}": "₹56.7 Cr"
+    }
+   },
+   "files": [],
+   "turns": 0
+  },
+  "output": "{\"title\": \"The year is tracking short of {n1}, and {n2} customers still marked active haven’t invoiced in {n3} days.\", \"line\": \"At today’s pace the year ends at {n11} against the {n1} goal.\", \"situation\": \"Four customers now hold {n4} of the order book. Ravira Exports stopped invoicing on {n5}, and Tessora EU on {n6}.\", \"actions\": [\"Find {n9} more net revenue by {n10}: at today’s pace the year ends at {n11} against the {n1} goal.\", \"Call the {n2} customers still marked active who haven’t invoiced in {n3} days, and find out where each one stands.\", \"Win orders beyond your biggest customers: four customers now hold {n4} of the order book.\"]}",
+  "tokens_in": 1384,
+  "tokens_out": 892
+ },
+ "findings": [
+  {
+   "fingerprint": "226703f10328b0ed3ec3e09f",
+   "detector": "concentration",
+   "metric": "order_book",
+   "money": "17476290.15",
+   "change": "Worse",
+   "entities": [
+    "Merai Apparels",
+    "Ravira Exports",
+    "Skarfab",
+    "Tessora EU"
+   ],
+   "share": null,
+   "shares": [
+    {
+     "key": "Today",
+     "value": "0.620000"
+    },
+    {
+     "key": "May",
+     "value": "0.415001"
+    }
+   ]
+  },
+  {
+   "fingerprint": "317748fe74417267983c0570",
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "money": "44282748.51",
+   "change": "Worse",
+   "entities": [
+    "Anvika Knit Works",
+    "Charu Knit Fab",
+    "Devana Apparels",
+    "Hamvi Garments",
+    "Inara Creations",
+    "Kavira Knitwear",
+    "Korana Clothing",
+    "Kurlan Weave",
+    "Maravi Linens",
+    "Navika Fashions",
+    "Nilavi Exports",
+    "Sanvi Weaves",
+    "Shree Varada Textiles",
+    "Tarini Garments",
+    "Tidewell Garments",
+    "Vaivra Textiles",
+    "Vihana Textiles"
+   ],
+   "share": null
+  },
+  {
+   "fingerprint": "77ac4f46054868149bf8cfde",
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "money": "4728739.10",
+   "change": "New",
+   "entities": [
+    "Tessora EU"
+   ],
+   "share": null,
+   "alt": "Tessora EU, weekly invoices from 3 Aug: none since 8 Oct, 49 days."
+  },
+  {
+   "fingerprint": "d25c7394616f11c4ad91460b",
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "money": "7316052.86",
+   "change": "Worse",
+   "entities": [
+    "Ravira Exports"
+   ],
+   "share": null,
+   "alt": "Ravira Exports, weekly invoices from 3 Aug: none since 9 Oct, 48 days."
+  }
+ ]
+}

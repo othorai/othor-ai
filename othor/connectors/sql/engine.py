@@ -14,13 +14,17 @@ from typing import Any, Literal
 
 import sqlalchemy as sa
 
-from othor.connectors.sql import hostguard
+from othor.connectors.sql import databases, hostguard
 
-Dialect = Literal["postgresql", "mysql"]
+# postgresql · mysql, and C1's (1 Dec 2026) mssql · oracle · snowflake · bigquery · redshift ·
+# clickhouse (othor.connectors.sql.databases)
+Dialect = str
 SslMode = Literal["require", "verify-ca", "disable"]
 STATEMENT_TIMEOUT_S = 120
 CONNECT_TIMEOUT_S = 10
-DEFAULT_PORT = {"postgresql": 5432, "mysql": 3306}
+DEFAULT_PORT = {"postgresql": 5432, "mysql": 3306, **databases.DEFAULT_PORT}
+# the non-secret fields a C1 database adds to host, port, database and user
+OPTIONS = ("account", "warehouse", "role", "location")
 
 
 @dataclass(frozen=True)
@@ -36,9 +40,16 @@ class SqlCreds:
     schemas: tuple[str, ...] = ()
     # whose source (the source-host guard, 17 Nov 2026); never shown or stored with the config
     company_id: uuid.UUID | None = field(default=None, repr=False, compare=False)
+    # C1: Snowflake's account, warehouse and role; BigQuery's location (OPTIONS)
+    options: tuple[tuple[str, str], ...] = ()
+    # C1: a secret beside the password: Snowflake's private key (PEM), BigQuery's JSON key
+    key: str = field(default="", repr=False, compare=False)
+
+    def opt(self, name: str) -> str:
+        return dict(self.options).get(name, "")
 
     def public(self) -> dict[str, Any]:
-        """Everything except the password: safe to store as source config and show."""
+        """Everything except the password and key: safe to store as source config and show."""
         return {
             "dialect": self.dialect,
             "host": self.host,
@@ -47,13 +58,15 @@ class SqlCreds:
             "user": self.user,
             "ssl": self.ssl,
             "schemas": list(self.schemas),
+            **dict(self.options),
         }
 
     @property
     def scan_schemas(self) -> tuple[str, ...]:
         """The schemas named in the config. Empty for Postgres means "every schema the role can
         see", resolved on a connection by `othor.connectors.sql.scan.schemas_to_read`."""
-        if self.dialect == "mysql":
+        db = databases.get(self.dialect)
+        if self.dialect == "mysql" or (db is not None and db.one_database):
             return (self.database,)
         return self.schemas
 
@@ -86,6 +99,12 @@ def _connect_args(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> dict[str
 
 def make_engine(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> sa.Engine:
     """A read-only engine; `timeout_s` bounds every statement (6a3's preview: 20 s, M10b)."""
+    db = databases.get(c.dialect)
+    if db is not None:  # C1: SQL Server, Oracle, Snowflake, BigQuery, Redshift, ClickHouse
+        eng = db.engine(c, timeout_s)
+        if hostguard.applies(c.company_id):
+            db.guard(eng, c)
+        return eng
     driver = "postgresql+psycopg" if c.dialect == "postgresql" else "mysql+pymysql"
     url = sa.URL.create(
         driver, username=c.user, password=c.password, host=c.host, port=c.port, database=c.database
@@ -122,6 +141,10 @@ def friendly_error(exc: BaseException, c: SqlCreds) -> str:
     if isinstance(exc, hostguard.Unresolved):
         return f"Can't reach {c.host}:{c.port}. Check the host, port and that our IP is allowed."
     text = str(getattr(exc, "orig", exc)).lower()
+    db = databases.get(c.dialect)
+    own = db.error(text, c) if db is not None else None
+    if own:
+        return own
     if "password authentication failed" in text or "access denied" in text:
         return "Wrong user or password."
     if ("does not exist" in text and "database" in text) or "unknown database" in text:
@@ -146,25 +169,32 @@ def friendly_error(exc: BaseException, c: SqlCreds) -> str:
 
 
 def creds_from_source(src: Any, secret: dict[str, Any]) -> SqlCreds:
-    """A PostgreSQL or MySQL `Source` row and its decrypted secret → creds (never logged)."""
+    """A database `Source` row and its decrypted secret → creds (never logged)."""
     c = src.config
     from othor.connectors import kinds
 
-    dialect: Dialect = kinds.get(src.kind).sqlalchemy or "mysql"  # type: ignore[assignment]
+    dialect: Dialect = kinds.get(src.kind).sqlalchemy or "mysql"
     return SqlCreds(
         dialect,
-        c["host"],
-        int(c["port"]),
-        c["database"],
-        c["user"],
-        secret["password"],
+        c.get("host") or "",
+        int(c.get("port") or DEFAULT_PORT.get(dialect, 0)),
+        c.get("database") or "",
+        c.get("user") or "",
+        secret.get("password") or "",
         c.get("ssl", "require"),
         tuple(c.get("schemas") or ()),
         company_id=getattr(src, "company_id", None),
+        options=tuple((k, str(c[k])) for k in OPTIONS if c.get(k)),
+        key=secret.get("key") or "",
     )
 
 
 def ping(engine: sa.Engine) -> None:
     """Raises when the source doesn't answer (a run's read step, before any metric query)."""
     with engine.connect() as c:
-        c.execute(sa.text("SELECT 1"))
+        c.execute(sa.text(ping_sql(engine.dialect.name)))
+
+
+def ping_sql(sa_dialect: str) -> str:
+    """Oracle selects from DUAL; every other engine answers SELECT 1."""
+    return "SELECT 1 FROM DUAL" if sa_dialect == "oracle" else "SELECT 1"

@@ -100,6 +100,37 @@ def night(sample, need_sources, tmp_path, tmp_path_factory):  # noqa: F811
         yield env, env.host("indigothread"), _NIGHT["cid"], _NIGHT["rid"], svc
 
 
+_NIGHT6: dict[str, object] = {}
+
+
+@pytest.fixture
+def night6(sample, need_sources, tmp_path, tmp_path_factory):  # noqa: F811
+    """The 1 Nov night sealed with changepoint 6, as a run made by 0.43 replays (built once per
+    process, copied per test). From 0.44 (changepoint 7) the steady night has no step under the
+    money floor, no step on a listed number and no brief item that drafts a watch; the pages that
+    show those read a stored run whatever version made it."""
+    from othor.engine import sweep
+
+    if "root" not in _NIGHT6:
+        root = tmp_path_factory.mktemp("night6-template")
+        real = sweep.current_versions
+        sweep.current_versions = lambda: {**real(), "changepoint": "6"}  # type: ignore[assignment]
+        try:
+            with make_env(root) as e:
+                cid, rid = build_night(e, sample)
+                cookies = [copy.copy(c) for c in e.client.cookies.jar]
+                at = e.clock.t
+        finally:
+            sweep.current_versions = real  # type: ignore[assignment]
+        _NIGHT6.update(root=root, cid=cid, rid=rid, cookies=cookies, at=at)
+    snapshot(_NIGHT6["root"], tmp_path)  # type: ignore[arg-type]
+    with make_env(tmp_path, at=_NIGHT6["at"]) as env:  # type: ignore[arg-type]
+        for c in _NIGHT6["cookies"]:  # type: ignore[attr-defined]
+            env.client.cookies.jar.set_cookie(copy.copy(c))
+        svc = env.app.state.services  # type: ignore[attr-defined]
+        yield env, env.host("indigothread"), _NIGHT6["cid"], _NIGHT6["rid"], svc
+
+
 def _post(env: Env, h: str, path: str, data: dict | None = None):
     tok = env.csrf(h + "/sweep")
     return env.client.post(h + path, data={"csrf": tok, **(data or {})}, follow_redirects=False)
@@ -131,18 +162,25 @@ def test_the_overview_reads_one_run(night):
     assert f"Suppressed · {sw['suppressed']}" in page and f"Resolved · {sw['resolved']}" in page
     # #97, squares from 21 Nov 2026: the checks as the first card, one square per check four
     # across, "on / total" beside; couldn't run and suppressed (the tab's count) on their lines
-    # always 12 (owner, 21 Nov 2026): Outside last, grey here (no External Signals in this test)
-    assert len(rows) == 12 and rows[-1]["key"] == "outside_moved" and rows[-1]["kind"] == "off"
+    # only checks that are switched on (owner, 4 Dec 2026; was always 12 from 21 Nov): no
+    # External Signals in this test, so no Outside square
+    assert len(rows) == 11 and "outside_moved" not in [r["key"] for r in rows]
     on = sum(1 for c in cov if c["status"] != "could_not_run")
     off = len(rows) - on
     assert f'<span class="v">{on} / {len(rows)}</span>' in page
     assert f"{off} couldn’t run" in page and f"{sw['suppressed']} suppressed</span>" in page
     square = r'<span class="det-sq (on|partly|off)[^"]*" title="([^"]*)">([^<]*)</span>'
     sqs = re.findall(square, page)
-    assert [k for k, _t, _s in sqs] == [r["kind"] for r in rows] and len(sqs) == 12
-    assert [s for _k, _t, s in sqs] == [r["short"][:3] for r in rows]
+    assert [k for k, _t, _s in sqs] == [r["kind"] for r in rows] and len(sqs) == 11
+    # 0.47.1 (ABG demo: "Net Shi Ske Bre…"): each square shows its whole short name
+    assert [s for _k, _t, s in sqs] == [r["short"] for r in rows]
     assert "Checks" in page and "det-ring" not in page.replace("det-ring-wrap", "")
-    assert sqs[-1][2] == "Ext" and "det-sq off ext" in page  # External Signals' check, last
+    assert "det-sq off ext" not in page  # External Signals' square only where it is on
+    # 0.47.1: each check by its plain name, never "Changepoint" or "Rising variance"
+    labels = {r["key"]: r["label"] for r in rows}
+    assert labels["changepoint"] == "Step change"
+    assert labels["rising_variance"] == "Widening spread"
+    assert "Changepoint" not in page and "Rising variance" not in page
     # M15.7b: behind the squares, every check's line: its name, status, and how it went
     for r in rows:
         card = _det_card(page, r["key"])
@@ -155,15 +193,17 @@ def test_the_overview_reads_one_run(night):
     assert "Findings today" in page and f"{sw['new']} new</span>" in page
     assert f"{sw['findings']} open in total" in page
     # every open finding, one column, in the brief ranking's order (money, then urgency)
-    assert sw["findings"] == 8 and page.count('<article class="finding-row"') == 8
+    # 9 from 0.44 (changepoint 7: P2 on the share, and P2b, the ₹ over 60 above its range)
+    assert sw["findings"] == 9 and page.count('<article class="finding-row"') == 9
     titles = re.findall(r'class="finding-title" href="[^"]+">([^<]+)<', page)
     live = [f for f in rv.shown if f["status"] == "open"]
     live.sort(key=lambda f: (-score(f, rv.compiled, run.run_date), f["fingerprint"]))
     assert titles == [html.escape(f["text"]["title"], quote=False) for f in live]
     assert page.count("In Leadership brief") == 4  # the brief's items say where they are
-    assert page.count("More info →") == 8
+    # the finding panel review (item 18, owner 7 Dec 2026): the title and Why? only
+    assert "More info →" not in page
     # the detectors table, in plain words; nothing of the old layout
-    assert page.count("<tr class=") == len(rows) == 12 and 'id="detectors"' in page
+    assert page.count("<tr class=") == len(rows) == 11 and 'id="detectors"' in page
     for gone in ("Also in today’s briefs", "Checked, nothing found", "Coverage</p>"):
         assert gone not in page, gone
     # the last seven runs, and another run by its number
@@ -212,7 +252,8 @@ def test_the_panel_has_five_tabs_from_the_run(night):
     page = env.client.get(base).text
     assert "Needs confirmation" in page and "Check in the source system before acting" in page
     assert "3 possible reasons · the data can’t tell which" in page
-    assert "Orders · top 5 of 37" in page and "Which system is right about these 37 orders?" in page
+    assert 'Orders <span class="hint count">· top 5 of 37</span>' in page
+    assert "Which system is right about these 37 orders?" in page
     test = env.client.get(base + "?tab=test").text
     # M15.3: what it tested, the gates with their values, method and settings
     assert "What it tested" in test and "gates, all passed" in test and "It isn’t chance" in test
@@ -265,7 +306,7 @@ def test_snooze_moves_a_finding_to_suppressed_at_once_and_undo_brings_it_back(ni
     r = _post(env, h, f"/sweep/finding/{fp}/snooze")
     assert r.status_code == 303 and "tab=suppressed" in r.headers["location"]
     page = env.client.get(h + "/sweep?tab=suppressed").text
-    assert "Findings · 7" in page and "Snoozed until 8 Nov" in page
+    assert "Findings · 8" in page and "Snoozed until 8 Nov" in page
     with svc.sf() as s, tenant_scope(cid):
         assert s.scalars(sa.select(Snooze)).one().fingerprint == fp
         assert s.scalars(sa.select(Event).where(Event.action == "finding.snoozed")).one()
@@ -277,9 +318,9 @@ def test_snooze_moves_a_finding_to_suppressed_at_once_and_undo_brings_it_back(ni
             == "open"
         )
     files = RunFiles(svc.settings.runs_dir(cid), rid)
-    assert read_json(files.outputs_json)["sweep"]["counts"]["findings"] == 8
+    assert read_json(files.outputs_json)["sweep"]["counts"]["findings"] == 9
     _post(env, h, f"/sweep/finding/{fp}/undo")
-    assert "Findings · 8" in env.client.get(h + "/sweep").text
+    assert "Findings · 9" in env.client.get(h + "/sweep").text
     _post(env, h, f"/sweep/finding/{fp}/mute")
     with svc.sf() as s, tenant_scope(cid):
         assert s.scalars(sa.select(Mute)).one().ended_at is None
@@ -341,8 +382,8 @@ def test_the_quiet_night_lists_what_each_detector_checked(night):
     env.clock.t += dt.timedelta(days=1)
     page = env.client.get(h + "/sweep").text
     # one page for every night (M15.2): the open findings, then what each detector did
-    assert " open in total" in page and "None new</span>" in page and "Open · day 2" in page
-    assert "Forecast breach" in page and 'id="detectors"' in page  # M7
+    assert " open in total" in page and "None new</span>" in page and ">Day 2</span>" in page
+    assert "Outside its forecast" in page and 'id="detectors"' in page  # M7 (plain name, 0.48)
 
 
 def test_first_days(env: Env, sample, need_sources):  # noqa: F811
@@ -459,6 +500,31 @@ def test_the_sql_tab_loads_only_its_own_statements(night):
     assert shown and len(loaded) <= max(shown * 2, 4) < total, (len(loaded), shown, total)
 
 
+def test_every_finding_on_the_night_shows_its_sql(night):
+    """#323: the Query tab said "no statement of its own" for most findings (a concentration, a
+    forecast breach): the total's statement is keyed `week:` and a snapshot's `as_of:`, neither
+    of which was looked up. Every finding kind on the sample night shows at least one statement,
+    on the page as well as in the view."""
+    env, h, cid, rid, svc = night
+    with svc.sf() as s, tenant_scope(cid):
+        run = s.scalars(sa.select(Run).where(Run.id == rid)).one()
+        rv = sv.load(s, svc.settings, run, run.run_date)
+        assert rv is not None
+        kinds: dict[str, int] = {}
+        bare = []
+        for f in rv.stored:
+            n = len(sv.sql_tab(rv, s, f)["statements"])
+            kind = f"{f['detector']}/{str(f.get('family') or '').split(':')[0]}"
+            kinds[kind] = min(kinds.get(kind, n), n)
+            if not n:
+                bare.append((kind, f["fingerprint"], f.get("series")))
+    assert not bare, bare
+    assert {"concentration", "forecast_breach"} <= {k.split("/")[0] for k in kinds}, kinds
+    for f in rv.shown:
+        page = env.client.get(f"{h}/sweep/finding/{f['fingerprint']}?tab=sql").text
+        assert "no statement of its own" not in page and "<pre" in page, f["detector"]
+
+
 def test_how_is_this_calculated_for_net_hiding_gross(night):
     """M15.3, the Test tab: what it tested, the waterfall from the stored contributions, the gates
     with the stored result's values, the money's arithmetic, the numbers it used."""
@@ -488,7 +554,13 @@ def test_how_is_this_calculated_for_net_hiding_gross(night):
     assert g["The parts offset each other"]["value"] == f"{stat:.1f}×"
     assert g["It is material"]["value"] == sweep_text.money(f["money"])
     assert "your floor is ₹5 L" in g["It is material"]["why"]
-    assert f"all {result['params']['tests']} tests" in g["It isn’t chance"]["why"]
+    # 0.47.2: the finding's group (360) named against Sweep's count of the night (362)
+    n, night = result["params"]["tests"], rv.doc["tests"]
+    why = g["It isn’t chance"]["why"]
+    want = (
+        f"all {n} tests" if night == n else f"the {n} tests weighed with it, of the night’s {night}"
+    )
+    assert want in why, why
     assert body["stake"].startswith("= South’s fall, Sep ")
     assert body["moved"]["rows"][-1][0] == "Total"
     page = env.client.get(f"{h}/sweep/finding/{fp}?tab=test").text

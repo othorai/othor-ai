@@ -155,7 +155,7 @@ def test_the_rebates_line_is_one_apply_in_both_boxes(night, fake_model, subject)
         h + "/othor/reply",
         data={"csrf": tok, "subject": subject, "text": LINE, "back": back},
     )
-    assert fake_model["prompt"] == ("ontology_change", "v5")
+    assert fake_model["prompt"] == ("ontology_change", "v7")
     page = _page(env, h + back)
     assert "Try saying it another way" not in page
     assert "Apply 2 changes" in page and "Rebates" in page
@@ -164,7 +164,8 @@ def test_the_rebates_line_is_one_apply_in_both_boxes(night, fake_model, subject)
     vals = re.findall(r'hx-get="(/othor/preview\?[^"]*item=c%3A2[^"]*)"', page)
     assert vals, page[-3000:]
     got = _page(env, h + html.unescape(vals[0]))
-    assert "Net revenue today:" in got and "→" in got
+    # 0.43.3: before → after as the side panel's draft rows
+    assert '<span class="k">Net revenue today</span>' in got and 'class="ans-ba"' in got
     with svc.sf() as s, tenant_scope(cid):
         n = service.current_number(s)
     env.client.post(h + "/othor/apply", data={"csrf": tok, "subject": subject, "back": back})

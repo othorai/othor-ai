@@ -1,16 +1,20 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {# State tags and change tags (docs/07 §6, 9c B). #}
+{# Home review #13 (owner, 7 Dec 2026; a principle): the tags in plain words, the exact term as the
+   tag's title and behind the (i) beside a list's Status (TAG_TERMS, components/sweep.html):
+   Measured → Fact, Assessed → Likely (High: Very likely, Low: Possible), Needs confirmation →
+   Check this, Not determinable → Unclear, Open · day N → Day N #}
+{% set STATE_WORDS = {"measured": ("Fact", "Measured"), "not_determinable": ("Unclear", "Not determinable"), "needs_confirmation": ("Check this", "Needs confirmation")} %}
+{% set LIKELY = {"High": "Very likely", "Medium": "Likely", "Low": "Possible"} %}
 {% macro state_tag(state, confidence=None) -%}
-{%- if state == "measured" %}<span class="tag measured">Measured</span>
-{%- elif state == "assessed" %}<span class="tag assessed">Assessed{{ " · " ~ confidence if confidence else "" }}</span>
-{%- elif state == "not_determinable" %}<span class="tag not-determinable">Not determinable</span>
-{%- elif state == "needs_confirmation" %}<span class="tag needs-confirmation">Needs confirmation</span>
+{%- if state == "assessed" %}<span class="tag assessed" title="Assessed{{ ' · ' ~ confidence if confidence else '' }}">{{ LIKELY.get(confidence, "Likely") }}</span>
+{%- elif state in STATE_WORDS %}<span class="tag {{ state | replace('_', '-') }}" title="{{ STATE_WORDS[state][1] }}">{{ STATE_WORDS[state][0] }}</span>
 {%- endif -%}
 {%- endmacro %}
 
 {% macro change_tag(kind, day=None) -%}
-{%- set labels = {"new": "New", "worse": "Worse", "better": "Better", "resolved": "Resolved", "changed": "Changed", "back": "Came back"} -%}
-<span class="change {{ kind }}">{{ ("Open · day " ~ day) if kind == "open" else labels[kind] }}</span>
+{%- set labels = {"new": "New", "worse": "Worse", "better": "Better", "resolved": "Resolved", "changed": "Changed", "back": "Back again"} -%}
+{%- if kind == "open" %}<span class="change open" title="Open since the first night it was found">Day {{ day }}</span>{% else %}<span class="change {{ kind }}">{{ labels[kind] }}</span>{% endif -%}
 {%- endmacro %}
 
 {# Enterprise Edition (owner, 16 Nov 2026): marks a feature that's only in the Enterprise Edition

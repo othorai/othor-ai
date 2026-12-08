@@ -28,7 +28,7 @@ from scipy import stats
 from othor.engine.detectors.base import Context, Coverage, Result, Spec, dec, pval, register
 
 NAME = "missing_records"
-VERSION = "1"
+VERSION = "2"
 QUIET_DAYS = 90
 STRONG_Z = 4.0
 REASONS = (
@@ -53,7 +53,7 @@ def run(ctx: Context) -> tuple[list[Result], Coverage]:
         status = {str(r[0]): r for r in probe.get("status", [])}
         active = set(probe.get("active_values") or [])
         actives = sorted(n for n, r in status.items() if not active or r[1] in active)
-        as_of = ctx.run_date - dt.timedelta(days=1)
+        as_of = data_end(ctx, probe)
         pauses = paused(ctx, as_of)
         quiet: list[tuple[str, dt.date, float]] = []
         for name in actives:
@@ -84,6 +84,17 @@ def run(ctx: Context) -> tuple[list[Result], Coverage]:
                 out.append(r)
         out.append(_silent(ctx, bkey, probe, quiet, events, as_of))
     return out, Coverage(NAME, "ran", checked, checked, "entities", notes=tuple(notes))
+
+
+def data_end(ctx: Context, probe: dict[str, Any]) -> dt.date:
+    """Where a gap ends. Version 1: the day before the run. Version 2 (owner, 27 Nov 2026): the
+    newest day the number has data for across every entity (the probe's `data_end`), never
+    after the day before the run, so an export loaded to 28 Jul for a run of 1 Aug doesn't make
+    every daily entity 3 days quiet. Read from the run's inputs: the same on replay."""
+    as_of = ctx.run_date - dt.timedelta(days=1)
+    if ctx.version(NAME, VERSION) == "1" or not probe.get("data_end"):
+        return as_of
+    return min(as_of, dt.date.fromisoformat(str(probe["data_end"])))
 
 
 def paused(ctx: Context, as_of: dt.date) -> dict[str, dict[str, Any]]:
@@ -128,7 +139,7 @@ def _base(ctx: Context, bkey: str, probe: dict[str, Any], entities: list[str]) -
     metric = probe.get("metric", "")
     return Result(
         detector=NAME,
-        version=VERSION,
+        version=ctx.version(NAME, VERSION),
         series=[f"{metric}|day|{bkey}|"],
         metric=metric,
         breakdown=bkey,

@@ -137,7 +137,7 @@ def metrics(*, order_tracker: bool = False) -> list[Change]:
             family="net_revenue",
             grain="month",
             unit="inr",
-            description="Invoice value net of credit notes and GST, by invoice date",
+            description="Invoice value net of credit notes, rebates and GST, by invoice date",
             formula=op(
                 "-",
                 op("-", m("invoiced_value", "zero"), m("credit_note_value", "zero")),
@@ -277,7 +277,7 @@ def metrics(*, order_tracker: bool = False) -> list[Change]:
             name="Dispatch time",
             unit="days",
             grain="day",
-            description="Days from order to dispatch, average and spread",
+            description="Days from ready to dispatch, average and spread",
             table=disp,
             measure={
                 "agg": "avg",
@@ -337,7 +337,7 @@ def metrics(*, order_tracker: bool = False) -> list[Change]:
         ),
         _metric(
             "receivables_share_over_60",
-            name="Share over 60 days",
+            name="Share of receivables over 60 days",
             unit="percent",
             grain="day",
             family="receivables",
@@ -737,6 +737,20 @@ def names_and_words() -> list[Change]:
     ]
 
 
+def all_numbers() -> list[str]:
+    """Every number of the sample (#250, 0.45: a known pattern covers only the numbers it names;
+    before, one naming none covered every one, and these two did)."""
+    every = [*metrics(order_tracker=True), *mis()]
+    return sorted({c.key for c in every if c.type == "metric"})
+
+
+def quarter_end_numbers() -> list[str]:
+    """The quarter-end push explains every number but money owed for over 60 days, whose age
+    the push never changes (owner, 3 Dec 2026): unscoped, its last day held back E6's breach in
+    the week of 21 Dec."""
+    return [k for k in all_numbers() if k != "receivables_over_60"]
+
+
 def known_patterns() -> list[Change]:
     return [
         put(
@@ -746,6 +760,7 @@ def known_patterns() -> list[Change]:
                 "name": "Diwali week: orders spike the week before and drop the week of",
                 "short": "Diwali week",
                 "window": {"kind": "week_of", "dates": ["2024-11-01", "2025-10-20", "2026-10-19"]},
+                "metrics": all_numbers(),
             },
         ),
         put(
@@ -766,6 +781,7 @@ def known_patterns() -> list[Change]:
             {
                 "name": "Quarter-end invoicing push, last 5 days of each quarter",
                 "window": {"kind": "quarter_end_days", "days": 5},
+                "metrics": quarter_end_numbers(),
             },
         ),
         put(

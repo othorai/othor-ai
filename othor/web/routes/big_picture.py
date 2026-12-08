@@ -54,13 +54,27 @@ def make(request: Request, size: str = Form(""), o: Owner = Depends(signed_in)) 
         if row is None:
             if not bpv.available(svc.settings, s, svc.clock(), provider):
                 return _partial(request, {"report": None})
-            facts = bpv.gather(s, svc.settings, run, local_date(o.company, svc.clock()))
-            gateway = ModelGateway(
-                svc.sf, provider, clock=svc.clock, monthly_tokens=svc.settings.ai_monthly_tokens
-            )
-            row, _guard = bpv.make(s, gateway, o.company, run, lang, facts, o.viewer.id)
+            # opened twice quickly (0.43.3): the second waits for the first and shows its report
+            with bpv.one_at_a_time(o.company.id, run.id, lang):
+                row = bpv.stored(s, run, lang)
+                if row is None:
+                    facts = bpv.gather(s, svc.settings, run, local_date(o.company, svc.clock()))
+                    gateway = ModelGateway(
+                        svc.sf,
+                        provider,
+                        clock=svc.clock,
+                        monthly_tokens=svc.settings.ai_monthly_tokens,
+                    )
+                    row, _guard = bpv.make(s, gateway, o.company, run, lang, facts, o.viewer.id)
         out = {
-            "report": bpv.report(row, o.company.name) if row is not None else None,
+            "report": bpv.report(
+                row,
+                o.company.name,
+                bpv.names_of(s, row),
+                bpv.forecasts_now(s, svc.settings, row),
+            )
+            if row is not None
+            else None,
             "extended": size == "extended",
         }
         s.expunge_all()
@@ -77,7 +91,9 @@ def email(request: Request, rid: str, o: Owner = Depends(signed_in)) -> Response
         row = bpv.find(s, rid)
         if row is None:
             return not_found(request, o.site, *GONE)
-        r = bpv.report(row, o.company.name)
+        r = bpv.report(
+            row, o.company.name, bpv.names_of(s, row), bpv.forecasts_now(s, svc.settings, row)
+        )
         msg = big_picture_email(
             r,
             to=o.viewer.email,

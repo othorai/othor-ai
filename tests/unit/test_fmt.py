@@ -195,7 +195,8 @@ def test_a_negative_small_rupee_amount_puts_the_minus_first():
 
     assert fmt.inr_plain(52.9) == "₹52.9"
     assert fmt.inr_plain(-69.5) == "−₹69.5"
-    assert fmt.inr_plain(-0.01) == "₹0"
+    assert fmt.inr_plain(-0.001) == "₹0"
+    assert fmt.inr_plain(-0.01) == "−₹0.01"  # three figures from 0.42 (#171)
 
 
 def test_a_chat_reply_says_when_it_was_written() -> None:
@@ -238,3 +239,32 @@ def test_a_request_shows_its_companys_zone_wherever_it_formats():
     finally:
         fmt.end_request(token)
     assert fmt.clock(t) == "7:30 PM IST"
+
+
+def test_a_time_of_day_takes_its_abbreviation_from_the_requests_date():
+    """#216 (30 Nov 2026): on a page whose clock reads 19 Oct (a pinned sample night, a frozen
+    demo), '6:00 AM' in New York is EDT, not the EST of the machine's real date; the request's
+    clock reaches every render in it, even one set in another thread's copy of the context."""
+    import contextvars
+
+    oct19 = dt.datetime(2026, 10, 19, 12, 0, tzinfo=dt.UTC)
+    token = fmt.request_holder()
+    try:
+        fmt.set_request_tz("America/New_York")
+        contextvars.copy_context().run(fmt.set_request_now, lambda: oct19)
+        assert fmt.clock("06:00") == "6:00 AM EDT"
+        assert fmt.clock(dt.time(2, 5)) == "2:05 AM EDT"
+    finally:
+        fmt.end_request(token)
+
+
+def test_a_time_of_day_can_name_its_date():
+    """#216: a time cut from a known moment ('Updated today 2:05 AM') is labelled for its own
+    date, whatever today is."""
+    with fmt.display_tz("America/New_York"):
+        assert fmt.clock(dt.time(2, 5), on=dt.date(2026, 10, 19)) == "2:05 AM EDT"
+        assert fmt.clock(dt.time(2, 5), on=dt.date(2026, 12, 19)) == "2:05 AM EST"
+        with fmt.display_now(lambda: dt.datetime(2026, 7, 1, 12, tzinfo=dt.UTC)):
+            assert fmt.clock("06:00") == "6:00 AM EDT"
+        with fmt.display_now(lambda: dt.datetime(2026, 1, 15, 12, tzinfo=dt.UTC)):
+            assert fmt.clock("06:00") == "6:00 AM EST"

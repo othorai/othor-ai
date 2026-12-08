@@ -1,0 +1,36 @@
+{
+  "route": "change",
+  "subject": "ontology",
+  "outputs": [
+    {
+      "changes": [
+        {
+          "op": "put",
+          "type": "goal",
+          "key": "net_revenue_monthly_at_least",
+          "body_json": "{\"name\":\"Net revenue every month\",\"metric\":\"net_revenue\",\"target\":50000000,\"direction\":\"at_least\",\"by\":\"2027-03-31\",\"aggregate\":\"value\",\"period\":\"month\"}"
+        }
+      ],
+      "reply": "I'll add a monthly goal for Net revenue alongside your existing full-year goal.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "items": [
+      {
+        "type": "goal",
+        "key": "net_revenue_each_month_by_2027_03_31",
+        "period": "month"
+      }
+    ],
+    "text_has": [
+      "each month"
+    ],
+    "lines_has": [
+      "same pace as your ₹60 Cr goal for the year"
+    ],
+    "goals_kept": [
+      "net_revenue_by_2027_03_31"
+    ]
+  }
+}

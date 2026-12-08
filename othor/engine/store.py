@@ -143,7 +143,10 @@ def write_points(path: Path, points: Iterable[Point]) -> int:
         tmp = path.with_suffix(".tmp")
         con.execute(
             f"COPY (SELECT * FROM pts ORDER BY metric, grain, breakdown, "  # noqa: S608
-            f"breakdown_value NULLS FIRST, period) TO '{_q(tmp)}' (FORMAT parquet)"
+            f"breakdown_value NULLS FIRST, period) TO '{_q(tmp)}' "
+            # zstd (0.48.1, owner 4 Dec): smaller files than DuckDB's default snappy, read as fast.
+            # The ledger hashes rows, not file bytes, so older runs and their replays don't move.
+            "(FORMAT parquet, COMPRESSION zstd)"
         )
         tmp.replace(path)  # a re-run step overwrites its own file, atomically
         return int(n[0]) if n else 0

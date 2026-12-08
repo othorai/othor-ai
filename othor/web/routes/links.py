@@ -36,6 +36,7 @@ from othor.mail.models import OPEN, UNSUBSCRIBE, Delivery
 from othor.web import brief_view as bvw
 from othor.web import sweep_view as sv
 from othor.web.context import Site, resolve_site, services
+from othor.web.errors import render_limit
 from othor.web.routes.auth import not_found, page
 from othor.web.routes.brief import issue_ctx
 from othor.web.security import check_csrf
@@ -104,8 +105,13 @@ def _open(request: Request, token: str, fp: str | None, tab: str) -> Response:
             at=now,
         )
         s.commit()
-        ctx = {**_shell(company), **issue_ctx(s, bv, "simple", svc.settings, readonly=True)}
         base = f"/l/{token}"
+        alone = fp is not None and request.headers.get("x-othor-panel") == "overlay"
+        ctx = (
+            {**_shell(company), "bv": bv, "base": base, "q": ""}
+            if alone  # the panel alone (the finding panel review, item 20)
+            else {**_shell(company), **issue_ctx(s, bv, "simple", svc.settings, readonly=True)}
+        )
         ctx.update(
             base=base,
             pdf={"action": f"{base}/pdf", "hidden": {}},
@@ -121,9 +127,10 @@ def _open(request: Request, token: str, fp: str | None, tab: str) -> Response:
         # What to do (#110): the brief's next steps, read only (no buttons)
         from othor.web import todo_view
 
-        ctx["todo"] = todo_view.for_issue(
-            s, bv.issue, bv.run, today, base=base, q="", back="", readonly=True
-        )
+        if not alone:
+            ctx["todo"] = todo_view.for_issue(
+                s, bv.issue, bv.run, today, base=base, q="", back="", readonly=True
+            )
         if fp is not None:
             item = next((i for i in bv.body.get("items") or [] if i["fingerprint"] == fp), None)
             rv = sv.load(s, svc.settings, bv.run, today) if bv.run else None
@@ -131,9 +138,16 @@ def _open(request: Request, token: str, fp: str | None, tab: str) -> Response:
             if item is None or rv is None or f is None:
                 return _missing(request, site)
             where = f"{bv.brief.name} brief · {fmt.date_short(bv.issue.date)} · read-only"
-            ctx["panel"] = sv.panel(rv, s, f, tab, where=where)
+            # a recipient (owner, 7 Dec 2026, the finding panel review): no Query, no Run, no
+            # database names and none of the owner's actions
+            ctx["panel"] = sv.panel(rv, s, f, tab, where=where, readonly=True)
             ctx["run"] = bv.run.number if bv.run else None
+            ctx["readonly"] = True
         s.expunge_all()
+    if fp is not None and request.headers.get("x-othor-panel") == "overlay":
+        ctx["readonly"] = True
+        ctx["page_title"] = f"{bv.brief.name} brief · {company.name}"
+        return _private(page(request, "brief/panel_only.html", ctx))
     return _private(page(request, "brief/shared.html", ctx))
 
 
@@ -142,7 +156,7 @@ def open_link(request: Request, token: str) -> Response:
     return _open(request, token, None, "finding")
 
 
-@router.get("/l/{token}/pdf")
+@router.get("/l/{token}/pdf", dependencies=[Depends(render_limit)])
 def link_pdf(request: Request, token: str, charts: int = 0, appendix: int = 0) -> Response:
     """The brief as a PDF from the recipient's link (M15.7): the link's own checks apply."""
     from othor.web.routes.brief import pdf_response

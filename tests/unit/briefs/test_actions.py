@@ -119,8 +119,7 @@ def test_an_off_track_goal_comes_first_with_its_gap_computed_by_code():
     assert [a["kind"] for a in got] == ["goal", "finding", "finding"]
     g = got[0]
     assert g["text"] == (
-        "Find ₹2.8 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹57.2 Cr "
-        "against the ₹60 Cr goal."
+        "Find ₹2.8 Cr more net revenue by 31 Mar: at today’s pace ₹57.2 Cr against the ₹60 Cr goal."
     )
     assert g["money"] == "₹2.8 Cr" and g["status"] == "Off track" and g["fingerprints"] == []
 
@@ -142,6 +141,40 @@ def test_a_finding_named_in_a_higher_action_joins_it():
         "Call Tessora EU and Ravira Exports: they carry most of South’s ₹1.4 Cr fall"
     )
     assert "(Skarfab is on a known pause)" in south["text"]
+
+
+OWNERS = [
+    {"name": "Leela Tandon", "role": "Head of Finance", "areas": ["net_revenue"]},
+    {"name": "Priya Menon", "role": "Head of Sales", "areas": ["customer"]},
+    {"name": "Aditya Naik", "role": "Operations", "areas": ["dispatch_time"]},
+]
+
+
+def test_who_is_asked_doesnt_depend_on_the_items_place():
+    """#163 (the 100-night test, 26 Nov 2026): below the top, the South fall asked the Head of
+    Finance (first of its owners by name) to call customers; at the top it asked the Head of
+    Sales. Every item asks by Ask today's rule: the owner of what its drill-down explains."""
+    from othor.briefs import title
+
+    spec = {**SPEC, "owners": OWNERS}
+    spread = _f("s9", "rising_variance", "Dispatch time spread at Coimbatore tripled", metric="dso")
+    top_ask = title.ask_today([spread], OWNERS, spec)
+    fs = {f["fingerprint"]: f for f in (spread, SOUTH)}
+    got = actions.build(
+        spec,
+        {},
+        items=[_item(spread), _item(SOUTH)],
+        findings=fs,
+        goals=[],
+        goal_lines=[],
+        watches=[],
+        ask={**(top_ask or {}), "to": "Aditya Naik", "role": "Operations"},
+    )
+    south = next(a for a in got if a["fingerprints"][0] == "a1")
+    assert south["who"] == {"name": "Priya Menon", "role": "Head of Sales"}
+    # the same person as when it leads the brief
+    alone = _build([SOUTH], ask=title.ask_today([SOUTH], OWNERS, spec))
+    assert alone[0]["who"] == south["who"]
 
 
 def test_a_pair_of_numbers_never_joins_by_name():
@@ -423,3 +456,36 @@ def test_a_focused_briefs_watches_are_its_own_numbers():
     assert not scope.watch_in_brief(spec, version, W_REC)
     # the default brief keeps the whole company
     assert scope.watch_in_brief(spec, {"default": True, "headline": ["dispatch_time"]}, W_REC)
+
+
+def test_a_rupee_goal_under_a_crore_keeps_its_paise_and_its_gap():
+    # ABG demo, 3 Dec 2026: freight per litre ₹3.10 by 31 Mar, tracking ₹3.57, read "down by ₹0"
+    spec = {"metrics": {"fpl": {"name": "Freight per litre, plant → depot", "unit": "inr"}}}
+    g = {
+        "key": "fpl_310",
+        "metric": "fpl",
+        "target": "3.1",
+        "projection": "3.5714",
+        "by": "2027-03-31",
+        "direction": "at_most",
+    }
+    got = actions._goal_action(
+        spec, g, {"key": "fpl_310", "text": "Freight per litre", "tone": "off"}
+    )
+    assert got["text"] == (
+        "Bring freight per litre, plant → depot down by ₹0.47 by 31 Mar: at today’s pace "
+        "₹3.57 against the ₹3.10 goal."
+    )
+    assert got["money"] == "₹0.47"
+
+
+def test_a_run_sealed_before_figure_style_9_keeps_it_ends_at():
+    """0.48: the one goal wording is figure style 9's; a run sealed before replays its own."""
+    from othor.briefs.values import figure_style
+
+    with figure_style("8"):
+        got = _build([SOUTH, SILENT], goals=[GOAL], lines=[GOAL_LINE])
+    assert got[0]["text"] == (
+        "Find ₹2.8 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹57.2 Cr "
+        "against the ₹60 Cr goal."
+    )

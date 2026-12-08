@@ -19,14 +19,16 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from othor.core import features
+from othor.core import features, memo
 from othor.core.events import record_event
 from othor.core.localtime import local_date
+from othor.core.numbers import N
 from othor.core.tenancy import tenant_scope
 from othor.engine import holds, watches
 from othor.engine.models import Run
 from othor.web import sweep_view as sv
 from othor.web.context import services
+from othor.web.errors import render_limit
 from othor.web.routes.auth import not_found, page
 from othor.web.routes.pages import EMPTY, Owner, shell_ctx, signed_in
 from othor.web.security import check_csrf
@@ -58,6 +60,18 @@ def _view(request: Request, s: Session, o: Owner, number: int | None) -> sv.RunV
     if run is None:
         return None
     return sv.load(s, services(request).settings, run, _today(request, o))
+
+
+def _any_finding(request: Request, s: Session, o: Owner, rv: sv.RunView | None, fp: str) -> Any:
+    """A finding of the run, else one of its smaller changes (0.42): Watch and Mute read either."""
+    if rv is None:
+        return None
+    f = sv.finding(rv, fp)
+    if f is None:
+        from othor.web import smaller_view
+
+        f = smaller_view.find(rv, s, _today(request, o), fp)
+    return f
 
 
 def _page_ctx(request: Request, s: Session, o: Owner, rv: sv.RunView, tab: str) -> dict[str, Any]:
@@ -92,6 +106,8 @@ def _page_ctx(request: Request, s: Session, o: Owner, rv: sv.RunView, tab: str) 
         "strip_info": sv.strip_info(st),
         "history": sv.history_counts(rv),
         "findings": sv.finding_rows(rv, s),
+        # 0.41: what passed with no money, a quiet list under the findings (collapsed)
+        "also": sv.also_found(rv) if tab == "findings" else [],
         "early": early,
         "detectors": sv.detector_rows(rv, s),
         "watching": sv.watching(rv, s),
@@ -108,6 +124,16 @@ def _page_ctx(request: Request, s: Session, o: Owner, rv: sv.RunView, tab: str) 
             except ValueError:
                 b = None
             ctx["added"] = b.name if b else None
+    if rv.view is not None:  # Members 3.0: the lede says whose numbers it looks across
+        from othor.briefs.scope import areas_of, only_of
+
+        where = " and ".join(v for vs in only_of(rv.view).values() for v in vs)
+        what = " and ".join(a.lower() for a in areas_of(rv.view) or [])
+        whose = f"{where}’s" if where else "your"
+        ctx["sweep_lede"] = (
+            f"Looks across {whose} {what + ' ' if what else ''}numbers every night, for what no "
+            "single report shows."
+        )
     panel = request.query_params.get("panel")
     if panel == "history" and early:  # "Which numbers?" (the history note)
         ctx["history_panel"] = early
@@ -161,7 +187,8 @@ def sweep(
     o: Owner = Depends(signed_in),
 ) -> Response:
     svc = services(request)
-    with svc.sf() as s, tenant_scope(o.company.id):
+    # 0.53 (speed): a read-only page; the night's words are made once (`othor.core.memo`)
+    with svc.sf() as s, tenant_scope(o.company.id), memo.reading(s):
         rv = _view(request, s, o, run)
         if rv is None:
             return (
@@ -174,6 +201,44 @@ def sweep(
     return page(request, "sweep/sweep.html", ctx)
 
 
+def over_of(request: Request) -> str | None:
+    """The page a finding panel opened over when it isn't Sweep (the finding panel review, owner 7
+    Dec 2026: Home, the Action plan, a forecast's page), from the X-Othor-Over header the panel's
+    script sends: a path on this site only, where closing the panel returns."""
+    v = (request.headers.get("x-othor-over") or "").strip()
+    if not v.startswith("/") or v.startswith("//") or "\\" in v or len(v) > 600:
+        return None
+    return v
+
+
+def panel_only(request: Request) -> bool:
+    """Whether to answer with the panel alone (the finding panel review, item 20): the panel's own
+    script asks so (X-Othor-Panel: overlay) when the page under it stays as it is, or the panel
+    opened over another page. Anything else (a refresh, a shared link, an action's redirect) gets
+    the whole page."""
+    return request.headers.get("x-othor-panel") == "overlay" or over_of(request) is not None
+
+
+def member_outside(
+    request: Request, s: Session, o: Owner, rv: sv.RunView, fp: str
+) -> Response | None:
+    """A member asking for a finding of the night outside their part (the finding panel review,
+    item 19): one answer for every such finding, saying what it is about and what they cover,
+    with the way back to Sweep. None when the run has no such finding (the page's 404)."""
+    if rv.view is None:
+        return None
+    from othor.engine.models import Finding
+    from othor.web import member
+
+    row = s.scalars(
+        sa.select(Finding).where(Finding.run_id == rv.run.id, Finding.fingerprint == fp)
+    ).first()
+    if row is None:
+        return None
+    text = member.about_finding(dict(row.body or {}), rv.compiled, rv.view)
+    return member.outside(request, shell_ctx(o, "sweep"), text)
+
+
 @router.get("/sweep/finding/{fp}", response_class=HTMLResponse)
 def finding(
     request: Request,
@@ -183,14 +248,31 @@ def finding(
     o: Owner = Depends(signed_in),
 ) -> Response:
     svc = services(request)
-    with svc.sf() as s, tenant_scope(o.company.id):
+    # 0.53 (speed): a read-only page; the night's words are made once (`othor.core.memo`)
+    with svc.sf() as s, tenant_scope(o.company.id), memo.reading(s):
         rv = _view(request, s, o, run)
         f = sv.finding(rv, fp) if rv else None
+        if rv is not None and f is None:
+            away = member_outside(request, s, o, rv, fp)
+            if away is not None:
+                return away
         if rv is None or f is None:
             return not_found(request, o.site, *GONE)
-        ctx = _page_ctx(request, s, o, rv, "findings")
+        over = over_of(request)
+        if panel_only(request):  # the panel alone: the page under it stays as it is (item 20)
+            ctx: dict[str, Any] = {
+                **shell_ctx(o, "sweep"),
+                "run": rv.run.number,
+                "page_title": f"Sweep · {o.company.name}",
+                "over": over,
+                "nav": None,  # no menu in the response: no paused banner to look up (item 20)
+            }
+        else:
+            ctx = _page_ctx(request, s, o, rv, "findings")
         ctx["panel"] = sv.panel(rv, s, f, tab)
-        if features.BRIEFS and f["status"] == "open":  # Add to a brief, as a dialog (M15.3)
+        # Add to a brief, as a dialog (M15.3): its button is on the Finding tab only, so another
+        # tab's response doesn't look up the briefs (the finding panel review, item 20)
+        if features.BRIEFS and f["status"] == "open" and ctx["panel"].get("tab") == "finding":
             from othor.web import brief_view as bvw
 
             ctx["add_dialog"] = {
@@ -200,10 +282,12 @@ def finding(
                 "options": bvw.add_options(s, services(request).settings, f),
             }
         s.expunge_all()
+    if panel_only(request):
+        return page(request, "sweep/panel_only.html", ctx)
     return page(request, "sweep/sweep.html", ctx)
 
 
-@router.get("/sweep/finding/{fp}/result.csv")
+@router.get("/sweep/finding/{fp}/result.csv", dependencies=[Depends(render_limit)])
 def result_csv(
     request: Request, fp: str, run: int | None = None, o: Owner = Depends(signed_in)
 ) -> Response:
@@ -273,10 +357,12 @@ def _hold(request: Request, o: Owner, fp: str, run: int | None, action: str) -> 
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         rv = _view(request, s, o, run)
-        f = sv.finding(rv, fp) if rv else None
+        f = _any_finding(request, s, o, rv, fp)
         if rv is None or f is None:
             return not_found(request, o.site, *GONE)
         actor = str(o.viewer.id)
+        # Members 2.0 (0.49): a member's snooze, mute and undo are their own (never the company's)
+        mine = o.viewer.id if o.viewer.is_member else None
         raw = request.query_params.get("back")
         origin = raw if back_to(raw) else "sweep"
         # What to do (#110): an action that holds several findings holds them in one click
@@ -289,6 +375,7 @@ def _hold(request: Request, o: Owner, fp: str, run: int | None, action: str) -> 
                     actor=actor,
                     today=_today(request, o),
                     origin=origin,
+                    user_id=mine,
                 )
             elif action == "mute":
                 holds.mute(
@@ -296,16 +383,34 @@ def _hold(request: Request, o: Owner, fp: str, run: int | None, action: str) -> 
                     {**one, "title": (one.get("text") or {}).get("title")},
                     actor=actor,
                     origin=origin,
+                    user_id=mine,
                 )
             else:
-                holds.undo(s, one["fingerprint"], actor=actor, now=svc.clock())
+                holds.undo(s, one["fingerprint"], actor=actor, now=svc.clock(), user_id=mine)
         s.commit()
         number = rv.run.number
+    here = panel_url(request.query_params.get("panel"))
+    if here:  # from the finding panel: it stays open, saying so (the finding panel review, item 7)
+        return RedirectResponse(here, 303)
     back = back_to(request.query_params.get("back"))
     if back:  # Snooze and Mute from a brief card return to the brief (M15.3)
         return RedirectResponse(back, 303)
     tab = "findings" if action == "undo" else "suppressed"
     return RedirectResponse(f"/sweep?run={number}&tab={tab}", 303)
+
+
+_PANEL_URL = (
+    r"/(?:sweep|brief/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/finding/"
+    r"[0-9a-zA-Z]{6,64}(?:\?[0-9A-Za-z=&%._-]{0,200})?"
+)
+
+
+def panel_url(value: str | None) -> str | None:
+    """The finding panel an action came from, to return to with the panel open (the finding panel
+    review, item 7): a finding panel's own address on Sweep or a brief only."""
+    import re
+
+    return value if value and re.fullmatch(_PANEL_URL, value) else None
 
 
 def back_to(value: str | None) -> str | None:
@@ -322,6 +427,8 @@ def back_to(value: str | None) -> str | None:
         return "/action-plan"
     if value == "home":  # Home's action plan card
         return "/home"
+    if value == "smaller":  # Sweep › Smaller changes (0.42)
+        return "/sweep/smaller"
     return None
 
 
@@ -401,7 +508,7 @@ def watch_new(
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         rv = _view(request, s, o, run)
-        f = sv.finding(rv, fp) if rv else None
+        f = _any_finding(request, s, o, rv, fp)
         if rv is None or f is None:
             return not_found(request, o.site, *GONE)
         ctx = _page_ctx(request, s, o, rv, "findings")
@@ -441,7 +548,7 @@ def watch_panel(request: Request, s: Session, o: Owner, back: str) -> dict[str, 
     except ValueError:
         number = None
     rv = _view(request, s, o, number)
-    f = sv.finding(rv, str(q["fp"])) if rv else None
+    f = _any_finding(request, s, o, rv, str(q["fp"]))
     if rv is None or f is None:
         return None
     return _watch_ctx(rv, f, q.get("threshold"), back)
@@ -459,7 +566,7 @@ def watch_start(
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         rv = _view(request, s, o, run)
-        f = sv.finding(rv, fp) if rv else None
+        f = _any_finding(request, s, o, rv, fp)
         thr = sv.watch_threshold(rv, f, threshold) if rv is not None and f is not None else None
         if rv is None or f is None:
             return not_found(request, o.site, *GONE)
@@ -499,3 +606,162 @@ def watch_stop(
         s.commit()
     q = f"?run={run}&tab=watching" if run else "?tab=watching"
     return RedirectResponse(f"/sweep{q}", 303)
+
+
+# --- Smaller changes (0.42, owner 25 Nov 2026) --------------------------------------------------
+
+
+def _smaller_href(number: int | None, show: str = "all") -> str:
+    q = [f"run={number}"] if number else []
+    if show and show != "all":
+        q.append(f"show={show}")
+    return "/sweep/smaller" + ("?" + "&".join(q) if q else "")
+
+
+def _when(rd: dt.date, today: dt.date) -> str:
+    """The night as Sweep says it (owner, 19 Nov 2026): "today", "yesterday" or "on 1 Nov"."""
+    from othor.core import fmt
+
+    if rd == today:
+        return "today"
+    if rd == today - dt.timedelta(days=1):
+        return "yesterday"
+    return "on " + fmt.day_month(rd)
+
+
+def _smaller_ctx(
+    request: Request, s: Session, o: Owner, rv: sv.RunView, show: str
+) -> dict[str, Any]:
+    from othor.ontology import service as ontology
+    from othor.web import smaller_view as smv
+
+    spec = rv.compiled
+    today = _today(request, o)
+    every, on_hold = smv.rows(rv, s, today, sv.series_of(rv))
+    c = smv.counts(every)
+    show = show if show in dict(smv.CHIPS) else "all"
+    # a money link applied since the run (here or on the Business Model): the row says it's sized
+    # from the next night instead of suggesting it again
+    linked = {
+        r.key: str(((r.body or {}).get("at_stake") or {}).get("metric") or "")
+        for r in ontology.active(s, ["metric"])
+        if (r.body or {}).get("at_stake")
+    }
+    for row in every:
+        to = linked.get((row.get("link") or {}).get("metric") or "")
+        if to:
+            row["linked"] = smv.name_of(spec, to)
+    when = _when(rv.run.run_date, today)
+    return {
+        "run": rv.run.number,
+        "when": when,
+        "night": rv.run.run_date,
+        "floor": smv.floor_text(spec),
+        "outside_on": smv.has_outside(),
+        "counts": c,
+        "count_items": [
+            (
+                N.show(N.count(c["all"])),
+                ("smaller change " if c["all"] == 1 else "smaller changes ") + when,
+            )
+        ]
+        + [(N.show(N.count(c[k])), label) for k, label in smv.COUNT_LABELS if c[k]],
+        "show": show,
+        "rows": smv.shown(every, show),
+        "on_hold": on_hold,
+        "chips": [
+            {
+                "name": "show",
+                "value": k,
+                "label": f"{label} {N.count(c[k])}",
+                "on": k == show,
+            }
+            for k, label in smv.CHIPS
+            if k == "all" or c[k] or k == show
+        ],
+        "back_key": "smaller",
+        "here": _smaller_href(rv.run.number, show),
+    }
+
+
+@router.get("/sweep/smaller", response_class=HTMLResponse)
+def smaller(
+    request: Request,
+    run: int | None = None,
+    show: str = "all",
+    o: Owner = Depends(signed_in),
+) -> Response:
+    """Real changes the night found that aren't in the briefs (`smaller_view`): under the floor,
+    with no money linked, or good news, and a plug-in's Outside rows; filter chips in place; Watch
+    opens in place over it (?panel=watch)."""
+    svc = services(request)
+    with svc.sf() as s, tenant_scope(o.company.id):
+        rv = _view(request, s, o, run)
+        if rv is None and run is not None:
+            return not_found(request, o.site, f"There’s no run #{run}", GONE[1])
+        ctx: dict[str, Any] = {**shell_ctx(o, "sweep"), "rows": [], "run": None, "show": "all"}
+        if rv is not None:
+            ctx.update(_smaller_ctx(request, s, o, rv, show))
+            wp = watch_panel(request, s, o, "smaller")
+            if wp:
+                ctx.update(wp)
+        s.expunge_all()
+    return page(request, "sweep/smaller.html", ctx)
+
+
+@router.post("/sweep/smaller/show", dependencies=CSRF)
+def smaller_show(
+    request: Request,
+    run: int | None = None,
+    value: str = Form("all"),
+    o: Owner = Depends(signed_in),
+) -> Response:
+    """A filter chip: the same page, the choice kept in the address."""
+    from othor.web import smaller_view as smv
+
+    return RedirectResponse(_smaller_href(run, value if value in dict(smv.CHIPS) else "all"), 303)
+
+
+@router.post("/sweep/smaller/link", dependencies=CSRF)
+def smaller_link(
+    request: Request,
+    run: int | None = None,
+    show: str = Query("all"),
+    metric: str = Form(...),
+    to: str = Form(...),
+    o: Owner = Depends(signed_in),
+) -> Response:
+    """Link to money (Othor AI's suggestion, applied by the owner, rule 6): the number's
+    `at_stake` becomes the suggested ₹ number, one new Business Model version (undo from its
+    history); the night sizes its changes from the next run. Only what code suggests for a row on
+    this page is accepted."""
+    from othor.ontology import service as ontology
+    from othor.ontology.compiler import compile_version
+    from othor.web import smaller_view as smv
+
+    svc = services(request)
+    with svc.sf() as s, tenant_scope(o.company.id):
+        rv = _view(request, s, o, run)
+        rec = next((r for r in ontology.active(s, ["metric"]) if r.key == metric), None)
+        if rv is None or rec is None:
+            return not_found(request, o.site, *GONE)
+        spec = rv.compiled
+        if to not in smv.offered_links(rv, s, _today(request, o), metric) or (
+            (rec.body or {}).get("at_stake")
+        ):
+            return RedirectResponse(_smaller_href(rv.run.number, show), 303)
+        body = {**(rec.body or {}), "at_stake": {"metric": to}}
+        v = ontology.apply(
+            s,
+            [ontology.put("metric", metric, body, {"from": "smaller_changes"})],
+            actor=str(o.viewer.id),
+            reason=(
+                f"Money link for {smv.name_of(spec, metric)}: {smv.name_of(spec, to)} "
+                "(from Sweep › Smaller changes)"
+            ),
+        )
+        if v is not None:
+            compile_version(s, o.company, actor=str(o.viewer.id))
+        s.commit()
+        number = rv.run.number
+    return RedirectResponse(_smaller_href(run and number, show), 303)

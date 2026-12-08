@@ -18,9 +18,10 @@ from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.models import Company, Event
 from othor.core.tenancy import tenant_scope
+from othor.engine.models import Run
 from othor.mail import delivery
 from othor.mail.models import Delivery, LinkToken
-from othor.mail.recipients import unsubscribe
+from othor.mail.recipients import resubscribe, unsubscribe
 from othor.mail.relay import MemoryRelay
 from tests.unit.mail.world import build, quiet_from
 
@@ -207,8 +208,24 @@ def test_the_full_email_names_the_sources_the_run_read(world):
     world.night(DAY)
     relay = MemoryRelay()
     _deliver(world, relay)
-    assert "Sources fresh · erp_db 2:03 AM · sales_dw 2:04 AM" in relay.outbox[0].text
+    # fixes 0.42.1 (a partner, "policy_db 9:15 PM" under a 6:00 AM brief after a re-run): the day
+    # the data runs to, never a source's key or the clock time of its read
+    assert "Sources fresh · Data to 31 Oct" in relay.outbox[0].text
+    assert "erp_db" not in relay.outbox[0].text and "2:03 AM" not in relay.outbox[0].text
     assert "run #0001 · spec v2 · replayable" in relay.outbox[0].text
+
+
+def test_the_sources_line_names_a_source_by_its_plain_name(world):
+    from othor.connectors.models import Source
+    from othor.mail.delivery import sources_line
+
+    world.night(DAY, fail_step="read:sales_dw")
+    with world.sf() as s, tenant_scope(world.cid):
+        s.add(Source(kind="mysql", name="erp_db", display_name="Invoices and customers"))
+        s.commit()
+        run = s.scalars(sa.select(Run).where(Run.id == world.runs[DAY])).one()
+        got = sources_line(s, world.company(s), run)
+    assert got == ["Invoices and customers", "Sales dw not read", "Data to 31 Oct"]
 
 
 def test_the_email_uses_the_rewritten_words_only_when_they_passed(world):
@@ -230,3 +247,82 @@ def test_another_company_is_untouched(world, two_companies):
     with world.sf() as s, tenant_scope(two_companies[1]):
         assert not s.scalars(sa.select(Delivery)).all()
         assert s.scalars(sa.select(Company)).all() is not None
+
+
+# --- Share (0.42): Send now and Send today's only -----------------------------------------------
+
+
+def _update(w, relay, only, now=SIX, key=None):  # type: ignore[no-untyped-def]
+    with w.sf() as s, tenant_scope(w.cid):
+        return delivery.deliver_update(
+            s,
+            SETTINGS,
+            key or InstanceKey(os.urandom(32)),
+            relay,
+            w.company(s),
+            w.issues[DAY],
+            now,
+            only=only,
+        )
+
+
+def test_send_now_goes_only_to_the_people_named(world):
+    """Share's Send now: today's issue to the people who haven't had it; the rest get nothing,
+    and a second press (or a retry) sends no one a second email."""
+    world.night(DAY)
+    anil = world.recipient("anil@indigothread.example", "Anil Rao", "Plant head")
+    relay = MemoryRelay()
+    out = _update(world, relay, only=[anil])
+    assert (out.status, out.sent) == ("sent", 1)
+    assert [m.to for m in relay.outbox] == ["anil@indigothread.example"]
+    again = _update(world, relay, only=[anil])
+    assert (again.sent, again.skipped) == (0, 1) and len(relay.outbox) == 1
+    # the 06:00 email later that day skips Anil, who already has the issue
+    out = _deliver(world, relay)
+    assert sorted(m.to for m in relay.outbox[1:]) == [
+        "priya@indigothread.example",
+        "uk@indigothread.example",
+    ]
+
+
+def test_a_one_off_recipient_gets_one_email_and_never_the_nightly(world):
+    """Send today's only: a recipient stored as `once` gets today's issue when named, and the
+    nightly delivery never sends to them."""
+    world.night(DAY - dt.timedelta(days=1))
+    world.night(DAY)
+    once = world.recipient("guest@partner.example", "Guest")
+    with world.sf() as s, tenant_scope(world.cid):
+        s.get(Recipient, once).status = "once"
+        s.commit()
+    relay = MemoryRelay()
+    out = _update(world, relay, only=[once])
+    assert out.sent == 1 and [m.to for m in relay.outbox] == ["guest@partner.example"]
+    assert "/u/" in relay.outbox[0].text  # their own Unsubscribe link, as every brief email
+    relay.outbox.clear()
+    nxt = DAY + dt.timedelta(days=1)
+    world.night(nxt)
+    _deliver(world, relay, nxt, SIX + dt.timedelta(days=1))
+    assert "guest@partner.example" not in [m.to for m in relay.outbox]
+
+
+def test_only_never_reaches_a_removed_or_unsubscribed_person(world):
+    world.night(DAY)
+    gone = world.recipient("gone@indigothread.example", "Gone")
+    with world.sf() as s, tenant_scope(world.cid):
+        s.get(Recipient, gone).status = "removed"
+        s.commit()
+    relay = MemoryRelay()
+    out = _update(world, relay, only=[gone])
+    assert out.sent == 0 and relay.outbox == []
+
+
+def test_a_one_off_can_unsubscribe_and_undo_stays_a_one_off(world):
+    """A one-off's Unsubscribe link works (no one-off reaches them again); its Undo makes them a
+    one-off again, never a regular recipient."""
+    once = world.recipient("guest@partner.example", "Guest")
+    with world.sf() as s, tenant_scope(world.cid):
+        r = s.get(Recipient, once)
+        r.status = "once"
+        assert unsubscribe(s, r, SIX, via="link") and r.status == "unsubscribed"
+        assert resubscribe(s, r, SIX) and r.status == "once"
+        s.commit()

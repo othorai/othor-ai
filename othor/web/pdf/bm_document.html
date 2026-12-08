@@ -1,0 +1,70 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+<!doctype html>
+{#- The Business Model as a document (0.42, docs/plans/bm-document.md): rendered from one `Doc`
+    (othor/bm_document/build.py) by write.to_pdf. Print styles only, the design tokens' colours.
+    A colon after each label and " · " after each id are in the text but not seen, so the PDF's
+    text reads back as "Label: value" and "N4 · Rebates" when it is uploaded. -#}
+<html lang="en"><head><meta charset="utf-8"><title>{{ doc.title }}</title>
+<meta name="author" content="Othor AI"><meta name="generator" content="Othor AI">
+<meta name="keywords" content="othor-bm 1 · document {{ doc.doc_id }} · v{{ doc.version }}">
+<style>
+{% for name, uri in fonts.items() %}{% set fam, weight = name.rsplit("-", 1) %}
+@font-face { font-family: "{{ fam }}"; font-weight: {{ weight }}; src: url("{{ uri }}"); }
+{% endfor %}
+@page {
+  size: {{ paper }}; margin: 20mm 18mm 20mm;
+  @bottom-left { content: "{{ footer | safe }}"; font: 400 7.5pt "Inter"; color: #5B6B7B; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 7.5pt "Inter"; color: #5B6B7B; }
+}
+html { font: 400 10pt/1.5 "Inter"; color: #1F2A37; }
+body { margin: 0; }
+.cover { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E3E6EA; padding-bottom: 10px; margin-bottom: 18px; }
+.cover .co { font-weight: 600; font-size: 11pt; }
+.cover .by { font-size: 7.5pt; font-weight: 600; letter-spacing: .06em; color: #5B6B7B; text-transform: uppercase; }
+h1 { font-size: 20pt; line-height: 1.2; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+.date { color: #5B6B7B; margin: 0 0 16px; }
+p { margin: 6px 0; }
+.intro p { color: #3B4756; }
+.contents { margin: 16px 0 4px; border-top: 1px solid #E3E6EA; }
+.contents div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #EEF0F3; font-size: 9.5pt; }
+.contents .n { color: #8A96A3; width: 22px; display: inline-block; }
+.contents .ids { color: #5B6B7B; }
+h2 { font-size: 13pt; font-weight: 600; margin: 26px 0 10px; padding-top: 10px; border-top: 1px solid #E3E6EA; break-after: avoid; }
+.lede { color: #3B4756; }
+.entry { border: 1px solid #E3E6EA; border-radius: 10px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+.entry .head { display: flex; gap: 10px; align-items: baseline; margin: 0; }
+.id { flex: none; font-weight: 700; font-size: 9pt; color: #0B7AA6; background: #E8F8FF; border-radius: 6px; padding: 1px 7px; }
+.entry .t { font-weight: 600; }
+.entry dl { margin: 6px 0 0; display: grid; grid-template-columns: 118px 1fr; gap: 3px 12px; font-size: 9.5pt; }
+.entry dt { color: #5B6B7B; }
+.entry dd { margin: 0; }
+.entry dd.wo { color: #3B4756; }
+.entry dd.wo .w { color: #8A96A3; font-style: italic; }
+.entry dd.blank { border-bottom: 1px dashed #8A96A3; min-height: 16px; }
+.hidden { color: #FFFFFF; font-size: 1pt; }
+.tag { display: inline-block; margin-top: 8px; font-size: 8pt; font-weight: 600; border-radius: 4px; padding: 1px 7px; border: 1px solid #E3E6EA; color: #3B4756; }
+.tag.ai { background: #FFF8E6; border-color: #F0DFAE; color: #8A5E00; }
+.tag.decided { background: #E8F8FF; border-color: #BFEFFF; color: #0B7AA6; }
+.tag .note { font-weight: 400; }
+.none { color: #5B6B7B; }
+.sign { margin-top: 24px; color: #5B6B7B; }
+</style></head>
+<body>
+<div class="cover"><span class="co">{{ doc.company }}</span><span class="by">Othor AI · Business Model</span></div>
+<h1>{{ doc.title }}</h1>
+<p class="date">{{ doc.subtitle }}</p>
+<div class="intro">{% for p in doc.intro %}<p>{{ p }}</p>{% endfor %}</div>
+<div class="contents">{% for s in doc.sections %}<div><span><span class="n">{{ s.number }}</span>{{ s.title }}</span><span class="ids">{{ s.span }}</span></div>{% endfor %}</div>
+{% for sec in doc.sections %}
+<h2>{{ sec.number }} · {{ sec.title }}</h2>
+{% if sec.intro %}<p class="lede">{{ sec.intro }}</p>{% endif %}
+{% if not sec.entries %}<p class="none">None yet.</p>{% endif %}
+{% for e in sec.entries %}
+<div class="entry" id="{{ e.ref }}"><p class="head"><span class="id">{{ e.ref }}</span><span class="hidden"> · </span><span class="t">{{ e.title }}</span></p>
+<dl>{% for f in e.fields %}<dt>{{ f.label }}{% if f.worked %}<span class="hidden">{{ worked }}</span>{% endif %}<span class="hidden">:</span></dt>{% if f.blank %}<dd class="blank"></dd>{% elif f.worked %}<dd class="wo">{{ f.value }}<span class="w">{{ worked }}</span></dd>{% else %}<dd>{{ f.value }}</dd>{% endif %}{% endfor %}</dl>
+{% if e.set_by %}<span class="tag {{ e.set_by[0] }}"><span class="hidden">Set by: </span>{{ e.set_by[1] }} <span class="note">· {{ e.set_by[2] }}</span></span>{% endif %}
+</div>
+{% endfor %}
+{% endfor %}
+<p class="sign">— Othor AI</p>
+</body></html>

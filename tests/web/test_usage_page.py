@@ -89,7 +89,7 @@ def test_the_page_counts_the_month_in_the_owners_words(env: Env) -> None:
     assert first < page.index('class="use-stats"')
     trend = page[first : page.index("</section>", first)]
     assert trend.count("<rect") == 30 and "Last 30 days" in trend
-    assert "Numbers in your briefs never come from a model." in page
+    assert "never come from a model" not in page  # 0.47.1: never the app's rule as copy
     assert SECRET_IN not in page and SECRET_OUT not in page  # never the input or the output
     oct_ = env.client.get(env.host("indigothread") + "/usage?month=2026-10").text
     assert '<option value="2026-10" selected>October 2026</option>' in oct_

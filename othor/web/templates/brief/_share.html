@@ -1,0 +1,57 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Share (0.42, docs/plans/brief-share.md): who gets this brief, and when, in one panel over the
+   brief or over the Morning Brief list. Recipients (Othor AI's suggestion first), the add row,
+   Delivery (each change saves at once), and Send now in the footer. Everything posts in place
+   and comes back here (`share_back`) with a toast. Context: routes/brief.share_ctx. #}
+{% from "components/ui.html" import el %}
+{% from "components/buttons.html" import button %}
+{% from "components/blocks.html" import toast, section_title %}
+{% from "components/sweep.html" import overlay %}
+{% from "components/panels.html" import pane, pane_title %}
+{% from "components/icons.html" import logo %}
+{% from "brief/_delivery.html" import delivery_fields, recipient_rows, add_row, recipient_forms %}
+{% set sv = share %}{% set sg = sv.suggestion %}{% set bid = sv.brief.id %}
+{% set filling = share_fill and sg and share_fill == sg.name %}
+{% call overlay("Share", share_close) %}
+{% call(part) pane() %}
+{% if part == "head" %}
+  {{ pane_title("Share · " ~ sv.brief.name, sv.subtitle, share_close) }}
+{% elif part == "body" %}
+{% call el("div", layout="flex flex-col gap-32") %}
+  <div class="flex flex-col">
+    {{ section_title("Recipients", sv.count) }}
+    {% if sg and not filling %}
+    {% call el("div", "edit-row") %}
+      {% call el("span", "avatar", layout="flex-none inline-flex items-center justify-center") %}{{ logo() }}{% endcall %}
+      <div class="flex flex-col flex-1 min-w-0">
+        {% call el("span", "name", layout="flex items-center gap-8 flex-wrap") %}{{ sg.name }}{{ " · " ~ sg.role if sg.role else "" }}{% call el("span", "oc-badge pick") %}My suggestion{% endcall %}{% endcall %}
+        {% call el("span", "how") %}{{ sg.reason }}{% endcall %}
+      </div>
+      {% if sg.email %}{{ button("Add", kind="soft", size="sm", type="submit", attrs={"form": "suggest-add", "aria-label": "Add " ~ sg.name}) }}
+      {% else %}{{ button("Add", kind="soft", size="sm", href=share_back ~ "&fill=" ~ (sg.name | urlencode), attrs={"aria-label": "Add " ~ sg.name}) }}{% endif %}
+    {% endcall %}
+    {% endif %}
+    {{ recipient_rows(sv.rows, share=True) }}
+    {% call el("div", layout="mt-16") %}{{ add_row(once="/brief/" ~ bid ~ "/share/once" if sv.issue_id else None, fill=share_fill, wide=True) }}{% endcall %}
+  </div>
+  <div class="flex flex-col gap-12">
+    {% call el("p", "caps-title") %}Delivery{% endcall %}
+    <form method="post" action="/brief/{{ bid }}/share/delivery" class="contents" data-inplace data-keep-focus><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ share_back }}">
+      {{ delivery_fields(sv.delivery, sv.on_options, autosave=True) }}
+    </form>
+  </div>
+{% endcall %}
+{{ recipient_forms(sv.rows, bid, csrf_token, back=share_back, extra={"via": "share", "suggested": sg.kind} if filling else {"via": "share"}) }}
+{% if sg and sg.email %}<form id="suggest-add" method="post" action="/brief/{{ bid }}/recipients" class="hidden" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="r_name" value="{{ sg.name }}"><input type="hidden" name="r_email" value="{{ sg.email }}"><input type="hidden" name="via" value="share"><input type="hidden" name="suggested" value="{{ sg.kind }}"><input type="hidden" name="back" value="{{ share_back }}"></form>{% endif %}
+{% else %}
+{% call el("div", layout="flex items-center gap-12 w-full") %}
+  {% if share_poll %}{% call el("span", "hint", layout="mr-auto", attrs={"hx-get": share_poll, "hx-trigger": "every 2s", "hx-select": "#overlay", "hx-target": "#overlay", "hx-swap": "outerHTML"}) %}{{ sv.foot }}{% endcall %}
+  {% else %}{% call el("span", "hint", layout="mr-auto") %}{{ sv.foot }}{% endcall %}{% endif %}
+  <form method="post" action="/brief/{{ bid }}/share/send" class="contents" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ share_back }}">{{ button("Send now", kind="primary", type="submit", disabled=not sv.can_send, attrs={"data-busy": "Sending…"}) }}</form>
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endcall %}
+{% if share_toast %}{% set t = share_toast %}
+{% call el("div", "toast-dock") %}{% call toast(t.text, t.kind or "info") %}{% if t.undo %}<form method="post" action="{{ t.undo.action }}" class="contents" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ share_back }}">{% for k, v in t.undo.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{{ button("Undo", kind="quiet", type="submit") }}</form>{% endif %}{% endcall %}{% endcall %}
+{% endif %}

@@ -22,11 +22,14 @@ from typing import Any
 from othor.briefs import values
 from othor.charts.spec import Band, ChartSpec, Period, Series
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.finding_charts import dump
 from othor.engine.forecast.ets import BAND_WEEKS
 from othor.engine.store import Point
 
 SPARK = 12
+# a tile inside its usual range, as figure style 11 says it and as a run sealed before did
+IN_RANGE = ("within its usual range", "in band")
 NO_CHANGE = Decimal("0.005")
 
 
@@ -60,7 +63,19 @@ def _end(g: str, period: dt.date) -> dt.date:
 
 
 def _pct(d: Decimal) -> str:
-    return fmt.pct(abs(d))
+    return N.show(N.percent(abs(d)))
+
+
+def _gap(unit: str | None, a: Decimal, b: Decimal) -> str | None:
+    """How far `b` is from `a`, unsigned, in the words a tile writes: a share in points ('2
+    points', figure style 9, the one formatter), every other number in percent of `a` ('4%')."""
+    if values.style_at_least(9) and fmt.is_share(unit, a, b):
+        return values.points(b - a, sign=False)
+    return _pct((b - a) / abs(a)) if a else None
+
+
+def _none(s: str | None) -> bool:
+    return s is None or s in (_pct(Decimal(0)), "0 points")
 
 
 def _series(points: list[Point], metric: str, g: str) -> list[tuple[dt.date, Decimal]]:
@@ -74,6 +89,28 @@ def _series(points: list[Point], metric: str, g: str) -> list[tuple[dt.date, Dec
         and p.value is not None
     ]
     return sorted(out)
+
+
+def _role(spec: dict[str, Any], metric: str, way: str, value: Decimal) -> str:
+    """A tile outside its band (rules 3, 0.40): red ("negative") only the bad way for the
+    number's good direction; the good way green ("positive"); a number to just watch, or one
+    inside its range, neither ("neutral"). Before rules 3, or with no direction: red."""
+    from othor.briefs import rules
+    from othor.engine.detectors.common import spec_goals
+    from othor.ontology.good_direction import effective
+
+    d = (
+        effective(spec.get("metrics") or {}, spec_goals(spec), metric)
+        if rules.at_least(3)
+        else None
+    )
+    if d is None:
+        return "negative"
+    if d["way"] == "watch":
+        return "neutral"
+    if d["way"] == "range":
+        return "negative" if value < d["low"] or value > d["high"] else "neutral"
+    return "positive" if way == d["way"] else "negative"
 
 
 def tile(
@@ -107,21 +144,29 @@ def tile(
     role = "neutral"
     if rec is not None and rec.get("lower") is not None and rec.get("upper") is not None:
         lo, hi = Decimal(rec["lower"]), Decimal(rec["upper"])
-        below = _pct((lo - value) / lo) if value < lo else None
-        above = _pct((value - hi) / hi) if value > hi else None
+        below = _gap(unit, lo, value) if value < lo else None
+        above = _gap(unit, hi, value) if value > hi else None
         # 0.33.1 (the 100-night run, 38 nights): a miss that rounds to 0% read "−0% vs band";
         # zero is never signed, so a miss too small to show is "in band"
-        if below is not None and below != _pct(Decimal(0)):
-            comp = {"kind": "band", "text": f"−{below} vs band"}
-            role = "negative"
-        elif above is not None and above != _pct(Decimal(0)):
-            comp = {"kind": "band", "text": f"+{above} vs band"}
-            role = "negative"
+        # figure style 11 (#295): in the usual-range words every page says ("1% below its usual
+        # range", "within its usual range"), never "−1% vs band"; a run sealed before as it was
+        plain = values.style_at_least(11)
+        if not _none(below):
+            text = f"{below} {values.word('usual.below')}" if plain else f"−{below} vs band"
+            comp = {"kind": "band", "text": text}
+            role = _role(spec, metric, "down", value)
+        elif not _none(above):
+            text = f"{above} {values.word('usual.above')}" if plain else f"+{above} vs band"
+            comp = {"kind": "band", "text": text}
+            role = _role(spec, metric, "up", value)
         else:
-            comp = {"kind": "band", "text": "in band"}
+            comp = {"kind": "band", "text": values.word("usual.within") if plain else "in band"}
     elif goal is not None and goal.get("aggregate", "value") == "value":
-        target = values.goal_value(unit, goal["target"], like=goal["target"]).replace(" d", "")
-        target = target.replace(fmt.currency_symbol(), "")
+        if values.style_at_least(9):  # the target in its unit, by the one formatter (0.48)
+            target = values.goal_target(unit, goal["target"])
+        else:  # a run sealed before wrote it bare ('45', '60 Cr')
+            target = values.goal_value(unit, goal["target"], like=goal["target"]).replace(" d", "")
+            target = target.replace(fmt.currency_symbol(), "")
         if goal.get("on_track"):
             comp = {"kind": "goal", "text": f"on track for {target} · vs target"}
             role = "positive"
@@ -133,20 +178,28 @@ def tile(
             starts = s[0][0] + dt.timedelta(weeks=BAND_WEEKS)
             comp = {
                 "kind": "history",
-                "text": f"{len(s)} days of history · trend and band from {fmt.day_month(starts)}",
+                "text": f"{len(s)} days of history · trend and "
+                + ("usual range" if values.style_at_least(11) else "band")
+                + f" from {fmt.day_month(starts)}",
             }
         elif len(s) >= 2 and s[-2][1]:
             before_p, before = s[-2]
             change = (value - before) / abs(before)
-            if abs(change) < NO_CHANGE:
+            share = values.style_at_least(9) and fmt.is_share(unit, before, value)
+            if share:  # a share moves in points (0.48): 40% → 42% is '+2 points', never '+5%'
+                gap = values.points(value - before, sign=False)
+                still = gap == "0 points"
+            else:
+                gap, still = _pct(change), abs(change) < NO_CHANGE
+            if still:
                 comp = {"kind": "period", "text": f"no change vs {_when(g, before_p)}"}
             else:
                 sign = "+" if change > 0 else "−"
-                comp = {"kind": "period", "text": f"{sign}{_pct(change)} vs {_when(g, before_p)}"}
+                comp = {"kind": "period", "text": f"{sign}{gap} vs {_when(g, before_p)}"}
         else:
             n = len(s)
             comp = {"kind": "history", "text": f"{n} {g}{'' if n == 1 else 's'} of history"}
-    if comp["kind"] == "band" and comp["text"] != "in band":
+    if comp["kind"] == "band" and comp["text"] not in IN_RANGE:
         end = _end(g, period)
         hit = next(
             (
@@ -189,33 +242,45 @@ def _chart(
     role: str,
     kind: str,
 ) -> str:
-    pts = tuple((p.isoformat(), values.chart_value(unit, v)) for p, v in s)
     by = {
         r["period"]: r
         for r in record
         if r["metric"] == metric and r["grain"] == g and r.get("lower") is not None
     }
     band_pts = [(p.isoformat(), by[p.isoformat()]) for p, _ in s if p.isoformat() in by]
+    # rupees for a ₹ rate, lakh under a crore (#171: ₹3.6 a litre was drawn as 0.00 Cr)
+    scale = values.chart_scale(
+        unit, [v for _, v in s] + [r[k] for _, r in band_pts for k in ("lower", "upper")]
+    )
+    pts = tuple((p.isoformat(), values.chart_value(unit, v, scale)) for p, v in s)
     band = None
     if band_pts:
         band = Band(
             metric,
             0.8,
-            tuple((p, values.chart_value(unit, r["lower"])) for p, r in band_pts),
-            tuple((p, values.chart_value(unit, r["upper"])) for p, r in band_pts),
+            tuple((p, values.chart_value(unit, r["lower"], scale)) for p, r in band_pts),
+            tuple((p, values.chart_value(unit, r["upper"], scale)) for p, r in band_pts),
         )
     last = values.text(unit, s[-1][1])
     chart = ChartSpec(
         id=f"tile:{metric}:{g}:{s[-1][0].isoformat()}",
         kind="sparkline",
         title=f"{name} · {g}ly" if g != "day" else f"{name} · daily",
-        unit=values.chart_unit(unit),
+        unit=values.chart_unit(unit, scale),
         period=Period(g, s[0][0].isoformat(), s[-1][0].isoformat()),  # type: ignore[arg-type]
         series=(Series(metric, name, role, pts),),  # type: ignore[arg-type]
         band=band,
         alt_text=(
             f"{name}, last {len(s)} {g}s to {_when(g, s[-1][0])}: {last}"
-            + (" against its forecast band." if band and kind == "band" else ".")
+            + (
+                (
+                    " against its usual range."
+                    if values.style_at_least(11)
+                    else " against its forecast band."
+                )
+                if band and kind == "band"
+                else "."
+            )
         ),
         provenance={"metric_id": metric},
     )
@@ -249,4 +314,7 @@ def emphasis(t: dict[str, Any]) -> str:
     if low <= val <= high:
         return "in"
     half = (high - low) / 2
+    if t.get("role") in ("positive", "neutral"):
+        # outside its band the good way, or a number to watch or inside its range (rules 3)
+        return ""
     return "clear" if max(low - val, val - high) > half else "edge"

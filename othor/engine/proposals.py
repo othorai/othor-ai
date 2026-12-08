@@ -13,6 +13,7 @@ with computed values only. Inside the company's tenant scope.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -22,6 +23,7 @@ import sqlalchemy as sa
 
 from othor.core import fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
+from othor.core.numbers import N
 from othor.engine.findings import pattern_of
 from othor.engine.models import Finding, Proposal, Run
 
@@ -39,6 +41,9 @@ CORE_KINDS = frozenset(
         "breakdowns",
         "areas",
         "size_number",  # #76: a number suggested for the company's size and goals
+        "direction",  # 0.40: a number's good direction (Business Model 2.8)
+        "member_change",  # 0.49: a member's suggestion (othor.chat.from_member)
+        "percent_unit",  # 0.53.1 (#334): a number named as a percent, set as a count
     }
 )
 
@@ -226,17 +231,17 @@ def _tab(spec: dict[str, Any], m: dict[str, Any]) -> dict[str, Any] | None:
 def tab_line(tab: dict[str, Any]) -> str:
     by = "GSTIN" if tab["grade"] == "identity" else "name"
     line = (
-        f"{tab['table']} · {fmt.pct(tab['share'])} match ({fmt.num(tab['matched'])} of "
-        f"{fmt.num(tab['total'])}) · matched by {by}"
+        f"{tab['table']} · {N.percent(tab['share'])} match ({N.count(tab['matched'])} of "
+        f"{N.count(tab['total'])}) · matched by {by}"
     )
     if tab.get("ambiguous_count"):
-        line += f" · {fmt.num(tab['ambiguous_count'])} ambiguous, left out"
+        line += f" · {N.count(tab['ambiguous_count'])} ambiguous, left out"
     return line
 
 
 def join_text(source: str, to_source: str, entity: str, tabs: int) -> str:
     return (
-        f"Join the {source} to {to_source} {entity}s · {fmt.num(tabs)} "
+        f"Join the {source} to {to_source} {entity}s · {N.count(tabs)} "
         f"{'tab' if tabs == 1 else 'tabs'}"
     )
 
@@ -382,25 +387,27 @@ def goal(s: Any, run: Run, spec: dict[str, Any], results: list[dict[str, Any]]) 
         if s.scalars(sa.select(Proposal.id).where(Proposal.fingerprint == fp)).first():
             continue
         unit = spec.get("metrics", {}).get(r["metric"], {}).get("unit")
-        target = values.goal_target(unit, sl["target"])
-        tracking = values.rounded(unit, sl["projection"], like=sl["target"])
         metric = spec.get("metrics", {}).get(r["metric"], {}).get("name") or r["metric"]
         head = (
-            f"{metric} {_fy(by)} target {target}"
+            f"{metric} {_fy(by)}"
             if _aggregate(spec, sl["goal"]) == "fiscal_year_total"
-            else f"{metric} target {target} by {fmt.day_month(by)}"
+            else f"{metric} this {sl['period']}"
+            if sl.get("period") in ("month", "quarter")  # 0.43 (#206)
+            else f"{metric} by {fmt.day_month(by)}"
         )
         line = (
             f"Mark as at risk · short by {values.rounded(unit, sl['short_by'], like=sl['target'])}"
         )
         whole_band = False
         if sl.get("lower") is not None and sl.get("upper") is not None:
-            line += f" · 80% band {values.band(unit, sl['lower'], sl['upper'], like=sl['target'])}"
+            rng = values.band(unit, sl["lower"], sl["upper"], like=sl["target"])
+            line += f" · {values.likely_range(rng)}"
             hi, lo, t = (Decimal(str(sl[k])) for k in ("upper", "lower", "target"))
             whole_band = hi < t if sl.get("direction", "at_least") == "at_least" else lo > t
         p = Proposal(
             kind="goal",
-            text=f"{head} → tracking {tracking}",
+            # the one goal wording (0.48): "… · at today’s pace ₹57.2 Cr against the ₹60 Cr goal"
+            text=f"{head} · {values.goal_words(unit, sl['projection'], sl['target'])}",
             evidence={
                 "goal": sl["goal"],
                 "by": sl["by"],
@@ -447,6 +454,8 @@ def definition(s: Any, run: Run, spec: dict[str, Any]) -> list[Proposal]:
     for q in rows:
         sub = q.subject or {}
         side = q.answer_text or ""
+        if sub.get("same_source"):  # two tables of one source: no source to make the book
+            continue
         if sub.get("metric") and side in (sub.get("sides") or []):
             tally.setdefault((sub["metric"], side), []).append(q)
     ruled = {
@@ -543,6 +552,8 @@ def _changes(s: Any, p: Proposal) -> list[Any]:
             if rec is None
             else [service.put("metric", rec.key, {**rec.body, "status": "declined"}, ref)]
         )
+    if p.kind == "percent_unit":  # #334: shown as a percent, its figures as shares
+        return _percent_changes(s, ev, ref)
     if p.kind == "breakdowns":  # splits found in the scan (12 Nov 2026)
         out = [service.put(t, k, b, ref) for t, k, b in ev.get("records", [])]
         current = {r.key: r for r in service.active(s, ["metric"])}
@@ -563,6 +574,14 @@ def _changes(s: Any, p: Proposal) -> list[Any]:
         from othor.ontology import size_numbers
 
         return size_numbers.changes(s, p)
+    if p.kind == "direction":  # 0.40: a number's good direction, as suggested or as picked
+        from othor.home import directions_ai
+
+        return directions_ai.changes(s, p)
+    if p.kind == "member_change":  # 0.49: a member's draft, sent to To review
+        from othor.chat import from_member
+
+        return from_member.changes(p)
     if p.kind in PROPOSALS:  # a plug-in's kind
         return PROPOSALS[p.kind].changes(s, p)
     return []
@@ -576,10 +595,19 @@ def _decide_one(s: Any, p: Proposal, *, accept: bool, actor: str, now: Any) -> N
     if accept and p.kind == "size_number" and (p.evidence or {}).get("status") != "now":
         return  # a number that needs a table or a source has nothing to apply yet
     if accept:
-        v = service.apply(
-            s, _changes(s, p), actor=actor, reason=f"Accepted on Home: {p.text}"[:300]
-        )
+        ch = _changes(s, p)
+        before = {
+            (r.type, r.key): dict(r.body or {})
+            for r in service.active(s, {c.type for c in ch})
+            if (r.type, r.key) in {(c.type, c.key) for c in ch}
+        }
+        v = service.apply(s, ch, actor=actor, reason=f"Accepted on Home: {p.text}"[:300])
         p.applied_version = v.number if v is not None else None
+        if p.kind == "direction" and v is not None:
+            from othor.home.directions_ai import changed
+
+            for c in ch:
+                changed(s, actor, c.key, before.get((c.type, c.key)) or {}, c.body, v.number)
     p.status = "accepted" if accept else "declined"
     p.decided_at, p.decided_by, p.undone_at = now, actor, None
     record_event(
@@ -591,6 +619,83 @@ def _decide_one(s: Any, p: Proposal, *, accept: bool, actor: str, now: Any) -> N
         before={"status": "open"},
         after={"status": p.status, "kind": p.kind, "version": p.applied_version},
     )
+
+
+def can_accept(p: Proposal) -> bool:
+    """A row with a plain Accept: open, not a join, and (a size suggestion) one that can apply
+    now; one that needs a table or a source asks for another step instead. A member's suggested
+    change (0.49) is applied on its own row (Apply), never in Accept all (board e)."""
+    if p.status != "open" or p.kind in ("join", "member_change"):
+        return False
+    return p.kind != "size_number" or (p.evidence or {}).get("status") == "now"
+
+
+def accept_all(s: Any, ps: list[Proposal], *, actor: str, now: Any, reason: str) -> Any:
+    """0.40.1 (owner, 26 Nov 2026): Accept all suggestions. Every proposal's change in ONE
+    Ontology version (one Undo), one event per proposal, as accepting each would write. Two
+    proposals changing the same record (an area and a direction on one number) are merged field
+    by field over the live body. Returns the version (None when nothing changed)."""
+    from othor.ontology import service
+
+    ps = [p for p in ps if can_accept(p)]
+    merged: dict[tuple[str, str], Any] = {}
+    owner: dict[tuple[str, str], set[str]] = {}
+    base: dict[tuple[str, str], dict[str, Any]] = {}
+    for p in ps:
+        for c in _changes(s, p):
+            k = (c.type, c.key)
+            if k not in base:
+                rec = next((r for r in service.active(s, [c.type]) if r.key == c.key), None)
+                base[k] = dict(rec.body or {}) if rec is not None else {}
+            owner.setdefault(k, set()).add(p.kind)
+            prev = merged.get(k)
+            if prev is None or prev.op == "retire" or c.op == "retire":
+                merged[k] = c
+                continue
+            body = dict(prev.body)
+            body.update({f: v for f, v in c.body.items() if base[k].get(f) != v})
+            merged[k] = service.put(c.type, c.key, body, prev.source_ref, exact=prev.exact)
+    changes = list(merged.values())
+    v = service.apply(s, changes, actor=actor, reason=reason) if changes else None
+    for p in ps:
+        p.status, p.decided_at, p.decided_by, p.undone_at = "accepted", now, actor, None
+        p.applied_version = v.number if v is not None else None
+        record_event(
+            s,
+            actor=actor,
+            action="proposal.accepted",
+            object_type="proposal",
+            object_id=p.id,
+            before={"status": "open"},
+            after={"status": p.status, "kind": p.kind, "version": p.applied_version},
+        )
+    if v is not None:
+        from othor.home.directions_ai import changed
+
+        for k, c in merged.items():
+            if "direction" in owner[k] and c.op == "put":
+                changed(s, actor, c.key, base[k], c.body, v.number)
+    return v
+
+
+def reopen(s: Any, number: int, *, actor: str, now: Any) -> None:
+    """A version undone (its toast's Undo, History): the proposals it applied are open again,
+    each with its event, so To review lists them as before."""
+    rows = s.scalars(
+        sa.select(Proposal).where(Proposal.status == "accepted", Proposal.applied_version == number)
+    ).all()
+    for p in rows:
+        p.status, p.decided_at, p.decided_by, p.applied_version = "open", None, None, None
+        p.undone_at = now
+        record_event(
+            s,
+            actor=actor,
+            action="proposal.undone",
+            object_type="proposal",
+            object_id=p.id,
+            before={"status": "accepted"},
+            after={"status": "open", "version": number},
+        )
 
 
 def undo(s: Any, p: Proposal, *, actor: str, now: Any) -> None:
@@ -693,3 +798,103 @@ def duplicate(s: Any, run: Run, spec: dict[str, Any], points: list[Any]) -> list
         )
         made.append(p)
     return made
+
+
+# --- a number named as a percent, set as a count (0.53.1, #334) ---------------------------------
+
+_PERCENT_NAME = re.compile(r"\(%\)|\bper\s?cent(age)?\b", re.IGNORECASE)
+# aggregations a share in points can be divided through (sum(x)/100 = sum(x/100)); a count can't
+_LINEAR = ("sum", "avg", "min", "max", "last")
+
+
+def percent_named(spec: dict[str, Any], points: list[Any]) -> list[tuple[str, bool]]:
+    """Active numbers whose name says percent ("(%)", "percent") but whose unit is a count, as
+    (key, in points): in points when a recent value is above 1 (3.5 for 3.5%), so Accept also
+    divides its figures by 100, as a percent is stored (a share, 0.035). A number in points that
+    can't be divided through (a count of rows) is left out: Accept would show it wrong."""
+    metrics = spec.get("metrics", {})
+    recent: dict[str, list[Decimal]] = {}
+    for p in points:
+        if p.breakdown == "" and p.value is not None:
+            recent.setdefault(p.metric, []).append(Decimal(str(p.value)))
+    out = []
+    for key, m in sorted(metrics.items()):
+        if m.get("status", "active") != "active" or m.get("unit") != "count":
+            continue
+        if not _PERCENT_NAME.search(str(m.get("name") or "")):
+            continue
+        vals = recent.get(key) or []
+        points_ = any(abs(v) > 1 for v in vals)
+        agg = str((m.get("measure") or {}).get("agg") or "")
+        if points_ and not m.get("formula") and agg not in _LINEAR:
+            continue
+        out.append((key, points_))
+    return out
+
+
+def percent_unit(s: Any, run: Run, spec: dict[str, Any], points: list[Any]) -> list[Proposal]:
+    """A Business Model proposal for each number named as a percent but set as a count (#334,
+    owner 7 Dec 2026): show it as a percent. A draft until the owner accepts it (rule 6); what
+    it changes is computed by code from the number's own record and values."""
+    metrics = spec.get("metrics", {})
+    made = []
+    for key, in_points in percent_named(spec, points):
+        fp = f"percent_unit:{key}"[:64]
+        if s.scalars(sa.select(Proposal.id).where(Proposal.fingerprint == fp)).first():
+            continue
+        name = metrics[key].get("name") or key
+        line = (
+            "Its name says percent; Accept shows it as one, its goals with it"
+            if in_points
+            else "Its name says percent; Accept shows it as one"
+        )
+        p = Proposal(
+            kind="percent_unit",
+            text=f"{name} is set as a count. Show it as a percent?",
+            evidence={"metric": key, "points": in_points, "line": line, "confidence": "high"},
+            origin={"rule": "percent_named", "metric": key},
+            fingerprint=fp,
+            status="open",
+            run_id=run.id,
+        )
+        s.add(p)
+        s.flush()
+        record_event(
+            s,
+            actor=SYSTEM_ACTOR,
+            action="proposal.created",
+            object_type="proposal",
+            object_id=p.id,
+            after={"kind": "percent_unit", "fingerprint": fp},
+        )
+        made.append(p)
+    return made
+
+
+def _hundredth(e: dict[str, Any]) -> dict[str, Any]:
+    return {"op": "/", "args": [e, {"lit": 100}]}
+
+
+def _percent_changes(s: Any, ev: dict[str, Any], ref: dict[str, Any]) -> list[Any]:
+    """The number's unit set to percent; a number in points has its figures divided by 100 (its
+    formula, or its measure's expression) and each goal on it its target, so 3.5 reads 3.5%."""
+    from othor.ontology import service
+
+    key = ev.get("metric")
+    rec = next((r for r in service.active(s, ["metric"]) if r.key == key), None)
+    if rec is None or (rec.body or {}).get("unit") != "count":
+        return []
+    body = {**rec.body, "unit": "percent"}
+    out = []
+    if ev.get("points"):
+        if body.get("formula"):
+            body["formula"] = _hundredth(body["formula"])
+        elif (body.get("measure") or {}).get("agg") in _LINEAR and body["measure"].get("expr"):
+            body["measure"] = {**body["measure"], "expr": _hundredth(body["measure"]["expr"])}
+        else:
+            return []
+        for g in service.active(s, ["goal"]):
+            if (g.body or {}).get("metric") == key:
+                target = (Decimal(str(g.body["target"])) / 100).normalize()
+                out.append(service.put("goal", g.key, {**g.body, "target": f"{target:f}"}, ref))
+    return [service.put("metric", rec.key, body, ref), *out]

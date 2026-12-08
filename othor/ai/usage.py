@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from othor.ai.models import ModelCall
 from othor.charts.spec import ChartSpec, Series
+from othor.core.numbers import N
 
 PAGE = 50
 
@@ -29,6 +30,7 @@ LABEL = {
     "business_draft": "Draft how your business works",
     "draft_metrics": "Draft your metrics",
     "document_changes": "Read changes from a document",
+    "bm_document": "Read your Business Model document",
     "metric_edit": "Change a metric in your words",
     "tab_fix": "Fix a sheet tab",
     "brief_rewrite": "Smoother brief sentences",
@@ -47,23 +49,41 @@ LABEL = {
     "metric_where": "Find where a metric lives",
     "suggest_pairs": "Suggest numbers that move together",
     "metric_areas": "Group your numbers into areas",
+    "good_direction": "Which way is good for your numbers",
     "big_picture": "Big Picture report",
     # Look back (an Enterprise Edition feature; its prompts live in othor_ee)
     "othor_chat": "Othor AI chat: a reply to a set of answers",
     "ask_route": "Ask Othor AI: find the answer",
     "ask_answer": "Ask Othor AI: say the answer",
+    "chat_turn": "Ask Othor AI: a guided answer",
     "model_check": "Check this model",
     "look_back_plan": "Plan a Look back report",
     "look_back_drill": "Look further in a Look back report",
     "look_back_suggest": "Suggest Look backs",
     "outside_suggest": "Suggest outside numbers to test",
+    "spy_explain": "Suggest explanations for why a number moved",
     "size_numbers": "Suggest numbers for your size and goals",
     "look_back_write": "Write a Look back report",
     # Discover 2.0 (Enterprise Edition, 0.29): a group's dashboard write-up
-    "discover_summary": "Write a Discover group's summary",
+    "discover_summary": "Write a found group's summary in Dashboards",
+    # Dashboards (Enterprise Edition, 0.50): what code could not read in the one line
+    "dashboard_draft": "Lay out a dashboard from one line",
+    # Members 3.0 (Enterprise Edition, 0.50): the words code could not read in a person's coverage
+    "people_words": "Read a person's coverage from your words",
     # Plain Facts (Enterprise Edition, 0.30): the weekly write-up's words
     "plain_facts": "Weekly Digest",
+    "spy_update": "Data Spy’s morning update",
+    "spy_question": "Data Spy’s question to a colleague",
+    # 0.47.1 (ABG demo: the Task filter showed "forecasts" as its key)
+    "forecasts": "Forecasts page words",
+    "api_source": "Draft a connector to another system",
 }
+
+
+def task_words(prompt_id: str) -> str:
+    """A prompt's task in the owner's words; one without a label reads as words, capitalised
+    like the rest, never as its key."""
+    return LABEL.get(prompt_id) or prompt_id.replace("_", " ").capitalize()
 
 
 def result_words(guard: str) -> str:
@@ -150,7 +170,7 @@ def tasks(s: Session, month: dt.date, tz: ZoneInfo) -> list[tuple[str, str]]:
         .group_by(ModelCall.prompt_id)
         .order_by(sa.desc("n"), ModelCall.prompt_id)
     ).all()
-    return [(p, LABEL.get(p, p)) for p, _n in got]
+    return [(p, task_words(p)) for p, _n in got]
 
 
 def daily(s: Session, tz: ZoneInfo, today: dt.date, days: int = 7) -> list[tuple[dt.date, int]]:
@@ -179,7 +199,7 @@ def card_spec(days: list[tuple[dt.date, int]], *, colour: bool = False) -> Chart
 
     total = sum(t for _, t in days)
     busiest = max(days, key=lambda x: (x[1], x[0])) if days else None
-    alt = f"{fmt.num(total)} tokens in the last {fmt.num(len(days))} days"
+    alt = f"{N.count(total)} tokens in the last {N.count(len(days))} days"
     if busiest and busiest[1]:
         alt += f"; the busiest day {fmt.day_month(busiest[0])}"
     return ChartSpec(
@@ -225,7 +245,7 @@ def log(
     rows = [
         Row(
             when=_aware(r.created_at).astimezone(tz),
-            task=LABEL.get(r.prompt_id, r.prompt_id),
+            task=task_words(r.prompt_id),
             prompt=f"{r.prompt_id} {r.prompt_version}",
             model=r.model_id or "–",
             tokens_in=int(r.tokens_in),

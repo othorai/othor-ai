@@ -23,3 +23,6 @@ deploy/aws/terraform/terraform.tfvars
 deploy/aws/terraform/plan.out
 deploy/aws/terraform/plan.json
 othor_site/static/site/css/
+
+# site visitors (0.42): the offline lookup file, built by `python -m othor_site.visitors.ipdb fetch`
+othor_site/data/ipdb/

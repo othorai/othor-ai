@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from othor.core import fmt
+from othor.core.numbers import N
 
 
 def owners_for(spec: dict[str, Any], f: dict[str, Any]) -> list[str]:
@@ -29,29 +30,36 @@ def ask(spec: dict[str, Any], f: dict[str, Any]) -> dict[str, Any] | None:
     kind = f["state"]
     sides: list[str] = []
     replies: list[str] = []
+    same = False
     if f["state"] == "needs_confirmation":
         if "count" in slots:
-            sides = [x for x in (slots.get("left_source"), slots.get("right_source")) if x]
-            noun = slots.get("noun") or "records"
-            text = f"Which system is right about these {fmt.num(slots['count'])} {noun}?"
-            # the finding's own words (as on the Sweep card, 5c), not table names (3aa, M12b)
-            from othor.engine.sweep_text import _singular
+            # the finding's own words (as on the Sweep card, 5c), not table names (3aa, M12b);
+            # two tables in one source are named by table (fixes 0.42.1)
+            from othor.engine.sweep_text import cross_sides
 
-            lt, _, ls = str(slots.get("left", "")).partition(" in ")
-            rtab, _, rs = str(slots.get("right", "")).partition(" in ")
-            lsrc = slots.get("left_source") or ls or lt
-            rsrc = slots.get("right_source") or rs or rtab
-            rt = _singular(slots.get("right_table") or rtab or "match")
+            lsrc, rsrc, rt, same = cross_sides(slots)
+            sides = [x for x in (lsrc, rsrc) if x]
+            noun = slots.get("noun") or "records"
+            text = f"Which system is right about these {N.count(slots['count'])} {noun}?"
             why = (
-                f"{fmt.num(slots['count'])} {noun} in {lsrc} have no matching {rt} in {rsrc} "
+                f"{N.count(slots['count'])} {noun} in {lsrc} have no matching {rt} in {rsrc} "
                 f"after {slots.get('lag_days')} days."
             )
         else:
+            from othor.engine.sweep_text import period_sides
+
             sides = [x for x in (slots.get("a"), slots.get("b")) if x]
             text = f"Which figure is right: {slots.get('a', '')} or {slots.get('b', '')}?"
+            # #253: two figures of one source are asked by what each is ("Collections or bank
+            # credits?"), never the same source label twice; no source to make the book of record
+            named = period_sides(f, spec)
+            if named is not None:
+                sides, same = list(named), True
+                text = f"Which figure is right: {named[0]} or {fmt.lower_first(named[1])}?"
             grain = slots.get("grain") or "month"
             why = (
-                f"They differ by {fmt.inr(f['money'])} for the last complete {grain} "
+                f"They differ by {N.show(N.money(f['money']), scale='auto')} for the last "
+                f"complete {grain} "
                 f"(from {slots.get('period', '')})."
             )
         replies = [*(f"{x} is right" for x in sides), "Not sure, look into it"]
@@ -61,9 +69,14 @@ def ask(spec: dict[str, Any], f: dict[str, Any]) -> dict[str, Any] | None:
             return None
         name = slots.get("name") or (f.get("entities") or [""])[0]
         text = f"What happened with {name}?"
+        # the entity's own words, as on the Sweep card and in the brief (an insurer's partner
+        # banks issue policies); "every day", never "every 1 days" (fixes 0.42.1)
+        from othor.engine.sweep_text import _entity_words
+
+        event = _entity_words(spec, f)["event"]
         why = (
-            f"No invoice in {fmt.num(slots.get('gap_days', 0))} days, against every "
-            f"{fmt.num(slots.get('median_days', 0))} days before. Possible: {', '.join(open_)}."
+            f"No {event} in {_days(slots.get('gap_days', 0))}, against "
+            f"{_every(slots.get('median_days', 0))} before. Possible: {', '.join(open_)}."
         )
         if f["detector"] == "missing_records" and f.get("entities"):
             replies = ["Yes, expected", "No, look into it"]
@@ -88,9 +101,20 @@ def ask(spec: dict[str, Any], f: dict[str, Any]) -> dict[str, Any] | None:
             "since": slots.get("last") or (f.get("window") or [None])[0],
             "sides": sides,
             "money": money,
+            **({"same_source": True} if same else {}),
         },
         "rank": rank_key(kind, money),
     }
+
+
+def _days(n: Any) -> str:
+    shown = N.show(N.count(n))
+    return f"{shown} day" if shown == "1" else f"{shown} days"
+
+
+def _every(n: Any) -> str:
+    shown = N.show(N.count(n))
+    return "every day" if shown == "1" else f"every {shown} days"
 
 
 RANK = {

@@ -80,7 +80,6 @@ def test_preview(night) -> None:  # noqa: F811
         ("briefs", app + "/brief"),
         ("brief", app + f"/brief/{brief}"),
         ("sweep", app + "/sweep"),
-        ("summary", app + "/summary"),
         ("business-model", app + "/ontology"),
         ("sources", app + "/sources"),
         ("settings", app + "/settings"),
@@ -91,9 +90,8 @@ def test_preview(night) -> None:  # noqa: F811
         ("sign-in", site + "/login"),
     ]
     only = [x for x in os.environ.get("OTHOR_PREVIEW_ONLY", "").split(",") if x]
-    if only:  # OTHOR_PREVIEW_ONLY=summary,summary-open,sweep-history,ask: just these, in INR
+    if only:  # OTHOR_PREVIEW_ONLY=sweep,sweep-history,ask: just these, in INR
         extra = {
-            "summary-open": app + "/summary",
             "sweep-history": app + "/sweep/history",
             "ask": app + "/home?panel=othor&subject=ask",
             "goal": app + "/ontology?panel=othor&subject=ontology:goal",
@@ -107,11 +105,6 @@ def test_preview(night) -> None:  # noqa: F811
             "settings-data": app + "/settings?tab=data",
             "business-model-floor": app + "/ontology",
             "site-contact": site + "/contact?topic=sales",
-            # Summary 1.1: every number's line (the week Receivables over 60 days shifted,
-            # marked), and a look-alike pair's merge draft open in the panel
-            "summary-numbers": app + "/summary?rows=numbers",
-            "summary-merge": app
-            + f"/summary?panel=othor&subject=proposal:{_merge_draft(svc, cid)}",
         }
         shots = [(n, u) for n, u in shots if n in only] + [
             (n, extra[n]) for n in only if n in extra
@@ -146,9 +139,6 @@ def test_preview(night) -> None:  # noqa: F811
                     pg.wait_for_timeout(300)
                 if name == "business-model-floor":  # #107: the floor's line open to change
                     pg.click("#floor-row button:has-text('Change')")
-                    pg.wait_for_timeout(300)
-                if name == "summary-open":
-                    pg.click(".sum-row summary")
                     pg.wait_for_timeout(300)
                 pg.screenshot(
                     path=str(OUT / f"{name}{tag}.png"),
@@ -191,16 +181,3 @@ def _ask_sample(env, svc, cid) -> None:  # type: ignore[no-untyped-def]
             "The bigger story is cash: what's still owed is well above what came in."
         )
         s.commit()
-
-
-def _merge_draft(svc, cid) -> str:  # type: ignore[no-untyped-def]
-    """The night's same-number proposal Summary's card opens (Summary 1.1)."""
-    from othor.engine.models import Proposal
-
-    with svc.sf() as s, tenant_scope(cid):
-        pid = s.scalars(
-            sa.select(Proposal.id)
-            .where(Proposal.kind == "duplicate_metric")
-            .order_by(Proposal.fingerprint)
-        ).first()
-    return str(pid or "")

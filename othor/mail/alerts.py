@@ -17,22 +17,25 @@ from othor.core import fmt
 from othor.core.config import Settings
 from othor.core.localtime import local_now
 from othor.core.models import Company
+from othor.core.numbers import N
 from othor.engine.ledger import step_label
+from othor.engine.reasons import plain
 from othor.mail.messages import owner_email
 from othor.mail.relay import Message
 
 
-def _clock(company: Company, t: dt.time | str) -> str:
-    """A time of day in the company's zone, with the zone (fmt.clock): "06:00 IST"."""
+def _clock(company: Company, t: dt.time | str, on: dt.date | None = None) -> str:
+    """A time of day in the company's zone, with the zone (fmt.clock): "06:00 IST"; `on` is its
+    date when known (#216: the abbreviation follows it)."""
     with fmt.display_tz(company.timezone):
-        return fmt.clock(t)
+        return fmt.clock(t, on=on)
 
 
 def _when(company: Company, at: dt.datetime | None, d: dt.date) -> str:
     if at is None:
         return fmt.date_short(d)
     lt = local_now(company, at)
-    return f"{fmt.date_short(lt.date())} {_clock(company, lt.time())}"
+    return f"{fmt.date_short(lt.date())} {_clock(company, lt.time(), lt.date())}"
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,8 @@ def run_failed(
         lead="The nightly run stopped at " if run.step else "The nightly run stopped.",
         step=step_label(run.step) if run.step else "",
         after=(f"No brief was made, so none goes out at {bt}. Yesterday’s brief stays available."),
-        error=(f"{src} · {run.error}" if src and run.error else run.error),
+        # plain words, never an exception's name (#203)
+        error=(f"{src} · {plain(run.error)}" if src and run.error else plain(run.error)),
         others=("Other sources were read normally." if src and run.others_ok else ""),
         actions=actions,
     )
@@ -121,7 +125,7 @@ def source_stale(
             f"The run went on. The {bt} brief still goes out, and the numbers that use "
             f"{source} say which day they are from."
         ),
-        error=reason,
+        error=plain(reason),  # plain words, never an exception's name (#203)
         others="",
         actions=actions,
     )
@@ -139,7 +143,7 @@ def run_late(
 ) -> Message:
     bt = _clock(company, brief_time)
     at = local_now(company, now)
-    at_t = _clock(company, at.time())
+    at_t = _clock(company, at.time(), at.date())
     num = f" · #{run_number:04d}" if run_number else ""
     return owner_email(
         "run_failed",
@@ -171,7 +175,7 @@ def ontology_waiting(
     total: int,
     drafted_on: dt.date,
 ) -> Message:
-    n = fmt.num(total)
+    n = N.show(N.count(total))
     noun = "metric is" if total == 1 else "metrics are"
     return owner_email(
         "ontology_waiting",
@@ -199,7 +203,7 @@ def export_ready(
     from zoneinfo import ZoneInfo
 
     local = until.astimezone(ZoneInfo(company.timezone))
-    when = f"{fmt.day_month(local.date())}, {fmt.clock(local.time())}"
+    when = f"{fmt.day_month(local.date())}, {fmt.clock(local.time(), on=local.date())}"
     return owner_email(
         "export_ready",
         to=to,

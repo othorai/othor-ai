@@ -57,6 +57,7 @@ PREFIX_KIND: dict[str, str] = {
     "finding": "sweep",
     "watch": "sweep",
     "discover": "sweep",
+    "dashboard": "sweep",  # 0.50: the dashboards people make
     "summary": "sweep",
     "forecasts": "sweep",
     "outside": "sweep",
@@ -85,6 +86,10 @@ WORDS: dict[str, tuple[str, str]] = {
     "source.created": ("sources", "Added a source"),
     "source.connected": ("sources", "Connected a source"),
     "source.reconnected": ("sources", "Connected a source again"),
+    "source.google_signin_expired": (
+        "sources",
+        "Google sign-in took too long and was started again",
+    ),
     "source.disconnected": ("sources", "Disconnected a source"),
     "source.credentials_changed": ("sources", "Changed how Othor AI signs in to a source"),
     "source.paused": ("sources", "Paused a source"),
@@ -93,10 +98,15 @@ WORDS: dict[str, tuple[str, str]] = {
     "source.read": ("sources", "Read a source"),
     "source.read_now": ("sources", "Asked to read a source now"),
     "source.stale": ("sources", "A source couldn't be read tonight"),
+    "source.problem": ("sources", "A source's numbers couldn't be worked out tonight"),
     "source.tested": ("sources", "Checked the connection to a source"),
     "source.test_failed": ("sources", "A source's connection check failed"),
     "source.refused": ("sources", "Refused a source that could write"),
     "source.refused_host": ("sources", "Refused a source's address"),
+    "api_source.form_opened": ("sources", "Opened the form for a system's API"),
+    "api_source.drafted": ("sources", "Othor AI drafted a connector for a system's API"),
+    "api_source.tried": ("sources", "Tried a connector for a system's API"),
+    "api_source.fetched": ("sources", "Read records from a system's API"),
     "source.metric_added": ("sources", "Added a number from a source"),
     "source.metric_staged": ("sources", "Set a number aside to add from a source"),
     "source.metric_unstaged": ("sources", "Took back a number set aside from a source"),
@@ -133,11 +143,19 @@ WORDS: dict[str, tuple[str, str]] = {
     "ontology.decision_confirmed": ("model", "Confirmed a choice Othor AI made"),
     "ontology.draft_changed": ("model", "Changed the Business Model draft"),
     "ontology.floor_changed": ("model", "Changed when a change is worth telling"),
+    "ontology.good_direction_changed": ("model", "Set which way a number is good"),
     "ontology.level_drafts": ("model", "Othor AI found Business Model items in your files"),
     "ontology.restored": ("model", "Restored an earlier Business Model"),
     "ontology.undone": ("model", "Undid a Business Model change"),
     "ontology.version_created": ("model", "Changed the Business Model"),
     "ontology.chat": ("model", "Talked about the Business Model with Othor AI"),
+    # the Business Model as a document (0.42)
+    "ontology.document_exported": ("model", "Downloaded the Business Model"),
+    "ontology.words_exported": ("model", "Downloaded the words Othor AI uses"),
+    "ontology.document_uploaded": ("model", "Uploaded a Business Model document"),
+    "ontology.document_read": ("model", "Othor AI read a Business Model document"),
+    "ontology.document_applied": ("model", "Applied changes from a document"),
+    "ontology.document_discarded": ("model", "Discarded the changes from a document"),
     "spec.compiled": ("model", "Got the Business Model ready for tonight's run"),
     "spec.rejected": ("model", "A Business Model change couldn't be used"),
     "question.raised": ("model", "Othor AI asked a question"),
@@ -194,8 +212,15 @@ WORDS: dict[str, tuple[str, str]] = {
     "brief.update_kept": ("briefs", "Kept an update to the {obj}"),
     "brief.send_now_requested": ("briefs", "Asked to send the {obj} now"),
     "brief.update_send_requested": ("briefs", "Asked to send an update to the {obj}"),
+    # Share (0.42): Send now to people just added, and Send today's only
+    "brief.share_sent": ("briefs", "Sent the {obj} to people just added"),
+    "brief.sent_once": ("briefs", "Sent the {obj} once to someone not on the list"),
     "suggested_brief.created": ("briefs", "Othor AI suggested a brief"),
     "suggested_brief.dismissed": ("briefs", "Set aside a suggested brief"),
+    "suggested_brief.dropped": (
+        "briefs",
+        "Othor AI took a suggested brief off the list: it had the name of a brief or another one",
+    ),
     "recipient.bounced": ("briefs", "A brief email couldn't be delivered"),
     "recipient.resubscribed": ("briefs", "Someone asked to get a brief again"),
     "recipient.unsubscribed": ("briefs", "Someone stopped getting a brief"),
@@ -205,6 +230,21 @@ WORDS: dict[str, tuple[str, str]] = {
     "plain_facts.written": ("briefs", "Othor AI wrote the Weekly Digest"),
     "plain_facts.emailed": ("briefs", "Emailed the Weekly Digest"),
     "plain_facts.pdf": ("briefs", "Downloaded the Weekly Digest as a PDF"),
+    "data_spy.trace_made": ("sweep", "Othor AI worked out why a number moved"),
+    "data_spy.fix_applied": ("sweep", "Applied a fix Data Spy drafted"),
+    "data_spy.lineup_made": ("sweep", "Othor AI lined up what moved first and tested explanations"),
+    "data_spy.explanation_added": ("sweep", "Tested one more explanation for why a number moved"),
+    "data_spy.case_opened": ("sweep", "Opened a Data Spy case"),
+    "data_spy.case_ready": ("sweep", "Othor AI worked out a new Data Spy case"),
+    "data_spy.case_changed": ("sweep", "A Data Spy case changed when Othor AI looked again"),
+    "data_spy.case_closed": ("sweep", "Closed a Data Spy case"),
+    "data_spy.case_closed_by_data": ("sweep", "A Data Spy case was closed by the data"),
+    "data_spy.question_sent": ("sweep", "Asked a colleague a Data Spy question"),
+    "data_spy.question_reminded": ("sweep", "Reminded a colleague of a Data Spy question"),
+    "data_spy.question_copied": ("sweep", "Copied a Data Spy question to ask someone"),
+    "data_spy.question_answered": ("sweep", "Answered a Data Spy question"),
+    "data_spy.update_emailed": ("sweep", "Emailed the morning's Data Spy update"),
+    "data_spy.case_pdf": ("sweep", "Downloaded a Data Spy case as a PDF"),
     "look_back.applied": ("briefs", "Applied a Look back"),
     "look_back.asked": ("briefs", "Asked for a Look back"),
     "look_back.changed": ("briefs", "Changed a Look back"),
@@ -252,18 +292,28 @@ WORDS: dict[str, tuple[str, str]] = {
     "outside.suggested": ("sweep", "Othor AI suggested outside numbers to test"),
     # External Signals 2.0 (25 Nov 2026): an instance event (the operator's CLI), no company's
     "outside.bundle_imported": ("sweep", "Loaded outside numbers from an offline bundle"),
-    "discover.dismissed": ("sweep", "Set aside a Discover group"),
-    "discover.found": ("sweep", "Discover found a group worth a look"),
-    "discover.refresh_refused": ("sweep", "Couldn't refresh a Discover group"),
-    "discover.refresh_started": ("sweep", "Started refreshing a Discover group"),
-    "discover.refresh_joined": ("sweep", "Joined a Discover refresh already running"),
-    "discover.removed": ("sweep", "Removed a Discover group"),
-    "discover.restored": ("sweep", "Brought back a Discover group"),
-    "discover.summary_written": ("sweep", "Othor AI summed up a Discover group"),
-    "discover.switched_on": ("sweep", "Switched on a Discover group"),
-    "discover.turned_off": ("sweep", "Turned off a Discover group"),
-    "discover.undone": ("sweep", "Undid a Discover change"),
-    "discover.view": ("sweep", "Changed how a Discover group is shown"),
+    "discover.dismissed": ("sweep", "Set aside a group found by Othor AI"),
+    "discover.found": ("sweep", "Othor AI found a group worth a look"),
+    "discover.refresh_refused": ("sweep", "Couldn't refresh a group found by Othor AI"),
+    "discover.refresh_started": ("sweep", "Started refreshing a group found by Othor AI"),
+    "discover.refresh_joined": ("sweep", "Joined a refresh of a found group already running"),
+    "discover.removed": ("sweep", "Removed a group found by Othor AI"),
+    "discover.restored": ("sweep", "Brought back a group found by Othor AI"),
+    "discover.summary_written": ("sweep", "Othor AI summed up a group found by Othor AI"),
+    "discover.switched_on": ("sweep", "Switched on a group found by Othor AI"),
+    "discover.turned_off": ("sweep", "Turned off a group found by Othor AI"),
+    "discover.undone": ("sweep", "Undid a change to a found group"),
+    "discover.view": ("sweep", "Changed how a group found by Othor AI is shown"),
+    # 0.50: the dashboards people make (othor_ee.discover.dashboards)
+    "dashboard.drafted": ("sweep", "Drafted a dashboard"),
+    "dashboard.applied": ("sweep", "Applied a dashboard"),
+    "dashboard.changed": ("sweep", "Changed a dashboard"),
+    "dashboard.discarded": ("sweep", "Discarded a change to a dashboard"),
+    "dashboard.undone": ("sweep", "Undid a change to a dashboard"),
+    "dashboard.removed": ("sweep", "Removed a dashboard"),
+    "dashboard.shared": ("sweep", "Changed who sees a dashboard and its email"),
+    "dashboard.emailed": ("briefs", "Emailed a dashboard"),
+    "dashboard.share_sent": ("sweep", "Asked the admins to share a dashboard"),
     "summary.hidden": ("sweep", "Hid a number on the Summary"),
     "summary.shown": ("sweep", "Showed a number on the Summary"),
     "summary.lead_changed": ("sweep", "Changed the Summary's lead number"),
@@ -281,6 +331,7 @@ WORDS: dict[str, tuple[str, str]] = {
     "snapshot.backfilled": ("runs", "Filled in a number's past values"),
     # --- People & sign-in ----------------------------------------------------------------------
     "auth.code_sent": ("people", "Asked for a sign-in code"),
+    "auth.code_not_sent": ("people", "A sign-in code couldn't be sent to that address"),
     "auth.code_failed": ("people", "Entered a wrong sign-in code"),
     "auth.code_locked": ("people", "Sign-in locked after too many wrong codes"),
     "auth.signed_in": ("people", "Signed in"),
@@ -295,6 +346,10 @@ WORDS: dict[str, tuple[str, str]] = {
     "member.invite_revoked": ("people", "Took back an invitation"),
     "member.joined": ("people", "Joined the company"),
     "member.removed": ("people", "Removed someone"),
+    "member.invite_undone": ("people", "Undid an invitation"),
+    "member.scope_changed": ("people", "Changed what someone covers"),
+    "member.viewed_as": ("people", "Previewed the app as a member"),
+    "member.proposal_sent": ("people", "Sent a suggested change to the admins"),
     "member.suggestion_dismissed": ("people", "Set aside a suggested person to invite"),
     "invitation.created": ("people", "Invited a company to Othor AI"),
     "invitation.expired_on_use": ("people", "Used an invitation that had run out"),
@@ -307,6 +362,9 @@ WORDS: dict[str, tuple[str, str]] = {
     # --- Othor AI ------------------------------------------------------------------------------
     "othor_chat.applied": ("ai", "Applied answers from chat"),
     "othor_chat.asked": ("ai", "Asked Othor AI"),
+    "ask.conversation_deleted": ("ai", "Deleted a conversation with Othor AI"),
+    "ask.conversation_restored": ("ai", "Brought back a conversation with Othor AI"),
+    "chat.draft_applied": ("ai", "Applied a change Othor AI drafted in the chat"),
     "othor_chat.drafted": ("ai", "Othor AI drafted a change in chat"),
     "othor_chat.reply": ("ai", "Othor AI replied in chat"),
     "tool.called": ("ai", "Looked something up in chat"),
@@ -328,6 +386,7 @@ WORDS: dict[str, tuple[str, str]] = {
     "licence.updated": ("settings", "Updated the licence"),
     "contact.sent": ("settings", "Wrote to Othor AI"),
     "demo.installed": ("settings", "Set up the sample company"),
+    "demo.paused": ("settings", "Paused the sample company's nightly runs"),
     "system.error": ("settings", "Something went wrong on a page"),
     # --- Your data -----------------------------------------------------------------------------
     "company.export_requested": ("data", "Asked for a copy of your data"),
@@ -337,13 +396,15 @@ WORDS: dict[str, tuple[str, str]] = {
     "company.closed": ("data", "Closed the company"),
     "company.reopened": ("data", "Opened the company again"),
     "company.purged": ("data", "Deleted the company's data"),
+    "person.erased": ("data", "Erased one person's data on request"),
+    "retention.cleaned": ("data", "Cleared data past its keeping time"),
 }
 
 # families of actions made with an f-string: prefix → (kind, sentence)
 FAMILIES: dict[str, tuple[str, str]] = {
     "setup.chat_": ("model", "Changed a number in chat"),
     "setup.discovery_": ("model", "Chose whether to keep a number Othor AI found"),
-    "discover.refresh_": ("sweep", "Refreshed a Discover group"),
+    "discover.refresh_": ("sweep", "Refreshed a group found by Othor AI"),
     "mail.": ("briefs", "Sent an email"),
 }
 
@@ -360,6 +421,7 @@ AI_MADE = frozenset(
         "setup.drafted_from_source",
         "setup.values_computed",
         "ontology.level_drafts",
+        "ontology.document_read",
         "othor_chat.drafted",
         "othor_chat.reply",
         "question.suggestions_ranked",
@@ -392,6 +454,13 @@ _SOURCE_KIND = {
     "postgresql": "PostgreSQL",
     "mysql": "MySQL",
     "sheets": "Google Sheets",
+    "gsheets": "Google Sheets",
+    "sqlserver": "SQL Server",
+    "oracle": "Oracle",
+    "snowflake": "Snowflake",
+    "bigquery": "BigQuery",
+    "redshift": "Redshift",
+    "clickhouse": "ClickHouse",
     "google_sheets": "Google Sheets",
 }
 
@@ -411,9 +480,12 @@ def _run(word: str) -> Sentence:
 
 
 def _delivered(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    # #300: one row per recipient; from 0.49.2 each names who it went to, so two rows of one
+    # send don't read as the same send twice
+    who = a.get("email") or "one person"
     if a.get("status") and a.get("status") != "sent":
-        return "Couldn't send the {obj} to one person"
-    return "Sent the {obj} to one person" if a.get("recipient") else None
+        return f"Couldn't send the {{obj}} to {who}"
+    return f"Sent the {{obj}} to {who}" if a.get("recipient") else None
 
 
 def _recipient(word: str) -> Sentence:
@@ -424,6 +496,11 @@ def _recipient(word: str) -> Sentence:
         )
 
     return say
+
+
+def _sent_once(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    email = a.get("email")
+    return f"Sent the {{obj}} once to {email}" if email else None
 
 
 def _invited(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
@@ -492,6 +569,33 @@ def _version(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None
     return f"Changed the Business Model: version {n}" if n else None
 
 
+_FORMAT = {"pdf": "PDF", "docx": "Word", "md": "text"}
+
+
+def _doc_exported(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    f, v = _FORMAT.get(str(a.get("format"))), a.get("version")
+    return f"Downloaded the Business Model ({f}, v{v})" if f and v else None
+
+
+def _doc_uploaded(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    name = a.get("file")
+    if not name:
+        return None
+    return f"Uploaded '{name}'" + (" · Othor AI couldn't read it" if a.get("refused") else "")
+
+
+def _doc_applied(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    name, v = a.get("file"), a.get("version")
+    if not name:
+        return None
+    return f"Applied {_plural(a.get('ticked'), 'change')} from '{name}'" + (f" (v{v})" if v else "")
+
+
+def _undone(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    n = b.get("number")  # a document's version undone (0.42); other undos keep their words
+    return f"Undid v{n}" if n and a.get("import") else None
+
+
 def _question(word: str) -> Sentence:
     def say(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
         text = str(a.get("text") or "").strip()
@@ -548,6 +652,7 @@ SPECIAL: dict[str, Sentence] = {
     "brief.delivered": _delivered,
     "brief.recipient_added": _recipient("Added"),
     "brief.recipient_removed": _recipient("Took"),
+    "brief.sent_once": _sent_once,
     "member.invited": _invited,
     "member.removed": _removed,
     "user.renamed": _renamed,
@@ -558,6 +663,10 @@ SPECIAL: dict[str, Sentence] = {
     "sheet_tabs.chosen": _sheet_tabs,
     "sheet_files.chosen": _sheet_tabs,
     "ontology.version_created": _version,
+    "ontology.document_exported": _doc_exported,
+    "ontology.document_uploaded": _doc_uploaded,
+    "ontology.document_applied": _doc_applied,
+    "ontology.undone": _undone,
     "question.raised": _question("Othor AI asked"),
     "question.decided_by_ai": _decided,
     "tool.called": _tool,

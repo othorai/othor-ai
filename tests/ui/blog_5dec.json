@@ -1,0 +1,178 @@
+{
+ "company": "Indigo Thread Co.",
+ "brief": "Leadership",
+ "date": "2026-11-27",
+ "model": "claude-opus-5-5",
+ "prompt": "brief_rewrite@v3",
+ "tokens": {
+  "in": 1384,
+  "out": 892
+ },
+ "template": {
+  "title": "17 customers still marked active haven’t invoiced in 90+ days.",
+  "line": "",
+  "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct. Tessora EU stopped invoicing on 8 Oct."
+ },
+ "template_actions": [
+  "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.7 Cr against the ₹60 Cr goal.",
+  "Have someone call the 17 customers still marked active who haven’t invoiced in 90+ days.",
+  "Win orders beyond your biggest customers: four customers now hold 62% of the order book."
+ ],
+ "sent": {
+  "title": "{n2} customers still marked active haven’t invoiced in {n3} days.",
+  "line": "",
+  "situation": "Four customers now hold {n4} of the order book. Ravira Exports stopped invoicing on {n5}. Tessora EU stopped invoicing on {n6}.",
+  "actions": [
+   "Find {n9} more net revenue by {n10}: at today’s pace it ends at {n11} against the {n1} goal.",
+   "Have someone call the {n2} customers still marked active who haven’t invoiced in {n3} days.",
+   "Win orders beyond your biggest customers: four customers now hold {n4} of the order book."
+  ]
+ },
+ "slots": [
+  {
+   "slot": "{n1}",
+   "value": "₹60 Cr",
+   "label": "₹60 Cr",
+   "from": "The owner's goal for FY27 net revenue",
+   "raw": "60.0000 Cr, set by the owner"
+  },
+  {
+   "slot": "{n2}",
+   "value": "17",
+   "label": "17",
+   "from": "Quiet customers, by the missing-records check",
+   "raw": "17 customers named"
+  },
+  {
+   "slot": "{n3}",
+   "value": "90+",
+   "label": "90+",
+   "from": "The missing-records check's limit",
+   "raw": "no invoice in 90 days or more"
+  },
+  {
+   "slot": "{n4}",
+   "value": "62%",
+   "label": "62%",
+   "from": "Order book share of the four largest customers",
+   "raw": "0.620000 of the open order book (42% in May)"
+  },
+  {
+   "slot": "{n5}",
+   "value": "9 Oct",
+   "label": "9 Oct",
+   "from": "Ravira Exports' last invoice",
+   "raw": "2026-10-09"
+  },
+  {
+   "slot": "{n6}",
+   "value": "8 Oct",
+   "label": "8 Oct",
+   "from": "Tessora EU's last invoice",
+   "raw": "2026-10-08"
+  },
+  {
+   "slot": "{n7}",
+   "value": "₹4.43 Cr",
+   "label": "₹4.43 Cr",
+   "from": "A year of the quiet customers' invoices",
+   "raw": "₹44,282,748.51"
+  },
+  {
+   "slot": "{n8}",
+   "value": "60",
+   "label": "60",
+   "from": "How far the order book reaches",
+   "raw": "the next 60 days of revenue"
+  },
+  {
+   "slot": "{n9}",
+   "value": "₹3.3 Cr",
+   "label": "₹3.3 Cr",
+   "from": "Gap to the goal, between the figures as shown",
+   "raw": "₹60 Cr − ₹56.7 Cr"
+  },
+  {
+   "slot": "{n10}",
+   "value": "31 Mar",
+   "label": "31 Mar",
+   "from": "The end of the financial year",
+   "raw": "31 Mar 2027"
+  },
+  {
+   "slot": "{n11}",
+   "value": "₹56.7 Cr",
+   "label": "₹56.7 Cr",
+   "from": "Forecast for FY27 net revenue",
+   "raw": "56.6565 Cr expected (ETS, 80% range)"
+  }
+ ],
+ "model_wrote": {
+  "title": "The year is tracking short of {n1}, and {n2} customers still marked active haven’t invoiced in {n3} days.",
+  "line": "At today’s pace the year ends at {n11} against the {n1} goal.",
+  "situation": "Four customers now hold {n4} of the order book. Ravira Exports stopped invoicing on {n5}, and Tessora EU on {n6}.",
+  "actions": [
+   "Find {n9} more net revenue by {n10}: at today’s pace the year ends at {n11} against the {n1} goal.",
+   "Call the {n2} customers still marked active who haven’t invoiced in {n3} days, and find out where each one stands.",
+   "Win orders beyond your biggest customers: four customers now hold {n4} of the order book."
+  ]
+ },
+ "shown": {
+  "title": "The year is tracking short of ₹60 Cr, and 17 customers still marked active haven’t invoiced in 90+ days.",
+  "line": "At today’s pace the year ends at ₹56.7 Cr against the ₹60 Cr goal.",
+  "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct, and Tessora EU on 8 Oct.",
+  "actions": [
+   "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace the year ends at ₹56.7 Cr against the ₹60 Cr goal.",
+   "Call the 17 customers still marked active who haven’t invoiced in 90+ days, and find out where each one stands.",
+   "Win orders beyond your biggest customers: four customers now hold 62% of the order book."
+  ]
+ },
+ "fallback": {
+  "template_mode": {
+   "title": "17 customers still marked active haven’t invoiced in 90+ days.",
+   "line": "",
+   "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct. Tessora EU stopped invoicing on 8 Oct."
+  },
+  "down": {
+   "title": "17 customers still marked active haven’t invoiced in 90+ days.",
+   "line": "",
+   "situation": "Four customers now hold 62% of the order book. Ravira Exports stopped invoicing on 9 Oct. Tessora EU stopped invoicing on 8 Oct."
+  }
+ },
+ "tries": [
+  {
+   "name": "As written",
+   "text": "At today’s pace the year ends at {n11} against the {n1} goal.",
+   "problems": [],
+   "shown": "At today’s pace the year ends at ₹56.7 Cr against the ₹60 Cr goal.",
+   "kept": true
+  },
+  {
+   "name": "A number of its own",
+   "text": "At today’s pace the year ends at ₹57 Cr against the {n1} goal.",
+   "problems": [
+    "digit"
+   ],
+   "shown": null,
+   "kept": false
+  },
+  {
+   "name": "A number in words",
+   "text": "Seventeen customers still marked active haven’t invoiced in {n3} days.",
+   "problems": [
+    "number-word"
+   ],
+   "shown": null,
+   "kept": false
+  },
+  {
+   "name": "A slot it wasn't given",
+   "text": "At today’s pace the year ends at {n12} against the {n1} goal.",
+   "problems": [
+    "unknown-slot"
+   ],
+   "shown": null,
+   "kept": false
+  }
+ ]
+}

@@ -15,6 +15,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from othor.briefs import rules
+
 MONTH_CLOSE = ("net_hiding_gross", "broken_relationship", "forecast_breach")
 GOAL_LINKED = ("changepoint",)  # a step that holds: what it endangers is the goal (4d: P2)
 HORIZON = {"concentration": (60, "Next 60 days of revenue")}
@@ -42,7 +44,10 @@ def _goal(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def of(f: dict[str, Any], spec: dict[str, Any], run_date: dt.date) -> dict[str, Any]:
+def of(
+    f: dict[str, Any], spec: dict[str, Any], run_date: dt.date, named: bool | None = None
+) -> dict[str, Any]:
+    """`named`: whether a part's step names its part (rules 6); None: by the issue's rules."""
     det = f["detector"]
     if det in MONTH_CLOSE and (f.get("slots") or {}).get("kind") != "goal":
         d = month_close(run_date)
@@ -55,6 +60,11 @@ def of(f: dict[str, Any], spec: dict[str, Any], run_date: dt.date) -> dict[str, 
         return {"text": text, "date": (run_date + dt.timedelta(days=n)).isoformat()}
     g = _goal(f, spec) if det in GOAL_LINKED else None
     if g is not None:
-        return {"text": str(g.get("name") or g["key"]), "date": str(g["by"])}
+        name = str(g.get("name") or g["key"])
+        if f.get("breakdown_value") and (rules.at_least(6) if named is None else named):
+            # rules 6 (fixes 0.42.1): a step on one part endangers the goal through that part;
+            # two parts' steps no longer show the same goal name alone
+            name = f"{name} · {f['breakdown_value']}"
+        return {"text": name, "date": str(g["by"])}
     words = str((f.get("text") or {}).get("consequence") or "")
     return {"text": words[:1].upper() + words[1:], "date": None}

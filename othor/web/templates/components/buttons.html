@@ -20,8 +20,17 @@
 
 {# 0.28.4 (owner, 19 Nov 2026): an (i) that opens on hover with a short list, label and value per
    line, instead of a long sentence. rows: [(label, value)] #}
-{% macro info_list(rows, id="pop-list", label="About") -%}
-{% if rows %}<span class="pop pop-list" x-data="popover" data-pop-hover><button class="info" type="button" aria-label="{{ label }}" aria-controls="{{ id }}" aria-expanded="false">i</button><span class="pop-body" role="tooltip" id="{{ id }}"><dl>{% for k, v in rows %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></span></span>{% endif %}
+{# 0.42 (owner, 27 Nov 2026): `more` = (text, href), one link under the list (What's ahead's
+   "How Othor AI forecasts →"); it opens in a new tab #}
+{% macro info_list(rows, id="pop-list", label="About", more=None) -%}
+{% if rows %}<span class="pop pop-list" x-data="popover" data-pop-hover><button class="info" type="button" aria-label="{{ label }}" aria-controls="{{ id }}" aria-expanded="false">i</button><span class="pop-body" role="tooltip" id="{{ id }}"><dl>{% for k, v in rows %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% if more %}<a class="link pop-more" href="{{ more[1] }}" target="_blank" rel="noopener">{{ more[0] }}</a>{% endif %}</span></span>{% endif %}
+{%- endmacro %}
+
+{# A section's link (owner, 6 Dec 2026): "All forecasts →", "See them in Sweep →": body size, 500,
+   the deep accent; at the right end of a heading row (`section_head`), or with foot=True
+   right-aligned at a section's foot. The arrow is added here. #}
+{% macro section_link(label, href, foot=False, attrs="") -%}
+<a class="link sec-link{{ ' foot' if foot else '' }}" href="{{ href }}"{{ attrs_html(attrs) }}>{{ label }} →</a>
 {%- endmacro %}
 
 {# Run again now (v0.11): the nightly steps on demand. Posts in place; waits while a run runs.
@@ -41,13 +50,15 @@
 
 {# AI-heavy features are marked (docs/07, owner 14 Nov 2026): the Othor AI mark inside, the website
    hero's green-to-cyan gradient. The first is Big Picture (v0.19). #}
-{% macro ai_button(label, href=None, disabled=False, attrs="", state="", type="button", ic=None) -%}
+{# `icon_only` (Home review #19, owner 7 Dec 2026; a principle): the mark alone, its label as the
+   tooltip and the accessible name (the top bar's Ask Othor AI on every page) #}
+{% macro ai_button(label, href=None, disabled=False, attrs="", state="", type="button", ic=None, icon_only=False) -%}
 {%- from "components/icons.html" import logo, icon -%}
-{%- set cls = "btn ai" ~ (" is-" ~ state if state else "") -%}
+{%- set cls = "btn ai" ~ (" is-" ~ state if state else "") ~ (" icon-only" if icon_only else "") -%}
 {#- `ic`: an icon of its own instead of the Othor AI mark (Big Picture, owner 18 Nov 2026, #86) -#}
 {%- set mark = icon(ic) if ic else logo() -%}
-{%- if href and not disabled -%}<a class="{{ cls }}" href="{{ href }}"{{ attrs_html(attrs) }}>{{ mark }}<span>{{ label }}</span></a>
-{%- else -%}<button class="{{ cls }}" type="{{ type }}"{% if disabled %} disabled{% endif %}{{ attrs_html(attrs) }}>{{ mark }}<span>{{ label }}</span></button>
+{%- if href and not disabled -%}<a class="{{ cls }}" href="{{ href }}"{% if icon_only %} title="{{ label }}" aria-label="{{ label }}"{% endif %}{{ attrs_html(attrs) }}>{{ mark }}{% if not icon_only %}<span>{{ label }}</span>{% endif %}</a>
+{%- else -%}<button class="{{ cls }}" type="{{ type }}"{% if disabled %} disabled{% endif %}{% if icon_only %} title="{{ label }}" aria-label="{{ label }}"{% endif %}{{ attrs_html(attrs) }}>{{ mark }}{% if not icon_only %}<span>{{ label }}</span>{% endif %}</button>
 {%- endif -%}
 {%- endmacro %}
 
@@ -68,4 +79,16 @@
 
 {% macro menu_link(label, href) -%}
 <a class="opt" role="menuitem" href="{{ href }}">{{ label }}</a>
+{%- endmacro %}
+
+{# A group in the ⋯ menu ("As a document", 0.42) and an entry with a line under it; `download`
+   for a file (the browser saves it; no panel), `panel` for one that opens a side panel. #}
+{% macro menu_group(label) -%}<p class="grp">{{ label }}</p>{%- endmacro %}
+{% macro menu_item(label, sub, href, download=False, panel=False) -%}
+<a class="opt" role="menuitem" href="{{ href }}"{% if download %} download data-no-panel{% endif %}{% if panel %} data-panel{% endif %}><span>{{ label }}<span class="sub">{{ sub }}</span></span></a>
+{%- endmacro %}
+{# The same entry as a form posted in place (owner, 6 Dec 2026: "Send the updated brief", at the
+   top of the brief's ⋯ menu) #}
+{% macro menu_form_item(label, sub, action, csrf, busy=None) -%}
+<form class="contents" method="post" action="{{ action }}" data-inplace><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn opt" type="submit" role="menuitem"{% if busy %} data-busy="{{ busy }}"{% endif %}><span>{{ label }}<span class="sub">{{ sub }}</span></span></button></form>
 {%- endmacro %}

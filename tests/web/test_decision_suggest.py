@@ -75,8 +75,8 @@ def test_a_conflict_opens_with_the_suggestion_chosen_and_apply(setup_world: Worl
     assert ">Apply<" in p and "Suggest edits" in p
     assert "Use this answer" not in p and 'type="radio"' not in p
     assert 'name="choice:net_revenue" value="source"' in p
-    # both values side by side, computed (the month and ₹)
-    assert p.count('class="option"') == 2 and "Oct 2026 · ₹" in p
+    # both values side by side, computed (the month and ₹), as the side panel's figures (0.43.3)
+    assert p.count('class="ans-fig"') == 2 and "Oct 2026 · ₹" in p
     # a setup decision is the owner's: no draft note (rule 6)
     assert "Drafts only" not in p
 

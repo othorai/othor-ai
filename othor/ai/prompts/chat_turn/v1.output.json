@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "step": {"type": "string", "enum": ["tool", "answer", "clarify", "cant", "change"]},
+    "tool": {"type": "string"},
+    "args_json": {"type": "string"},
+    "lead": {"type": "string"},
+    "story": {"type": "string"},
+    "question": {"type": "string"},
+    "choices": {"type": "array", "items": {"type": "string"}},
+    "missing": {"type": "string"},
+    "next": {"type": "array", "items": {"type": "integer"}}
+  },
+  "required": ["step", "tool", "args_json", "lead", "story", "question", "choices", "missing", "next"],
+  "additionalProperties": false
+}

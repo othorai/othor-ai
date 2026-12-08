@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = ROOT / "othor" / "web" / "templates"
 # enterprise features' pages too (17 Nov 2026: Look back's first version came in boxed)
 EE = sorted(p for p in (ROOT / "othor_ee").glob("*/templates") if p.is_dir())
-FRAME_ONLY = {"brief/brief.html"}
+# the Ask Othor AI page (0.43) is a chat: its head is the conversation's title (previews 03–08)
+FRAME_ONLY = {"brief/brief.html", "pages/ask.html"}
 # a dashboard's header (0.29, docs/design-targets) or a report's masthead is its title row
 TITLE_ROWS = ("page_title(", "db_header(", "masthead")
 

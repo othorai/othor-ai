@@ -60,13 +60,24 @@ def run(ctx: WorkerContext, job: Job) -> None:
     from othor.jobs import heartbeat
 
     heartbeat.after_run(ctx.settings, job.payload["kind"], status)  # the nightly check-in
-    if status in ("done", "partial"):
-        from othor.core import plugins
+    after_run(ctx, job.company_id, run_id, status)
 
-        write_page_index(ctx, job.company_id, run_id)  # before anything opens its pages
-        plugins.after_seal(ctx, job.company_id, run_id)  # needs no model (rule 4)
-    if status in ("done", "partial") and ctx.gateway is not None:
-        rewrite_prose(ctx, job.company_id, run_id)
+
+def after_run(ctx: WorkerContext, company_id: uuid.UUID, run_id: uuid.UUID, status: str) -> None:
+    """What follows a sealed run, for the worker's run job and `othor run` alike (#201): the
+    pages' index, the plug-ins' after_seal (no model, rule 4), then, with a model gateway, the
+    brief prose rewrite and the drafts after it (suggested briefs…). All outside the ledger and
+    replay: none of it changes the sealed run. Nothing here sends email; the owner's alerts and
+    the nightly check-in stay with the worker's nightly job."""
+    if status not in ("done", "partial"):
+        return
+    from othor.core import plugins
+
+    plugins.load(ctx.settings)  # once per process: the worker has, a CLI process may not have
+    write_page_index(ctx, company_id, run_id)  # before anything opens its pages
+    plugins.after_seal(ctx, company_id, run_id)
+    if ctx.gateway is not None:
+        rewrite_prose(ctx, company_id, run_id)
 
 
 def write_page_index(ctx: WorkerContext, company_id: uuid.UUID, run_id: uuid.UUID) -> None:
@@ -160,6 +171,24 @@ def rewrite_prose(ctx: WorkerContext, company_id: uuid.UUID, run_id: uuid.UUID) 
         import logging
 
         logging.getLogger(__name__).warning("area draft failed: %s", type(exc).__name__)
+    try:
+        draft_directions(ctx, company_id)
+    except Exception as exc:  # no suggestions tonight; nothing else depends on them
+        import logging
+
+        logging.getLogger(__name__).warning("direction draft failed: %s", type(exc).__name__)
+
+
+def draft_directions(ctx: WorkerContext, company_id: uuid.UUID) -> None:
+    """Good direction (0.40): for the numbers with none, code's choice from the name and Othor
+    AI's for the rest, after seal; each a To review proposal that changes nothing until the
+    owner accepts it. With no model, code's only."""
+    from othor.core.tenancy import tenant_scope
+    from othor.home.directions_ai import for_company
+
+    with ctx.sf() as s, tenant_scope(company_id):
+        for_company(s, ctx.gateway, company_id, ctx.settings, ctx.clock().date())
+        s.commit()
 
 
 def rank_pair_suggestions(ctx: WorkerContext, company_id: uuid.UUID, run_id: uuid.UUID) -> None:
@@ -222,13 +251,15 @@ def suggest_briefs(ctx: WorkerContext, company_id: uuid.UUID, run_id: uuid.UUID)
         spec = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).one()
         msg = s.scalars(sa.select(BusinessMessage)).first()
         files = RunFiles(ctx.settings.runs_dir(company_id), run_id)
-        titles = [
-            (f.get("text") or {}).get("title", "")
-            for f in read_json(files.outputs / "findings.json") or []
-            if f.get("status") == "open"
+        found = [
+            f for f in read_json(files.outputs / "findings.json") or [] if f.get("status") == "open"
         ]
-        existing = []
+        titles = [str((f.get("text") or {}).get("title") or "") for f in found]
+        # #327: each title's number, so a reason is matched and kept only by what it is about
+        about = {t: str(f.get("metric") or "") for t, f in zip(titles, found, strict=True) if t}
+        existing, names = [], []
         for b in service.active(s):
+            names.append(b.name)
             v = service.current(s, b)
             if v is not None:
                 existing.append(str(v.body.get("question", "")))
@@ -240,6 +271,8 @@ def suggest_briefs(ctx: WorkerContext, company_id: uuid.UUID, run_id: uuid.UUID)
             msg.text if msg else "",
             [t for t in titles if t],
             existing,
+            about={t: k for t, k in about.items() if k},
+            existing_names=names,
         )
         s.commit()
 

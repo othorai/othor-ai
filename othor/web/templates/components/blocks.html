@@ -1,7 +1,9 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {# Cards, sections, banners, toasts, empty states and the brief/finding blocks (9a, 9c E). #}
+{# A banner's own Dismiss sits inside it, after its link (Home review #17, owner 7 Dec 2026: a
+   principle for every banner): `{% call banner(…) %}<form…>Dismiss</form>{% endcall %}` #}
 {% macro banner(kind, text, action=None, href="#") -%}
-<div class="banner {{ kind }}" role="status"><span class="banner-text">{% if kind in ("neg", "warn", "ok", "note") %}<span class="dot {{ 'accent' if kind == 'note' else kind }}"></span>{% endif %}<span>{{ text | safe }}</span></span>{% if action %}<a href="{{ href }}">{{ action }}</a>{% endif %}</div>
+<div class="banner {{ kind }}" role="status"><span class="banner-text">{% if kind in ("neg", "warn", "ok", "note") %}<span class="dot {{ 'accent' if kind == 'note' else kind }}"></span>{% endif %}<span>{{ text | safe }}</span></span>{% if action or caller is defined %}<span class="banner-acts">{% if action %}<a href="{{ href }}">{{ action }}</a>{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</span>{% endif %}</div>
 {%- endmacro %}
 
 {% macro callout(text, kind="") -%}<div class="callout {{ kind }}" role="status">{{ text | safe }}</div>{%- endmacro %}
@@ -54,8 +56,8 @@
 {%- endmacro %}
 
 {# M15.3 · a goal under the headline numbers: its text and a tag (Off track, At risk, On track) #}
-{% macro goal_line(text, tone) -%}
-<div class="goal-line"><span class="k">Goal</span><span class="t">{{ text }}</span><span class="tag-goal {{ tone }}">{{ {"off": "Off track", "risk": "At risk"}.get(tone, "On track") }}</span></div>
+{% macro goal_line(text, tone, wide=False) -%}
+<div class="goal-line"><span class="k">Goal</span><span class="t">{{ text }}</span><span class="tag-goal {{ tone }}">{{ goal_tag(tone, wide) }}</span></div>
 {%- endmacro %}
 
 {% macro why_unseen(text) -%}<p class="why"><b>Why you haven’t seen this.</b> {{ text }}</p>{%- endmacro %}
@@ -96,6 +98,19 @@
 
 {% macro tab_pane(key, current, layout="flex flex-col gap-56") -%}
 <div class="tab-pane {{ layout }}" id="pane-{{ key }}" aria-labelledby="tab-{{ key }}" data-pane="{{ key }}"{% if key != current %} hidden{% endif %}>{{ caller() }}</div>
+{%- endmacro %}
+
+{# A section heading (owner, 6 Dec 2026): sentence case, 17 px semibold ink (`caps-title`, the
+   class's old name); a count beside it is a muted hint ("What needs you · 4"), formatted here #}
+{% macro section_title(text, count=None, tag="p", layout="", attrs="") -%}
+{%- from "components/ui.html" import el -%}
+{% call el(tag, "caps-title", layout=layout, attrs=attrs) %}{{ text }}{% if count is not none %} <span class="hint count">· {{ (N.count(count) | show) if count is number else count }}</span>{% endif %}{% endcall %}
+{%- endmacro %}
+
+{# A heading row: the heading on the left, the section's link (section_link) at its right end #}
+{% macro section_head(text, count=None, link=None, href=None, tag="p") -%}
+{%- from "components/buttons.html" import section_link -%}
+<div class="sec-head">{{ section_title(text, count, tag=tag) }}{% if link and href %}{{ section_link(link, href) }}{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</div>
 {%- endmacro %}
 
 {# 0.28.4 (owner, 19 Nov 2026): tabs and an action on one line, the tabs' rule running under both
@@ -174,4 +189,10 @@
 {# The tab icon at its own size, in Settings' line about the browser tab #}
 {% macro tab_icon_img(url) -%}
 <img class="tab-icon" src="{{ url }}" alt="" width="16" height="16">
+{%- endmacro %}
+
+{# Members 2.0 (0.49, board d): what a member opens outside their part, in one calm line and one
+   way back; never an error page. #}
+{% macro calm_state(text, action="Back to Home", href="/home") -%}
+<div class="calm-state" role="status"><p class="calm-state-text">{{ text }}</p>{% if action %}<a class="btn primary lg" href="{{ href }}">{{ action }}</a>{% endif %}</div>
 {%- endmacro %}

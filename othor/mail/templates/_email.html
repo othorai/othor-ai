@@ -81,16 +81,18 @@
 {%- endif -%}
 {%- endmacro %}
 
-{#- v0.19 (M19.4) · What's ahead: a row per headline number; the chart as a PNG; how sure in a
-   word; "How this forecast was made" lives in the app (the button below). -#}
+{#- v0.19 (M19.4) · What's ahead: a row per headline number; the chart as a PNG; "How this
+   forecast was made" lives in the app (the button below). 0.42 (owner, 27 Nov 2026): no
+   confidence word; a weak forecast ends its sentence with a plain warning (`weak`) and its test
+   record follows in one small line, as on the read-only link and in the PDF. -#}
 {% macro ahead(rows, note=none) -%}
 {{ caps("What’s ahead") }}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 {% for r in rows %}<tr><td style="padding:10px 0;border-top:1px solid #E3E6EA">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td valign="top" style="font-family:{{ FONT }}">
-      <p style="margin:0;font-size:14px;line-height:1.45;color:{{ INK }}"><b style="font-weight:600">{{ r.name }}</b>: {{ r.get('says') or r.get('why') }}</p>
-      {% if r.get('confidence') %}<p style="margin:4px 0 0;font-size:12px;line-height:1.4;color:#5B6B7B"><b style="font-weight:600;color:{{ INK if r.confidence.level != 'low' else NEG_TEXT }}">{{ r.confidence.word }}</b> · {{ r.confidence.why }}</p>{% endif %}</td>
+      <p style="margin:0;font-size:14px;line-height:1.45;color:{{ INK }}"><b style="font-weight:600">{{ r.name }}</b>: {{ r.get('says') or r.get('why') }}{% if r.get('weak') %} · {{ r.weak }}{% endif %}</p>
+      {% if r.get('weak') and r.get('confidence') %}<p style="margin:4px 0 0;font-size:12px;line-height:1.4;color:#5B6B7B">{{ r.confidence.why[:1] | upper }}{{ r.confidence.why[1:] }}</p>{% endif %}</td>
     {% if r.get('img') and not r.get('card') %}<td valign="middle" width="{{ r.img.width }}" style="width:{{ r.img.width }}px;padding:0 0 0 12px"><img src="cid:{{ r.img.cid }}" width="{{ r.img.width }}" height="{{ r.img.height }}" alt="{{ r.img.alt }}" style="display:block;border:0;width:{{ r.img.width }}px;height:{{ r.img.height }}px"></td>{% endif %}
   </tr></table>
   {#- the forecast card (owner, 16 Nov 2026): Big Picture's card, the line beside it -#}
@@ -121,12 +123,15 @@
 {% endfor %}</table>{% endif %}
 {%- endmacro %}
 
+{# a plug-in's section; an item's icon (an outside number's kind, style C, owner 26 Nov 2026) is
+   a grey PNG by cid, in its own cell as the outlook rows draw theirs #}
 {% macro extra(sec) -%}
 <p style="margin:0 0 8px;font-family:{{ FONT }};font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;color:{{ MUTED }}"><span style="text-transform:uppercase">{{ sec.title }}</span>{% if sec.get('note') %} <span style="font-weight:400;letter-spacing:0">· {{ sec.note }}</span>{% endif %}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-{% for i in sec["items"] %}<tr><td style="padding:10px 0;border-top:1px solid #E3E6EA;font-family:{{ FONT }}">
+{% for i in sec["items"] %}<tr>{% if i.get('icon_cid') %}<td valign="top" width="{{ sec.icon + 12 }}" style="width:{{ sec.icon + 12 }}px;padding:10px 0;border-top:1px solid #E3E6EA"><img src="cid:{{ i.icon_cid }}" width="{{ sec.icon }}" height="{{ sec.icon }}" alt="" style="display:block;border:0;width:{{ sec.icon }}px;height:{{ sec.icon }}px"></td>{% endif %}<td style="padding:10px 0;border-top:1px solid #E3E6EA;font-family:{{ FONT }}">
   <p style="margin:0;font-size:14px;line-height:1.45;color:{{ INK }}">{{ i.text }}{% if i.get('state') %} {{ state_tag(i.state, none) }}{% endif %}</p>
-  {% if i.get('line') %}<p style="margin:4px 0 0;font-size:12px;line-height:1.4;color:{{ MUTED }}">{{ i.line }}</p>{% endif %}</td></tr>
+  {% if i.get('line') %}<p style="margin:4px 0 0;font-size:12px;line-height:1.4;color:{{ MUTED }}">{{ i.line }}</p>{% endif %}
+  {% if i.get('img') %}<img src="cid:{{ i.img.cid }}" width="{{ i.img.width }}" height="{{ i.img.height }}" alt="{{ i.img.alt }}" style="display:block;border:0;margin-top:8px;width:{{ i.img.width }}px;height:{{ i.img.height }}px;max-width:100%">{% endif %}</td></tr>
 {% endfor %}</table>
 {%- endmacro %}
 
@@ -141,8 +146,8 @@
 {% macro watching(rows) -%}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid {{ RULE }};border-bottom:1px solid {{ RULE }}"><tr>
 <td valign="top" width="12" style="padding:12px 0;font-size:14px;line-height:1.4;color:{{ NEG }}">&#9679;</td>
-<td valign="top" style="padding:12px 8px;font-family:{{ FONT }};font-size:14px;line-height:1.4;font-weight:600;color:{{ INK }};white-space:nowrap">Watching · {{ fmt.num(rows | length) }} breached</td>
-<td valign="top" style="padding:12px 0 12px 4px;font-family:{{ FONT }};font-size:14px;line-height:1.45;color:{{ INK2 }}">{{ rows[0].text }}{% if rows | length > 1 %} · {{ fmt.num(rows | length - 1) }} more{% endif %}</td></tr></table>
+<td valign="top" style="padding:12px 8px;font-family:{{ FONT }};font-size:14px;line-height:1.4;font-weight:600;color:{{ INK }};white-space:nowrap">Watching · {{ (N.count(rows | length) | show) }} breached</td>
+<td valign="top" style="padding:12px 0 12px 4px;font-family:{{ FONT }};font-size:14px;line-height:1.45;color:{{ INK2 }}">{{ rows[0].text }}{% if rows | length > 1 %} · {{ (N.count(rows | length - 1) | show) }} more{% endif %}</td></tr></table>
 {%- endmacro %}
 
 {# What to do (Morning Brief 2.5, #110): the brief's next steps (words.actions), numbered; no
@@ -190,9 +195,9 @@
 {%- endif %}
 {%- endmacro %}
 
-{# a red/neutral box with monospace text (8c's error) #}
+{# a red/neutral box with the reason (8c): a plain sentence in the body font since 0.42.4 (#203) #}
 {% macro codebox(text) -%}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{{ NEG_TINT }};border:1px solid {{ NEG_BORDER }};border-radius:8px;border-collapse:separate"><tr><td style="padding:14px;font-family:{{ MONO }};font-size:13px;line-height:1.6;color:{{ NEG_INK }}">{{ text }}</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{{ NEG_TINT }};border:1px solid {{ NEG_BORDER }};border-radius:8px;border-collapse:separate"><tr><td style="padding:14px;font-family:{{ FONT }};font-size:14px;line-height:1.55;color:{{ NEG_INK }}">{{ text }}</td></tr></table>
 {%- endmacro %}
 
 {% macro brief_footer(text, unsubscribe) -%}

@@ -16,9 +16,11 @@ from othor.core import fmt
 from othor.core.contact import available as contact_available
 from othor.core.events import record_event
 from othor.core.models import AppUser, Company, Event, Membership, SetupState
+from othor.core.names import NOT_A_LINK, looks_like_link
+from othor.core.numbers import N
 from othor.core.tenancy import Repo, system_scope, tenant_scope
 from othor.web.context import Site, Viewer, local_path, resolve_site, services
-from othor.web.errors import rate_limit
+from othor.web.errors import rate_limit, render_limit
 from othor.web.routes.auth import (
     CURRENCIES,
     FY_MONTHS,
@@ -84,12 +86,80 @@ def signed_in(request: Request) -> Owner:
     with svc.sf() as s:
         user = s.scalars(sa.select(AppUser).where(AppUser.id == sess.user_id)).one()
     with svc.sf() as s, tenant_scope(site.company.id):
-        role = s.scalars(sa.select(Membership.role).where(Membership.user_id == user.id)).first()
-    if role is None:  # no longer a member of this company
-        raise Bounce(not_found(request, site))
-    owner = Owner(site, site.company, Viewer.of(user, role), sess.id)
+        m = s.scalars(sa.select(Membership).where(Membership.user_id == user.id)).first()
+        if m is None:  # no longer a member of this company
+            raise Bounce(not_found(request, site))
+        viewer = Viewer.of(user, m.role, m.scope, m.title)
+        if viewer.is_admin:  # Members 2.0: an admin previewing a member ("Viewing as")
+            viewer = _previewing(request, s, user, viewer)
+    owner = Owner(site, site.company, viewer, sess.id)
     request.state.owner = owner  # a 404 in this request renders in the app shell (M11a)
+    if viewer.is_member:
+        _member_gate(request, owner)
     return owner
+
+
+VIEW_AS_COOKIE = "othor_view_as"
+VIEW_AS_TTL = 60 * 60  # an hour; Exit ends it at once
+
+
+def _previewing(request: Request, s: Any, user: AppUser, admin: Viewer) -> Viewer:
+    """The member an admin is previewing (a signed cookie naming them, set by People's "Preview
+    …'s Home"), as a read-only member view; the admin themself otherwise."""
+    from othor.core.signing import BadSignature
+
+    raw = request.cookies.get(VIEW_AS_COOKIE)
+    if not raw:
+        return admin
+    svc = services(request)
+    try:
+        got = dict(svc.signer("view_as").loads(raw, svc.clock(), VIEW_AS_TTL))
+    except (BadSignature, KeyError, TypeError, ValueError):
+        return admin
+    if got.get("a") != str(user.id):
+        return admin
+    row = s.execute(
+        sa.select(Membership, AppUser)
+        .join(AppUser, AppUser.id == Membership.user_id)
+        .where(Membership.user_id == uuid.UUID(str(got.get("u"))))
+    ).first()
+    if row is None or row[0].role in ("owner", "admin"):
+        return admin
+    m, u = row
+    v = Viewer.of(u, m.role, m.scope, m.title)
+    return Viewer(
+        v.id, v.name, v.email, v.role, v.scope, v.title, previewing=True, admin_id=user.id
+    )
+
+
+def _member_gate(request: Request, o: Owner) -> None:
+    """Members 2.0 (0.49): the member's view for every loader in this request, and the
+    allow-list (othor.web.member): anything else answers the calm one-line state."""
+    from othor.briefs.scope import NOTHING
+    from othor.core import viewing
+    from othor.web import member
+
+    v = o.viewer
+    viewing.set_request_view(
+        viewing.View(dict(v.scope) if v.scope else NOTHING, v.id, v.name, v.previewing)
+    )
+    path, method = request.url.path, request.method
+    if v.previewing and member.may_act_in_preview(path, method) and method != "GET":
+        return  # leaving the preview
+    if not member.may_open(path, method, dict(request.query_params), v.scope):
+        from othor.web.errors import is_htmx, toast
+
+        if method not in ("GET", "HEAD") and is_htmx(request):
+            raise Bounce(toast(request, member.OUTSIDE, 403))
+        raise Bounce(member.outside(request, shell_ctx(o, "")))
+    with services(request).sf() as s, tenant_scope(o.company.id):
+        text = member.object_check(s, path, dict(v.scope) if v.scope else NOTHING)
+    if text is not None:
+        raise Bounce(member.outside(request, shell_ctx(o, ""), text))
+    if v.previewing and not member.may_act_in_preview(path, method):
+        from othor.web.errors import toast
+
+        raise Bounce(toast(request, f"Nothing changes while you’re viewing as {v.name}.", 403))
 
 
 def super_admin_only(request: Request) -> Owner:
@@ -308,6 +378,13 @@ def settings_licence(
 
 @router.get("/settings", response_class=HTMLResponse)
 def settings_get(request: Request, tab: str = "", o: Owner = Depends(signed_in)) -> Response:
+    if tab == "people":  # Members 2.0 (0.49): People is its own page now, where it is offered
+        from starlette.routing import NoMatchFound
+
+        try:
+            return RedirectResponse(str(request.app.url_path_for("people_page")), 303)
+        except NoMatchFound:
+            pass
     return settings_page(request, o, tab)
 
 
@@ -459,12 +536,26 @@ ADMIN_ONLY = "Only the super admin or an admin can rename the company."
 
 def admin_only(request: Request) -> Owner:
     """signed_in, for the super admin and admins; anyone else gets a 403 (a toast for htmx)."""
+    return _admin(request, ADMIN_ONLY)
+
+
+def _admin(request: Request, text: str) -> Owner:
     o = signed_in(request)
     if o.viewer.is_admin:
         return o
     from othor.web.errors import toast
 
-    raise Bounce(toast(request, ADMIN_ONLY, 403))
+    raise Bounce(toast(request, text, 403))
+
+
+# Share (0.42): who gets a brief, and when, is changed by the super admin or an admin, from
+# Share or Edit brief alike (one rule for the same action wherever it's done from)
+BRIEF_ADMIN_ONLY = "Only the super admin or an admin can change who gets a brief."
+
+
+def brief_admin(request: Request) -> Owner:
+    """admin_only, for a brief's recipients, delivery and sends."""
+    return _admin(request, BRIEF_ADMIN_ONLY)
 
 
 def _name_error(name: str) -> str | None:
@@ -474,6 +565,8 @@ def _name_error(name: str) -> str | None:
         return f"Use at least {NAME_MIN} characters."
     if len(name) > NAME_MAX:
         return f"Use {NAME_MAX} characters or fewer."
+    if looks_like_link(name):
+        return NOT_A_LINK
     return None
 
 
@@ -753,7 +846,11 @@ def export_download(request: Request, o: Owner = Depends(super_admin_only)) -> R
     return _zip_response(got.data, got.filename)
 
 
-@router.post("/settings/export", response_class=HTMLResponse, dependencies=[Depends(check_csrf)])
+@router.post(
+    "/settings/export",
+    response_class=HTMLResponse,
+    dependencies=[Depends(check_csrf), Depends(render_limit)],
+)
 def export_request(request: Request, o: Owner = Depends(super_admin_only)) -> Response:
     """A large company's export: a job builds it and emails a link. A second click while one is
     being prepared queues nothing."""
@@ -1062,8 +1159,11 @@ def tab_icon_file(request: Request, version: str, size: int) -> Response:
 EMPTY = {
     "home": (
         "Home",
-        "Nothing to review yet",
-        "Proposals and questions appear after the first run.",
+        # Home review (owner, 7 Dec 2026, #14): proposals left Home for the Business Model and
+        # questions for the chat; before the first run Home says the one thing left to do
+        "Finish setting up",
+        "Connect a data source and confirm your numbers. Your first Morning Brief arrives the "
+        "morning after.",
     ),
     "brief": (
         "Morning Brief",
@@ -1116,7 +1216,7 @@ def account_page(
                 "email": o.viewer.email,
                 "sessions": sessions,
                 "saved": bool(saved),
-                "error": "Enter your name." if error == "name" else None,
+                "error": {"name": "Enter your name.", "link": NOT_A_LINK}.get(error or ""),
             },
         },
     )
@@ -1129,6 +1229,8 @@ async def account_name(request: Request, o: Owner = Depends(signed_in)) -> Respo
     name = " ".join(str(form.get("name") or "").split())[:200]
     if not name:
         return RedirectResponse("/account?error=name", 303)
+    if looks_like_link(name):
+        return RedirectResponse("/account?error=link", 303)
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         user = s.scalars(sa.select(AppUser).where(AppUser.id == o.viewer.id)).one()
@@ -1177,16 +1279,15 @@ def usage_count(request: Request, o: Owner = Depends(signed_in)) -> Response:
     from zoneinfo import ZoneInfo
 
     from othor.ai import usage
-    from othor.core import fmt
 
     svc = services(request)
     tz = ZoneInfo(o.company.timezone or "Asia/Kolkata")
     with svc.sf() as s, tenant_scope(o.company.id):
         used = usage.used_this_month(s, tz, svc.clock())
-    n = fmt.count_short(used)
+    n = N.show(N.count(used), short=True)
     return HTMLResponse(
-        f'<span class="nav-count" title="{fmt.num(used)} tokens this month" '
-        f'aria-label="{fmt.num(used)} tokens this month">{n}</span>'
+        f'<span class="nav-count" title="{N.count(used)} tokens this month" '
+        f'aria-label="{N.count(used)} tokens this month">{n}</span>'
     )
 
 
@@ -1343,7 +1444,7 @@ def action_plan(request: Request, o: Owner = Depends(signed_in)) -> Response:
         s.expunge_all()
     n = len(p.briefs)
     when = (
-        f"From this morning’s {fmt.num(n)} brief{'s' if n != 1 else ''} · "
+        f"From this morning’s {N.count(n)} brief{'s' if n != 1 else ''} · "
         f"{fmt.day_month(p.date)}{', ' + p.time if p.time else ''}"
         if p.date and n
         else None

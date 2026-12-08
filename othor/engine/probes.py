@@ -73,6 +73,9 @@ def run(ctx: EngineContext, info: RunInfo, source: str) -> SourceOutcome:
                     "events": int(r[2] or 0),
                 }
             )
+            bins = _bins(ex, info.spec["sources"][source]["kind"], t, params)
+            if bins is not None:
+                out.setdefault("bins", []).append(bins)
         for d in spec.get("distributions") or []:
             if d["source"] != source:
                 continue
@@ -119,6 +122,33 @@ def run(ctx: EngineContext, info: RunInfo, source: str) -> SourceOutcome:
     return SourceOutcome(True, {"queries": queries, "ms": ms})
 
 
+def _bins(
+    ex: Executor, kind: str, t: dict[str, Any], params: dict[str, Any]
+) -> dict[str, Any] | None:
+    """The pile-up chart's counts per band around the limit (0.41): one more aggregate on the
+    threshold's own table, filters and dates, read-only through the query log like the rest; a
+    query that can't be made, or fails, gives no bins (the check itself never reads them)."""
+    from othor.connectors import kinds
+    from othor.ontology.compiler.catalog import DIALECT
+    from othor.ontology.compiler.probes import threshold_bins
+
+    dialect = DIALECT.get(kind) or ("duckdb" if kinds.is_local(kind) else None)
+    made = threshold_bins(t["sql"], dialect, t["limit"], t["band"]) if dialect else None
+    if made is None:
+        return None
+    sql, first, bands = made
+    try:
+        row = ex.run(sql, params)[0]
+    except Exception:
+        return None
+    return {
+        "key": t["key"],
+        "band": str(t["band"]),
+        "from": format(first.normalize(), "f"),
+        "counts": [int(x or 0) for x in row][: len(bands)],
+    }
+
+
 def assemble(
     spec: dict[str, Any],
     files: dict[str, dict[str, Any]],
@@ -142,7 +172,16 @@ def assemble(
             and p.value > 0
         ]
         attrs = list(e.get("attributes") or [])
+        # the newest day the number has data for, across every entity and the total (missing
+        # records version 2, owner 27 Nov 2026): a gap ends there, not on the run day, so a
+        # partly loaded end of the data is never a quiet spell
+        days = [
+            p.period
+            for p in inputs
+            if p.metric == e["metric"] and p.grain == "day" and p.value and p.value > 0
+        ]
         out["entities"][key] = {
+            **({"data_end": max(days).isoformat()} if days else {}),
             "metric": e["metric"],
             "events": sorted(events),
             "status": [row[:4] for row in status],

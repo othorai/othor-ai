@@ -26,12 +26,14 @@ worst week (Limited view never counts as worse: an uncertain week isn't a bad on
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
 from othor.briefs import values
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.forecast.ets import BAND_WEEKS, LEVEL
 from othor.engine.store import Point
 
@@ -54,6 +56,9 @@ LINES: dict[str, str] = {
     "goal_miss": "{goal}: likely missed, {bound} at best",
     "goal_amber": "{goal}: could be missed, {projection} projected",
     "goal_on_track": "{goal}: on track, {projection} projected",
+    # figure style 9 (0.48): the one goal wording
+    "goal_amber_pace": "{goal}: could be missed, {pace}",
+    "goal_on_track_pace": "{goal}: on track, {pace}",
     "finding": "{title} · {when}",
     "watch_likely": "{label} likely to cross {threshold}",
     "watch_could": "{label} could cross {threshold}",
@@ -70,6 +75,54 @@ LINES: dict[str, str] = {
     "ahead_none": "Nothing stands out in the next four weeks.",
 }
 
+# Figure style 11 (0.50, #295's principle): a forecast's 80% interval is its "likely range" in
+# plain words, never a "band"; a run sealed before keeps its own lines (`_line`).
+LINES_11: dict[str, str] = {
+    "fog": "Too uncertain to call · the likely range is too wide this far out",
+    "fog_why": "The likely range is {band} wide; it narrows as more weeks of data come in.",
+    "fog_noband": (
+        "No likely range yet for {metric}; it starts after {weeks} weeks of history, as more "
+        "data comes in."
+    ),
+    "ahead_likely": "{subject} likely {gap} {side} of plan (likely range {band}) · {days}.",
+    "ahead_could": (
+        "{subject} could be {gap} {side} of plan (likely range {band} against {plan}) · {days}."
+    ),
+    "ahead_goal": "{line} (likely range {band}) · {days}.",
+}
+
+
+def _line(key: str) -> str:
+    """A line's template in the run's figure style: from style 11 the plain-words one."""
+    if values.style_at_least(11) and key in LINES_11:
+        return LINES_11[key]
+    return LINES[key]
+
+
+# A stored line from a run sealed before figure style 11, as today's pages say it: each old
+# phrase of a template above (or of the weather's) and its plain-words twin. Only the words
+# change; every figure is the stored one.
+_OLD_PHRASES = (
+    (LINES["fog"], LINES_11["fog"]),
+    ("The band is ", "The likely range is "),
+    ("No band yet for ", "No likely range yet for "),
+    ("% band ", "% likely range "),  # '(80% band …)' → see below
+    (" of its band, ", " of its likely range, "),
+    ("Running above its forecast band.", "Running above its likely range."),
+    (": band ", ": likely range "),
+)
+_LEVEL_BAND = re.compile(r"\(\d+% likely range ")
+
+
+def plain_line(text: Any) -> Any:
+    """A stored outlook or weather line in today's words (figure style 11: a forecast's range is
+    its likely range, never a band); a line already so, or not a string, as it is."""
+    if not isinstance(text, str) or not values.style_at_least(11) or "band" not in text:
+        return text
+    for a, b in _OLD_PHRASES:
+        text = text.replace(a, b)
+    return _LEVEL_BAND.sub("(likely range ", text)
+
 
 def _d(v: Any) -> Decimal:
     return Decimal(str(v)) if v is not None else Decimal(0)
@@ -80,21 +133,71 @@ def _in(days: int) -> str:
         return "today"
     if days == 1:
         return "tomorrow"
-    return f"in {fmt.num(days)} days"
+    return f"in {N.count(days)} days"
 
 
 def week_name(i: int) -> str:
-    return {1: "This week", 2: "Next week"}.get(i) or f"Week {fmt.num(i)}"
+    return {1: "This week", 2: "Next week"}.get(i) or f"Week {N.count(i)}"
+
+
+def shown_name(
+    i: int, start: dt.date, end: dt.date, run_date: dt.date, today: dt.date | None
+) -> str:
+    """A stored week's name as a page shows it (0.47.2): the run's own ("This week") on the
+    run's day; opened on a later day, named from that day ("This week" only for the week that
+    holds it) or by its dates, so a run of 24 Nov opened on 4 Dec never says "This week" for
+    25 Nov–1 Dec."""
+    if today is None or today <= run_date:
+        return week_name(i)
+    if start <= today <= end:
+        return "This week"
+    if start <= today + dt.timedelta(weeks=1) <= end:
+        return "Next week"
+    return f"Week of {fmt.day_month(start)}"
 
 
 def windows(run_date: dt.date) -> list[tuple[dt.date, dt.date]]:
-    """The next 28 days in four 7-day weeks, from the morning after the run (owner, 12 Nov 2026:
-    a month close 28 days out, like 30 Nov on the 2 Nov night, is in the outlook). A weekly
-    forecast belongs to the window its calendar week ends in (`forecast_week`)."""
-    start = run_date + dt.timedelta(days=1)
+    """The four weeks. Rules 11 (0.47.2, the ABG demo run #0329): the calendar weeks (Mon–Sun) of
+    the weekly forecasts, the first the week the run date falls in, the week the brief's What's
+    ahead calls "this week" (one week everywhere: the brief said this week for 23–29 Nov while
+    the outlook's This week was 25 Nov–1 Dec). Before: the next 28 days in four 7-day weeks
+    from the morning after the run (owner, 12 Nov 2026). A weekly forecast belongs to the window
+    its calendar week ends in (`forecast_week`)."""
+    from othor.briefs import rules
+
+    if rules.at_least(11):
+        from othor import figures
+
+        start = figures.week_of(run_date)
+    else:
+        start = run_date + dt.timedelta(days=1)
     return [
         (start + dt.timedelta(weeks=i), start + dt.timedelta(weeks=i, days=6)) for i in range(WEEKS)
     ]
+
+
+def selected(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rules 11: the weeks-ahead rows with the selected forecast's values (`v2`, what the brief's
+    What's ahead and the Forecasts page read) in place of the forecast of record's, so the
+    outlook says the same number for the same week (₹6.25 Cr beside ₹5.52 Cr, #0329). A row the
+    selected forecast has no value for keeps its own."""
+    out = []
+    for r in rows:
+        v = r.get("v2") or {}
+        if v.get("p50") is None:
+            out.append(r)
+            continue
+        out.append({**r, "point": v["p50"], "lower": v.get("p10"), "upper": v.get("p90")})
+    return out
+
+
+def ahead_rows(
+    ahead: dict[str, Any] | None, outlook: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """The weekly rows an outlook was made from: the selected forecast's when it says so
+    (`reads`, rules 11), else the forecast of record's, as stored."""
+    rows = [r for r in (ahead or {}).get("rows") or [] if r.get("grain") == "week"]
+    return selected(rows) if (outlook or {}).get("reads") == "selected" else rows
 
 
 def forecast_week(period: str, weeks: list[tuple[dt.date, dt.date]]) -> int | None:
@@ -233,13 +336,15 @@ def _forecast_items(
                     metric,
                     week,
                     "fog",
-                    LINES["fog"],
+                    _line("fog"),
                     date=end,
                     metric=metric,
                     more={
                         **base,
                         "verdict": "wide",
-                        "why": LINES["fog_noband"].format(metric=name, weeks=fmt.num(BAND_WEEKS)),
+                        "why": _line("fog_noband").format(
+                            metric=name, weeks=N.show(N.count(BAND_WEEKS))
+                        ),
                     },
                 )
             )
@@ -252,13 +357,13 @@ def _forecast_items(
                     metric,
                     week,
                     "fog",
-                    LINES["fog"],
+                    _line("fog"),
                     date=end,
                     metric=metric,
                     more={
                         **base,
                         "verdict": "wide",
-                        "why": LINES["fog_why"].format(band=values.band(unit, lo, hi)),
+                        "why": _line("fog_why").format(band=values.band(unit, lo, hi)),
                     },
                 )
             )
@@ -376,8 +481,14 @@ def _goal_items(
                 )
             )
         elif not g.get("on_track"):
-            line = LINES["goal_amber"].format(
-                goal=name, projection=values.goal_value(unit, proj, like=g["target"])
+            line = (
+                LINES["goal_amber_pace"].format(
+                    goal=name, pace=values.goal_words(unit, proj, g["target"])
+                )
+                if values.style_at_least(9)
+                else LINES["goal_amber"].format(
+                    goal=name, projection=values.goal_value(unit, proj, like=g["target"])
+                )
             )
             out.append(
                 Item(
@@ -393,8 +504,14 @@ def _goal_items(
                 )
             )
         else:
-            line = LINES["goal_on_track"].format(
-                goal=name, projection=values.goal_value(unit, proj, like=g["target"])
+            line = (
+                LINES["goal_on_track_pace"].format(
+                    goal=name, pace=values.goal_words(unit, proj, g["target"])
+                )
+                if values.style_at_least(9)
+                else LINES["goal_on_track"].format(
+                    goal=name, projection=values.goal_value(unit, proj, like=g["target"])
+                )
             )
             out.append(
                 Item(
@@ -497,7 +614,7 @@ def _watch_items(
                     week,
                     "light_rain" if likely else "overcast",
                     LINES["watch_likely" if likely else "watch_could"].format(
-                        label=label, threshold=values.indicator_text(thr, "value")
+                        label=label, threshold=values.watch_text(thr, "value", m.get("unit"))
                     ),
                     date=weeks[week - 1][1],
                     metric=metric,
@@ -566,10 +683,12 @@ def make(
     month: Decimal | None,
 ) -> dict[str, Any]:
     """The four weeks and the Ahead line, from the run's own results."""
+    from othor.briefs import rules
     from othor.briefs.weather import PRECEDENCE, SCENES
 
     weeks = windows(run_date)
-    rows = [r for r in (ahead or {}).get("rows") or [] if r.get("grain") == "week"]
+    reads = {"reads": "selected"} if rules.at_least(11) else {}
+    rows = ahead_rows(ahead, reads)
     plan = plans(spec, goals, points)
     items = [
         *_forecast_items(spec, rows, plan, weeks, cfg, month),
@@ -605,6 +724,7 @@ def make(
     pick = notable[0] if notable else None
     return {
         "format": FORMAT,
+        **reads,
         "weeks": out_weeks,
         "worst": None if worst is None else worst["week"],
         "plans": {k: {**v, "value": str(v["value"])} for k, v in sorted(plan.items())},
@@ -616,7 +736,7 @@ def make(
 
 
 def _ahead_line(it: Item, weeks: list[tuple[dt.date, dt.date]], run_date: dt.date) -> str:
-    level = fmt.pct(LEVEL)
+    level = N.show(N.percent(LEVEL))
     days = _in(((it.date or run_date) - run_date).days)
     m = it.more
     unit = m.get("unit")
@@ -635,7 +755,7 @@ def _ahead_line(it: Item, weeks: list[tuple[dt.date, dt.date]], run_date: dt.dat
         if m["verdict"] == "likely":
             plan, lo, hi = _d(m["plan"]), _d(m["lower"]), _d(m["upper"])
             a, b = (plan - hi, plan - lo) if at_least else (lo - plan, hi - plan)
-            return LINES["ahead_likely"].format(
+            return _line("ahead_likely").format(
                 subject=subject,
                 gap=values.text(unit, gap),
                 side=side,
@@ -643,7 +763,7 @@ def _ahead_line(it: Item, weeks: list[tuple[dt.date, dt.date]], run_date: dt.dat
                 band=values.band(unit, a, b),
                 days=days,
             )
-        return LINES["ahead_could"].format(
+        return _line("ahead_could").format(
             subject=subject,
             gap=values.text(unit, gap),
             side=side,
@@ -653,7 +773,7 @@ def _ahead_line(it: Item, weeks: list[tuple[dt.date, dt.date]], run_date: dt.dat
             days=days,
         )
     if it.kind == "goal" and m.get("lower") is not None and m.get("upper") is not None:
-        return LINES["ahead_goal"].format(
+        return _line("ahead_goal").format(
             line=it.line, level=level, band=values.band(unit, m["lower"], m["upper"]), days=days
         )
     if it.kind == "finding":  # its consequence already says when ("November close in 28 days")
@@ -691,8 +811,15 @@ def chart(
     if not actual or not ahead:
         return None
 
+    scale = values.chart_scale(
+        unit,
+        [x for _, x in actual]
+        + [r.get(k) for r in ahead for k in ("point", "lower", "upper")]
+        + [item.get("threshold"), item.get("plan")],
+    )
+
     def v(x: Any) -> float:
-        return values.chart_value(unit, x)
+        return values.chart_value(unit, x, scale)
 
     last_p, last_v = actual[-1]
     joint = (last_p.isoformat(), v(Decimal(repr(last_v))))
@@ -727,7 +854,7 @@ def chart(
     alt = (
         f"{name}, weekly: actuals to {fmt.day_month(last_p)}, then the forecast to "
         f"{fmt.day_month(dt.date.fromisoformat(end))}"
-        + (f" with its {fmt.pct(LEVEL)} band" if banded else "")
+        + (f" with its {N.percent(LEVEL)} band" if banded else "")
         + (f", against the {marks[0].label}." if marks else ".")
     )
     return ChartSpec(
@@ -735,7 +862,7 @@ def chart(
         kind="line",
         title=f"{name} · weekly",
         alt_text=alt,
-        unit=values.chart_unit(unit),
+        unit=values.chart_unit(unit, scale),
         period=Period("week", actual[0][0].isoformat(), end),
         series=(
             Series(

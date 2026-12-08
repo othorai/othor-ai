@@ -1,7 +1,7 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% extends "shells/app.html" %}
 {% from "components/ui.html" import el %}
-{% from "components/blocks.html" import tabs as tabs_bar, empty_state, banner, page_title %}
+{% from "components/blocks.html" import tabs as tabs_bar, empty_state, banner, page_title, section_title %}
 {% from "components/buttons.html" import button, link, link_menu, menu_link %}
 {% from "components/forms.html" import select %}
 {% from "components/panels.html" import pane, pane_title %}
@@ -25,22 +25,22 @@
 
   {% if any_runs %}{% call el("div", "archive-stats") %}
     {# calm UI (owner, 19 Nov 2026): numbers for information, the label above, the figure below #}
-    {{ kpi_stat("Briefs", fmt.num(stats.briefs), fmt.num(stats.brief_kinds) ~ " brief" ~ ("s" if stats.brief_kinds != 1 else "")) }}
-    {{ kpi_stat("Runs OK", fmt.num(stats.runs_ok) ~ " / " ~ fmt.num(stats.runs), "last 31 days") }}
-    {{ kpi_stat("Promoted into briefs", fmt.num(stats.promoted), "findings") }}
-    {{ kpi_stat("Replayed identical", (fmt.num(stats.identical) ~ " / " ~ fmt.num(stats.replayed)) if stats.replayed else "—", None if stats.replayed else "no replay checked yet") }}
+    {{ kpi_stat("Briefs", (N.count(stats.briefs) | show), (N.count(stats.brief_kinds) | show) ~ " brief" ~ ("s" if stats.brief_kinds != 1 else "")) }}
+    {{ kpi_stat("Runs OK", (N.count(stats.runs_ok) | show) ~ " / " ~ (N.count(stats.runs) | show), "last 31 days") }}
+    {{ kpi_stat("Promoted into briefs", (N.count(stats.promoted) | show), "findings") }}
+    {{ kpi_stat("Replayed identical", ((N.count(stats.identical) | show) ~ " / " ~ (N.count(stats.replayed) | show)) if stats.replayed else "—", None if stats.replayed else "no replay checked yet") }}
   {% endcall %}{% endif %}
 
   {% if rows %}
   {# M15.9 · the page style: the briefs under a caps title, 56 px below the stats, a flush table #}
-  {% call el("div", layout="flex flex-col gap-8 mt-36") %}{% call el("p", "caps-title") %}Briefs · {{ fmt.num(rows | length) }}{% endcall %}
+  {% call el("div", layout="flex flex-col gap-8 mt-36") %}{{ section_title("Briefs", rows | length) }}
   {% call el("div", "table-wrap") %}{% call el("table", "table flush") %}<thead><tr><th>Date</th><th>Brief</th><th>Headline</th>{% call el("th", "num") %}Findings{% endcall %}<th>Run</th><th></th></tr></thead><tbody>
   {% for r in rows %}<tr>
     <td>{{ fmt.date_short(r.date) }}</td>
     <td>{{ r.brief or "—" }}</td>
     {% call el("td", "wrap") %}{{ r.title or "—" }}{% endcall %}
-    {% call el("td", "num") %}{{ (fmt.num(r.item_count) ~ " of " ~ fmt.num(r.tests)) if not r.failed else "—" }}{% endcall %}
-    <td>{% if r.run %}#{{ "%04d" | format(r.run) }}{% endif %}{% if r.failed %} · failed · not made{% elif r.rerun %} · updated{% elif r.stale %} · a source stale{% endif %}{% if r.earlier %} · {% call link_menu(fmt.num(r.earlier | length) ~ " earlier run" ~ ("s" if r.earlier | length != 1 else "")) %}{% for e in r.earlier %}{{ menu_link(("#" ~ ("%04d" | format(e.run)) ~ " · " if e.run else "") ~ e.at, "/brief/" ~ r.brief_id ~ "?date=" ~ r.date.isoformat() ~ "&issue=" ~ e.issue) }}{% endfor %}{% endcall %}{% endif %}</td>
+    {% call el("td", "num") %}{{ ((N.count(r.item_count) | show) ~ " of " ~ (N.count(r.tests) | show)) if not r.failed else "—" }}{% endcall %}
+    <td>{% if r.run %}#{{ "%04d" | format(r.run) }}{% endif %}{% if r.failed %} · failed · not made{% elif r.rerun %} · updated{% elif r.stale %} · a source stale{% endif %}{% if r.earlier %} · {% call link_menu((N.count(r.earlier | length) | show) ~ " earlier run" ~ ("s" if r.earlier | length != 1 else "")) %}{% for e in r.earlier %}{{ menu_link(("#" ~ ("%04d" | format(e.run)) ~ " · " if e.run else "") ~ e.at, "/brief/" ~ r.brief_id ~ "?date=" ~ r.date.isoformat() ~ "&issue=" ~ e.issue) }}{% endfor %}{% endcall %}{% endif %}</td>
     <td>{% if r.failed %}{{ link("Why it failed", "/brief/archive?" ~ (query ~ "&" if query else "") ~ "failed=" ~ r.run) }}{% else %}{{ link("Open", "/brief/" ~ r.brief_id ~ "?date=" ~ r.date.isoformat() ~ ("&issue=" ~ r.issue if r.issue else "")) }}{% endif %}</td>
   </tr>{% endfor %}
   </tbody>{% endcall %}{% endcall %}{% endcall %}

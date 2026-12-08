@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Test connection and schema scan for PostgreSQL and MySQL (docs/05, boards 2j, 10a1, 2k).
+"""Test connection and schema scan for PostgreSQL and MySQL (docs/05, boards 2j, 10a1, 2k), and
+C1's databases (SQL Server, Oracle, Snowflake, BigQuery, Redshift, ClickHouse), whose catalog
+queries and read-only checks are in `databases.py`.
 
 Schema and statistics only: no rows leave the source. Each table costs at most two small
 aggregate queries (a capped count and one statistics query over its non-personal columns).
@@ -19,7 +21,8 @@ from typing import Any
 import sqlalchemy as sa
 
 from othor.connectors.classify import Col, Sorted, TableFacts, classify, personal_columns
-from othor.connectors.sql.engine import SqlCreds, friendly_error, make_engine
+from othor.connectors.sql import databases
+from othor.connectors.sql.engine import SqlCreds, friendly_error, make_engine, ping_sql
 from othor.connectors.sql.grants import REFUSED, mysql_check, postgres_check
 from othor.connectors.sql.query_log import QueryLog
 
@@ -75,12 +78,18 @@ _MY_KIND = {
 
 
 def normalize_type(dialect: str, data_type: str) -> str:
+    db = databases.get(dialect)
+    if db is not None:
+        return db.kind(data_type)
     t = data_type.lower().strip()
     table = _PG_KIND if dialect == "postgresql" else _MY_KIND
     return table.get(t, "other")
 
 
 def quote(dialect: str, name: str) -> str:
+    db = databases.get(dialect)
+    if db is not None:
+        return db.quote(name)
     if dialect == "mysql":
         return "`" + name.replace("`", "``") + "`"
     return '"' + name.replace('"', '""') + '"'
@@ -91,11 +100,18 @@ def qualified(dialect: str, schema: str, table: str) -> str:
 
 
 def stats_sql(
-    dialect: str, schema: str, table: str, cols: list[tuple[str, str]], *, sample: bool
+    dialect: str,
+    schema: str,
+    table: str,
+    cols: list[tuple[str, str]],
+    *,
+    sample: bool,
+    no_range: frozenset[str] = frozenset(),
 ) -> str:
     """One aggregate row: count, then per column non-null count, distinct count, min, max.
 
     `cols` must already exclude personal columns; the guard checks again before it runs.
+    `no_range`: columns whose min and max can't be read (#293: a date in the year 10000).
     """
 
     def q(n: str) -> str:
@@ -105,12 +121,15 @@ def stats_sql(
     for name, kind in cols:
         parts.append(f"count({q(name)})")
         parts.append(f"count(DISTINCT {q(name)})" if kind != "other" else "NULL")
-        if kind in ("int", "decimal", "float", "date", "timestamp"):
+        if kind in ("int", "decimal", "float", "date", "timestamp") and name not in no_range:
             parts += [f"min({q(name)})", f"max({q(name)})"]
         else:
             parts += ["NULL", "NULL"]
     src = qualified(dialect, schema, table)
-    if sample and dialect == "postgresql":
+    db = databases.get(dialect)
+    if sample and db is not None:
+        src = db.sample(src, ", ".join(q(n) for n, _ in cols) or "1")
+    elif sample and dialect == "postgresql":
         src += " TABLESAMPLE SYSTEM (1) REPEATABLE (20261101)"  # same sample each scan
     elif sample:
         names = ", ".join(q(n) for n, _ in cols) or "1"
@@ -177,6 +196,9 @@ def schemas_to_read(conn: sa.Connection, c: SqlCreds) -> tuple[str, ...]:
     """The schemas a scan reads. MySQL: the database. Postgres: the ones named in the config, or
     (M11c, the usual case) every schema the read-only role has USAGE on, leaving out Postgres's
     own. Catalog names only: no table is touched to find them. Sorted, so a scan is repeatable."""
+    db = databases.get(c.dialect)
+    if db is not None:
+        return db.schemas(conn, c)
     if c.dialect == "mysql" or c.scan_schemas:
         return c.scan_schemas
     rows = conn.execute(
@@ -196,17 +218,24 @@ def check_connection(c: SqlCreds) -> ConnectionCheck:
     eng = make_engine(c)
     try:
         t0 = time.perf_counter()
+        db = databases.get(c.dialect)
         with eng.connect() as conn:
-            conn.exec_driver_sql("SELECT 1")
+            conn.exec_driver_sql(ping_sql(eng.dialect.name))
             latency = int((time.perf_counter() - t0) * 1000)
             schemas = schemas_to_read(conn, c)
-            bad = (
-                postgres_check(conn, schemas)
-                if c.dialect == "postgresql"
-                else mysql_check(conn, c.database)
-            )
+            if db is not None:
+                bad = db.write_rights(conn, c, schemas)
+            elif c.dialect == "postgresql":
+                bad = postgres_check(conn, schemas)
+            else:
+                bad = mysql_check(conn, c.database)
             if bad:
                 return ConnectionCheck(False, REFUSED, latency, None, tuple(bad))
+            if db is not None:
+                n = db.table_count(conn, c, schemas)
+                return ConnectionCheck(
+                    True, f"Connected · read-only · {n:,} tables", latency, int(n)
+                )
             n = conn.execute(
                 sa.text(
                     "SELECT count(*) FROM information_schema.tables "
@@ -237,7 +266,17 @@ def read_catalog(conn: sa.Connection, c: SqlCreds, log: QueryLog) -> Catalog:
     tables: dict[str, list[tuple[str, list[tuple[str, str]]]]] = {}
     estimates: dict[tuple[str, str], int] = {}
     updated: dict[tuple[str, str], dt.datetime | None] = {}
+    db = databases.get(c.dialect)
     for schema in schemas_to_read(conn, c):
+        if db is not None:  # C1: the database's own catalog queries
+            by_db: dict[str, list[tuple[str, str]]] = {}
+            for t, col, typ in db.columns(log, conn, schema):
+                by_db.setdefault(str(t), []).append((str(col), str(typ)))
+            tables[schema] = sorted(by_db.items())
+            for t, (n, u) in db.estimates(log, conn, schema).items():
+                estimates[(schema, t)] = n
+                updated[(schema, t)] = u
+            continue
         rows = log.run(
             conn,
             "SELECT c.table_name, c.column_name, c.data_type FROM information_schema.columns c "
@@ -300,11 +339,14 @@ def scan_table(
     if est >= BIG_TABLE:
         rows, estimated = est, True
     else:
-        capped = log.run(
-            conn,
-            f"SELECT count(*) FROM (SELECT 1 AS x FROM {qualified(d, schema, table)} "  # noqa: S608
-            f"LIMIT {BIG_TABLE + 1}) s",
-        )[0][0]
+        db = databases.get(d)
+        sql = (
+            db.capped(qualified(d, schema, table), BIG_TABLE + 1)
+            if db is not None
+            else f"SELECT count(*) FROM (SELECT 1 AS x FROM {qualified(d, schema, table)} "  # noqa: S608
+            f"LIMIT {BIG_TABLE + 1}) s"
+        )
+        capped = log.run(conn, sql)[0][0]
         rows = int(capped)
         if rows > BIG_TABLE:
             rows, estimated = max(est, rows), True
@@ -313,7 +355,17 @@ def scan_table(
     stat_cols = [(n, k) for n, k, _ in kinds if n not in personal][:MAX_STAT_COLUMNS]
     stats: dict[str, dict[str, Any]] = {}
     if rows and stat_cols:
-        r = log.run(conn, stats_sql(d, schema, table, stat_cols, sample=estimated))[0]
+        bad = frozenset[str]()
+        try:
+            r = log.run(conn, stats_sql(d, schema, table, stat_cols, sample=estimated))[0]
+        except sa.exc.DataError:
+            # #293: a value the driver can't hold (a date in the year 10000) failed the whole
+            # scan; the columns whose range can't be read are found and read without it
+            conn.rollback()
+            bad = _unreadable_ranges(conn, d, schema, table, stat_cols, estimated, log)
+            r = log.run(
+                conn, stats_sql(d, schema, table, stat_cols, sample=estimated, no_range=bad)
+            )[0]
         n_sample = int(r[0]) or 1
         for i, (name, _k) in enumerate(stat_cols):
             nonnull, distinct, lo, hi = r[1 + 4 * i : 5 + 4 * i]
@@ -324,6 +376,8 @@ def scan_table(
                 "max": _jsonable(hi),
                 "sampled": estimated,
             }
+            if name in bad:
+                stats[name]["unreadable"] = "range"
 
     columns = tuple(ColumnScan(n, typ, k, personal.get(n), stats.get(n, {})) for n, k, typ in kinds)
     facts = TableFacts(schema, table, tuple(Col(n, k) for n, k, _ in kinds), rows)
@@ -357,6 +411,28 @@ def scan_table(
         watermark,
         int((time.perf_counter() - t0) * 1000),
     )
+
+
+def _unreadable_ranges(
+    conn: sa.Connection,
+    dialect: str,
+    schema: str,
+    table: str,
+    cols: list[tuple[str, str]],
+    sample: bool,
+    log: QueryLog,
+) -> frozenset[str]:
+    """The columns whose min or max the driver can't read, each tried alone (#293)."""
+    bad: set[str] = set()
+    for name, kind in cols:
+        if kind not in ("int", "decimal", "float", "date", "timestamp"):
+            continue
+        try:
+            log.run(conn, stats_sql(dialect, schema, table, [(name, kind)], sample=sample))
+        except sa.exc.DataError:
+            conn.rollback()
+            bad.add(name)
+    return frozenset(bad)
 
 
 def scan(

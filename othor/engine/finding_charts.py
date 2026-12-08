@@ -19,6 +19,7 @@ chart.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from decimal import Decimal
 from typing import Any
 
@@ -31,13 +32,17 @@ from othor.charts.spec import (
     Category,
     ChartSpec,
     Period,
+    Role,
     Series,
     Unit,
     YAxis,
 )
 from othor.core import fmt
+from othor.core.numbers import N
+from othor.engine import sweep_text
 from othor.engine.detectors.base import SeriesIndex
 from othor.engine.detectors.common import percentile
+from othor.engine.periods import period_start
 
 WEEKS = 13  # the charts show about the last quarter
 CR = Unit("currency", "INR", "cr", 2)
@@ -57,6 +62,17 @@ def small_money_unit() -> tuple[Unit, float]:
         if fmt.is_usd()
         else (Unit("currency", "INR", "l", 2), 1e5)
     )
+
+
+def money_unit_of(scale: str) -> tuple[Unit, float]:
+    """A money chart in a scale a group of figures printed in (`N.money_scale`: 'cr', 'l', 'b',
+    'm', 'k', 'plain'), with the divisor that turns a stored amount into it (figure style 13: a
+    breach's chart in its words' scale)."""
+    cur = fmt.currency()
+    sizes = {"cr": 1e7, "l": 1e5, "b": 1e9, "m": 1e6, "k": 1e3}
+    if scale not in sizes:
+        return Unit("currency", cur, "none", 0), 1.0
+    return Unit("currency", cur, scale, 2), sizes[scale]  # type: ignore[arg-type]
 
 
 PCT = Unit("percent", decimals=0)
@@ -132,12 +148,44 @@ def load(text: str) -> ChartSpec:
     return ChartSpec.from_dict(d)
 
 
+def shown(text: str) -> ChartSpec:
+    """A stored chart as a page, the email or the PDF shows it today: `load`, with a label stored
+    before text version 7 in today's plain words (#295, below); the stored text is unchanged."""
+    import dataclasses
+
+    c = load(text)
+    if not sweep_text.v7():
+        return c
+    notes = tuple(
+        dataclasses.replace(a, label=_R_LABEL.sub(r"\1 · moved together less", a.label))
+        if a.label
+        else a
+        for a in c.annotations
+    )
+    alt = _R_ALT.sub(
+        lambda m: f"the two {sweep_text.together_less(_r(m[1]), _r(m[2]))}.", c.alt_text or ""
+    )
+    return dataclasses.replace(c, annotations=notes, alt_text=alt)
+
+
+# #295: a chart stored before text version 7 named the measure ("r 0.75 → −0.26"); it is shown in
+# today's plain words, from the same stored figures; the stored text is unchanged
+_R_LABEL = re.compile(r"^(.*) · r (−?\d+\.\d+) → (−?\d+\.\d+)$")
+_R_ALT = re.compile(r"correlation fell from (−?\d+\.\d+) to (−?\d+\.\d+)\.")
+
+
+def _r(text: str) -> Decimal:
+    return Decimal(text.replace(fmt.MINUS, "-"))
+
+
 def _unit(spec: dict[str, Any], metric: str) -> Unit:
     u = spec.get("metrics", {}).get(metric, {}).get("unit")
     if u == "inr":
         return money_unit()[0]
     if u == "days":
         return Unit("days", decimals=1)
+    if u == "hours":
+        return Unit("hours", decimals=1)
     if u in ("percent", "ratio"):
         return Unit("percent", decimals=1)
     return Unit("count")
@@ -147,6 +195,12 @@ def _scaled(spec: dict[str, Any], metric: str, values: list[float]) -> tuple[Uni
     """The metric's own unit; money in crore, lakh or plain rupees by the size of its values, so
     an order value of ₹56,000 doesn't read 0.0056 Cr (indigo2, 12 Nov 2026)."""
     u = _unit(spec, metric)
+    ratio = spec.get("metrics", {}).get(metric, {}).get("unit") == "ratio"
+    if ratio and not fmt.is_share("ratio", *values):  # a multiple, not a percent (#173)
+        from othor.briefs import values as figures_
+
+        # figure style 10 (0.48): drawn as one, '2.9×'; a run sealed before keeps "ratio"
+        return Unit("times" if figures_.style_at_least(10) else "ratio", decimals=1), 1.0
     if u.type != "currency":
         return u, 1.0
     top = max((abs(v) for v in values), default=0.0)
@@ -159,14 +213,29 @@ def _scaled(spec: dict[str, Any], metric: str, values: list[float]) -> tuple[Uni
 
 
 def _label(u: Unit, value: float) -> str:
-    """ "average ₹56,114", "average 4.3 d": a value in its metric's unit."""
+    """ "average ₹56,114", "average 4.3 d", "average 2.9×": a value in its metric's unit. A
+    chart of a multiple ("times", figure style 10) labels its average as one; a run sealed before
+    drew it as "ratio" and wrote "2.9", and replays so."""
+    from othor.briefs import values
+
+    if u.type == "times":
+        return values.text("ratio", value)
     if u.type == "currency":
-        return fmt.inr(value)
+        return N.show(N.money(value), scale="auto")
+    # '14%', '4 d', never '14.0%' or '4.0 d' from figure style 11 (#294)
     if u.type == "days":
-        return f"{fmt.num(value, decimals=1)} d"
+        return fmt.trimmed(f"{N.number(value):.1} d")
+    if u.type == "hours":
+        return fmt.trimmed(N.show(N.hours(value), decimals=1))
     if u.type == "percent":
-        return fmt.pct(value, decimals=1)
-    return fmt.num(value, decimals=1)
+        return fmt.trimmed(N.show(N.percent(value), decimals=1))
+    return fmt.trimmed(N.show(N.number(value), decimals=1))
+
+
+def _style15() -> bool:
+    from othor.briefs import values
+
+    return values.style_at_least(15)
 
 
 def _name(spec: dict[str, Any], metric: str) -> str:
@@ -215,7 +284,12 @@ def _variance(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> C
         title=f"{_name(spec, f['metric'])}, {where} · 2-week window",
         unit=unit,
         period=Period("week", mid[0][0], mid[-1][0]),
-        series=(Series("avg", f"average {mean}", "neutral", tuple(mid)),),
+        # figure style 15 (#336): the line is named "average" alone and its end says its own
+        # last figure ("average · 4.1 d"); the name held the finding's average too, so one label
+        # read two ('average 4.3 d · 4.1 d'). A run sealed before keeps its name.
+        series=(
+            Series("avg", "average" if _style15() else f"average {mean}", "neutral", tuple(mid)),
+        ),
         band=Band("avg", 0.8, tuple(lo), tuple(hi), "p10-p90", role="negative", label="middle 80%"),
         annotations=(
             Annotation(
@@ -244,6 +318,8 @@ def _weekly(series: SeriesIndex, metric: str) -> dict[dt.date, float]:
 
 
 def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartSpec | None:
+    if str(f.get("version") or "1") != "1":
+        return _pair_v2(f, series, spec)
     sl = f["slots"]
     a, b = f["entities"][:2]
     va, vb = _weekly(series, a), _weekly(series, b)
@@ -255,7 +331,7 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
     ratio = {d: va[d] / vb[d] for d in days if vb[d]}
     base_r, base_b = ratio[days[0]], vb[days[0]]
     na, nb = _name(spec, a), _name(spec, b)
-    up = fmt.pct(sl["ratio_change"], sign=True)
+    up = N.show(N.percent(sl["ratio_change"]), sign=True)
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="line",
@@ -281,16 +357,120 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
                 "region",
                 from_=sl["break"],
                 to=_iso(days[-1]),
-                label=(
-                    f"from {fmt.day_month(brk)} · r {fmt.num(sl['r_before'], decimals=2)} → "
-                    f"{fmt.num(sl['r_after'], decimals=2)}"
-                ),
+                label=_apart(f"from {fmt.day_month(brk)}", sl),
             ),
         ),
         provenance={"finding": f["fingerprint"], "metric_id": a},
         alt_text=(
-            f"{na} per unit of {nb.lower()} rose {up} from {fmt.day_month(brk)}; correlation fell "
-            f"from {fmt.num(sl['r_before'], decimals=2)} to {fmt.num(sl['r_after'], decimals=2)}."
+            f"{na} per unit of {nb.lower()} rose {up} from {fmt.day_month(brk)}; "
+            + (
+                f"the two {sweep_text.together_less(sl['r_before'], sl['r_after'])}."
+                if sweep_text.v7()
+                else f"correlation fell from {N.number(sl['r_before']):.2} to "
+                f"{N.number(sl['r_after']):.2}."
+            )
+        ),
+    )
+
+
+def _apart(since: str, sl: dict[str, Any]) -> str:
+    """A broken relationship's region label: "from 7 Sep · moved together less" (text version 7,
+    #295); a run sealed before wrote the measure itself ("from 7 Sep · r 0.75 → −0.26")."""
+    if sweep_text.v7():
+        return f"{since} · moved together less"
+    return f"{since} · r {N.number(sl['r_before']):.2} → {N.number(sl['r_after']):.2}"
+
+
+def _pair_v2(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartSpec | None:
+    """Broken relationship 2 (#168, 0.41): the quantity its sentence states, one number per unit
+    of the other (freight per metre), each week drawn light behind two levels, total over total
+    before the break and since, so the gap between the levels is the "+8%" in the words. The
+    version 1 chart (both series indexed to 100) is kept for runs made by version 1."""
+    sl = f["slots"]
+    a, b = f["entities"][:2]
+    before, after = float(sl["ratio_before"]), float(sl["ratio_after"])
+    va, vb = _weekly(series, a), _weekly(series, b)
+    # version 3 (0.43.1): the weeks compared run from "from"; "break" is None when no break was
+    # found, and the region then says how many weeks it covers rather than a date.
+    # 0.43.5 (the 100-night run of 2 Dec): one date for the words and the chart. An open item's
+    # words say the date it opened with ("since"), so the chart's region and levels split there
+    # too; before, the region read "from 14 Sep" under "decoupled on 7 Sep"
+    # (version 5 on; a run made by 3 or 4 replays with tonight's break)
+    v5 = str(f.get("version", "")).isdigit() and int(str(f["version"])) >= 5
+    dated = (sl.get("since") or sl.get("break")) if v5 else sl.get("break")
+    start = dated or sl.get("from")
+    brk = dt.date.fromisoformat(start)
+    days = sorted(d for d in set(va) & set(vb) if vb[d])
+    days = [d for d in days if d >= brk - dt.timedelta(weeks=WEEKS - 6)][-WEEKS:]
+    if len(days) < 4 or days[0] >= brk or days[-1] < brk:
+        return None
+    na, nb = _name(spec, a), _name(spec, b)
+    money = _unit(spec, a).type == "currency"
+    unit = Unit("currency", fmt.currency(), "none", 2) if money else Unit("ratio", decimals=2)
+
+    def say(v: float) -> str:
+        return (
+            N.show(N.money(v), scale="as_is", decimals=2 if abs(v) < 10 else None)
+            if money
+            else N.show(N.number(v), decimals=2)
+        )
+
+    up = N.show(N.percent(sl["ratio_change"]), sign=True)
+    since = (
+        f"from {fmt.day_month(brk)}"
+        if dated or "weeks_together" not in sl
+        else f"last {N.count(sl['weeks_after'])} weeks"
+    )
+    last_before = max(d for d in days if d < brk)
+    role: Role = "negative" if float(sl["ratio_change"] or 0) > 0 else "neutral"
+    return ChartSpec(
+        id=f"finding:{f['fingerprint']}",
+        kind="line",
+        title=f"{na} per unit of {nb.lower()} · weekly",
+        unit=unit,
+        period=Period("week", _iso(days[0]), _iso(days[-1])),
+        series=(
+            Series(
+                "ratio",
+                "per unit, each week",
+                "muted",
+                tuple((_iso(d), round(va[d] / vb[d], 4)) for d in days),
+            ),
+        ),
+        annotations=(
+            Annotation(
+                "region",
+                from_=start,
+                to=_iso(days[-1]),
+                label=_apart(since, sl),
+            ),
+            Annotation(
+                "level",
+                from_=_iso(days[0]),
+                to=_iso(last_before),
+                value=round(before, 4),
+                label=f"{say(before)} before",
+                role="neutral",
+            ),
+            Annotation(
+                "level",
+                from_=start,
+                to=_iso(days[-1]),
+                value=round(after, 4),
+                label=f"{say(after)} since · {up}",
+                role=role,
+            ),
+        ),
+        provenance={"finding": f["fingerprint"], "metric_id": a},
+        alt_text=(
+            f"{na} per unit of {nb.lower()}: {say(before)} before {fmt.day_month(brk)}, "
+            f"{say(after)} since ({up}, total over total); "
+            + (
+                f"the two {sweep_text.together_less(sl['r_before'], sl['r_after'])}."
+                if sweep_text.v7()
+                else f"correlation fell from {N.number(sl['r_before']):.2} to "
+                f"{N.number(sl['r_after']):.2}."
+            )
         ),
     )
 
@@ -310,21 +490,21 @@ def _step(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
         return None
     unit, scale = _scaled(spec, f["metric"], [v for _, v in pts])
     name = _name(spec, f["metric"])
+    # 0.40: a step its good direction reads as good news is drawn green; a watched one plain
+    role: Role = "positive" if sl.get("good_news") else "neutral" if sl.get("watch") else "negative"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="step",
         title=f"{name} · weekly",
         unit=unit,
         period=Period("week", _iso(pts[0][0]), _iso(pts[-1][0])),
-        series=(
-            Series("v", name, "negative", tuple((_iso(p), round(v / scale, 4)) for p, v in pts)),
-        ),
+        series=(Series("v", name, role, tuple((_iso(p), round(v / scale, 4)) for p, v in pts)),),
         annotations=(
             Annotation(
                 "vline",
                 at=sl["change_week"],
                 label=f"week of {fmt.day_month(change)}",
-                role="negative",
+                role=role,
                 style="dashed",
             ),
         ),
@@ -353,6 +533,24 @@ def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartS
     ]
     total = Category("Total", round(float(Decimal(sl["net"])) / div, 2), "neutral", total=True)
     cats = (*bars, total)
+    import dataclasses
+
+    from othor.briefs import values as vals
+
+    if vals.style_at_least(14):
+        # figure style 14 (the finding panel review, owner 7 Dec 2026): each bar says its figure
+        # as the finding's words do ('−₹19 L' total, 'South −₹1.4 Cr'), not '−₹0.19 Cr'
+        exact = {**contrib, "Total": Decimal(sl["net"])}
+        cats = tuple(
+            dataclasses.replace(c, label=N.show(N.money(exact[c.key]), sign=True)) for c in cats
+        )
+    said = (
+        ", ".join(f"{c.key} {c.label}" for c in cats)
+        if vals.style_at_least(14)
+        else ", ".join(
+            f"{c.key} {N.show(_cat_money(c.value, div), scale='auto', sign=True)}" for c in cats
+        )
+    )
     name = _name(spec, f["metric"])
     prev, now = (dt.date.fromisoformat(sl[k]).strftime("%b") for k in ("previous", "period"))
     return ChartSpec(
@@ -363,15 +561,13 @@ def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartS
         x=Axis("category"),
         categories=cats,
         provenance={"finding": f["fingerprint"], "metric_id": f["metric"]},
-        alt_text=(
-            f"{name} change, {now} vs {prev}: "
-            + ", ".join(
-                f"{c.key} {fmt.inr(Decimal(str(c.value)) * Decimal(str(div)), sign=True)}"
-                for c in cats
-            )
-            + "."
-        ),
+        alt_text=f"{name} change, {now} vs {prev}: {said}.",
     )
+
+
+def _cat_money(value: float, div: float) -> Any:
+    """A bar's value (in the chart's scale) back to money, a typed value."""
+    return N.money(Decimal(str(value)) * Decimal(str(div)))
 
 
 def _concentration(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartSpec:
@@ -387,13 +583,13 @@ def _concentration(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any])
         unit=PCT,
         x=Axis("category"),
         categories=(
-            Category("Today", now, "neutral", label=f"Top {n} · {fmt.pct(now)}"),
-            Category(month, start, "muted", label=fmt.pct(start)),
+            Category("Today", now, "neutral", label=f"Top {n} · {N.percent(now)}"),
+            Category(month, start, "muted", label=N.show(N.percent(start))),
         ),
         provenance={"finding": f["fingerprint"], "metric_id": f["metric"]},
         alt_text=(
-            f"Top {n} customers' share of the {name.lower()}: {fmt.pct(now)} today, "
-            f"{fmt.pct(start)} in {month}."
+            f"Top {n} customers' share of the {name.lower()}: {N.percent(now)} today, "
+            f"{N.percent(start)} in {month}."
         ),
     )
 
@@ -420,19 +616,19 @@ def _cross(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Char
                 "No match",
                 n / total if total else 1.0,
                 "neutral",
-                label=f"{fmt.num(n)} {noun} · {money(f['money'])}",
+                label=f"{N.count(n)} {noun} · {money(f['money'])}",
             ),
             Category(
                 "Matched",
                 matched / total if total else 0.0,
                 "negative",
-                label=fmt.num(matched),
+                label=N.show(N.count(matched)),
             ),
         ),
         provenance={"finding": f["fingerprint"]},
         alt_text=(
-            f"{fmt.num(n)} {noun} ({money(f['money'])}) have no match in {rsrc}; "
-            f"{fmt.num(matched)} do."
+            f"{N.count(n)} {noun} ({money(f['money'])}) have no match in {rsrc}; "
+            f"{N.count(matched)} do."
         ),
     )
 
@@ -456,7 +652,7 @@ def _missing(f: dict[str, Any], spec: dict[str, Any], probes: dict[str, Any]) ->
         return None
     last = dt.date.fromisoformat(sl["last"])
     end = dt.date.fromisoformat(f["window"][1])
-    last_week = last - dt.timedelta(days=last.weekday())  # the Monday of its last invoice
+    last_week = period_start(last, "week")  # the Monday of its last invoice
     weeks = [last_week - dt.timedelta(weeks=k) for k in range(GAP_WEEKS - 1, -1, -1)]
     pts = []
     for w in weeks:
@@ -465,28 +661,35 @@ def _missing(f: dict[str, Any], spec: dict[str, Any], probes: dict[str, Any]) ->
     if sum(1 for _, v in pts if v > 0) < 4:
         return None
     gap_from = last_week + dt.timedelta(weeks=1)
+    # version 3 (#182): the entity's own event word ("policies"), "invoices" before (replay)
+    from othor.engine import sweep_text
+
+    words = sweep_text._entity_words(spec, f)
+    events = fmt.plural(words["event"]) if sweep_text.v3() and words["own"] else "invoices"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="gap_block",
-        title=f"{name} · invoices, weekly",
+        title=f"{name} · {events}, weekly",
         unit=_unit(spec, f["metric"]),
         period=Period("week", pts[0][0], _iso(end)),
-        series=(Series("inv", "Invoices", "neutral", tuple(pts)),),
+        series=(Series("inv", events[:1].upper() + events[1:], "neutral", tuple(pts)),),
         annotations=(
             Annotation(
-                "region", from_=_iso(gap_from), to=_iso(end), label="no invoices", style="dashed"
+                "region", from_=_iso(gap_from), to=_iso(end), label=f"no {events}", style="dashed"
             ),
         ),
         provenance={"finding": f["fingerprint"], "metric_id": f["metric"]},
         alt_text=(
-            f"{name}, weekly invoices from {fmt.day_month(weeks[0])}: none since "
-            f"{fmt.day_month(last)}, {fmt.num(sl['gap_days'])} days."
+            f"{name}, weekly {events} from {fmt.day_month(weeks[0])}: none since "
+            f"{fmt.day_month(last)}, {N.count(sl['gap_days'])} days."
         ),
     )
 
 
 def _one(noun: str) -> str:
-    return noun[:-1] if noun.endswith("s") else noun
+    from othor.engine import sweep_text
+
+    return sweep_text._one(noun)
 
 
 _BY = {

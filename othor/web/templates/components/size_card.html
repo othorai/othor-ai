@@ -6,13 +6,13 @@
 {% from "components/buttons.html" import button %}
 {% from "components/forms.html" import action_form %}
 <div class="brief-card has-visual" data-row="size:{{ item.id }}">
-  <div class="visual">{% if item.figure %}<span class="morning-big">{{ item.figure }}</span>{% endif %}</div>
+  <div class="visual">{% if item.figure %}<span class="morning-big">{{ item.figure }}{% if item.figure_of %}<small>{{ item.figure_of }}</small>{% endif %}</span>{% endif %}</div>
   <div class="body">
-  <div class="head"><span class="brief-tag">New number</span><span class="status"><span class="dot accent"></span>For your size</span></div>
+  <div class="head"><span class="brief-tag is-kind">New number</span><span class="status"><span class="dot accent"></span>For your size</span></div>
   <p class="headline">{{ item.title }}</p>
   <p class="meta"><span>{% if item.line_b %}{{ item.line_b[0] }}<b>{{ item.line_b[1] }}</b>{{ item.line_b[2] }}{% else %}{{ item.line }}{% endif %}</span></p>
   <div class="flex items-center gap-8 mt-8">
-    {{ button("Review", "soft", href="/ontology#proposals") }}
+    {# Home review #11 (owner, 7 Dec 2026; a principle): a card's main action is primary blue #}{{ button("Review", "primary", href="/ontology#proposals") }}
     {% call action_form("/home/proposals/" ~ item.id ~ "/decline?back=home", csrf_token) %}{{ button("Not now", "quiet", size="sm", type="submit") }}{% endcall %}
   </div>
 </div></div>

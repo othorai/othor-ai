@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from othor.chat import pending, questions
+from othor.chat.text import whole
 from othor.core.events import record_event
 from othor.setup.models import ChatMessage, ChatThread
 
@@ -48,8 +50,14 @@ def prop(m: ChatMessage) -> dict[str, Any]:
 
 def thread(s: Session, subject: str) -> ChatThread:
     subject = subject if known(subject) else "ask"
+    # one thread per subject per company, never a person's own Ask conversation (0.43: those
+    # carry a user_id and live in othor.chat.history)
     t = s.scalars(
-        sa.select(ChatThread).where(ChatThread.purpose == PURPOSE, ChatThread.subject == subject)
+        sa.select(ChatThread).where(
+            ChatThread.purpose == PURPOSE,
+            ChatThread.subject == subject,
+            ChatThread.user_id.is_(None),
+        )
     ).first()
     if t is None:
         t = ChatThread(purpose=PURPOSE, subject=subject, status="open")
@@ -136,7 +144,12 @@ def _history(s: Session, t: ChatThread) -> tuple[dict[str, Any], ...]:
     """The last turns as the provider needs them: starting with the owner, alternating (Othor
     AI's opening message is dropped; two turns in a row by one side are joined)."""
     out: list[dict[str, Any]] = []
-    for m in messages(s, t)[-HISTORY:]:
+    shown = [
+        m
+        for m in messages(s, t)
+        if (m.proposal or {}).get("kind") not in ("pending", "lost", "stopped")
+    ]
+    for m in shown[-HISTORY:]:  # a turn still running, or lost, isn't part of the history
         role = "user" if m.role == "user" else "assistant"
         if not out and role == "assistant":
             continue
@@ -163,6 +176,12 @@ def reply(
     s.add(ChatMessage(thread_id=t.id, role="user", text=text))
     s.commit()  # the gateway logs the call in its own session: no write held open here
     items = list(prop(m)["items"])
+    if t.subject == "questions":  # 0.43 (#204): an answer in words, read by code first
+        from othor.chat import answer_words
+
+        got = answer_words.read(s, items, text)
+        if got is not None:
+            return _worded(s, t, m, got, actor=actor)
     inputs = model_input(items, text)
     out: dict[str, Any] | None = None
     guard = "template:no-model"
@@ -182,12 +201,12 @@ def reply(
         new = ChatMessage(
             thread_id=t.id,
             role="ai",
-            text=str(out["clarify"])[:300],
+            text=whole(str(out["clarify"]), 300),
             proposal={**prop(m), "kind": "reply"},
         )
     else:
         edited, dropped = pending.edit(items, out.get("edits"))
-        said = str(out.get("reply") or "").strip()[:400]
+        said = dead_ends(whole(str(out.get("reply") or ""), 400))
         if not said or not numbers_grounded(said, inputs):
             said = "Here's the list with your changes."
         new = ChatMessage(
@@ -211,6 +230,48 @@ def reply(
     return new
 
 
+# 0.43 (#204): a reply never ends at "can only be left for now": such sentences are dropped
+DEAD_END = re.compile(
+    r"can only be left|no place to record|can't record|cannot record|stays skipped|"
+    r"isn't something I can record",
+    re.I,
+)
+
+
+def dead_ends(text: str) -> str:
+    from othor.chat.text import sentences
+
+    return " ".join(x for x in sentences(text) if not DEAD_END.search(x))
+
+
+def _worded(s: Session, t: ChatThread, m: ChatMessage, got: Any, *, actor: str) -> ChatMessage:
+    """Othor AI's message after an answer in words: the set with the answers as choices (Apply
+    writes them), the sentence built by code, and the one missing fact asked with chips."""
+    new = ChatMessage(
+        thread_id=t.id,
+        role="ai",
+        text=got.said,
+        proposal={
+            "kind": "reply",
+            "items": got.items,
+            **({"ask": got.ask} if got.ask else {}),
+        },
+    )
+    m.applied = True  # superseded: the new message holds the set now
+    m.proposal = {**prop(m), "superseded": True}
+    s.add(new)
+    s.flush()
+    record_event(
+        s,
+        actor=actor,
+        action="othor_chat.reply",
+        object_type="chat_thread",
+        object_id=t.id,
+        after={"subject": t.subject, "guard": "code:words", "answers": got.changed},
+    )
+    return new
+
+
 def choose(
     s: Session, t: ChatThread, item_id: str, option: str, *, actor: str
 ) -> ChatMessage | None:
@@ -222,6 +283,8 @@ def choose(
     action = (
         {"id": item_id, "action": "skip"}
         if option == "__skip"
+        else {"id": item_id, "action": option.removeprefix("__")}
+        if option in ("__keep_name", "__use_name")  # #178: a goal name's tick
         else {"id": item_id, "action": "pick", "option": option}
     )
     edited, dropped = pending.edit(list(prop(m)["items"]), [action])

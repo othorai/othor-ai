@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from othor.core import fmt
+from othor.core.numbers import N
 
 
 @dataclass(frozen=True)
@@ -72,4 +72,4 @@ def span(n: int, grain: str, *, full: bool = False) -> str:
     if n <= 0:
         return "Not yet"
     one, many = WORD.get(grain, ("period", "periods"))
-    return f"{fmt.num(n)} {one if n == 1 else many}" + (" or more" if full else "")
+    return f"{N.count(n)} {one if n == 1 else many}" + (" or more" if full else "")

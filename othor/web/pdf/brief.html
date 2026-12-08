@@ -71,6 +71,17 @@ td.fc-line svg, .fc-range svg { width: 100%; height: auto; display: block; }
 .appendix.fc .item + .item { break-before: auto; margin-top: 10px; }
 .appendix.fc .item { break-inside: avoid; }
 .appendix tr { break-inside: avoid; }
+/* Action plan (0.43.1, the 100-night run): a row never splits across pages, and the heading stays with the first row */
+.actions-h { break-after: avoid; page-break-after: avoid; }
+table.actions tr { break-inside: avoid; page-break-inside: avoid; }
+/* 0.43.5 (the 100-night run of 2 Dec, nights 067–070): the plan's rows sat alone on a nearly
+   empty page, because Since last week was kept whole and didn't fit under them. The plan keeps its
+   rows together; Since last week flows on under it, in pieces that keep whole (its heading with
+   its line, the chart, a list's title with its rows, a row never split) */
+table.actions { break-inside: avoid; page-break-inside: avoid; }
+.week h2, .week .caps { break-after: avoid; page-break-after: avoid; }
+.week h2 + p { break-before: avoid; }
+.week tr { break-inside: avoid; page-break-inside: avoid; }
 </style></head>
 <body>
 <div class="run-head">{% if logo %}<img src="{{ logo }}" alt=""> {% endif %}<span>{{ company.name }} · {{ kicker }}</span></div>
@@ -90,23 +101,27 @@ td.fc-line svg, .fc-range svg { width: 100%; height: auto; display: block; }
 {% if b.get("quiet") and b.get("ordinary") %}<p class="caps">{{ b["ordinary"].intro }}</p>
 <ul class="updates">{% for x in b["ordinary"].lines %}<li>{{ x.text }}</li>{% endfor %}</ul>{% endif %}
 
-{% if items %}<p class="caps">Needs attention · {{ fmt.num(items | length) }}</p>
-<table>{% for i in items %}<tr><td style="width:22px" class="muted">{{ i.rank }}</td><td>{{ i.title }}<br><span class="tag">{{ state_text(i.state, i.confidence) }}</span>{% if i.change %}<span class="tag soft">{{ i.change }}</span>{% endif %}{% if i.consequence and i.consequence.text %}<span class="small muted">{{ i.consequence.text }}</span>{% endif %}</td><td class="num"><b>{{ i.money }}</b></td></tr>{% endfor %}</table>
-{% if since %}<p class="small" style="margin-top:8px"><b>Since {{ since_word }}:</b> {{ since }}.</p>{% endif %}{% endif %}
+{% macro item_rows(rows) %}<table>{% for i in rows %}<tr><td style="width:22px" class="muted">{{ i.rank }}</td><td>{{ i.title }}<br><span class="tag">{{ state_text(i.state, i.confidence) }}</span>{% if i.change %}<span class="tag soft">{{ fmt.change_word(i.change) }}</span>{% endif %}{% if i.consequence and i.consequence.text %}<span class="small muted">{{ i.consequence.text }}</span>{% endif %}</td><td class="num"><b>{{ i.money }}</b></td></tr>{% endfor %}</table>{% endmacro %}
+{# fixes 0.42.1: good news is not something that needs attention; its own group follows #}
+{% if items %}<p class="caps">Needs attention · {{ (N.count(items | length) | show) }}</p>
+{{ item_rows(items) }}{% endif %}
+{% if good_news %}<p class="caps">Good news · {{ (N.count(good_news | length) | show) }}</p>
+{{ item_rows(good_news) }}{% endif %}
+{% if since and (items or good_news) %}<p class="small" style="margin-top:8px"><b>Since {{ since_word }}:</b> {{ since }}.</p>{% endif %}{% if more is defined and more %}<p class="small"><a href="{{ sweep_url }}">{{ more }}</a></p>{% endif %}
 {% if b.ask %}<div class="ask"><p class="small muted">Ask today{% if b.ask.to %} · {{ b.ask.to }}{% if b.ask.role %} · {{ b.ask.role }}{% endif %}{% endif %}</p><p><b>{{ b.ask.text }}</b></p></div>{% endif %}
 
 {% for f in findings %}
 <section class="finding">
   <p class="caps">{{ "%02d" | format(f.rank) if f.rank is number else f.rank }} · {{ f.label }}</p>
   <div class="finding-head"><h2 style="margin-top:0">{{ f.title }}</h2><span class="money">{{ f.money }}</span></div>
-  <p><span class="tag">{{ f.state }}</span>{% if f.change %}<span class="tag soft">{{ f.change }}</span>{% endif %}{% if f.consequence %}<span class="small muted">{{ f.consequence }}</span>{% endif %}</p>
+  <p><span class="tag">{{ f.state }}</span>{% if f.change %}<span class="tag soft">{{ fmt.change_word(f.change) }}</span>{% endif %}{% if f.consequence %}<span class="small muted">{{ f.consequence }}</span>{% endif %}</p>
   {% set st = f.story %}
   {% if st.line %}<p>{{ st.line }}</p>{% endif %}
   {% if st.why %}<p class="small muted">{{ st.why }}</p>{% endif %}
   {% if f.chart %}<div class="chart">{{ f.chart | safe }}</div>{% endif %}
   {% if st.measured %}<p class="caps">What is measured</p><table class="kv">{% for k, v in st.measured %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>{% endif %}
-  {% if st.reasons %}<p class="caps">{{ fmt.num(st.reasons | length) }} possible reasons</p><table>{% for r in st.reasons %}<tr><td style="width:22px" class="muted">{{ loop.index }}</td><td>{{ r.text }}{% if r.settle %}<br><span class="small muted">{{ r.settle }}</span>{% endif %}</td><td class="num small">{% if r.ruled_out is defined %}{{ "Ruled out" if r.ruled_out else "Open" }}{% endif %}</td></tr>{% endfor %}</table>{% endif %}
-  {% if st.rows and st.rows.rows %}<p class="caps">{{ st.rows.noun | capitalize }} · top {{ fmt.num(st.rows.rows | length) }} of {{ fmt.num(st.rows.total) }}</p>
+  {% if st.reasons %}<p class="caps">{{ (N.count(st.reasons | length) | show) }} possible reasons</p><table>{% for r in st.reasons %}<tr><td style="width:22px" class="muted">{{ loop.index }}</td><td>{{ r.text }}{% if r.settle %}<br><span class="small muted">{{ r.settle }}</span>{% endif %}</td><td class="num small">{% if r.ruled_out is defined %}{{ "Ruled out" if r.ruled_out else "Open" }}{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+  {% if st.rows and st.rows.rows %}<p class="caps">{{ st.rows.noun | capitalize }} · top {{ (N.count(st.rows.rows | length) | show) }} of {{ (N.count(st.rows.total) | show) }}</p>
   <table><tr>{% for h in st.rows.headers %}<th class="{{ 'num' if loop.index > 2 }}">{{ h }}</th>{% endfor %}</tr>{% for r in st.rows.rows %}<tr>{% for c in r %}<td class="{{ 'num' if loop.index > 2 }}">{{ c }}</td>{% endfor %}</tr>{% endfor %}</table>{% endif %}
   {% if st.question and st.question.text %}<div class="ask"><p class="small muted">Question to ask</p><p><b>{{ st.question.text }}</b></p></div>{% endif %}
 </section>
@@ -120,8 +135,10 @@ td.fc-line svg, .fc-range svg { width: 100%; height: auto; display: block; }
 {% if ahead %}<section class="ahead-pdf">
 <h2 style="margin-top:0">What’s ahead</h2>
 {% for r in ahead %}<div class="item" style="break-inside: avoid">
-  <p><b>{{ r.name }}</b>: {{ r.get('says') or r.get('why') }}</p>
-  {% if r.get('confidence') %}<p class="small"><b>{{ r.confidence.word }}</b> · {{ r.confidence.why }}</p>{% endif %}
+  {# 0.42 (owner, 27 Nov 2026): no confidence word; a weak forecast says so in its sentence and
+     its test record follows in one small line (as in the email and on the read-only link) #}
+  <p><b>{{ r.name }}</b>: {{ r.get('says') or r.get('why') }}{% if r.get('weak') %} · {{ r.weak }}{% endif %}</p>
+  {% if r.get('weak') and r.get('confidence') %}<p class="small muted">{{ r.confidence.why[:1] | upper }}{{ r.confidence.why[1:] }}</p>{% endif %}
   {% if r.get('card') %}{% set c = r.card %}<table class="fc"><tr>
     <td class="fc-card"><p class="small">{{ c.label }}</p><p class="fc-big">{{ c.expected }} <span class="small muted">expected</span></p>
       {% if r.range_svg %}<div class="fc-range">{{ r.range_svg | safe }}</div>{% endif %}
@@ -133,18 +150,19 @@ td.fc-line svg, .fc-range svg { width: 100%; height: auto; display: block; }
 {% if b.get('ahead_note') %}<p class="small muted">{{ b.ahead_note }}</p>{% endif %}
 </section>{% endif %}
 
-{# Action plan (owner, 22 Nov 2026): last, just above Since last week #}
-{% if actions %}<p class="caps">Action plan</p>
-<table>{% for a in actions %}<tr><td style="width:22px"><b>{{ loop.index }}</b></td><td>{{ a.said }}<br>{% if a.status %}<span class="tag soft">{{ a.status }}</span>{% endif %}{% if a.who %}<span class="small muted">Ask {{ a.who.name }}{% if a.who.role %}, {{ a.who.role }}{% endif %}</span>{% endif %}{% if a.by %}<span class="small muted"> · {{ a.by }}</span>{% endif %}</td><td class="num"><b>{{ a.money or "" }}</b></td></tr>{% endfor %}</table>{% endif %}
+{# Action plan (owner, 22 Nov 2026): last, just above Since last week. 0.43.5 (the 100-night run of
+   2 Dec): Since last week flows on under the plan, so the plan's rows never sit alone on a page #}
+{% if actions %}<p class="caps actions-h">Action plan</p>
+<table class="actions">{% for a in actions %}<tr><td style="width:22px"><b>{{ loop.index }}</b></td><td>{{ a.said }}<br>{% if a.status %}<span class="tag soft">{{ a.status }}</span>{% endif %}{% if a.who %}<span class="small muted">Ask {{ a.who.name }}{% if a.who.role %}, {{ a.who.role }}{% endif %}</span>{% endif %}{% if a.by %}<span class="small muted">{{ " · " if a.who else " " }}{{ a.by }}</span>{% endif %}</td><td class="num"><b>{{ a.money or "" }}</b></td></tr>{% endfor %}</table>{% endif %}
 
 {# 0.28.5 (owner, 20 Nov 2026): "Since last week" last, after everything else in the issue #}
-{% if week %}<section style="break-inside: avoid">
+{% if week %}<section class="week">
 <h2>Since {{ week.word }}</h2>
 <p>{{ week.line }}</p>
-{% if week_svg %}<div class="chart">{{ week_svg | safe }}</div>{% endif %}
-{% if week.fixed %}<p class="caps">Fixed · {{ fmt.num(week.fixed | length) }}</p><table>{% for r in week.fixed %}<tr><td>{{ r.title }}</td><td class="small muted">{{ r.how }}</td></tr>{% endfor %}</table>{% endif %}
-{% if week.open %}<p class="caps">Still open · {{ fmt.num(week.open | length) }}</p><table>{% for r in week.open %}<tr><td>{{ r.title }}</td><td class="small muted">day {{ fmt.num(r.days) }} · {{ r.trend }}</td></tr>{% endfor %}</table>{% endif %}
-{% if week.get("suggest") %}<p class="small muted">Othor AI suggests: {{ week["suggest"].text }}</p>{% endif %}
+{% if week_svg %}<p class="caps">Open items, night by night</p><div class="chart">{{ week_svg | safe }}</div>{% endif %}
+{% if week.fixed %}<p class="caps">Fixed · {{ (N.count(week.fixed | length) | show) }}</p><table>{% for r in week.fixed %}<tr><td>{{ r.title }}</td><td class="small muted">{{ r.how }}</td></tr>{% endfor %}</table>{% endif %}
+{% if week.open %}<p class="caps">Still open · {{ (N.count(week.open | length) | show) }}</p><table>{% for r in week.open %}<tr><td>{{ r.title }}</td><td class="small muted">day {{ (N.count(r.days) | show) }} · {{ r.trend }}</td></tr>{% endfor %}</table>{% endif %}
+{% if week.get("suggest") %}<p class="small muted"><strong>Othor AI suggests</strong><br>{{ week["suggest"].text }}</p>{% endif %}
 </section>{% endif %}
 
 {% if appendix and findings %}
@@ -176,6 +194,7 @@ td.fc-line svg, .fc-range svg { width: 100%; height: auto; display: block; }
   <p class="small muted">How Othor AI forecasts, in plain words: {{ help_url }}/learn/forecasts</p>
   {% for r in ahead if r.get('depth') %}<div class="item">
     <h3>{{ r.name }}</h3>
+    {% if r.get('confidence') %}<p class="small">How sure: {{ r.confidence.why[:1] | upper }}{{ r.confidence.why[1:] }}.</p>{% endif %}
     {% for k in ("method", "range", "last", "changed") %}{% if r.depth.get(k) %}<p class="small">{{ r.depth[k] }}</p>{% endif %}{% endfor %}
     {% if r.depth.get('parts') %}<p class="small">What drives it: {{ r.depth.parts | join(" · ") }}</p>{% endif %}
     {% if r.depth.get('technical') %}<p class="small muted">{{ r.depth.technical }}</p>{% endif %}

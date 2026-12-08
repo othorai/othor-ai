@@ -109,7 +109,12 @@ def check_docker(kind: str) -> Result:
                 "Start Docker Desktop, wait for it to say it's running, then run make doctor again."
             )
         else:
-            fix = "sudo systemctl start docker"
+            # not every Linux runs systemd (containers, minimal distros, a WSL distro with its own
+            # engine) (#213)
+            fix = (
+                "Start Docker: Docker Desktop, or sudo systemctl start docker\n"
+                "(without systemd: sudo service docker start)."
+            )
         return Result(False, "Docker is installed but its daemon isn't answering.", fix)
     return Result(True, f"Docker {version_in(server.group(1))} · daemon answering")
 

@@ -293,3 +293,42 @@ def test_no_band_sets_every_open_one_aside(session_factory, two_companies) -> No
         )
         ss.commit()
     assert _open(session_factory, cid) == []
+
+
+def _lead_ev(currency: str, band: str, label: str, revenue: str, crore: str) -> dict:
+    return {
+        "band": band,
+        "band_label": label,
+        "size": {
+            "revenue": revenue,
+            "currency": currency,
+            "crore": crore,
+            "through": "2026-09-30",
+            "months": 12,
+        },
+    }
+
+
+def test_a_usd_companys_size_line_has_no_rupees():
+    """#215 (30 Nov 2026): a USD company's To review line read '$564M, about ₹4,742 Cr a year …
+    matter most to a over ₹1,000 Cr company'. Its own currency only, and plain grammar."""
+    line = "".join(
+        size_numbers.lead_parts(_lead_ev("USD", "over_1000", "over ₹1,000 Cr", "564e6", "4742"))
+    )
+    assert "₹" not in line and "Cr" not in line
+    assert "$564M" in line
+    assert "matter most to a company your size, first" in line
+
+
+def test_an_inr_companys_size_line_reads_plainly():
+    """#215: 'a over ₹1,000 Cr company' → 'a company over ₹1,000 Cr'; a range stays in front."""
+    over = "".join(
+        size_numbers.lead_parts(_lead_ev("INR", "over_1000", "over ₹1,000 Cr", "2e10", "2000"))
+    )
+    assert "matter most to a company over ₹1,000 Cr, first" in over
+    under = "".join(
+        size_numbers.lead_parts(_lead_ev("INR", "under_10", "under ₹10 Cr", "5e7", "5"))
+    )
+    assert "matter most to a company under ₹10 Cr, first" in under
+    mid = "".join(size_numbers.lead_parts(_lead_ev("INR", "10_100", "₹10–100 Cr", "5e8", "50")))
+    assert "matter most to a ₹10–100 Cr company, first" in mid

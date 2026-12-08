@@ -26,7 +26,9 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor.chat.text import whole
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.ontology import service
 from othor.ontology.types import validate_body
 
@@ -56,6 +58,15 @@ ALLOWED = {
 METRIC_FIELDS = {"name", "description", "breakdowns", "area"}
 # Business Model 2.4 (L2): a number's headline flag; a derived number's formula over other numbers
 CHANGE_FIELDS = METRIC_FIELDS | {"headline", "formula"}
+# 0.43: a part's own definition may be redrafted (how it's counted), checked against the catalogue
+REDEFINE_FIELDS = CHANGE_FIELDS | {"table", "measure", "date", "filters"}
+# a note that says how a number is counted ("New customers should be counted from the first
+# invoice date") contradicts the number's definition: never saved as a note (0.43, section 6a)
+COUNTING = re.compile(
+    r"\b(count(?:ed|s)?|calculat\w*|comput\w*|measur\w*|work(?:ed)? out|based on|"
+    r"should be|instead of)\b",
+    re.I,
+)
 # a new number: one table and one measure (a part), or a formula over numbers (built from parts)
 NEW_METRIC_FIELDS = CHANGE_FIELDS | {
     "grain",
@@ -68,6 +79,7 @@ NEW_METRIC_FIELDS = CHANGE_FIELDS | {
     "listed",
     "family",
     "variant",
+    "good_when",  # 0.43: a new number says which way is good (up, down or watch)
 }
 RULE_KINDS = ("pair", "reconcile", "filter", "unit_conversion")
 WATCH_DIRECTIONS = ("above", "below")
@@ -81,7 +93,8 @@ SECTION = {
     "breakdown": "NUMBERS",
     "watch": "WATCHES",
 }
-SCALES = (Decimal(1), Decimal(1000), Decimal(100000), Decimal(1000000), Decimal(10000000))
+# a figure a model may cite in any scale: rupees, thousands, lakh, millions, crore
+SCALES = (Decimal(1), fmt.THOUSAND, fmt.LAKH, fmt.MILLION, fmt.CRORE)
 
 
 @dataclass
@@ -135,22 +148,28 @@ def model_inputs(s: Session, line: str, subject: str, today: dt.date) -> dict[st
         "records": recs,
         "breakdowns": sorted({r.key for r in service.active(s, ["breakdown"])}),
         "tables": tables_named(s, line, subject),
+        # every table's name and use (no columns), so a table the line doesn't name is known
+        "table_names": table_names(s),
         "calendar": calendar_inputs(today),
     }
 
 
-def _words(text: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9_]+", text.lower()))
+def table_names(s: Session) -> list[dict[str, str]]:
+    from othor.ontology import catalogue_search
+
+    return catalogue_search.table_names(s)
 
 
 def tables_named(s: Session, line: str, subject: str) -> list[dict[str, Any]]:
-    """The tables a new number may read (2.4 L2): those the owner names (by table name, or
-    source.table), and the subject number's own table, by name with their non-personal columns
-    and date columns. Names only, never rows (rule 3); personal columns are left out."""
+    """The tables a change may read (2.4 L2; #208 in 0.43): those the owner's words point to,
+    found by `catalogue_search` (names with stems and plurals, so "invoice" finds `invoices`; the
+    Business Model's own words; the tables of the numbers named), and the subject number's own
+    table, by name with their non-personal columns and date columns. Names only, never rows
+    (rule 3); personal columns are left out."""
+    from othor.ontology import catalogue_search
     from othor.ontology.compiler.catalog import load_catalog
 
     cat = load_catalog(s)
-    said = _words(line)
     own: set[tuple[str, str, str]] = set()
     if subject.startswith("metric:"):
         key = subject.removeprefix("metric:")
@@ -158,10 +177,15 @@ def tables_named(s: Session, line: str, subject: str) -> list[dict[str, Any]]:
         tb = (rec.body.get("table") if rec else None) or {}
         if tb:
             own.add((tb.get("source", ""), tb.get("schema", ""), tb.get("table", "")))
+    found = [
+        (h["source"], h["schema"], h["table"])
+        for h in catalogue_search.search(s, line, limit=MODEL_TABLES, cat=cat)
+    ]
+    wanted = [k for k in sorted(own) if k in cat.tables] + [k for k in found if k not in own]
     out = []
-    for (src, schema, name), info in sorted(cat.tables.items()):
-        if (src, schema, name) not in own and name.lower() not in said:
-            continue
+    for key in wanted[:MODEL_TABLES]:
+        src, schema, name = key
+        info = cat.tables[key]
         cols = [c for c in info.columns.values() if not c.personal]
         out.append(
             {
@@ -172,7 +196,7 @@ def tables_named(s: Session, line: str, subject: str) -> list[dict[str, Any]]:
                 "dates": [c.name for c in cols if c.kind in ("date", "timestamp")][:20],
             }
         )
-    return out[:MODEL_TABLES]
+    return out
 
 
 # --- the draft, checked -------------------------------------------------------------------------
@@ -210,12 +234,14 @@ def check(
     said: str,
     today: dt.date,
     known: set[str] | frozenset[str] = frozenset(),
+    units: dict[str, str] | None = None,
 ) -> Draft:
     """One drafted change, checked by code. `known`: the keys of new numbers drafted in the same
-    message (2.4 L2), so a formula may use a number added beside it ("minus rebates")."""
+    message (2.4 L2), so a formula may use a number added beside it ("minus rebates"); `units`:
+    those drafted before this one, by key (0.43.1)."""
     if not isinstance(out, dict):
         return Draft(None, NOT_AVAILABLE, "no draft")
-    reply = str(out.get("reply") or "")[:300]
+    reply = whole(str(out.get("reply") or ""), 300)
     from othor.ai.guards import numbers_grounded
 
     if reply and not numbers_grounded(reply, {**inputs, "said": said}):
@@ -240,14 +266,22 @@ def check(
     body = record_body(ch)
     if "value_list" in body:
         body["values"] = [v.strip() for v in str(body.pop("value_list")).split(",") if v.strip()]
+    if type_ == "metric":
+        # #236: fields written back as they are (grain, status, 4410 as text) are no change
+        body = _echoes_dropped(body, current.body if current is not None else {})
     said_body = dict(body)  # what the model wrote: its numbers must be the owner's
     if type_ == "metric":
         if current is None:  # 2.4 L2: a new number, a part or built from parts
             if set(body) - NEW_METRIC_FIELDS:
                 return Draft(None, COULDNT, "metric fields")
             body = {"status": "active", **body}
+            if body.get("formula") and not body.get("unit"):
+                unit = formula_unit(s, body["formula"], units)
+                if unit:
+                    body["unit"] = unit
         else:
-            if set(body) - CHANGE_FIELDS:
+            allowed = REDEFINE_FIELDS if current.body.get("table") else CHANGE_FIELDS
+            if set(body) - allowed:
                 return Draft(None, COULDNT, "metric fields")
             if "formula" in body and not current.body.get("formula"):
                 return Draft(None, COULDNT, "a formula on a part")
@@ -259,11 +293,20 @@ def check(
         why = "rule kind" if body.get("kind") not in RULE_KINDS else _rule_ok(s, body, known)
         if why:
             return Draft(None, COULDNT, why)
+        over = body.get("over") or []
+        if current is None and body.get("kind") == "pair" and len(over) == 2:
+            # a new pair is keyed by code as Home's suggested pairs are (0.43.1, eval 22/71)
+            from othor.ontology.suggest import _slug
+
+            key = _slug(f"pair_{over[0]}_{over[1]}", 80)
+            current = next((r for r in service.active(s, ["rule"]) if r.key == key), None)
     if type_ == "breakdown":
         col = str(body.get("column") or "")
         why = _columns_ok(s, None, [col]) if col else "breakdown fields"
         if why or body.get("expr") is not None or body.get("entity") is not None:
             return Draft(None, COULDNT, why or "breakdown fields")
+    if type_ in ("vocabulary", "alias", "business_fact") and redefines(s, body, said):
+        return Draft(None, COULDNT, "redefinition")
     if type_ == "known_pattern":
         from othor.home.answers import _name_grounded
 
@@ -276,8 +319,12 @@ def check(
     ):
         # the model may write the owner's target as a number (#66): kept as written, as text
         body["target"] = _plain(body["target"])
+    if type_ == "goal":
+        key, current = _goal_period(s, key, body, said, current)
     if not _numbers_ok(said_body if type_ == "metric" else body, inputs, said):
         return Draft(None, COULDNT, "ungrounded number")
+    if type_ == "goal" and body.get("target") is not None:
+        body["target"] = _percent_target(s, body, said)  # after the check: the owner's "40%"
     try:
         body = validate_body(type_, body)
     except ValueError:
@@ -287,11 +334,152 @@ def check(
     return Draft({"op": "put", "type": type_, "key": key, "body": body}, reply)
 
 
+def record_body_of(raw: Any) -> dict[str, Any]:
+    from othor.home.answers import record_body
+
+    return record_body(raw) if isinstance(raw, dict) else {}
+
+
+def redefines(s: Session, body: dict[str, Any], said: str) -> str | None:
+    """The key of the number a note would redefine: its words name a number and say how it's
+    counted. None when it's an ordinary note."""
+    text = " ".join(str(body.get(k) or "") for k in ("term", "text", "means"))
+    if not COUNTING.search(text) and not COUNTING.search(said):
+        return None
+    low = f"{text} {said}".lower()
+    for r in service.active(s, ["metric"]):
+        name = str(r.body.get("name") or "").lower()
+        if name and re.search(rf"\b{re.escape(name)}\b", low) and r.body.get("table"):
+            return r.key
+    return None
+
+
+def redefinition_reply(s: Session, key: str, said: str, *, noted: bool = True) -> str:
+    """What code says when a note would have contradicted how a number is counted: the number
+    as it's counted now, and what a new definition needs, in plain words (names only).
+    `noted`: a note was drafted and left out (else the model drafted nothing, 0.43.1)."""
+    rec = next((r for r in service.active(s, ["metric"]) if r.key == key), None)
+    if rec is None:
+        return COULDNT
+    b = rec.body
+    name = str(b.get("name") or key)
+    table = str((b.get("table") or {}).get("table") or "")
+    date = str(b.get("date") or "")
+    head = (
+        f"I haven't saved that as a note: {name} is counted by {date.replace('_', ' ')} from "
+        f"{table}, and a note saying otherwise would contradict it."
+        if noted
+        else f"{name} is counted by {date.replace('_', ' ')} from {table}."
+    )
+    tail = first_date_line(s, key, said)
+    if tail:
+        return f"{head} {tail}"
+    return f"{head} Tell me which column it should be counted by, and I'll draft the change."
+
+
+def first_date_line(s: Session, key: str, said: str) -> str | None:
+    """When the owner asks to count a number from each one's first date in another table ("from
+    the first invoice date"): where that date is (found in the catalogue, names only) and what
+    a definition from it needs. None when the words don't ask that or no such table is found."""
+    from othor.ontology import catalogue_search
+
+    rec = next((r for r in service.active(s, ["metric"]) if r.key == key), None)
+    if rec is None or not re.search(r"\bfirst\b", said, re.I):
+        return None
+    b = rec.body
+    name = str(b.get("name") or key)
+    table = str((b.get("table") or {}).get("table") or "")
+    hits = [
+        (h["table"], c["name"])
+        for h in catalogue_search.search(s, said, limit=4)
+        for c in h["columns"]
+        if c["kind"] == "date" and c["name"] in h["matched"] and h["table"] != table
+    ]
+    if not hits:
+        return None
+    t2, c2 = hits[0]
+    return (
+        f"Counting from each one's first {c2.replace('_', ' ')} in {t2} needs the "
+        f"first date per {name.lower().rstrip('s')}, which a number can't be built from yet; "
+        f"tell me another column of {table} to count it by, and I'll draft that."
+    )
+
+
+def _goal_period(
+    s: Session, key: str, body: dict[str, Any], said: str, current: Any
+) -> tuple[str, Any]:
+    """0.43 (#206): "every month" in the owner's words makes a monthly goal (read by code), and
+    a goal of another kind never lands on an existing goal's record: it gets its own key, so the
+    yearly goal stays. Returns (key, the record now at that key or None)."""
+    import datetime as dt_
+
+    from othor.chat.goals import period_from_words
+    from othor.ontology.goal_suggest import goal_key
+
+    period = period_from_words(said) or body.get("period")
+    if period in ("month", "quarter"):
+        body["period"], body["aggregate"] = period, "value"
+    else:
+        body.pop("period", None)
+    # a goal already on this key, of the same kind: a change to it (its target or date)
+    if current is not None and current.body.get("period") == body.get("period"):
+        return key, current
+    # a new goal, or another kind beside one: keyed by code as every goal is (0.43.1, eval
+    # 19/73: the live model named a monthly goal "net_revenue_monthly")
+    try:
+        by = dt_.date.fromisoformat(str(body.get("by")))
+    except ValueError:
+        return key, current
+    key = goal_key(str(body.get("metric") or ""), by, body.get("period"))
+    return key, next((r for r in service.active(s, ["goal"]) if r.key == key), None)
+
+
+def _percent_target(s: Session, body: dict[str, Any], said: str) -> Any:
+    """A goal on a percent number keeps its target as a share (40% is "0.4", as the goal editor
+    saves it); a model that wrote the owner's "40%" as 40 is put right when the owner's words say
+    "40%" (the real model on 27 Nov 2026: "exports at 40% or more" drafted as 40, read 4,000%)."""
+    t = body["target"]
+    m = next((r for r in service.active(s, ["metric"]) if r.key == body.get("metric")), None)
+    if m is None or m.body.get("unit") != "percent":
+        return t
+    try:
+        d = Decimal(str(t))
+    except (InvalidOperation, ValueError):
+        return t
+    if d > 1 and re.search(rf"(?<![\d.]){re.escape(str(t))}\s*%", said or ""):
+        return format((d / 100).normalize(), "f")
+    return t
+
+
 def _cols(node: Any) -> list[str]:
     """Every column an expression reads."""
     from othor.ontology.types import walk
 
     return [str(n["col"]) for n in walk(node) if "col" in n] if node else []
+
+
+def formula_unit(s: Session, node: Any, drafted: dict[str, str] | None = None) -> str | None:
+    """The unit of a number built from others, by code, when the draft gave none (0.43.1, eval
+    76: a Gross margin share would have read in rupees): a sum or difference of one unit keeps
+    it; one number over another of the same unit is a percent. A part that is itself new and
+    built from others is read the same way. None when it can't be told."""
+    units = {r.key: str(r.body.get("unit") or "inr") for r in service.active(s, ["metric"])}
+
+    def of(n: Any) -> str | None:
+        if not isinstance(n, dict):
+            return None
+        if "metric" in n:
+            return units.get(str(n["metric"])) or (drafted or {}).get(str(n["metric"]))
+        args = [of(a) for a in n.get("args") or []]
+        if None in args or not args or len(set(args)) != 1:
+            return None
+        if n.get("op") in ("+", "-"):
+            return args[0]
+        if n.get("op") == "/" and len(args) == 2 and args[0] not in ("percent", "ratio"):
+            return "percent"
+        return None
+
+    return of(node)
 
 
 def _metric_refs(node: Any) -> list[str]:
@@ -325,6 +513,37 @@ def _columns_ok(s: Session, table: dict[str, Any] | None, cols: list[str]) -> st
         if any(h.personal for h in hits):
             return "a personal column"
     return ""
+
+
+def _same(a: Any, b: Any) -> bool:
+    """One value written two ways: a code as text or as a number ("4410" and 4410)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
+    if (
+        isinstance(a, str) != isinstance(b, str)
+        and isinstance(a, str | int | float)
+        and isinstance(b, str | int | float)
+        and not isinstance(a, bool)
+        and not isinstance(b, bool)
+    ):
+        try:
+            return Decimal(str(a).strip()) == Decimal(str(b).strip())
+        except InvalidOperation:
+            return False
+    return bool(a == b)
+
+
+def _echoes_dropped(body: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    """#236 (1 Dec, indigodemo): the prompt says to keep every field it doesn't change exactly as
+    it is, so a draft writes unchanged fields back (grain, status, the filter's 4410 as text).
+    A field that says what the record already says is no change, so it isn't held against the
+    fields a change may touch; nor is a new number's "active" status, which code sets anyway."""
+    out = {k: v for k, v in body.items() if not (k in current and _same(v, current[k]))}
+    if out.get("status") == "active":
+        out.pop("status")
+    return out
 
 
 def _metric_ok(s: Session, body: dict[str, Any], known: set[str] | frozenset[str]) -> str:
@@ -411,6 +630,20 @@ def watch_line(s: Session, body: dict[str, Any]) -> str:
     return f"{body.get('label') or name}: tell me when {name.lower()} {verb} {limit}"
 
 
+def _goal_line(s: Session, body: dict[str, Any] | None) -> str:
+    from othor.ontology.goal_targets import goal_text
+
+    if not body:
+        return ""
+    metrics = {r.key: r.body for r in service.active(s, ["metric"])}
+    names = {k: str(b.get("name") or k) for k, b in metrics.items()}
+    try:
+        unit = (metrics.get(str(body.get("metric"))) or {}).get("unit")
+        return goal_text(body, unit, names)
+    except (KeyError, ValueError):
+        return str(body.get("name") or "")
+
+
 def card_line(s: Session, change: dict[str, Any]) -> tuple[str, str, str]:
     """(section label, the line as it reads now, the line after) for the draft card."""
     from types import SimpleNamespace
@@ -420,6 +653,12 @@ def card_line(s: Session, change: dict[str, Any]) -> tuple[str, str, str]:
     if change["type"] == "watch":
         return SECTION["watch"], "", watch_line(s, change["body"])
     cur = next((r for r in service.active(s, [change["type"]]) if r.key == change["key"]), None)
+    if change["type"] == "goal":  # 0.43: the goal in full (target, period, date), by code
+        return (
+            SECTION["goal"],
+            _goal_line(s, cur.body if cur else None),
+            _goal_line(s, change["body"]),
+        )
     before = line(cur) if cur is not None else ""
     after = (
         line(SimpleNamespace(type=change["type"], key=change["key"], body=change["body"]))
@@ -536,14 +775,17 @@ def preview_runner(s: Session, key_: Any, company_id: Any, analytics: Any) -> An
             for k in keys:
                 m = new.get("metrics", {}).get(k) or cur.get("metrics", {}).get(k) or {}
                 unit = m.get("unit")
-                got = []
+                got: list[str] = []
+                raw: list[Any] = []
                 for (_log, r), spec in zip(logs, (cur, new), strict=True):
                     if k not in spec.get("metrics", {}):
+                        raw.append(None)
                         got.append("—")
                         continue
                     c = r.value(k, today)
+                    raw.append(c.value)
                     got.append(values.text(unit, c.value) if c.value is not None else "—")
-                out.append((str(m.get("name") or k), got[0], got[1]))
+                out.append((str(m.get("name") or k), *two_values(unit, raw, got)))
         finally:
             for log, r in logs:
                 r.close()
@@ -569,13 +811,33 @@ def preview_runner(s: Session, key_: Any, company_id: Any, analytics: Any) -> An
     return run
 
 
+def two_values(unit: str | None, raw: list[Any], got: list[str]) -> tuple[str, str]:
+    """Today's before and after as text: two different values that read the same get one more
+    decimal, as Sweep's words do (owner, 27 Nov 2026: never "1% → 1%"); values that are the same
+    stay the same text, and the line saying them is left out (`moved`)."""
+    a, b = got
+    if a != b or None in raw or Decimal(str(raw[0])) == Decimal(str(raw[1])):
+        return a, b
+    from othor.briefs import values
+
+    def finer(v: Any) -> str:  # one more place, by the one formatter (0.48)
+        return values.fine(unit, v)
+
+    return finer(raw[0]), finer(raw[1])
+
+
+def moved(values_: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The before → after lines worth saying: one whose two sides read the same says nothing."""
+    return [(n, b, a) for n, b, a in values_ if b != a]
+
+
 def effect_lines(e: Effect) -> list[str]:
     """The card's effect, said from the computed effect."""
     out = []
     if e.metrics:
         n = len(e.metrics)
         out.append(
-            f"{fmt.num(n)} number{'s' if n != 1 else ''} change meaning: {', '.join(e.metrics)}."
+            f"{N.count(n)} number{'s' if n != 1 else ''} change meaning: {', '.join(e.metrics)}."
         )
     if e.briefs:
         out.append(f"Read by {', '.join(e.briefs)}.")
@@ -591,4 +853,4 @@ def effect_lines(e: Effect) -> list[str]:
 
 def value_lines(e: Effect) -> list[str]:
     """Today's values before and after (the preview): shown with the draft, never stored."""
-    return [f"{name} today: {before} → {after}" for name, before, after in e.values]
+    return [f"{name} today: {before} → {after}" for name, before, after in moved(e.values)]

@@ -46,7 +46,8 @@ def test_the_button_is_on_home_and_marked_as_ai(night, monkeypatch):  # noqa: F8
     assert 'href="/home?panel=big-picture"' in page
     _model(monkeypatch, TemplateProvider())
     page = env.client.get(h + "/home").text
-    assert "Big Picture · not available right now" in page and "disabled" in page
+    # Home review #8 (owner, 7 Dec 2026): an action that can't run is hidden, not greyed
+    assert "Big Picture Report" not in page and "Big Picture · not available" not in page
 
 
 def test_written_once_per_run_and_language_then_read_from_store(night, monkeypatch):  # noqa: F811
@@ -59,7 +60,8 @@ def test_written_once_per_run_and_language_then_read_from_store(night, monkeypat
     assert r.status_code == 200
     assert "Summary by Othor AI" in r.text and "South fell, and West made most of it back" in r.text
     assert 'id="bp-actions" hx-swap-oob="true"' in r.text and "Email it to me" in r.text
-    assert "Every number is computed, not written by AI" in r.text
+    assert "Written by Othor AI from last night’s results" in r.text
+    assert "not written by AI" not in r.text  # 0.47.1: never the app's rule as copy
     assert len(fake.calls) == 1 and len(_rows(svc, cid)) == 1
     # the stored report: no second call, from the panel or from make
     assert (
@@ -75,6 +77,23 @@ def test_written_once_per_run_and_language_then_read_from_store(night, monkeypat
     r = _make(env, h)
     assert "Othor AI का सारांश" in r.text
     assert len(fake.calls) == 2 and {x.language for x in _rows(svc, cid)} == {"en", "hi"}
+
+
+def test_opened_twice_quickly_the_second_shows_the_first_report(night, monkeypatch):  # noqa: F811
+    """0.43.3 (1 Dec 2026): two quick opens each passed the 'nothing stored yet' check; the second
+    hit the one-per-run rule on save, a 500 and a "Couldn't save" toast though the first saved."""
+    from othor.web import big_picture_view as bpv
+
+    env, h, cid, _rid, svc = night
+    fake = Fake()
+    _model(monkeypatch, fake)
+    assert _make(env, h).status_code == 200
+    # the second request saw nothing stored at both checks: the first hadn't committed yet
+    monkeypatch.setattr(bpv, "stored", lambda s, run, language: None)
+    r = _make(env, h)
+    assert r.status_code == 200
+    assert "South fell, and West made most of it back" in r.text
+    assert len(_rows(svc, cid)) == 1 and _events(svc, cid, "big_picture.made") == 1
 
 
 def test_every_figure_shown_is_a_computed_value(night, monkeypatch):  # noqa: F811
@@ -176,3 +195,27 @@ def test_after_a_rerun_it_reads_that_runs_own_issue(night):  # noqa: F811
         assert f.inputs["briefs"][0]["title"] == "The rerun’s own title"
         f = bpv.gather(s, svc.settings, run, run.run_date)
         assert f.inputs["briefs"][0]["title"] != "The rerun’s own title"
+
+
+def test_a_stored_reports_forecast_cards_follow_a_currency_switch(night, monkeypatch):  # noqa: F811
+    """0.52 (owner, 7 Dec 2026): a report written before the company moved to dollars shows its
+    forecast cards in dollars, taken again from the brief as shown today (nothing stored
+    changes, no model call)."""
+    import re
+
+    from tests.web.test_currency_floor import _set
+
+    env, h, cid, _rid, svc = night
+    fake = Fake()
+    _model(monkeypatch, fake)
+    _make(env, h)
+    stored = _rows(svc, cid)[0].body
+    cards = stored.get("forecasts") or []
+    assert cards and all("₹" in c["expected"] for c in cards if "Cr" in c["expected"])
+    assert _set(env, h, "currency", "USD").status_code == 200
+    panel = env.client.get(h + "/home?panel=big-picture").text
+    at = panel.index(cards[0]["label"])
+    card = panel[at : at + 3000]
+    assert re.search(r"\$[\d.]+M", card) and "₹" not in re.sub(r"<[^>]+>", " ", card), card
+    assert len(fake.calls) == 1
+    assert _rows(svc, cid)[0].body == stored

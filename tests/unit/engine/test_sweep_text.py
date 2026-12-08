@@ -59,6 +59,10 @@ def _forms(f: dict[str, Any]) -> set[str]:
             out |= set(NUM.findall(sweep_text.money(x)))
             out |= set(NUM.findall(sweep_text._cr(x)))  # a column in one unit (money_col)
             out |= set(NUM.findall(sweep_text.money(x / 12)))
+            # figure style 12 (0.52): a group's member in the group's unit ("−₹1.40 Cr")
+            for unit in ("cr", "l"):
+                for k in (0, 1, 2):
+                    out |= set(NUM.findall(fmt.inr(x, unit=unit, decimals=k)))
     return {n.replace(",", "") for n in out}
 
 
@@ -87,7 +91,18 @@ def test_the_texts_read_like_the_boards():
     group = sweep_text.words(BY[("missing_records", None)], SPEC)
     assert group["title"] == "14 customers still marked active haven’t invoiced in 90+ days"
     assert group["money"] == "₹3.6 Cr"
-    assert group["why_unseen"].startswith("erp_db has no churn status.")
+    # text version 2 (fixes 0.42.1): no source key in the words; the page names the source
+    assert group["why_unseen"].startswith("Your data has no churn status.")
+    with sweep_text.source_names({"erp_db": "Invoices and customers"}):
+        named = sweep_text.words(BY[("missing_records", None)], SPEC)["why_unseen"]
+    assert named.startswith("Invoices and customers has no churn status.")
+    from othor.briefs.values import figure_style
+
+    with figure_style("3"):  # a run sealed before writes its own words (rule 2)
+        old = sweep_text.words(BY[("missing_records", None)], SPEC)
+    assert old["why_unseen"].startswith("erp_db has no churn status.")
+    assert old["consequence"] == "₹3.6 Cr a year outside view"
+    assert group["consequence"] == ""  # the card's money is the 12 months' total
     assert group["question"]["to"] and group["question"]["to"][0]["name"] == "Priya Menon"
     assert group["rows"]["total"] == 14 and group["rows"]["rows"][0][0] == "Shree Varada Textiles"
     cross = sweep_text.words(BY[("cross_source", None)], SPEC)
@@ -103,7 +118,8 @@ def test_the_texts_read_like_the_boards():
     nhg = sweep_text.words(BY[("net_hiding_gross", None)], SPEC)
     assert nhg["title"] == "South fell ₹1.4 Cr; West’s rise hid it"
     pair = sweep_text.words(BY[("broken_relationship", None)], SPEC)
-    assert pair["money"].endswith(" / month")
+    # 0.42 (owner, 27 Nov 2026): the year its rank uses beside the month
+    assert re.fullmatch(r"₹[\d.]+ (L|Cr) / month · ₹[\d.]+ (L|Cr) a year", pair["money"]), pair
     rv = sweep_text.words(BY[("rising_variance", "Coimbatore")], SPEC)
     assert rv["money"].endswith(" at risk") and "Coimbatore" in rv["title"]
 
@@ -155,3 +171,64 @@ def test_an_entity_can_carry_its_own_words():
     assert sweep_text.words(BY[("missing_records", None)], SPEC)["title"] == (
         "14 customers still marked active haven’t invoiced in 90+ days"
     )
+
+
+def test_two_values_that_round_alike_get_one_more_decimal() -> None:
+    """Owner, 27 Nov 2026: never "From 4.1 days to 4.1 days"; one more decimal when two
+    different values would read the same, everywhere the words put two side by side."""
+    st = sweep_text
+    f = {"slots": {"unit": "days"}}
+    assert st._units(f, "4.14", "4.08") == ("4.14 days", "4.08 days")
+    assert st._units(f, "4.4", "6.1") == ("4.4 days", "6.1 days")
+    assert st._units(f, "4.1", "4.10") == ("4.1 days", "4.1 days")  # the same value
+    step = {
+        "detector": "changepoint",
+        "metric": "dispatch_time",
+        "slots": {
+            "unit": "days",
+            "before": "4.137",
+            "after": "4.081",
+            "weeks_held": 4,
+            "change_week": "2026-09-07",
+        },
+    }
+    assert st._step(step, {"metrics": {}})["line"].startswith(
+        "From 4.14 days to 4.08 days, held for 4 weeks."
+    )
+
+
+def test_a_money_per_month_says_its_year_and_a_run_sealed_before_reads_as_it_did() -> None:
+    """Owner, 27 Nov 2026: where a finding's money is shown per month, the yearly figure the rank
+    uses is beside it; figure style 2 and before (a run sealed before 0.42) keep the old words,
+    as does the extra decimal for two values that round alike."""
+    from othor.briefs.values import figure_style
+
+    f = {
+        "detector": "broken_relationship",
+        "money": "1800000",
+        "slots": {"money_per_month": "150000"},
+    }
+    assert sweep_text.money_tag(f) == "₹1.5 L / month · ₹18 L a year"
+    with figure_style("2"):
+        assert sweep_text.money_tag(f) == "₹1.5 L / month"
+        assert sweep_text._units({"slots": {"unit": "days"}}, "4.14", "4.08") == (
+            "4.1 days",
+            "4.1 days",
+        )
+
+
+def test_a_spread_in_a_share_gives_the_middle_80_not_the_slowest_tenth() -> None:
+    """0.45.1 (ABG demo): a first-pass QC rate read "the slowest tenth still take about 100.0%"."""
+    f = {**BY[("rising_variance", "Coimbatore")]}
+    f["slots"] = {
+        **f["slots"],
+        "unit": "percent",
+        "p10_recent": "0.71",
+        "p10_prior": "0.86",
+        "p90_recent": "1.0",
+        "p90_prior": "1.0",
+    }
+    line = sweep_text.words(f, SPEC)["line"]
+    assert "slowest" not in line
+    # figure style 11 (#294): no '.0'
+    assert line == "The middle 80% now runs from 71% to 100%, against 86% to 100% before."

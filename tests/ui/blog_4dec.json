@@ -1,0 +1,149 @@
+{
+  "morning": {
+    "night": "2026-09-16",
+    "goal_text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+    "goal_status": "Off track",
+    "pace_cr": 56.3,
+    "goal_cr": 60,
+    "book_line": "Four customers now hold 57% of the order book",
+    "years": {
+      "FY25": {
+        "total": 519999990,
+        "apr_aug": 212333331,
+        "sep_mar_share": 59.2
+      },
+      "FY26": {
+        "total": 554999996,
+        "apr_aug": 226624999,
+        "sep_mar_share": 59.2
+      }
+    },
+    "fy27_apr_aug": 235199992,
+    "top4": [
+      "Ravira Exports",
+      "Tessora EU",
+      "Skarfab",
+      "Merai Apparels"
+    ],
+    "top4_revenue_share": 25.5,
+    "top4_book_share": 56.9,
+    "quiet_active": {
+      "60": {
+        "n": 22,
+        "last_12m": 68677551
+      },
+      "90": {
+        "n": 4,
+        "last_12m": 11383809
+      }
+    }
+  },
+  "evening": {
+    "data_to": "2026-09-15",
+    "customers": 143,
+    "gaps": 7867,
+    "median_gap_range": [
+      6.0,
+      26.0
+    ],
+    "silences": {
+      "30": {
+        "ended": 1043,
+        "running": 40,
+        "came_back_share": 96.3
+      },
+      "45": {
+        "ended": 461,
+        "running": 33,
+        "came_back_share": 93.3
+      },
+      "60": {
+        "ended": 215,
+        "running": 25,
+        "came_back_share": 89.6
+      }
+    },
+    "quiet30_active": 37,
+    "quiet30_past_line": 25,
+    "quiet30_within": 12,
+    "pair": {
+      "Kavira Knitwear": {
+        "status": "active",
+        "n": 114,
+        "last": "2026-07-08",
+        "silence": 69,
+        "median": 7.0,
+        "q95": 8.0,
+        "line": 14,
+        "longest_before": 16,
+        "as_long_before": 0,
+        "recent": [
+          "2025-09-20",
+          "2025-09-27",
+          "2025-10-04",
+          "2025-10-11",
+          "2025-10-18",
+          "2025-10-24",
+          "2025-10-31",
+          "2025-11-08",
+          "2025-11-17",
+          "2025-11-24",
+          "2025-12-01",
+          "2025-12-08",
+          "2025-12-16",
+          "2025-12-23",
+          "2025-12-30",
+          "2026-01-07",
+          "2026-01-15",
+          "2026-01-21",
+          "2026-01-27",
+          "2026-02-04",
+          "2026-02-12",
+          "2026-02-19",
+          "2026-02-26",
+          "2026-03-06",
+          "2026-03-14",
+          "2026-03-20",
+          "2026-03-27",
+          "2026-04-04",
+          "2026-04-11",
+          "2026-04-17",
+          "2026-04-23",
+          "2026-04-30",
+          "2026-05-07",
+          "2026-05-13",
+          "2026-05-21",
+          "2026-05-28",
+          "2026-06-08",
+          "2026-06-22",
+          "2026-07-08"
+        ],
+        "gaps_n": 113
+      },
+      "Sahvira Garments": {
+        "status": "active",
+        "n": 24,
+        "last": "2026-06-30",
+        "silence": 77,
+        "median": 22.0,
+        "q95": 98.5,
+        "line": 99,
+        "longest_before": 117,
+        "as_long_before": 3,
+        "recent": [
+          "2025-09-23",
+          "2025-10-15",
+          "2025-10-25",
+          "2025-11-03",
+          "2025-12-20",
+          "2026-01-03",
+          "2026-04-07",
+          "2026-05-15",
+          "2026-05-23",
+          "2026-06-30"
+        ],
+        "gaps_n": 23
+      }
+    }
+  }
+}

@@ -6,8 +6,12 @@ one model call, the stored report. Made once per run and language, on demand, ne
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import re
+import threading
 import uuid
+from collections.abc import Iterator
 from typing import Any
 
 import sqlalchemy as sa
@@ -34,6 +38,20 @@ def available(settings: Settings, s: Session, now: Any, provider: Any) -> bool:
     return model_status(settings, s, now, "reports")[1] != "down"
 
 
+_MAKING: dict[tuple[Any, ...], threading.Lock] = {}
+_GUARD = threading.Lock()
+
+
+@contextlib.contextmanager
+def one_at_a_time(company_id: Any, run_id: Any, language: str) -> Iterator[None]:
+    """One report written at a time per run and language in this process (0.43.3): a second
+    open waits for the first and then reads what it stored, with no second model call."""
+    with _GUARD:
+        lock = _MAKING.setdefault((company_id, run_id, language), threading.Lock())
+    with lock:
+        yield
+
+
 def stored(s: Session, run: Run, language: str) -> BigPicture | None:
     return s.scalars(
         sa.select(BigPicture).where(
@@ -54,29 +72,20 @@ def gather(s: Session, settings: Settings, run: Run, today: dt.date) -> bp.Facts
         .where(Brief.status == "active", Brief.deleted_at.is_(None))
         .order_by(Brief.position, Brief.name)
     ).all()
+    from othor.briefs import shown_issue
+
+    # #217: with sources the owner has named, each issue as its brief shows it
+    named = bool(shown_issue.source_names(s, run.company_id))
+    # 0.52: a company whose currency changed since the run sees each issue's words in its new one
+    named = named or currency_moved(s, run)
     out, seen, headline = [], set(), []
     for b in briefs:
         # this run's own issue; else the newest before it. A rerun writes another issue for the
         # same day, so the date alone can pick an older run's issue (15 Nov 2026, indigo2)
-        issue = (
-            s.scalars(
-                sa.select(BriefIssue).where(
-                    BriefIssue.brief_id == b.id,
-                    BriefIssue.status == "ready",
-                    BriefIssue.run_id == run.id,
-                )
-            ).first()
-            or s.scalars(
-                sa.select(BriefIssue)
-                .where(BriefIssue.brief_id == b.id, BriefIssue.status == "ready")
-                .where(BriefIssue.date <= run.run_date)
-                .order_by(BriefIssue.date.desc(), BriefIssue.created_at.desc())
-                .limit(1)
-            ).first()
-        )
+        issue = issue_of(s, b.id, run)
         if issue is None:
             continue
-        body = dict(issue.body)
+        body = shown_issue.load(s, settings, issue) if named else dict(issue.body)
         out.append({"name": b.name, "href": f"/brief/{b.id}", "body": body})
         seen |= {i.get("fingerprint") for i in body.get("items") or []}
         headline += [t.get("metric") for t in body.get("tiles") or [] if t.get("metric")]
@@ -141,8 +150,22 @@ def make(
         input_hash=input_hash(bp.PROMPT, bp.VERSION, inputs, [[], []]),
         guard=rep.guard,
     )
+    run_id = run.id
     s.add(row)
-    s.flush()
+    try:
+        s.flush()
+    except sa.exc.IntegrityError:
+        # 0.43.3: opened twice quickly, the other request stored this run's report first (one per
+        # run and language): that one is the report, not an error ("Couldn't save" on 1 Dec)
+        s.rollback()
+        got = s.scalars(
+            sa.select(BigPicture).where(
+                BigPicture.run_id == run_id,
+                BigPicture.language == language,
+                BigPicture.deleted_at.is_(None),
+            )
+        ).first()
+        return got, "joined" if got is not None else "conflict"
     record_event(
         s,
         actor=actor,
@@ -199,6 +222,69 @@ def _legend(spec: Any) -> tuple[Any, list[dict[str, str]]]:
     return dataclasses.replace(spec, annotations=marks), items
 
 
+def issue_of(s: Session, brief_id: Any, run: Run) -> BriefIssue | None:
+    """A brief's issue for the run: its own, else the newest before it."""
+    return (
+        s.scalars(
+            sa.select(BriefIssue).where(
+                BriefIssue.brief_id == brief_id,
+                BriefIssue.status == "ready",
+                BriefIssue.run_id == run.id,
+            )
+        ).first()
+        or s.scalars(
+            sa.select(BriefIssue)
+            .where(BriefIssue.brief_id == brief_id, BriefIssue.status == "ready")
+            .where(BriefIssue.date <= run.run_date)
+            .order_by(BriefIssue.date.desc(), BriefIssue.created_at.desc())
+            .limit(1)
+        ).first()
+    )
+
+
+def currency_moved(s: Session, run: Run) -> bool:
+    """The company's currency is no longer the one the run wrote its words in (Settings)."""
+    from othor.briefs import shown_issue
+    from othor.ontology.models import Spec
+
+    spec = s.scalar(sa.select(Spec.compiled).where(Spec.id == run.spec_id)) or {}
+    return shown_issue.company_currency(s, run.company_id) != shown_issue.run_currency(spec)
+
+
+_AHEAD_HREF = re.compile(r"^/brief/([0-9a-f-]{36})#ahead-(.+)$")
+
+
+def forecasts_now(s: Session, settings: Settings, row: BigPicture | None) -> list[Any] | None:
+    """A stored report's forecast cards in the company's currency now, when it isn't the one
+    the report's run wrote in (0.52, owner 7 Dec 2026): each card is its brief's What's ahead
+    card as the brief shows it today (`shown_issue.load`, made again from the run's own stored
+    forecasts), never a stored figure read back. None: the report's own cards stand."""
+    from othor.briefs import shown_issue
+
+    if row is None:
+        return None
+    run = s.scalars(sa.select(Run).where(Run.id == row.run_id)).first()
+    if run is None or not currency_moved(s, run):
+        return None
+    shown: dict[str, dict[str, Any]] = {}
+    out = []
+    for c in (row.body or {}).get("forecasts") or []:
+        m = _AHEAD_HREF.match(str(c.get("href") or ""))
+        if m is None:
+            out.append(c)
+            continue
+        bid, metric = m.group(1), m.group(2)
+        if bid not in shown:
+            issue = issue_of(s, uuid.UUID(bid), run)
+            shown[bid] = shown_issue.load(s, settings, issue) if issue is not None else {}
+        card = next(
+            (r.get("card") for r in shown[bid].get("ahead") or [] if r.get("metric") == metric),
+            None,
+        )
+        out.append({**card, "href": c["href"]} if card else c)
+    return out
+
+
 def _cap(s: str) -> str:
     return s[:1].upper() + s[1:]
 
@@ -210,13 +296,41 @@ def range_spec(c: dict[str, Any]) -> Any:
     return range_chart(c)
 
 
-def report(row: BigPicture, company_name: str = "") -> dict[str, Any]:
-    """The stored report for the panel and the email: headings and header in its language, the
-    charts as ChartSpecs with their legends."""
-    from othor.core import fmt
-    from othor.engine.finding_charts import load
+def names_of(s: Session, row: BigPicture | None) -> dict[str, str]:
+    """The sources' own names for a stored report (#217)."""
+    from othor.briefs import shown_issue
 
-    body = dict(row.body)
+    return shown_issue.source_names(s, row.company_id) if row is not None else {}
+
+
+def _named(v: Any, names: dict[str, str]) -> Any:
+    from othor.connectors import naming
+
+    if isinstance(v, str):
+        return naming.shown(v, names)
+    if isinstance(v, list):
+        return [_named(x, names) for x in v]
+    if isinstance(v, dict):
+        return {k: v[k] if k == "chart" else _named(x, names) for k, x in v.items()}
+    return v
+
+
+def report(
+    row: BigPicture,
+    company_name: str = "",
+    names: dict[str, str] | None = None,
+    forecasts: list[Any] | None = None,
+) -> dict[str, Any]:
+    """The stored report for the panel and the email: headings and header in its language, the
+    charts as ChartSpecs with their legends; `names`: the sources by their own names where its
+    words quote a finding (#217), nothing stored changes; `forecasts`: the forecast cards as
+    shown today (`forecasts_now`), else the stored ones."""
+    from othor.core import fmt
+    from othor.engine.finding_charts import shown as load
+
+    body = _named(dict(row.body), names) if names else dict(row.body)
+    if forecasts is not None:
+        body["forecasts"] = forecasts
     lang = row.language if row.language in bp.HEADINGS else "en"
     findings = []
     for c in body.get("findings") or []:
@@ -292,7 +406,9 @@ def panel(
             )
             if x
         ),
-        "report": report(row, company.name) if row is not None else None,
+        "report": report(row, company.name, names_of(s, row), forecasts_now(s, settings, row))
+        if row is not None
+        else None,
         "writing": row is None and run is not None and available(settings, s, now, provider),
         "extended": extended,
     }

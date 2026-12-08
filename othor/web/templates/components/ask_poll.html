@@ -1,0 +1,5 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# One Othor AI message of an Ask conversation, for the 1-second poll while its turn runs
+   (GET /othor/turn/<id>): the one working line, then the answer in its place (M43.7, 0.43.3).
+   Once the turn is over, the typing box's Stop goes back to Send (out of band). #}
+{% from "components/ask_answer.html" import answer_body %}{% from "components/ask_panel.html" import box_row %}{{ answer_body(m, p, csrf_token) }}{% if m.kind != "pending" %}{{ box_row(oob=True) }}{% endif %}

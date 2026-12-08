@@ -9,7 +9,8 @@ without a model. Each clause is written only when the data makes it true.
   explained, it says the rest is not determinable (4h1 B). Other detectors: the finding title.
 - **Checks (4h1 D, E)**, run before the brief is made: a title has a number and a position
   (names a breakdown value or an account); Ask today is one question, for one named person.
-- **Line:** which headline numbers are on plan (in band, on track, no change).
+- **Line:** which headline numbers stayed put: within their usual range, unchanged, or on track
+  for their goal (brief rules 10; "on plan" before).
 """
 
 from __future__ import annotations
@@ -20,12 +21,14 @@ from decimal import Decimal
 from typing import Any
 
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.sweep_text import money
 
 EXPLAINED = Decimal("0.70")
 SILENT_DAYS = 14
 WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
-ON_PLAN = ("in band", "on track", "no change")
+# a tile that stayed put; "within its usual range" is figure style 11's "in band" (#295)
+ON_PLAN = ("in band", "within its usual range", "on track", "no change")
 
 
 def _count(n: int, noun: str) -> str:
@@ -41,7 +44,7 @@ def _drill_clauses(d: dict[str, Any]) -> str:
     if not accounts:
         return ""
     share = Decimal(str(d["share"]))
-    out = f"{_count(len(accounts), 'account')} carry {fmt.pct(share)} of the drop"
+    out = f"{_count(len(accounts), 'account')} carry {N.percent(share)} of the drop"
     if share < EXPLAINED:
         return out + "; the rest is not determinable from current sources"
     # "none has invoiced since <the latest of their last invoices>", only when every one of them
@@ -116,11 +119,30 @@ def lead_headline(ranked: list[dict[str, Any]]) -> str:
     when none did, the top one does, with how long it has been open."""
     if not ranked:
         return ""
-    lead = next((f for f in ranked if str(f.get("change") or "").startswith(CHANGED)), None)
+    from othor.briefs import rules
+    from othor.briefs.rank import good_news
+
+    if rules.at_least(13):  # 0.51: the one lead rule, its lead already item 1 (#315)
+        from othor.night_facts import choose_lead
+
+        top, changed = choose_lead(ranked)
+        top = top or ranked[0]
+        if changed:
+            return headline([top])
+        return f"Still open, day {N.count(int(top.get('days_open') or 1))}: {headline([top])}"
+    pool = ranked
+    if rules.at_least(7) and any(not good_news(f) for f in ranked):
+        pool = [f for f in ranked if not good_news(f)]  # good news never titles (rules 7)
+    lead = next((f for f in pool if str(f.get("change") or "").startswith(CHANGED)), None)
     if lead is not None:
         return headline([lead])
     days = int(ranked[0].get("days_open") or 1)
-    return f"Still open, day {fmt.num(days)}: {headline(ranked)}"
+    return f"Still open, day {N.count(days)}: {headline(ranked)}"
+
+
+# the prefix `lead_headline` puts before an unchanged top item (#164: the Situation compares
+# the title without it)
+STILL_OPEN = re.compile(r"^Still open, day [\d,]+: ")
 
 
 def check_title(t: str, items: list[dict[str, Any]]) -> list[str]:
@@ -233,7 +255,50 @@ def _sentence(names: list[str]) -> list[str]:
     return [n if i == 0 else fmt.lower_first(n) for i, n in enumerate(names)]
 
 
+# brief rules 10 (0.47.1, ABG run #0329): a headline number that stayed put is said by what it
+# did, not "on plan", which read as a goal beside a goal row saying Off track: inside its usual
+# weekly range, unchanged on the period before, or on track for its goal
+STEADY = {
+    "in band": ("within its usual range", "within their usual range"),
+    "within its usual range": ("within its usual range", "within their usual range"),
+    "no change": ("unchanged", "unchanged"),
+    "on track": ("on track for its goal", "on track for their goals"),
+}
+
+
+def _steady(tiles: list[dict[str, Any]], names: dict[str, str]) -> str:
+    """'On-time delivery and freight per litre are within their usual range; dispatch time is
+    unchanged': each headline number that stayed put, grouped by what it did, in tile order."""
+    groups: dict[str, list[str]] = {}
+    for t in tiles:
+        text = t["comparison"]["text"]
+        kind = next((w for w in ON_PLAN if text.startswith(w)), None)
+        if kind is not None and not t.get("stale"):
+            groups.setdefault(kind, []).append(names.get(t["metric"], t["label"]))
+    parts, first = [], True
+    for kind, got in groups.items():
+        said = [n if first and i == 0 else fmt.lower_first(n) for i, n in enumerate(got)]
+        first = False
+        one, many = STEADY[kind]
+        parts.append(f"{_and(said)} {'is ' + one if len(got) == 1 else 'are ' + many}")
+    return "; ".join(parts)
+
+
+def steady_lead(tiles: list[dict[str, Any]]) -> str:
+    """The quiet brief's lead when every headline number stayed put (rules 10)."""
+    kinds = {next((w for w in ON_PLAN if t["comparison"]["text"].startswith(w)), "") for t in tiles}
+    one, many = STEADY[kinds.pop()] if len(kinds) == 1 else ("steady", "steady")
+    if len(tiles) == 1:
+        return f"The headline number is {one}. "
+    return f"All {N.count(len(tiles))} headline numbers are {many}. "
+
+
 def line(tiles: list[dict[str, Any]], names: dict[str, str]) -> str:
+    from othor.briefs import rules
+
+    if rules.at_least(10):
+        said = _steady(tiles, names)
+        return f"{said}." if said else ""
     ok = _sentence(_on_plan(tiles, names))
     if not ok:
         return ""
@@ -241,7 +306,11 @@ def line(tiles: list[dict[str, Any]], names: dict[str, str]) -> str:
 
 
 def quiet_title(tiles: list[dict[str, Any]], names: dict[str, str]) -> str:
+    from othor.briefs import rules
+
     ok = _sentence(_on_plan(tiles, names))
+    if ok and len(ok) == len(tiles) and rules.at_least(10):
+        return f"{_steady(tiles, names)}; nothing significant came up."
     if ok and len(ok) == len(tiles):
         verb = "is" if len(ok) == 1 else "are"
         return f"{_and(ok)} {verb} on plan; nothing significant came up."
@@ -254,12 +323,12 @@ def still_open_title(rows: list[dict[str, Any]]) -> str:
     and how many are still open, the largest first. `rows`: {title, day} by money, largest
     first; `day` is how long the item has been open."""
     days = int(rows[0]["day"])
-    span = f"{fmt.num(days)} day{'s' if days != 1 else ''}"
+    span = f"{N.count(days)} day{'s' if days != 1 else ''}"
     # owner, 24 Nov 2026 (option B): the count and how long, not the largest item's whole title
     # ("…held at 4.3 days, day 45" read as one measurement); the items are listed below
     if len(rows) == 1:
         return f"Nothing new came up; 1 item from last week is still open, for {span}."
-    n = fmt.num(len(rows))
+    n = N.show(N.count(len(rows)))
     return f"Nothing new came up; {n} items from last week are still open, the largest for {span}."
 
 

@@ -1,0 +1,193 @@
+{
+  "funnel": {
+    "results": 363,
+    "by_stage": {
+      "below materiality": 15,
+      "finding": 8,
+      "goal": 1,
+      "held or repeated": 9,
+      "known pattern": 4,
+      "no signal": 318,
+      "not eligible": 1,
+      "not significant after correction": 7
+    },
+    "below_materiality_with_no_money": 14,
+    "below_materiality_no_money_by_test": {
+      "bimodal_average": 1,
+      "changepoint": 3,
+      "forecast_breach": 9,
+      "process_artefact": 1
+    },
+    "no_money_metrics": [
+      "bimodal_average:average_order_value",
+      "changepoint:active_customers",
+      "changepoint:dispatch_time",
+      "forecast_breach:dso",
+      "forecast_breach:gross_margin_per_metre",
+      "process_artefact:approval_limit"
+    ],
+    "below_floor_with_money": [
+      "changepoint:cash_balance:416873.16"
+    ],
+    "findings": [
+      "broken_relationship:freight:1799099.43",
+      "changepoint:receivables_over_60:2764377.41",
+      "concentration:order_book:9149238.61",
+      "cross_source:dispatch_invoice:19000000.00",
+      "missing_records:invoiced_value:35999999.99",
+      "missing_records:invoiced_value:3618545.32",
+      "net_hiding_gross:net_revenue:14000001.60",
+      "rising_variance:dispatch_time:9275317.23"
+    ],
+    "tests_in_correction": 360
+  },
+  "questions": [
+    {
+      "kind": "needs_confirmation",
+      "status": "open",
+      "text": "Which system is right about these 37 orders?",
+      "why": "37 orders in sales_dw have no matching invoice in erp_db after 30 days.",
+      "needs": null,
+      "cards": [],
+      "pick": null,
+      "pool": []
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Ravira Exports?",
+      "why": "No invoice in 22 days, against every 7 days before. Possible: moved to a competitor, on hold.",
+      "needs": null,
+      "cards": [],
+      "pick": null,
+      "pool": []
+    },
+    {
+      "kind": "needs",
+      "status": "open",
+      "text": "Should these two numbers move together?",
+      "why": "Sweep watches pairs that should move together; when one moves and the other doesn't, it tells you.",
+      "needs": "pair",
+      "cards": [
+        {
+          "label": "Cost of goods and net revenue",
+          "sub": "Moved the same way in 49 of the last 52 weeks",
+          "key": "pair:cogs:net_revenue"
+        },
+        {
+          "label": "Metres dispatched and net revenue",
+          "sub": "Moved the same way in 47 of the last 52 weeks",
+          "key": "pair:metres_dispatched:net_revenue"
+        },
+        {
+          "label": "Freight expense and net revenue",
+          "sub": "Moved the same way in 39 of the last 52 weeks",
+          "key": "pair:freight:net_revenue"
+        }
+      ],
+      "pick": "pair:cogs:net_revenue",
+      "pool": [
+        {
+          "a": "cogs",
+          "b": "net_revenue",
+          "agree": 49,
+          "weeks": 52,
+          "lag": 0
+        },
+        {
+          "a": "metres_dispatched",
+          "b": "net_revenue",
+          "agree": 47,
+          "weeks": 52,
+          "lag": 0
+        },
+        {
+          "a": "cogs",
+          "b": "metres_dispatched",
+          "agree": 44,
+          "weeks": 52,
+          "lag": 0
+        },
+        {
+          "a": "freight",
+          "b": "net_revenue",
+          "agree": 39,
+          "weeks": 52,
+          "lag": 0
+        },
+        {
+          "a": "cogs",
+          "b": "freight",
+          "agree": 38,
+          "weeks": 52,
+          "lag": 0
+        }
+      ]
+    }
+  ],
+  "quiet_night": {
+    "night": "2026-07-30",
+    "questions": [
+      {
+        "kind": "not_determinable",
+        "text": "What happened with Tidewell Garments?",
+        "why": "No invoice in 27 days, against every 8 days before. Possible: moved to a competitor, on hold.",
+        "replies": [
+          "Yes, expected",
+          "No, look into it"
+        ],
+        "entity": "Tidewell Garments",
+        "needs": null,
+        "cards": []
+      },
+      {
+        "kind": "not_determinable",
+        "text": "What happened with Anvika Knit Works?",
+        "why": "No invoice in 30 days, against every 10 days before. Possible: moved to a competitor, on hold.",
+        "replies": [
+          "Yes, expected",
+          "No, look into it"
+        ],
+        "entity": "Anvika Knit Works",
+        "needs": null,
+        "cards": []
+      },
+      {
+        "kind": "pattern",
+        "text": "Is the Surat shutdown 10–24 Aug the same every year?",
+        "why": "Until you confirm it, Sweep still flags these dates.",
+        "replies": [
+          "Yes, every year",
+          "No, the dates change"
+        ],
+        "entity": null,
+        "needs": null,
+        "cards": []
+      },
+      {
+        "kind": "needs",
+        "text": "Should these two numbers move together?",
+        "why": "Sweep watches pairs that should move together; when one moves and the other doesn't, it tells you.",
+        "replies": [
+          "We don't have this"
+        ],
+        "entity": null,
+        "needs": "pair",
+        "cards": [
+          {
+            "label": "Cost of goods and net revenue",
+            "sub": "Moved the same way in 50 of the last 52 weeks"
+          },
+          {
+            "label": "Metres dispatched and net revenue",
+            "sub": "Moved the same way in 50 of the last 52 weeks"
+          },
+          {
+            "label": "Cost of goods and freight expense",
+            "sub": "Moved the same way in 43 of the last 52 weeks"
+          }
+        ]
+      }
+    ]
+  }
+}

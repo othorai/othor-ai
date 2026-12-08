@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.orm import Session, sessionmaker
 
-from othor.ai.guards import check_input
+from othor.ai.guards import check_input, without_tokens
 from othor.ai.kinds import kind_of
 from othor.ai.models import ModelCall
 from othor.ai.usage import over_cap
@@ -435,6 +435,7 @@ class ModelGateway:
         is the company's own for the prompt's kind of work, if it chose one (0.37); `kind`
         overrides the prompt's kind ("Check this model"), `fresh` skips the cache."""
         system, schema = load_prompt(prompt_id, version)
+        inputs = without_tokens(inputs)  # 0.48 F3: stored words' figure tokens are code's
         try:
             check_input(inputs, personal_names)
         except ValueError:
@@ -517,6 +518,8 @@ class ModelGateway:
                     latency_ms=int((time.perf_counter() - t0) * 1000),
                     guard_result=guard,
                     own_key=own,
+                    # the gateway's clock, so the monthly allowance and the log agree
+                    created_at=self._now(),
                 )
             )
             s.commit()

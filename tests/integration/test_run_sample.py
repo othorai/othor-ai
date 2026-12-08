@@ -201,7 +201,9 @@ def test_same_inputs_same_bytes_replay_and_ledger(first):
         sa_["results_hash"] == sb_["results_hash"]
         and sa_["counts"]["findings"] == sb_["counts"]["findings"]
     )
-    assert sa_["counts"]["new"] == sa_["counts"]["findings"] and sb_["counts"]["new"] == 0
+    # #153: a night compares with the latest run dated before it, so three runs of one date
+    # all compare with nothing: every finding is New on each
+    assert sa_["counts"]["new"] == sa_["counts"]["findings"] == sb_["counts"]["new"]
     with ctx.sf() as s, tenant_scope(cid):
         runs = {r.id: r for r in s.scalars(sa.select(Run)).all()}
         assert runs[r2].input_hash == runs[r3].input_hash

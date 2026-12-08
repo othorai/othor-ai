@@ -9,7 +9,26 @@ from dataclasses import dataclass, field
 
 from othor.setup.parse import Ref
 
-KINDS = {"mysql": "MySQL", "postgres": "PostgreSQL", "gsheets": "Google Sheets"}
+KINDS = {
+    "mysql": "MySQL",
+    "postgres": "PostgreSQL",
+    "gsheets": "Google Sheets",
+    "sqlserver": "SQL Server",
+    "oracle": "Oracle",
+    "snowflake": "Snowflake",
+    "bigquery": "BigQuery",
+    "redshift": "Redshift",
+    "clickhouse": "ClickHouse",
+}
+# C1 (1 Dec 2026): a database named by its product, before the guesses from words like "dw"
+_NAMED = (
+    (r"sql ?server|mssql|azure sql", "sqlserver"),
+    (r"\boracle\b", "oracle"),
+    (r"snowflake", "snowflake"),
+    (r"big ?query", "bigquery"),
+    (r"redshift", "redshift"),
+    (r"click ?house", "clickhouse"),
+)
 
 
 @dataclass
@@ -44,6 +63,9 @@ class Suggestion:
 
 def _kind(text: str) -> str | None:
     t = text.lower()
+    for pattern, kind in _NAMED:
+        if re.search(pattern, t):
+            return kind
     if re.search(r"postgres|warehouse|_dw\b|\bdw\b", t):
         return "postgres"
     if re.search(r"mysql|_db\b|\berp\b|accounts", t):
@@ -99,6 +121,12 @@ _KIND_WORDS = {
     "postgres": {"postgresql", "postgres", "pg"},
     "mysql": {"mysql"},
     "gsheets": {"google", "sheets", "sheet", "gsheets"},
+    "sqlserver": {"sql", "server", "sqlserver", "mssql", "azure"},
+    "oracle": {"oracle"},
+    "snowflake": {"snowflake"},
+    "bigquery": {"bigquery", "big", "query"},
+    "redshift": {"redshift", "amazon", "aws"},
+    "clickhouse": {"clickhouse", "click", "house"},
 }
 
 

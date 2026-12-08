@@ -77,6 +77,7 @@ ICONS = {
     "eye-off": "eye-off",
     "flag": "flag",  # the Action plan in the side menu (owner, 22 Nov 2026)
     "clock": "clock",
+    "audit": "clock",  # the Audit log's menu icon (0.35.0; kept when the sprite is rebuilt)
     "chat": "message-square",
     "satellite": "satellite-dish",  # External Signals: its menu item and Home cards (owner, 25 Nov 2026)
     "signal-fuel": "droplet",  # External Signals 2.1: a Home card's picture by category
@@ -85,6 +86,16 @@ ICONS = {
     "signal-metal": "pickaxe",  # External Signals 2.1: a Home card's picture by category
     "signal-crop": "wheat",  # External Signals 2.1: a Home card's picture by category
     "signal-rate": "percent",  # External Signals 2.1: a Home card's picture by category
+    # External Signals 2.0 step 2 (owner, 26 Nov 2026): the new kinds of catalogue line
+    "signal-market": "shopping-cart",  # a market's demand: retail sales, business cycle
+    "signal-industry": "factory",  # production and output
+    "signal-trade": "ship",  # a country's imports and exports
+    "signal-price": "tag",  # producer and consumer prices
+    "signal-calendar": "calendar-days",  # festival months and working days
+    "signal-bank": "landmark",  # central-bank and market rates, bond yields
+    "signal-shares": "chart-candlestick",  # share prices
+    "signal-power": "zap",  # electricity demand and generation
+    "signal-heat": "thermometer",  # temperature
     "send": "send",
     "link": "link",
     "undo": "undo-2",
@@ -120,7 +131,9 @@ def main() -> None:
 
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "--only", choices=["htmx", "alpine", "fonts", "site-fonts", "icons"], action="append"
+        "--only",
+        choices=["htmx", "alpine", "fonts", "site-fonts", "icons", "relink-fonts"],
+        action="append",
     )
     parts = set(ap.parse_args().only or ["htmx", "alpine", "fonts", "icons"])
     path = STATIC / "MANIFEST.json"
@@ -143,7 +156,42 @@ def main() -> None:
     if "icons" in parts:
         icons(save)
     path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    if parts & {"fonts", "site-fonts", "relink-fonts"}:
+        relink_fonts()
     print(f"{len(manifest)} files")
+
+
+def relink_fonts() -> None:
+    """Site speed (8 Dec 2026): Google serves one variable file for every weight of a family and
+    range, so the same bytes were saved (and downloaded) up to four times under four names. Each
+    font stylesheet now points every rule at the first file with those bytes, with `?v=<sha8>` so
+    it is cached for a year (web/app.py HashedStatic). The copies no longer linked stay (the demo
+    deck links some by path). Offline: reads only the files already here."""
+    site_static = STATIC.parents[2] / "othor_site" / "static"
+    folders = {
+        "/static/fonts/site/": site_static / "fonts" / "site",
+        "/static/fonts/": STATIC / "fonts",
+    }
+    # one choice of file per content across both stylesheets: the app's first, then the site's
+    first: dict[str, str] = {}
+    sheets = ((STATIC, "css/fonts.css"), (site_static, "site/fonts-site.css"))
+    for root, rel in sheets:
+        css = (root / rel).read_text()
+
+        def to(m: re.Match[str]) -> str:
+            url = m.group(1).split("?", 1)[0]
+            prefix = next(p for p in folders if url.startswith(p))
+            data = (folders[prefix] / url[len(prefix) :]).read_bytes()
+            sha = hashlib.sha256(data).hexdigest()
+            chosen = first.setdefault(sha, url)
+            return f"url({chosen}?v={sha[:8]})"
+
+        css = re.sub(r"url\((/static/fonts/[^)]+)\)", to, css)
+        (root / rel).write_text(css)
+        manifest_path = root / "MANIFEST.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest[rel]["sha256"] = hashlib.sha256(css.encode()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
 
 
 def _site_fonts() -> None:

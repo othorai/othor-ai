@@ -10,6 +10,7 @@ engine from computed results; nothing here is shown outside /_components and cha
 
 from __future__ import annotations
 
+from othor.briefs import values
 from othor.charts.spec import (
     Annotation,
     Axis,
@@ -22,6 +23,7 @@ from othor.charts.spec import (
     Unit,
     YAxis,
 )
+from othor.core.numbers import N
 
 CR = Unit(type="currency", code="INR", scale="cr", decimals=2)
 PCT = Unit(type="percent", decimals=0)
@@ -60,7 +62,7 @@ def demo_specs() -> dict[str, ChartSpec]:
                 tuple(zip(tile_dates, [4.6, 4.7, 4.75, 4.65, 4.85, 4.9], strict=True)),
                 tuple(zip(tile_dates, [5.0, 5.1, 5.15, 5.05, 5.25, 5.3], strict=True)),
             ),
-            alt_text="Net revenue, monthly, May–Oct 2026: ₹4.62 Cr in October, below the band.",
+            alt_text="Net revenue, monthly, May–Oct 2026: ₹4.62 Cr in October, below its likely range.",
         ),
         "sparkline_neutral": ChartSpec(
             id="demo:tile:cash",
@@ -234,15 +236,15 @@ def demo_specs() -> dict[str, ChartSpec]:
                     "region",
                     from_="2026-09-08",
                     to="2026-10-31",
-                    label="from 8 Sep · r 0.88 → 0.31",
+                    label="from 8 Sep · moved together less",
                 ),
             ),
-            alt_text="Freight per metre rose 19% from 8 Sep 2026 while metres dispatched stayed level; correlation fell from 0.88 to 0.31.",
+            alt_text="Freight per metre rose 19% from 8 Sep 2026 while metres dispatched stayed level; the two moved together less: from closely to hardly at all.",
         ),
         "line_forecast": ChartSpec(
             id="demo:p1:forecast",
             kind="line",
-            title="Net revenue against the forecast band · weekly",
+            title="Net revenue against its likely range · weekly",
             unit=CR,
             period=Period("week", "2026-08-08", "2026-10-31"),
             series=(
@@ -269,11 +271,165 @@ def demo_specs() -> dict[str, ChartSpec]:
                 ),
             ),
             annotations=(Annotation("point", at="2026-10-24", value=0.96, role="negative"),),
-            alt_text="Weekly net revenue Jun–Oct 2026 against the 80% forecast band: the last week is below the band.",
+            alt_text="Weekly net revenue Jun–Oct 2026 against its likely range: the last week is below it.",
         ),
         **_dashboard_demos(),
+        **_sweep_041_demos(),
     }
     return specs
+
+
+def _sweep_041_demos() -> dict[str, ChartSpec]:
+    """0.41 (docs/plans/sweep-charts.md): the pieces the checks without a chart use: upright
+    columns (lead bars with a ring, a pile-up under a limit, the weeks to watch), two lines on
+    their own scales with one moved on by its lead, and a move the good way in green."""
+    lead = [0.21, 0.34, 0.52, 0.78, 0.41, 0.18, 0.05, -0.08, -0.12, 0.02, 0.09, 0.11]
+    revenue = [1.10, 1.14, 1.08, 1.21, 1.05, 1.09, 1.12, 1.15, 1.18, 1.10, 1.21, 1.26]
+    euro = [89.1, 89.6, 89.3, 90.4, 90.1, 90.6, 91.2, 90.8, 91.6, 92.0, 91.7, 92.9]
+    moves = [0.4, -0.3, 1.1, -0.6, 0.2, 0.7, -0.4, 0.9, -0.2, 0.3, -0.5, 2.6]
+    bands = [30, 28, 25, 22, 18, 14, 12, 21, 1, 3, 2, 2, 1, 0]
+    return {
+        "columns_lead": ChartSpec(
+            id="demo:columns:lead",
+            kind="columns",
+            title="How closely net revenue follows the euro, by weeks apart",
+            unit=Unit("ratio", decimals=2),
+            x=Axis("category", label="weeks the euro comes first"),
+            y=YAxis(zero_line=True),
+            categories=tuple(
+                Category(
+                    str(i + 1),
+                    v,
+                    "positive" if i == 3 else "muted",
+                    label="strongest" if i == 3 else None,
+                )
+                for i, v in enumerate(lead)
+            ),
+            annotations=(Annotation("point", at="4", role="neutral"),),
+            alt_text="Net revenue follows the euro most closely 4 weeks later; the later check "
+            "agrees.",
+        ),
+        "columns_limit": ChartSpec(
+            id="demo:columns:limit",
+            kind="columns",
+            title="Discount approvals · how many in each ₹50,000 band",
+            unit=Unit("count"),
+            x=Axis("category", label="amount, each bar a ₹50,000 band"),
+            categories=tuple(
+                Category(
+                    N.show(N.money((2 + i) * 50_000), scale="auto"),
+                    float(n),
+                    "negative" if i == 7 else "neutral" if i == 8 else "muted",
+                    label=str(n) if i in (7, 8) else None,
+                )
+                for i, n in enumerate(bands)
+            ),
+            annotations=(
+                Annotation(
+                    "vline", at="₹5 L", value=0.0, label="₹5 L approval limit", role="negative"
+                ),
+            ),
+            alt_text="21 approvals in the ₹50,000 under the ₹5 L limit, 1 in the ₹50,000 over it.",
+        ),
+        "columns_watch": ChartSpec(
+            id="demo:columns:watch",
+            kind="columns",
+            title="The euro's weekly moves, and the week to watch",
+            unit=Unit("percent", decimals=1),
+            x=Axis("category", label="the euro, week by week · then the weeks ahead"),
+            y=YAxis(zero_line=True),
+            categories=(
+                *(
+                    Category(
+                        f"w{i + 1}",
+                        v / 100,
+                        "positive" if i == 11 else "muted",
+                        label="+2.6%" if i == 11 else None,
+                    )
+                    for i, v in enumerate(moves)
+                ),
+                *(Category(f"a{i + 1}", 0.0, "muted") for i in range(3)),
+            ),
+            annotations=(
+                Annotation("region", from_="a1", to="a3"),
+                Annotation(
+                    "vline",
+                    at="a3",
+                    value=0.5,
+                    label="watch net revenue · week of 16 Nov",
+                    role="neutral",
+                ),
+            ),
+            alt_text="The euro rose 2.6% in its latest week; watch net revenue in the week of "
+            "16 Nov.",
+        ),
+        "line_two_scales": ChartSpec(
+            id="demo:line:two-scales",
+            kind="line",
+            title="Net revenue, and the euro 3 weeks earlier · weekly",
+            unit=CR,
+            period=Period("week", "2026-08-08", "2026-10-24"),
+            series=(
+                Series(
+                    "c",
+                    "net revenue",
+                    "neutral",
+                    _weeks("2026-08-08", revenue),
+                    scale="own",
+                    unit=CR,
+                ),
+                Series(
+                    "o",
+                    "euro, moved on 3 weeks",
+                    "positive",
+                    _weeks("2026-07-18", euro),
+                    scale="own",
+                    unit=Unit("ratio", decimals=2),
+                    shift=3,
+                ),
+            ),
+            alt_text="Net revenue by week, and the euro drawn 3 weeks later than it happened; "
+            "each line on its own scale.",
+        ),
+        "line_breach_good": ChartSpec(
+            id="demo:line:breach-good",
+            kind="line",
+            title="Net revenue · weekly, with the range expected before each week",
+            unit=CR,
+            period=Period("week", "2026-08-08", "2026-10-24"),
+            series=(
+                Series("a", "net revenue", "neutral", _weeks("2026-08-08", [*revenue[:11], 1.42])),
+            ),
+            band=Band(
+                "a",
+                0.8,
+                _weeks("2026-08-08", [1.02 + 0.006 * i for i in range(12)]),
+                _weeks("2026-08-08", [1.22 + 0.009 * i for i in range(12)]),
+                role="muted",
+                label=None,  # the marked week is the last: the band is unnamed (0.41)
+            ),
+            annotations=(
+                Annotation("point", at="2026-10-24", value=1.42, role="good"),
+                Annotation(
+                    "vline", at="2026-10-24", label="24 Oct · ₹1.42 Cr", role="good", style="dashed"
+                ),
+            ),
+            alt_text="Net revenue in the week of 24 Oct came in at ₹1.42 Cr, above its expected "
+            "range, the way it should go.",
+        ),
+        "sparkline_outside": ChartSpec(
+            id="demo:sparkline:outside",
+            kind="sparkline",
+            title="Net revenue, with the euro moved on 3 weeks",
+            unit=CR,
+            period=Period("week", "2026-08-08", "2026-10-24"),
+            series=(
+                Series("c", "net revenue", "neutral", _weeks("2026-08-08", revenue)),
+                Series("o", "euro", "muted", _weeks("2026-07-18", euro), scale="own", shift=3),
+            ),
+            alt_text="Net revenue, the last 12 weeks, with the euro 3 weeks earlier behind it.",
+        ),
+    }
 
 
 MONTH_ENDS = (
@@ -516,7 +672,6 @@ VALUES = [48e10, 1.2345e11, 9.9e9, 4.62e7, -1.4e7, 2.16e6, 4999, 41.6, 0.4, 0.04
 
 
 def stress_ctx() -> dict[str, object]:
-    from othor.core import fmt
 
     tiles = []
     for i in range(24):
@@ -524,9 +679,14 @@ def stress_ctx() -> dict[str, object]:
         tiles.append(
             {
                 "label": f"Net revenue after credit notes and rebates · {LONG[: 20 + i]}",
-                "value": fmt.inr(v),
+                "value": N.show(N.money(v), scale="auto"),
                 "role": "negative" if v < 0 else "positive",
-                "comparison": {"kind": "band", "text": f"{fmt.inr(v, sign=True)} vs band"},
+                # in the usual-range words every brief tile says (#295), never "vs band"
+                "comparison": {
+                    "kind": "band",
+                    "text": f"{N.show(N.money(abs(v)), scale='auto')} "
+                    + values.word("usual.below" if v < 0 else "usual.above"),
+                },
                 "stale": "as of Fri" if i % 7 == 0 else None,
                 "spark": None,
             }
@@ -534,7 +694,12 @@ def stress_ctx() -> dict[str, object]:
     rows = {
         "headers": ["Customer", "Plant", "Last invoice", "Last 12 months"],
         "rows": [
-            [LONG + f" #{i}", "Coimbatore", "Fri 9 Oct", fmt.inr(VALUES[i % len(VALUES)])]
+            [
+                LONG + f" #{i}",
+                "Coimbatore",
+                "Fri 9 Oct",
+                N.show(N.money(VALUES[i % len(VALUES)]), scale="auto"),
+            ]
             for i in range(12)
         ],
         "note": "Ranked by the last 12 months.",
@@ -549,7 +714,7 @@ def stress_ctx() -> dict[str, object]:
             "default": i == 0,
             "ready": i % 2 == 0,
             "time": "06:00",
-            "title": f"{LONG} fell {fmt.inr(-1.4e7)} while {LONG} grew {fmt.inr(48e10)}",
+            "title": f"{LONG} fell {N.show(N.money(-1.4e7), scale='auto')} while {LONG} grew {N.show(N.money(48e10), scale='auto')}",
             "scope": "All plants · " + LONG,
             "recipients": 4012,
             "ask": "Priya Menon, Head of Sales and Exports (South and West regions)",

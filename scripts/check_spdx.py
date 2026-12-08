@@ -5,7 +5,8 @@
     python scripts/check_spdx.py --fix    # add the missing lines
 
 The open core (`othor/`, `tests/`, `scripts/`, the self-host files) is Apache-2.0; `othor_ee/`
-is LicenseRef-Othor-Enterprise. Vendored files keep their own licence and are listed in
+is LicenseRef-Othor-Enterprise, and each of its source files also carries the Enterprise notice
+(`NOTICE` below: copyright, proprietary, licensed only by agreement; owner, 7 Dec 2026). Vendored files keep their own licence and are listed in
 docs/licences/assets.yml; data, images, fonts, goldens and Markdown carry no header.
 """
 
@@ -25,6 +26,18 @@ SCOPE = ("othor/", "othor_ee/", "tests/", "scripts/", "deploy/selfhost/")
 TOP = ("Dockerfile", "Makefile", "compose.selfhost.yml", "docker-compose.yml")
 VENDORED = ("htmx.min.js", "alpine-csp.min.js")
 SKIP_PARTS = ("/golden/", "/__pycache__/")
+
+# the Enterprise notice under the SPDX line of every othor_ee/ source file (owner, 7 Dec 2026: the
+# Enterprise source stays under Othor AI's own licence; customers may receive it for a price, for
+# use limited to their licence). The full terms are in othor_ee/LICENSE.
+NOTICE_MARK = "Licensed only under the Othor AI Enterprise"
+NOTICE = (
+    "Copyright (c) 2026 Othor AI Private Limited. All rights reserved.",
+    "Proprietary and confidential, not open source. Licensed only under the Othor AI Enterprise",
+    "Licence (othor_ee/LICENSE) and a written licence agreement with Othor AI Private Limited;",
+    "use is limited to that agreement's scope and term. No copying, distribution, sublicensing,",
+    "or removal or circumvention of licence checks or notices, except as that agreement allows.",
+)
 
 
 def licence_of(path: str) -> str:
@@ -48,6 +61,31 @@ def comment(path: str, licence: str) -> str | None:
     if name.endswith((".css", ".js")):
         return f"/* {TAG} {licence} */"
     return None
+
+
+def notice(line: str) -> str:
+    """The Enterprise notice in the same comment style as the SPDX line it follows."""
+    if line.startswith("# "):
+        return "\n".join(f"# {n}" for n in NOTICE)
+    if line.startswith("{#-"):
+        return "{#- " + "\n    ".join(NOTICE) + " -#}"
+    if line.startswith("<!--"):
+        return "<!-- " + "\n     ".join(NOTICE) + " -->"
+    return "/* " + "\n   ".join(NOTICE) + " */"
+
+
+def has_notice(text: str) -> bool:
+    return NOTICE_MARK in "\n".join(text.splitlines()[:10])
+
+
+def add_notice(text: str, line: str) -> str:
+    """The notice straight after the file's SPDX line."""
+    lines = text.split("\n")
+    for i, ln in enumerate(lines[:3]):
+        if TAG in ln:
+            lines.insert(i + 1, notice(line))
+            return "\n".join(lines)
+    return text
 
 
 def files() -> list[str]:
@@ -83,18 +121,26 @@ def main(argv: list[str]) -> int:
         if line is None or not (ROOT / path).is_file():
             continue
         text = (ROOT / path).read_text(encoding="utf-8")
-        if has_tag(text):
+        ee = path.startswith("othor_ee/")
+        if has_tag(text) and (not ee or has_notice(text)):
             continue
         if fix:
-            (ROOT / path).write_text(add(text, line), encoding="utf-8")
+            if not has_tag(text):
+                text = add(text, line)
+            if ee and not has_notice(text):
+                text = add_notice(text, line)
+            (ROOT / path).write_text(text, encoding="utf-8")
         missing.append(path)
     if missing and not fix:
-        print(f"{len(missing)} files without an SPDX line (run with --fix):", file=sys.stderr)
+        print(
+            f"{len(missing)} files without an SPDX line or Enterprise notice (run with --fix):",
+            file=sys.stderr,
+        )
         for p in missing[:30]:
             print(f"  {p}", file=sys.stderr)
         return 1
     if fix:
-        print(f"added an SPDX line to {len(missing)} files")
+        print(f"added an SPDX line or Enterprise notice to {len(missing)} files")
     return 0
 
 

@@ -94,16 +94,15 @@ def test_only_the_super_admin_and_admins_may_rename(env: Env) -> None:
     signup(env)
     sf = env.app.state.services.sf  # type: ignore[attr-defined]
     with sf() as s, system_scope("test"):
-        s.execute(sa.update(Membership).values(role="viewer"))
+        s.execute(sa.update(Membership).values(role="member"))
         s.commit()
     host = env.host("indigothread")
+    # Members 2.0: a member's Settings is outside their part (calm state), no Rename anywhere
     page = env.client.get(f"{host}/settings").text
-    assert 'id="name-row"' in page and "Indigo Thread Co." in page
-    assert 'hx-get="/settings/name?edit=1"' not in page  # no Rename button for them
-    assert env.client.get(f"{host}/settings/name?edit=1", headers=HX).status_code == 403
+    assert 'hx-get="/settings/name?edit=1"' not in page
+    assert env.client.get(f"{host}/settings/name?edit=1", headers=HX).status_code in (403, 404)
     r = _post(env, "Someone Else Ltd")
-    assert r.status_code == 403  # type: ignore[attr-defined]
-    assert "Only the super admin or an admin can rename the company." in r.text  # type: ignore[attr-defined]
+    assert r.status_code in (403, 404)  # type: ignore[attr-defined]
     assert _company(env).name == "Indigo Thread Co."
 
 

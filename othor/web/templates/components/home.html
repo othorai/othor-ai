@@ -1,11 +1,13 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {# Home (3a, 3aa, 3b; M10a): a brief card, a question row, a recent row, the chat's progress. #}
 {# `quiet`: the line under the faint Othor AI mark when there's nothing to chart (#21) #}
-{% macro home_card(name, title, meta, href, flag=False, action="Open brief →", chart_spec=None, visual=False, count=0, quiet="") -%}
+{# `chart_svg` (Home review #10, 7 Dec 2026): the card's chart already drawn, kept with the run's
+   results (home_view.card_chart), so a visit doesn't draw it again; else `chart_spec` is drawn #}
+{% macro home_card(name, title, meta, href, flag=False, action="Open brief →", chart_spec=None, visual=False, count=0, quiet="", chart_svg=None) -%}
 {% from "components/icons.html" import logo %}
 {% if visual %}<div class="card-stack{{ ' s2' if count > 2 else (' s1' if count == 2 else '') }}">{% endif %}
 <a class="brief-card{{ ' has-visual' if visual else '' }}" href="{{ href }}">
-  {% if visual %}<div class="visual">{% if chart_spec %}{{ chart(chart_spec, 240, 152) }}{% elif quiet %}<span class="quiet"><span class="mark" aria-hidden="true">{{ logo() }}</span><span>{{ quiet }}</span></span>{% endif %}{% if count > 1 %}<span class="stack-count">1 of {{ fmt.num(count) }}</span>{% endif %}</div>
+  {% if visual %}<div class="visual">{% if chart_svg %}{{ chart_svg }}{% elif chart_spec %}{{ chart(chart_spec, 240, 152) }}{% elif quiet %}<span class="quiet"><span class="mark" aria-hidden="true">{{ logo() }}</span><span>{{ quiet }}</span></span>{% endif %}{% if count > 1 %}<span class="stack-count">1 of {{ (N.count(count) | show) }}</span>{% endif %}</div>
   <div class="body">
   <div class="head"><span class="brief-tag">{{ name }}</span><span class="status"><span class="dot {{ 'warn' if flag else 'ok' }}"></span></span></div>
   {% else %}
@@ -32,7 +34,7 @@
 {# "Question 2 of 4 · 1 answered" and one segment per question: answered filled, current outlined.
    Setup's Decisions panel says "Decision 2 of 6 · 1 decided" (#32). #}
 {% macro qp_steps(at, total, answered, segs, noun="Question", done="answered") -%}
-<div class="nb-steps"><p><b>{{ noun }} {{ fmt.num(at) }} of {{ fmt.num(total) }}</b> · {{ fmt.num(answered) }} {{ done }}</p><ol class="segs qp-segs" aria-label="{{ noun }} {{ at }} of {{ total }}">{% for c in segs %}<li class="seg{{ ' ' ~ c if c else '' }}"{% if 'now' in c %} aria-current="step"{% endif %}></li>{% endfor %}</ol></div>
+<div class="nb-steps"><p><b>{{ noun }} {{ (N.count(at) | show) }} of {{ (N.count(total) | show) }}</b> · {{ (N.count(answered) | show) }} {{ done }}</p><ol class="segs qp-segs" aria-label="{{ noun }} {{ at }} of {{ total }}">{% for c in segs %}<li class="seg{{ ' ' ~ c if c else '' }}"{% if 'now' in c %} aria-current="step"{% endif %}></li>{% endfor %}</ol></div>
 {%- endmacro %}
 
 {# The why line; its count of Sweep tests links to Sweep's Coverage #}
@@ -81,9 +83,9 @@
     <div class="checks-line"><p><b>{{ c.lead }}</b> <span>{{ c.tail }}</span></p>
       <span class="pop checks-pop" x-data="popover"><button class="checks-i" type="button" aria-label="What {{ c.pct }}% Intelligence means" aria-controls="checks-info" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2"/><path d="M10 9v5M10 6.2v.1"/></svg></button>
         <div class="checks-info" role="tooltip" id="checks-info">
-          <div class="checks-info-head"><b>Your {{ fmt.num(c.total) }} checks</b><button type="button" class="link" data-pop-close>Close</button></div>
+          <div class="checks-info-head"><b>Your {{ (N.count(c.total) | show) }} checks</b><button type="button" class="link" data-pop-close>Close</button></div>
           <p class="checks-info-lede">{{ c.explain }}</p>
-          {% for g in c.groups %}<div class="checks-group"><i class="dot {{ g.key }}"></i><div><p class="checks-group-head"><b>{{ g.label }}</b><b>{{ fmt.num(g.n) }}</b></p><p>{{ g.text }}</p>{% if g.checks %}<p class="checks-names">{% for name, need in g.checks %}<span>{{ name }}{% if need %}: {{ need[0] | lower }}{{ need[1:] }}{% endif %}</span>{% endfor %}</p>{% endif %}</div></div>{% endfor %}
+          {% for g in c.groups %}<div class="checks-group"><i class="dot {{ g.key }}"></i><div><p class="checks-group-head"><b>{{ g.label }}</b><b>{{ (N.count(g.n) | show) }}</b></p><p>{{ g.text }}</p>{% if g.checks %}<p class="checks-names">{% for name, need in g.checks %}<span>{{ name }}{% if need %}: {{ need[0] | lower }}{{ need[1:] }}{% endif %}</span>{% endfor %}</p>{% endif %}</div></div>{% endfor %}
           <p class="checks-info-foot">Each check is a test Sweep runs on your numbers every night. Numbers are computed, never written by a model.</p>
         </div>
       </span>
@@ -95,21 +97,24 @@
 {%- endmacro %}
 
 {# a Home section's label: "Briefs · 3", "Sweep" (design B2) #}
-{% macro section_label(text) -%}
-<h2 class="home-label">{{ text }}</h2>
+{% macro section_label(text, count=None) -%}
+<h2 class="home-label">{{ text }}{% if count is not none %} <span class="hint count">· {{ count }}</span>{% endif %}</h2>
 {%- endmacro %}
 
 {# Suggested by Othor AI (owner, 20 Nov 2026): the cards plug-ins offer (sg = slot_cards(…)),
    in the brief-card grid, with a link per source that has more; what an action just did shows
    as the calm toast with its Undo. The cards are rows: a dismissed one fades out in place. #}
 {% macro suggested_section(sg, csrf) -%}
-{% from "components/blocks.html" import toast %}
+{% from "components/blocks.html" import toast, section_title %}
 {% from "components/buttons.html" import button, link %}
 {% from "components/forms.html" import action_form %}
 {% if sg.cards %}<section class="flex flex-col gap-16" aria-label="Suggested by Othor AI" id="suggested">
-  <div class="flex flex-wrap items-baseline justify-between gap-12"><h2 class="caps-title">Suggested by Othor AI · {{ fmt.num(sg.count) }}</h2><span class="hint">From last night’s results</span></div>
+  <div class="flex flex-wrap items-baseline justify-between gap-12">{{ section_title("Suggested by Othor AI", sg.count, tag="h2") }}<span class="hint">From last night’s results</span></div>
   <div class="brief-cards" data-rows>{% for c in sg.cards %}{{ c }}{% endfor %}</div>
-  {% if sg.more %}<div class="flex flex-wrap items-center gap-16">{% for m in sg.more %}{{ link(m.label if loop.first else (m.short or m.label), m.href) }}{% endfor %}</div>{% endif %}
+  {# Home review #11 (owner, 7 Dec 2026): "See all 5" opens the rest here, in place (no page lists
+     every suggestion); a plug-in's own link only for what is beyond even that #}
+  {% if sg.rest %}<details class="sg-all"><summary class="link">See all {{ (N.count(sg.cards | length + sg.rest | length) | show) }} →</summary><div class="brief-cards" data-rows>{% for c in sg.rest %}{{ c }}{% endfor %}</div></details>{% endif %}
+  {% if sg.more and (sg.cards | length + sg.rest | length) < sg.count %}<div class="flex flex-wrap items-center gap-16">{% for m in sg.more %}{{ link(m.label if loop.first else (m.short or m.label), m.href) }}{% endfor %}</div>{% endif %}
 </section>{% endif %}
 {% if sg.toasts %}<div class="toast-dock">{% for t in sg.toasts %}{% call toast(t.text) %}{% if t.action %}{% call action_form(t.action, csrf) %}{{ button(t.label or "Undo", kind="quiet", type="submit") }}{% endcall %}{% endif %}{% endcall %}{% endfor %}</div>{% endif %}
 {%- endmacro %}
@@ -120,14 +125,14 @@
 {% macro sources_table(rows) -%}
 {% from "components/sources.html" import kind_tile %}
 {% from "components/forms.html" import chip %}
-{% from "components/buttons.html" import link %}
+{% from "components/buttons.html" import link, section_link %}
 <section class="home-sources" aria-label="Data sources">
   {% set late = rows | selectattr("dot", "equalto", "warn") | list | length %}
-  <div class="home-sources-head">{{ section_label("Data sources · " ~ fmt.num(rows | length)) }}<div class="flex items-center gap-12">{% if late %}<span class="hint">{{ fmt.num(late) }} not updated</span>{% endif %}{{ link("Data sources →", "/sources") }}</div></div>
+  <div class="home-sources-head">{{ section_label("Data sources", (N.count(rows | length) | show)) }}<div class="flex items-center gap-12">{% if late %}<span class="hint">{{ (N.count(late) | show) }} not updated</span>{% endif %}{{ section_link("Data sources", "/sources") }}</div></div>
   <div class="table-wrap"><table class="table flush stack">
     <thead><tr><th>Source</th><th>Status</th><th>Newest data</th><th>Last read</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
-      <td><div class="home-src">{{ kind_tile({"postgres": "PG", "mysql": "MY", "gsheets": "GS"}[r.kind]) }}<a class="row-link" href="/sources?panel=manage&amp;s={{ r.id }}">{{ r.title }}</a></div></td>
+      <td><div class="home-src">{{ kind_tile(kind_tiles[r.kind]) }}<a class="row-link" href="/sources?panel=manage&amp;s={{ r.id }}">{{ r.title }}</a></div></td>
       <td>{{ chip(r.status, dot=r.dot) }}</td>
       <td>{{ r.newest }}{% if r.newest_why %}<p class="hint">{{ r.newest_why }}</p>{% endif %}</td>
       <td>{{ r.last_read }}</td>
@@ -141,7 +146,7 @@
    the stage, the name, the top finding as its one line #}
 {% macro sweep_card(b) -%}
 <a class="brief-card has-visual morning-card" href="/sweep">
-  <div class="visual"><span class="morning-big">{{ fmt.num(b.found) }}<small>found{% if b.new %} · {{ fmt.num(b.new) }} new{% endif %}</small></span></div>
+  <div class="visual"><span class="morning-big">{{ (N.count(b.found) | show) }}<small>found{% if b.new %} · {{ (N.count(b.new) | show) }} new{% endif %}</small></span></div>
   <div class="body"><div class="head"><span class="brief-tag">Sweep</span></div>
   {% if b.rows %}<p class="headline">{{ b.rows[0].title }}</p>{% if b.rows[0].money %}<p class="meta"><span>{{ b.rows[0].money }}</span></p>{% endif %}{% endif %}
   <p class="meta"><span class="link">Open Sweep →</span></p></div>
@@ -149,29 +154,29 @@
 {%- endmacro %}
 
 {% macro brief_more(m) -%}
-<a class="brief-card brief-more" href="{{ m.href }}"><b>+ {{ fmt.num(m.n) }} more briefs</b>
-  <span>{% if m.need %}{{ fmt.num(m.need) }} need{{ 's' if m.need == 1 else '' }} you{% else %}All quiet{% endif %}</span><span class="link">All briefs →</span></a>
+<a class="brief-card brief-more" href="{{ m.href }}"><b>+ {{ (N.count(m.n) | show) }} more briefs</b>
+  <span>{% if m.need %}{{ (N.count(m.need) | show) }} need{{ 's' if m.need == 1 else '' }} you{% else %}All quiet{% endif %}</span><span class="link">All briefs →</span></a>
 {%- endmacro %}
 
 {# Home's Sweep box (design B2): how much was found, the top three by money, and the rest #}
 {# #85 (owner, 18 Nov 2026): Sweep as a table, the structure of the Data sources table below it:
    Finding · Status · Used in · Impact, each row opening its finding #}
 {% macro sweep_box(b) -%}
-{% from "components/buttons.html" import link %}
-{% from "components/sweep.html" import tags %}
+{% from "components/buttons.html" import link, section_link, info_list %}
+{% from "components/sweep.html" import tags, TAG_TERMS %}
+{# Home review #2 (owner, 7 Dec 2026): one link, with what Sweep holds beyond the table ("Open
+   Sweep · 4 more"); #15: with nothing found, the heading row is the one line #}
 <section class="home-sources" aria-label="Sweep">
-  <div class="home-sources-head">{{ section_label("Sweep · " ~ (fmt.num(b.found) ~ " found" if b.found else "nothing found")) }}<div class="flex items-center gap-12">{% if b.new %}<span class="hint">{{ fmt.num(b.new) }} new</span>{% endif %}{{ link("Open Sweep →", "/sweep") }}</div></div>
+  <div class="home-sources-head">{{ section_label("Sweep", (N.count(b.found) | show) ~ " found" if b.found else "nothing found") }}<div class="flex items-center gap-12">{% if b.new %}<span class="hint">{{ (N.count(b.new) | show) }} new</span>{% endif %}{{ section_link("Open Sweep" ~ (" · " ~ (N.count(b.more) | show) ~ " more" if b.more else ""), "/sweep") }}</div></div>
   {% if b.rows %}<div class="table-wrap"><table class="table flush stack">
-    <thead><tr><th>Finding</th><th>Status</th><th>Used in</th><th class="num">Impact</th></tr></thead>
+    <thead><tr><th>Finding</th><th><span class="flex items-center gap-6">Status{{ info_list(TAG_TERMS, id="home-tag-terms", label="What the status words mean") }}</span></th><th>Used in</th><th class="num">Impact</th></tr></thead>
     <tbody>{% for r in b.rows %}<tr>
       <td class="wrap"><a class="row-link" href="/sweep/finding/{{ r.fp }}?run={{ b.run }}">{{ r.title }}</a></td>
       <td><div class="flex items-center gap-6 flex-wrap">{{ tags(r.state, r.confidence, r.change) }}</div></td>
       <td>{% if r.in_brief %}<span class="chip soft">In a brief</span>{% else %}–{% endif %}</td>
       <td class="num"><b>{{ r.money or "–" }}</b></td>
     </tr>{% endfor %}</tbody>
-  </table></div>
-  {% if b.more %}<p class="hint">+ {{ fmt.num(b.more) }} more in Sweep</p>{% endif %}
-  {% else %}<p class="hint">Every check came back quiet last night.</p>{% endif %}
+  </table></div>{% endif %}
 </section>
 {%- endmacro %}
 
@@ -189,7 +194,7 @@
 {# open sign-up's free trial (owner, 16 Nov 2026): days left on Home's title row, amber for the
    last 3, with where to write to continue #}
 {% macro trial_chip(t) -%}
-<span class="trial-chip{{ ' is-urgent' if t.urgent else '' }}">Trial · {{ fmt.num(t.left) }} day{{ "" if t.left == 1 else "s" }} left{% if t.form %} · <a class="link-u" href="?panel=contact&amp;topic=trial" data-panel>Talk to us to continue</a>{% elif t.support %} · <a class="link-u" href="mailto:{{ t.support }}">Talk to us to continue</a>{% endif %}</span>
+<span class="trial-chip{{ ' is-urgent' if t.urgent else '' }}">Trial · {{ (N.count(t.left) | show) }} day{{ "" if t.left == 1 else "s" }} left{% if t.form %} · <a class="link-u" href="?panel=contact&amp;topic=trial" data-panel>Talk to us to continue</a>{% elif t.support %} · <a class="link-u" href="mailto:{{ t.support }}">Talk to us to continue</a>{% endif %}</span>
 {%- endmacro %}
 
 {# Intelligence in the top bar (owner, 17 Nov 2026): "Intelligence at 92%", the share of the

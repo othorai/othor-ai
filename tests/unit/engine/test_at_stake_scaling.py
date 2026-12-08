@@ -15,6 +15,9 @@ from othor.engine.detectors import common
 from othor.engine.sweep import current_versions, run_sweep
 from tests.detectors.synth import RUN, context, noise, points, spec, weeks
 
+# the open core's Sweep only, whatever plug-in an earlier test in this process loaded
+pytestmark = pytest.mark.usefixtures("core_detectors")
+
 W = weeks(52)
 
 
@@ -105,7 +108,7 @@ def _goal(direction: str, metric: str = "away") -> dict:
 
 def test_a_step_the_way_a_goal_wants_puts_no_money_at_risk():
     ctx, _ = _share_world()  # scans away rises 3.2% → 3.8%
-    ctx.spec["goals"] = [_goal("at_least")]  # the owner wants more of it: rising is good
+    ctx.spec["forecast"] = {"goals": [_goal("at_least")]}  # wants more of it: rising is good
     r = _away(ctx)
     assert r.money is None and r.money_basis == ""
     assert r.params["at_risk_direction"] == "good: up, as the goal g_at_least wants"
@@ -114,7 +117,7 @@ def test_a_step_the_way_a_goal_wants_puts_no_money_at_risk():
 
 def test_a_step_against_a_goal_keeps_its_money():
     ctx, _ = _share_world()
-    ctx.spec["goals"] = [_goal("at_most")]  # wants less: rising is bad
+    ctx.spec["forecast"] = {"goals": [_goal("at_most")]}  # wants less: rising is bad
     r = _away(ctx)
     assert 0.005 * 480_000_000 < float(r.money) < 0.007 * 480_000_000
     assert r.params["at_risk_direction"] == "bad: up, against the goal g_at_most"
@@ -122,10 +125,10 @@ def test_a_step_against_a_goal_keeps_its_money():
 
 def test_goals_that_disagree_or_none_leave_the_direction_unknown():
     ctx, _ = _share_world()
-    ctx.spec["goals"] = [_goal("at_least"), _goal("at_most")]
+    ctx.spec["forecast"] = {"goals": [_goal("at_least"), _goal("at_most")]}
     r = _away(ctx)
     assert r.money is not None and "at_risk_direction" not in r.params
-    ctx.spec["goals"] = [_goal("at_least", metric="sales")]  # another number's goal
+    ctx.spec["forecast"] = {"goals": [_goal("at_least", metric="sales")]}  # another number's goal
     assert "at_risk_direction" not in _away(ctx).params
 
 
@@ -140,14 +143,14 @@ def test_the_test_tab_says_when_the_money_cannot_be_sized_or_went_the_good_way()
         "Can't be sized: the number started from 0 · linked to Sales (₹60 L since the change)",
     )
     ctx, _ = _share_world()
-    ctx.spec["goals"] = [_goal("at_least")]
+    ctx.spec["forecast"] = {"goals": [_goal("at_least")]}
     _, text = at_risk_setting(_away(ctx).params, {"metrics": {}}) or ("", "")
     assert text.startswith("None: it moved the way its goal wants · linked to sales (₹48")
 
 
 def test_a_run_made_with_version_2_ignores_the_goal():
     ctx, _ = _share_world(version="2")
-    ctx.spec["goals"] = [_goal("at_least")]
+    ctx.spec["forecast"] = {"goals": [_goal("at_least")]}
     assert abs(float(_away(ctx).money) - 480_000_000) < 1
 
 
@@ -192,7 +195,7 @@ def test_the_abg_case_puts_about_the_move_in_points_at_risk_not_all_sales():
     assert r.direction == "up" and r.slots["weeks_held"] == 8
     assert abs(float(r.money) - move * linked) < 0.0001 * move * linked  # ≈ 0.6% of ₹48 Cr ≈ ₹29 L
     assert 0.005 * linked < float(r.money) < 0.007 * linked
-    assert r.version == "3"
+    assert r.version == "9"  # 5 and on (6: 0.43.3, words only; 7: 0.44; 8: 0.48, #289; 9: #297)
     # provenance: the linked ₹, the scaling and the cap, as parameters
     p = r.params
     assert p["linked_metric"] == "sales" and p["linked_money"] == "480000000.00"
@@ -253,14 +256,20 @@ def _cp(out):
 
 def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
     sp, pts = _sweep_world()
-    assert current_versions() == {"changepoint": "3", "rising_variance": "2"}
+    assert current_versions() == {
+        "changepoint": "9",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297
+        "rising_variance": "4",  # 4: 0.44, the ×8 always
+        "forecast_breach": "2",
+        "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44
+        "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)
+    }
     v1 = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "1"}})
     old = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "2"}})
     new = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": current_versions()})
     o, n, first = _cp(old), _cp(new), _cp(v1)
     assert first["version"] == "1" and first["money"] is None  # before 24 Nov: no money
     assert o["version"] == "2" and abs(float(o["money"]) - 480_000_000) < 1
-    assert n["version"] == "3" and float(n["money"]) < 0.01 * 480_000_000
+    assert n["version"] == "9" and float(n["money"]) < 0.01 * 480_000_000
     assert _cp(run_sweep(sp, "h", RUN, [], pts, {}, {}))["money"] == n["money"]  # none named
     # the same inputs give the same bytes under each version
     again = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "2"}})

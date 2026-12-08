@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     # list names companies (slugs) it skips. Off for self-hosters (their databases are private)
     source_host_guard: bool = False
     source_host_allow: str = ""
+    # the email domain of Othor AI's own people (owner, 27 Nov 2026): a Business Model entry one of
+    # them set up for a customer reads "Set up for you by Othor AI", not "Yours" (never in Othor's
+    # own company). A self-hosted install's people aren't at this domain, so it changes nothing
+    # there; empty = off
+    staff_domain: str = "othor.ai"
     # where Request access forms are emailed (M11d part C)
     access_request_to: str = "support@othor.ai"
     # outward links (M20.2, owner 16 Nov 2026): Learn links go to othor.ai's public docs; the

@@ -50,6 +50,38 @@ def test_rights_on_another_database_do_not_count():
     assert mysql_write_privileges([*RO, other], "erp_db") == []
 
 
+# #242 (an outside report, 2 Dec 2026): names MySQL writes other than plainly. The reporter's
+# own cases, plus their two controls (the second is the test above).
+@pytest.mark.parametrize(
+    ("line", "database", "bad"),
+    [
+        ("GRANT INSERT ON `my\\_shop`.* TO `u`@`%`", "my_shop", ["INSERT"]),
+        ("GRANT INSERT ON `shop%`.* TO `u`@`%`", "shop", ["INSERT"]),
+        ("GRANT INSERT ON `other%`.* TO `u`@`%`", "shop", []),
+        ("GRANT INSERT ON `my shop`.* TO `u`@`%`", "my shop", ["INSERT"]),
+        ("GRANT INSERT ON `a.b`.* TO `u`@`%`", "a.b", ["INSERT"]),
+        ("GRANT INSERT ON `erp_db`.* TO `u`@`%`", "erp_db", ["INSERT"]),
+        # `_` is one character on a database-level grant, and an escaped one is only itself
+        ("GRANT INSERT ON `erp_db`.* TO `u`@`%`", "erpXdb", ["INSERT"]),
+        ("GRANT INSERT ON `erp\\_db`.* TO `u`@`%`", "erpXdb", []),
+        # on a table the name is literal
+        ("GRANT UPDATE ON `erp%`.`invoices` TO `u`@`%`", "erp_db", []),
+        ("GRANT UPDATE ON `erp\\_db`.`invoices` TO `u`@`%`", "erp_db", ["UPDATE"]),
+        ("GRANT UPDATE ON `ERP_DB`.`invoices` TO `u`@`%`", "erp_db", ["UPDATE"]),
+        ("GRANT INSERT ON `we``ird`.* TO `u`@`%`", "we`ird", ["INSERT"]),
+        # a column list with several columns is one right; reading some columns stays read-only
+        ("GRANT UPDATE (`a`, `b`) ON `erp_db`.`t` TO `u`@`%`", "erp_db", ["UPDATE"]),
+        ("GRANT SELECT (`a`, `b`) ON `erp_db`.`t` TO `u`@`%`", "erp_db", []),
+        ("GRANT EXECUTE ON PROCEDURE `erp_db`.`p` TO `u`@`%`", "erp_db", []),
+        ("GRANT PROXY ON ``@`` TO `u`@`%`", "erp_db", []),
+        # a GRANT line we can't read counts as a write
+        ("GRANT INSERT ON `unclosed.* TO `u`@`%`", "erp_db", ["UNREADABLE GRANT"]),
+    ],
+)
+def test_mysql_names_are_read_as_mysql_reads_them(line, database, bad):
+    assert mysql_write_privileges([line], database) == bad
+
+
 PERSONAL = {
     "employee": {"name", "phone", "email", "pan", "bank_account", "address"},
     "customers": {"contact_email", "contact_phone"},

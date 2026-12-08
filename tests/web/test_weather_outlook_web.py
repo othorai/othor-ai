@@ -45,8 +45,13 @@ def test_home_shows_the_outlook_and_its_panels(night):  # noqa: F811
     # #58 (owner, 14 Nov 2026): each card is its name, dates, icon (top right) and label; no line
     # on the cards, no Ahead line under them, no box around them (a section heading since #81)
     week_html = page[page.index('class="wx-outlook"') :].split("</section>", 1)[0]
+    from othor.web.weather_view import _named, shown_label
+
     for k in o["weeks"]:
-        assert f"{k['name']}" in text and k["dates"] in text and k["label"] in text
+        # Home review #12 (owner, 7 Dec 2026): a week said once ("Week of 23 Nov" is its dates),
+        # "Limited view" is "Hard to call"
+        shown = _named(k["name"], k["dates"])
+        assert shown["name"] in text and k["dates"] in text and shown_label(k["label"]) in text
         assert html.escape(k["line"], quote=False) not in week_html
         assert f'href="/home?panel=forecast&amp;week={k["week"]}"' in page
     if o["worst"]:

@@ -75,8 +75,7 @@ def test_each_brief_has_its_own_weather_at_its_head(night, monkeypatch):  # noqa
         text = _text(page)
         # the banner at the head of the brief, above the question and the title
         assert f'class="weather wx-{w["scene"]}"' in page
-        assert page.index('class="weather ') < page.index('class="brief-kicker')
-        assert page.index('class="brief-kicker') < page.index('class="brief-title')
+        assert page.index('class="weather ') < page.index('class="brief-title')
         assert f"Today · {w['label']}" in text and w["line"] in text
         # no picture, as on Home (owner, 17 Nov 2026)
         assert "weather-scene" not in page
@@ -84,7 +83,9 @@ def test_each_brief_has_its_own_weather_at_its_head(night, monkeypatch):  # noqa
         o = w["outlook"]
         assert page.count('class="wx-week wk-') == 4
         for k in o["weeks"]:
-            assert k["label"] in text  # #58: no line on the cards
+            from othor.web.weather_view import shown_label
+
+            assert shown_label(k["label"]) in text  # #58: no line on the cards
             assert (
                 f'href="/brief/{bid}?date=2026-11-02&amp;panel=forecast&amp;week={k["week"]}"'
                 in page

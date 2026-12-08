@@ -44,7 +44,7 @@ DRAFT = {
         metric(
             "net_revenue",
             name="Net revenue",
-            description="Invoice value net of credit notes and GST, by invoice date.",
+            description="Invoice value net of credit notes, rebates and GST, by invoice date.",
             source="erp_db",
             schema="erp_db",
             table="invoices",

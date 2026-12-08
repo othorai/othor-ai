@@ -64,14 +64,82 @@ HELD = ("snoozed", "muted")
 def _since(r: Result, kept: dict[str, Any] | None) -> dict[str, Any]:
     """A widening spread still open keeps the start it was first reported with, as "since"
     (24 Nov 2026, the 100-night test): the check finds a start in its last 8 weeks only, so an
-    older widening's start slid a week every week. Tonight's own slots stay as measured."""
+    older widening's start slid a week every week. Tonight's own slots stay as measured.
+    From rising variance 3 (#155) nothing is carried: the start no longer slides (version 2),
+    and the words say the date the window and the money run from."""
+    if r.detector == "broken_relationship":
+        return _break_since(r, kept)
     if r.detector != "rising_variance" or not kept or not r.slots.get("started"):
+        return r.slots
+    if r.version.isdigit() and int(r.version) >= 3:
         return r.slots
     was = kept.get("slots") or {}
     first = str(was.get("since") or was.get("started") or "")
     if first and first < str(r.slots["started"]):
         return {**r.slots, "since": first}
     return r.slots
+
+
+def _break_since(r: Result, kept: dict[str, Any] | None) -> dict[str, Any]:
+    """Broken relationship 3 (0.43.1, the 100-night test): an item still open keeps the date it
+    opened with, as "since" (its words say it). One opened without a date (no break found) takes
+    the first break found later. Tonight's own slots stay as measured; versions 1 and 2 carry
+    nothing, so their runs replay as made."""
+
+    def v3(v: Any) -> bool:
+        return str(v).isdigit() and int(str(v)) >= 3
+
+    # a date carried only from a version 3 night (a version 2 date may have slid)
+    if not v3(r.version) or not kept or not v3(kept.get("version")):
+        return r.slots
+    was = kept.get("slots") or {}
+    first = was.get("since") or was.get("break")
+    if not first:
+        return r.slots
+    return {**r.slots, "since": str(first)}
+
+
+def opened_dates(previous: list[dict[str, Any]]) -> dict[str, str]:
+    """The date each broken relationship the night may carry opened with (its "since", else its
+    break), by its two series: the same items and date `_break_since` carries (open, held, or
+    back from Resolved or Covered; from a version 3 night). Broken relationship 6 (#240) measures
+    the words' numbers at it."""
+    last = {f["fingerprint"]: f for f in previous}  # as `build` reads them: the last one wins
+    out: dict[str, str] = {}
+    for f in last.values():
+        v = str(f.get("version") or "")
+        if f.get("detector") != "broken_relationship" or not (v.isdigit() and int(v) >= 3):
+            continue
+        if f.get("status") not in ("open", *HELD, "resolved", "covered"):
+            continue
+        sl = f.get("slots") or {}
+        first = sl.get("since") or sl.get("break")
+        if first:
+            out["|".join(f["series"])] = str(first)
+    return out
+
+
+def not_later(
+    previous: list[dict[str, Any]],
+    watch_status: list[dict[str, Any]],
+    prev_run: dict[str, Any] | None,
+    run_date: dt.date,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """What a night carries from the run it compares with, never from a later night (#153): a
+    previous run dated on or after tonight (a negative date gap) is treated as none, and a
+    finding or watch dated after tonight is not carried. Only for a run whose context records
+    its previous run (0.39.1 on), so earlier runs replay as they were made."""
+    if prev_run is None or dt.date.fromisoformat(str(prev_run["date"])) >= run_date:
+        return [], []
+    day = run_date.isoformat()
+
+    def later(f: dict[str, Any]) -> bool:
+        dates = [(f.get(k) or {}).get("date") for k in ("first_seen", "resolved")]
+        return any(d and str(d) > day for d in dates)
+
+    kept = [f for f in previous if not later(f)]
+    watches = [w for w in watch_status if not (w.get("breached_since") or "") > day]
+    return kept, watches
 
 
 def build(

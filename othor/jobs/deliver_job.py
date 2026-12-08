@@ -5,7 +5,8 @@ payload: {"brief_id": "<uuid>", "date": "YYYY-MM-DD"} (the run date: the issue t
 that night). Queued by `othor.jobs.delivery_tick` at the brief's time.
 
 payload: {"brief_id": "<uuid>", "issue_id": "<uuid>"}: Run again now's updated issue, queued only
-when the owner presses Send (v0.11); sent at once, never waited for.
+when the owner presses Send (v0.11); sent at once, never waited for. With "only": [<recipient
+uuid>, …], Share's Send now or Send today's only (0.42): to those people alone.
 
 - The night's run not sealed yet: back in 5 minutes (not a failed attempt). At the brief's time
   plus 4 hours (10:00 by default) it stops waiting and the owner gets 8c "didn't finish".
@@ -87,7 +88,17 @@ def send_update(ctx: WorkerContext, job: Job) -> None:
     issue_id = uuid.UUID(job.payload["issue_id"])
     with ctx.sf() as s:
         company = s.scalars(sa.select(Company).where(Company.id == job.company_id)).one()
-        out = delivery.deliver_update(s, ctx.settings, ctx.key, ctx.mail(), company, issue_id, now)
+        only = job.payload.get("only")
+        out = delivery.deliver_update(
+            s,
+            ctx.settings,
+            ctx.key,
+            ctx.mail(),
+            company,
+            issue_id,
+            now,
+            only=[uuid.UUID(str(x)) for x in only] if only is not None else None,
+        )
         if out.status != "sent":
             record_event(
                 s,

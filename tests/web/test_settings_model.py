@@ -115,3 +115,42 @@ def test_only_admins_change_it_and_csrf_is_needed(tmp_path: Path, fake) -> None:
         h, c = env.host("indigothread"), env.client
         r = c.post(h + "/settings/model", data={"kind": "all", "provider": "template"})
         assert r.status_code == 403
+
+
+def test_the_usual_model_has_check_this_model(tmp_path: Path, monkeypatch) -> None:
+    """0.41: the usual model's row (no choice of the company's own) has Check this model too; it
+    calls the install's model, in place, and never shows the install's key."""
+    from othor.ai.providers.openai_compat import OpenAICompatibleProvider
+    from othor.ai.providers.presets import PRESETS
+
+    srv = Server('{"sentence": "Orders rose to {n1}."}')
+    orig = routing.Router.__init__
+
+    def init(self, settings, default, *, transport=None):
+        p = PRESETS["openai"]
+        usual = OpenAICompatibleProvider(
+            p, p.base_url, SECRET, "gpt-5", transport=httpx.MockTransport(srv)
+        )
+        orig(self, settings, usual, transport=transport)
+
+    monkeypatch.setattr(routing.Router, "__init__", init)
+    with make_env(
+        tmp_path,
+        signup="open",
+        model_provider="openai_compat",
+        model_preset="openai",
+        model_id="gpt-5",
+        model_api_key=SECRET,
+    ) as env:
+        signup(env)
+        h, c = env.host("indigothread"), env.client
+        page = c.get(h + "/settings?tab=ai").text
+        pane = page.split('data-pane="ai"', 1)[1].split("data-pane=", 1)[0]
+        assert "Othor AI's usual model" in pane and "Check this model" in pane
+        tok = env.csrf(h + "/settings?tab=ai")
+        r = c.post(h + "/settings/model/check", headers=HX, data={"csrf": tok, "kind": "all"})
+        assert r.status_code == 200 and 'id="model-pane"' in r.text  # the pane, swapped in place
+        assert "It works" in r.text and "Orders rose to 128." in r.text
+        assert len(srv.requests) == 1 and SECRET not in r.text
+        (ev,) = env.events("model.checked")
+        assert ev.after["ok"] is True and ev.after["provider"] == ""

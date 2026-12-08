@@ -28,6 +28,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from othor.chat.service import prop
+from othor.chat.text import whole
 from othor.core.events import record_event
 from othor.ontology import service
 from othor.ontology.goal_suggest import _headline, build_options, goal_key  # noqa: F401
@@ -49,6 +50,16 @@ NO_MODEL = "I can't read a goal right now. Nothing has changed; try again in a l
 SUGGEST_LINE = "Suggest a goal"
 # 0.28: "remove this goal" in a goal's own chat drafts its removal, read by code (no model)
 REMOVE = re.compile(r"\b(remove|delete|drop|scrap|cancel|get rid of)\b", re.I)
+# 0.43 (#206): "every month", "each quarter", "monthly" read by code from the owner's words
+PERIOD = (
+    ("month", re.compile(r"\b(every|each|a|per) month\b|\bmonthly\b|\bmonth on month\b", re.I)),
+    ("quarter", re.compile(r"\b(every|each|a|per) quarter\b|\bquarterly\b", re.I)),
+)
+# the owner names the goal to replace ("change the goal to …", "instead"): only then is it replaced
+REPLACE = re.compile(
+    r"\b(change|replace|swap|update|make|set) (the|this|my|our) goal\b|\binstead\b|\breplace\b",
+    re.I,
+)
 WHICH = "Which number is the goal for? Name it, for example “net revenue” or “DSO”."
 # 0.28.4 (owner, 19 Nov 2026): named numbers whose history is too short to suggest from got WHICH
 # again and again; now the chat says what's missing and what to type
@@ -75,6 +86,14 @@ def named(text: str, numbers: list[dict[str, Any]]) -> str | None:
         str(n["key"]) for n in numbers if re.search(rf"\b{re.escape(low)}\b", n["name"].lower())
     ]
     return near[0] if len(near) == 1 else None
+
+
+def period_from_words(text: str) -> str | None:
+    """'month' or 'quarter' when the owner's words say each month or quarter, else None."""
+    for period, rx in PERIOD:
+        if rx.search(text or ""):
+            return period
+    return None
 
 
 def _and(parts: list[str]) -> str:
@@ -203,6 +222,7 @@ def _current(s: Session, t: ChatThread) -> dict[str, Any]:
                 "by": b.get("by"),
                 "direction": b.get("direction"),
                 "aggregate": b.get("aggregate"),
+                "period": b.get("period"),
             }
     m = chat.last_set(s, t)
     if m is not None:
@@ -212,8 +232,75 @@ def _current(s: Session, t: ChatThread) -> dict[str, Any]:
             )
             if pick:
                 b = pick["change"]["body"]
-                return {k: b.get(k) for k in ("metric", "target", "by", "direction", "aggregate")}
+                return {
+                    k: b.get(k)
+                    for k in ("metric", "target", "by", "direction", "aggregate", "period")
+                }
     return {}
+
+
+def follow_name(
+    s: Session, spec: dict[str, Any], key: str | None, opts: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """#178: a goal whose name carries its target ("DSO under 45 days") keeps its name with the
+    new target in it ("DSO under 42 days"), found by code; the card says it on a second line the
+    owner can untick. Options for another number keep their own name."""
+    from othor.ontology.goal_names import renamed
+
+    rec = next((r for r in service.active(s, ["goal"]) if r.key == key), None) if key else None
+    if rec is None or not rec.body.get("name"):
+        return opts
+    old = rec.body
+    unit = (spec.get("metrics", {}).get(old.get("metric")) or {}).get("unit")
+    out = []
+    for o in opts:
+        body = dict((o.get("change") or {}).get("body") or {})
+        if body.get("metric") != old.get("metric") or old.get("target") is None:
+            out.append(o)
+            continue
+        new = renamed(str(old["name"]), unit, old["target"], body.get("target"))
+        if new is None:
+            out.append(o)
+            continue
+        change = {**o["change"], "body": {**body, "name": new}}
+        out.append({**o, "change": change, "rename": {"from": str(old["name"]), "to": new}})
+    return out
+
+
+def _label(s: Session, spec: dict[str, Any], key: str | None) -> str:
+    """A goal record's line, by code ("" when there's none)."""
+    from othor.ontology.goal_targets import goal_text
+
+    rec = next((r for r in service.active(s, ["goal"]) if r.key == key), None) if key else None
+    if rec is None:
+        return ""
+    metrics = spec.get("metrics", {})
+    names = {k: str(m.get("name") or k) for k, m in metrics.items()}
+    return goal_text(rec.body, (metrics.get(rec.body.get("metric")) or {}).get("unit"), names)
+
+
+def _beside(
+    s: Session, spec: dict[str, Any], opt: dict[str, Any], replaces: str | None
+) -> list[str]:
+    """What the draft leaves as it is, said by code (0.43): the goals on the same number that
+    stay, and a monthly or quarterly goal at a yearly goal's pace."""
+    from othor.ontology.goal_targets import same_pace, same_pace_line
+
+    body = (opt.get("change") or {}).get("body") or {}
+    key = (opt.get("change") or {}).get("key")
+    unit = (spec.get("metrics", {}).get(body.get("metric")) or {}).get("unit")
+    others = [
+        r
+        for r in service.active(s, ["goal"])
+        if r.body.get("metric") == body.get("metric") and r.key not in (key, replaces)
+    ]
+    year = same_pace(body, [dict(r.body) for r in others], unit)
+    out = [same_pace_line(body, year, unit)] if year is not None else []
+    for r in others:
+        if year is not None and dict(r.body) == year:
+            continue
+        out.append(f"Your goal stays: {_label(s, spec, r.key)}.")
+    return out
 
 
 def _removal(
@@ -328,6 +415,17 @@ def draft(
             by_name = named(text, numbers)
             if by_name:
                 fields["metric"] = by_name
+        # 0.43 (#206): each month or quarter, from the owner's words (code, not the model)
+        period = period_from_words(text)
+        if period:
+            fields["period"] = period
+            fields.pop("aggregate", None)
+        same_kind = (period or current.get("period")) == current.get("period")
+        # a goal is replaced only when it's named: changed in its own chat with the same period
+        # (its target or date), or the owner says so ("change the goal to …", "instead")
+        replaces = key if key and (same_kind or REPLACE.search(text)) else None
+        if not same_kind:  # another kind of goal beside it: the old target and kind don't carry
+            current = {k: v for k, v in current.items() if k in ("metric", "by", "direction")}
         # the parts the owner gave before stay unless this line changes them
         for k, v in current.items():
             if k not in fields and v is not None:
@@ -340,10 +438,11 @@ def draft(
         prefer = wanted(text)
         if prefer:
             fields.pop("target", None)  # a computed target asked for by name replaces the old one
-        opts = options(s, company, rd, fields, today, replaces=_goal_key(t.subject), prefer=prefer)
-        said = str(out.get("reply") or "").strip()[:300]
-        if said and not numbers_grounded(said, {"said": text}):
-            said = ""
+        opts = options(s, company, rd, fields, today, replaces=replaces, prefer=prefer)
+        opts = follow_name(s, rd.spec, replaces, opts)
+        # 0.43: the sentence above a draft is built by code from the draft, never the model's
+        # (a model's "each month" above a yearly card is how #206 read)
+        said = ""
         if not opts:
             names = {n["key"]: n["name"] for n in numbers}
             if fields.get("metric") in names:
@@ -351,7 +450,7 @@ def draft(
             elif suggest:
                 said = NONE_YET
             else:
-                said = str(out.get("clarify") or "").strip()[:300] or WHICH
+                said = whole(str(out.get("clarify") or ""), 300) or WHICH
                 if not numbers_grounded(said, {"said": text}):
                     said = WHICH
             new = ChatMessage(thread_id=t.id, role="ai", text=said, proposal={"kind": "reply"})
@@ -361,19 +460,19 @@ def draft(
                 for w, k in (("the number", "metric"), ("the target", "target"), ("the date", "by"))
                 if k not in fields
             ]
-            if not said:
-                said = (
-                    f"I suggested {_and(missing)} from your numbers."
-                    if missing
-                    else "Here's your goal. Apply it, or tell me what to change."
-                )
+            lines = _beside(s, rd.spec, opts[0], replaces)
+            said = (
+                f"I suggested {_and(missing)} from your numbers."
+                if missing
+                else "Here's your goal. Apply it, or tell me what to change."
+            )
             item = {
                 "id": "c:1",
                 "kind": "change",
-                "text": "Change · Goal" if _goal_key(t.subject) else "Add · Goal",
-                "before": "",
+                "text": "Change · Goal" if replaces else "Add · Goal",
+                "before": _label(s, rd.spec, replaces) if replaces else "",
                 "after": opts[0]["label"],
-                "lines": [],
+                "lines": lines,
                 "effect": "Every night shows how likely you are to reach it.",
                 "answer_type": "choice",
                 "options": opts,

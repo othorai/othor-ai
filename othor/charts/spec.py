@@ -27,8 +27,10 @@ KINDS = (
     "heatmap",  # 0.29: rows (weekdays) by columns (weeks), darker is more
     "bullet",  # 0.29: a goal's track, its bad side tinted, the likely range and the heading
     "small_multiples",  # 0.29: one small line per series on the same scale
+    "columns",  # Sweep charts (preview, 26 Nov 2026): upright bars by category or period
 )
-ROLES = ("positive", "negative", "neutral", "muted", "edge")
+# good (Sweep charts preview): a move the number's good direction reads as good news (0.40)
+ROLES = ("positive", "negative", "neutral", "muted", "edge", "good")
 Kind = Literal[
     "sparkline",
     "line",
@@ -44,9 +46,11 @@ Kind = Literal[
     "heatmap",  # one series per row (its name the row label), points: (column date, value)
     "bullet",  # categories low, high, expected, bad_above (1 or 0); a threshold: the goal
     "small_multiples",  # one series per panel; emphasis: the one to look at
+    "columns",  # categories: one upright bar each (label above it); series[0]: a muted bar
+    # behind each key; vline/point/region annotations name category keys
 ]
 # edge: just outside its band, dark with a ring (M15.3)
-Role = Literal["positive", "negative", "neutral", "muted", "edge"]
+Role = Literal["positive", "negative", "neutral", "muted", "edge", "good"]
 Point = tuple[str, float]
 
 
@@ -61,9 +65,9 @@ def _points(xs: tuple[Point, ...] | list[Point]) -> tuple[Point, ...]:
 
 @dataclass(frozen=True)
 class Unit:
-    type: Literal["currency", "percent", "days", "count", "ratio", "metres", "ms", "seconds"] = (
-        "count"
-    )
+    type: Literal[
+        "currency", "percent", "days", "hours", "count", "ratio", "times", "metres", "ms", "seconds"
+    ] = "count"
     code: str | None = None
     scale: Literal["cr", "l", "b", "m", "k", "none"] = (
         "none"  # crore, lakh; $ billions, millions, thousands
@@ -91,6 +95,9 @@ class YAxis:
     zero_based: bool = False
     # a faint line at 0 and signed ticks: a chart of changes (Summary's % and ABS, #65)
     zero_line: bool = False
+    # Sweep charts (preview): the axis names its unit once ("₹ L", "₹ Cr") on either side, at any
+    # money scale; written only when set
+    caption: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,14 @@ class Series:
         "line"  # smooth, dotted: Summary (M16.3)
     )
     emphasis: bool = False
+    # Sweep charts (preview, 26 Nov 2026); each written only when set, so stored specs keep
+    # their bytes. scale "own": the line on its own range (two numbers with no shared unit), no
+    # value ticks when every line has its own; unit: that line's unit for its labels and hover;
+    # shift: drawn this many periods (of `period.grain`) later than its dates (an outside
+    # number moved on by its lead); the points and the hover keep the real dates
+    scale: Literal["shared", "own"] = "shared"
+    unit: Unit | None = None
+    shift: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "points", _points(self.points))
@@ -119,6 +134,9 @@ class Band:
     role: Role = "muted"  # forecast band: muted grey; a spread band (p10–p90): negative;
     # What's ahead's likely range: positive (cyan, as the range bar)
     label: str | None = None
+    # Sweep charts (preview): a stronger fill with its two edges drawn (a spread that is the
+    # finding); written only when set
+    emphasis: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lower", _points(self.lower))
@@ -133,7 +151,11 @@ class Annotation:
     # mark (Summary 1.1; `line` and `sparkline`): a dot on the line at `at`/`value` with its
     # `label` beside it ("High ₹70.2 L"), above it in the upper half of the chart, else below;
     # a `vline` on a sparkline is drawn thin with its label at the top (a line's turning point)
-    type: Literal["vline", "region", "threshold", "point", "horizon", "mark"]
+    # level (Sweep charts preview; `line` and `step`): a flat segment at `value` from `from_` to
+    # `to` with its `label` ("₹63.6 L before"), the level a step left or reached
+    # on `columns`: `at`, `from_` and `to` name category keys; a vline's `value` (0–1) is where
+    # across its column it stands (0: the left edge), a point is a ring above the bar
+    type: Literal["vline", "region", "threshold", "point", "horizon", "mark", "level"]
     at: str | None = None
     from_: str | None = None
     to: str | None = None
@@ -193,6 +215,16 @@ class ChartSpec:
                 not a.at or a.value is None or self.kind not in ("line", "sparkline")
             ):
                 raise SpecError("a mark needs its date, its value and a line or sparkline")
+            if a.type == "level" and (
+                not a.from_ or not a.to or a.value is None or self.kind not in ("line", "step")
+            ):
+                raise SpecError("a level needs its dates, its value and a line or step chart")
+        if self.kind == "columns":
+            keys = {c.key for c in self.categories}
+            if not keys:
+                raise SpecError("columns need categories")
+            if any(k not in keys for s in self.series for k, _ in s.points):
+                raise SpecError("a columns series names a key that isn't a category")
         if self.kind == "dumbbell":
             keys = [[k for k, _ in s.points] for s in self.series]
             if len(keys) != 2 or keys[0] != keys[1] or not keys[0]:
@@ -206,6 +238,15 @@ class ChartSpec:
         # its exact bytes (stored issues, goldens, replay); `zero_line` (#65, 15 Nov 2026)
         if not d["y"].get("zero_line"):
             d["y"].pop("zero_line", None)
+        # Sweep charts (preview): the same for the fields added then
+        if not d["y"].get("caption"):
+            d["y"].pop("caption", None)
+        if d.get("band") and not d["band"].get("emphasis"):
+            d["band"].pop("emphasis", None)
+        for sd in d["series"]:
+            for k, default in (("scale", "shared"), ("unit", None), ("shift", 0)):
+                if sd.get(k) == default:
+                    sd.pop(k, None)
         return d
 
     def to_json(self) -> str:
@@ -226,7 +267,16 @@ class ChartSpec:
             period=Period(**d.get("period", {})),
             x=Axis(**d.get("x", {})),
             y=YAxis(**d.get("y", {})),
-            series=tuple(Series(**{**s, "points": pts(s["points"])}) for s in d.get("series", [])),
+            series=tuple(
+                Series(
+                    **{
+                        **sd,
+                        "points": pts(sd["points"]),
+                        **({"unit": Unit(**sd["unit"])} if sd.get("unit") else {}),
+                    }
+                )
+                for sd in d.get("series", [])
+            ),
             band=Band(
                 **{**d["band"], "lower": pts(d["band"]["lower"]), "upper": pts(d["band"]["upper"])}
             )

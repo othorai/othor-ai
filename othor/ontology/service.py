@@ -33,12 +33,19 @@ class Change:
     key: str
     body: dict[str, Any] = field(default_factory=dict)
     source_ref: dict[str, Any] | None = None
+    # the body exactly as given (Undo, Restore): a metric's good direction isn't kept or filled
+    exact: bool = False
 
 
 def put(
-    type_: str, key: str, body: dict[str, Any], source_ref: dict[str, Any] | None = None
+    type_: str,
+    key: str,
+    body: dict[str, Any],
+    source_ref: dict[str, Any] | None = None,
+    *,
+    exact: bool = False,
 ) -> Change:
-    return Change("put", type_, key, body, source_ref)
+    return Change("put", type_, key, body, source_ref, exact)
 
 
 def retire(type_: str, key: str) -> Change:
@@ -93,11 +100,37 @@ def confirmed(s: Session) -> bool:
     return current_number(s) > 0
 
 
+# a page render's read memo (0.43.3, the page budget): a GET that turns it on (`read_memo`)
+# reads the live records once per kind; a pending change or a flush in the session drops it
+READ_MEMO = "othor_active_memo"
+
+
+def read_memo(s: Session) -> None:
+    s.info[READ_MEMO] = {}
+
+
+@sa.event.listens_for(Session, "after_flush")
+def _drop_memo(session: Session, _ctx: Any) -> None:
+    if READ_MEMO in session.info:
+        session.info[READ_MEMO] = {}
+
+
 def active(s: Session, types: Iterable[str] | None = None) -> list[OntologyRecord]:
     """Live records (after Confirm)."""
+    kinds = list(types) if types is not None else None
+    memo = s.info.get(READ_MEMO)
+    if memo is not None and not (s.new or s.dirty or s.deleted):
+        key = tuple(sorted(kinds)) if kinds is not None else None
+        if key not in memo:
+            memo[key] = _active(s, kinds)
+        return list(memo[key])
+    return _active(s, kinds)
+
+
+def _active(s: Session, kinds: list[str] | None) -> list[OntologyRecord]:
     q = sa.select(OntologyRecord).where(OntologyRecord.status == "active")
-    if types is not None:
-        q = q.where(OntologyRecord.type.in_(list(types)))
+    if kinds is not None:
+        q = q.where(OntologyRecord.type.in_(kinds))
     return list(s.scalars(q.order_by(OntologyRecord.type, OntologyRecord.key)))
 
 
@@ -154,7 +187,14 @@ def apply(
         seen.add(k)
         prev = current_.get(k)
         if c.op == "put":
-            body = validate_body(c.type, c.body)
+            raw = c.body
+            if (
+                c.type == "metric" and not c.exact
+            ):  # good direction (0.40): kept, or from its name when new
+                from othor.ontology.good_direction import filled
+
+                raw = filled(c.key, raw, prev.body if prev is not None else None)
+            body = validate_body(c.type, raw)
             if prev is not None and prev.body == body:
                 # the same meaning: kept only as a better citation (M10b, "Source updated")
                 if draft_mode or not c.source_ref or c.source_ref == prev.source_ref:
@@ -354,8 +394,11 @@ def _state_at(s: Session, version: int, keys: Iterable[Key]) -> dict[Key, dict[s
     return {k: live.get(k) for k in wanted}
 
 
-def undo(s: Session, number: int, *, actor: str) -> OntologyVersion | None:
-    """A new version putting every record touched by `number` back to its state before it."""
+def undo(
+    s: Session, number: int, *, actor: str, extra: dict[str, Any] | None = None
+) -> OntologyVersion | None:
+    """A new version putting every record touched by `number` back to its state before it.
+    `extra` joins the event's after (the Business Model document's import id, 0.42)."""
     v = s.scalars(sa.select(OntologyVersion).where(OntologyVersion.number == number)).one()
     keys = [(d["type"], d["key"]) for d in v.diff.get("changes", [])]
     before = _state_at(s, number - 1, keys)
@@ -365,7 +408,7 @@ def undo(s: Session, number: int, *, actor: str) -> OntologyVersion | None:
         if (r.type, r.key) in set(keys)
     }
     changes = [
-        put(t, k, b, refs.get((t, k))) if b is not None else retire(t, k)
+        put(t, k, b, refs.get((t, k)), exact=True) if b is not None else retire(t, k)
         for (t, k), b in sorted(before.items())
     ]
     nv = apply(
@@ -383,7 +426,7 @@ def undo(s: Session, number: int, *, actor: str) -> OntologyVersion | None:
             object_type="ontology_version",
             object_id=nv.id,
             before={"number": number},
-            after={"number": nv.number},
+            after={"number": nv.number, **(extra or {})},
         )
     return nv
 
@@ -392,7 +435,9 @@ def restore(s: Session, number: int, *, actor: str) -> OntologyVersion | None:
     """A new version whose live records equal those of version `number`."""
     then = {(r.type, r.key): r.body for r in active_at(s, number)}
     now = {(r.type, r.key): r.body for r in active(s)}
-    changes = [put(t, k, b) for (t, k), b in sorted(then.items()) if now.get((t, k)) != b]
+    changes = [
+        put(t, k, b, exact=True) for (t, k), b in sorted(then.items()) if now.get((t, k)) != b
+    ]
     changes += [retire(t, k) for (t, k) in sorted(set(now) - set(then))]
     nv = apply(s, changes, actor=actor, reason=f"Restore v{number}", source_ref={"restore": number})
     if nv is not None:

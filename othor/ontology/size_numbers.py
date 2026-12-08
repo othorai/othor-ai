@@ -34,6 +34,7 @@ import sqlalchemy as sa
 
 from othor.core import fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
+from othor.core.numbers import N
 from othor.ontology import catalogue as cat_mod
 from othor.ontology import goal_link
 from othor.ontology.catalogue import REVENUE, Catalogue, Entry
@@ -170,7 +171,8 @@ def figure_parts(c: Candidate, spec: Mapping[str, Any], parts: Mapping[str, str]
     name = str((spec.get("metrics") or {}).get(rev, {}).get("name") or "net revenue")
     fill = {
         "revenue": fmt.lower_first(name),
-        "count": ("more than " if f.get("more") else "") + fmt.num(int(f.get("count") or 0)),
+        "count": ("more than " if f.get("more") else "")
+        + N.show(N.count(int(f.get("count") or 0))),
         "month": fmt.month_year(dt.date.fromisoformat(f["month"])) if f.get("month") else "",
         "low": str(f.get("low") or ""),
     }
@@ -437,24 +439,36 @@ def lead_line(s: Any) -> list[str]:
     rows = open_rows(s)
     if not rows:
         return []
-    ev = rows[0].evidence or {}
+    return lead_parts(rows[0].evidence or {})
+
+
+def size_phrase(label: str, currency: str) -> str:
+    """'a ₹10–100 Cr company', 'a company over ₹1,000 Cr'; for a company in another currency, 'a
+    company your size' (#215: the bands are ₹ crore, and its own figure is shown beside it)."""
+    if currency != "INR" or not label:
+        return "a company your size"
+    if label.startswith(("under ", "over ")):
+        return f"a company {label}"
+    return f"a {label} company"
+
+
+def lead_parts(ev: Mapping[str, Any]) -> list[str]:
+    """`lead_line` from the top suggestion's evidence, in the company's own currency only."""
     sz = ev.get("size") or {}
     if not sz.get("revenue"):
         return []
     through = dt.date.fromisoformat(str(sz["through"]))
     months = int(sz.get("months") or 12)
-    with fmt.money_style(str(sz.get("currency") or "INR")):
-        rev = fmt.money(Decimal(str(sz["revenue"])))
-    after = ""
-    if sz.get("currency", "INR") != "INR":
-        with fmt.money_style("INR"):
-            after = f", about {fmt.money(Decimal(str(sz['crore'])) * Decimal('1e7'))} a year"
-    span = "12 months" if months == 12 else f"{fmt.num(months)} months"
+    currency = str(sz.get("currency") or "INR")
+    with fmt.money_style(currency):
+        rev = N.show(N.money(Decimal(str(sz["revenue"]))))
+    span = "12 months" if months == 12 else f"{N.count(months)} months"
     return [
         f"Net revenue in the {span} to {fmt.month_year(through)}: ",
         rev,
-        f"{after}. Othor AI suggests the numbers that matter most to a {ev.get('band_label')} "
-        "company, first the ones that serve your goals.",
+        f". Othor AI suggests the numbers that matter most to "
+        f"{size_phrase(str(ev.get('band_label') or ''), currency)}, first the ones that serve "
+        "your goals.",
     ]
 
 
@@ -474,6 +488,20 @@ def row_extra(p: Any) -> dict[str, Any]:
     return out
 
 
+def figure_of(fp: list[str]) -> str:
+    """What a share is of, from the figure sentence's words after the figure ("of net revenue in
+    the last 12 months, …" → "of net revenue"); empty when the words don't say."""
+    if len(fp) != 3:
+        return ""
+    after = str(fp[2]).strip()
+    if not after.startswith("of "):
+        return ""
+    for stop in (" in ", ",", ".", " across ", " over "):
+        if stop in after:
+            after = after.split(stop, 1)[0]
+    return after.strip()
+
+
 def home_item(s: Any) -> dict[str, Any] | None:
     """The top suggestion that can be accepted now, for Home's Suggested by Othor AI."""
     for p in open_rows(s):
@@ -485,6 +513,9 @@ def home_item(s: Any) -> dict[str, Any] | None:
             "id": str(p.id),
             "title": ev.get("home") or p.text,
             "figure": fp[1] if len(fp) == 3 else "",
+            # Home review #11 (owner, 7 Dec 2026): what the figure is a share of, under it on the
+            # card's stage ("35%" alone said nothing): "of net revenue"
+            "figure_of": figure_of(fp),
             "line": ev.get("line", ""),
             "line_b": row_extra(p)["line_b"],
             "goal": ev.get("goal_line", ""),

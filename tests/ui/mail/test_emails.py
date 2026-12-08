@@ -268,18 +268,20 @@ def test_every_number_comes_from_the_issue(name):
 def test_alt_text_carries_the_numbers():
     msg = EMAILS["8b_brief_simple"]
     alts = re.findall(r'<img [^>]*alt="([^"]*)"', msg.html)
-    assert any("South −₹1.40 Cr, West +₹1.21 Cr" in a for a in alts)
+    # figure style 14 (the finding panel review): each bar as the words say it
+    assert any("South −₹1.4 Cr, West +₹1.21 Cr" in a for a in alts)
 
 
 def test_item_charts_are_pngs_and_deterministic():
     a, b = _brief(issue_1nov()), _brief(issue_1nov())
     pngs = [i for i in a.images if i.cid.startswith("chart-")]
-    # P1, P7, P6 (missing records has no chart by design), then What's ahead's 5 (M19.4)
+    # P1, P7, P6 (missing records has no chart by design), then What's ahead's 4 (M19.4; 0.47.2:
+    # receivables over 60 days only repeats its last value, so it has no forecast, chart or card)
     # What's ahead: each row's line, and its forecast card's range bar (16 Nov 2026)
     ahead = issue_1nov()["ahead"]
     lines = len([r for r in ahead if r.get("chart")])
     ranges = len([r for r in ahead if r.get("card")])
-    assert len(pngs) == 3 + lines + ranges == 13
+    assert len(pngs) == 3 + lines + ranges == 11
     assert all(i.data.startswith(b"\x89PNG") for i in pngs)
     assert [i.data for i in a.images] == [i.data for i in b.images]
 
@@ -307,6 +309,7 @@ BRIEFS = ["8b_brief_simple", "8b1_brief_full", "10q_brief_quiet"]
 @pytest.mark.parametrize("name", BRIEFS)
 def test_the_header_is_the_briefs_scene_with_its_line_on_the_panel(name):
     from othor.briefs import weather
+    from othor.briefs.outlook import plain_line  # stored words, shown in today's (0.50)
 
     msg = EMAILS_WX[name]
     h = msg.html
@@ -323,7 +326,7 @@ def test_the_header_is_the_briefs_scene_with_its_line_on_the_panel(name):
     assert len(img.data) < 100_000  # the header under 100 KB
     # the kicker and the line as text under it, white on the scene's panel colour (13 Nov 2026)
     cell = h[h.index(f'bgcolor="{s.panel}" style="padding:') :]
-    assert f"TODAY · {s.label.upper()}" in cell[:900] and WX["line"] in cell[:900]
+    assert f"TODAY · {s.label.upper()}" in cell[:900] and plain_line(WX["line"]) in cell[:900]
     assert f"color:{s.text}" in cell[:900]
     # above the brief's own title
     assert h.index(cid) < h.index("<h1")
@@ -332,8 +335,10 @@ def test_the_header_is_the_briefs_scene_with_its_line_on_the_panel(name):
     for k in o["weeks"]:
         icon = f"wx-icon-{k['file']}@othor.ai"
         assert f'<img src="cid:{icon}" width="32" height="32" alt="{k["label"]}"' in h
-        assert k["name"] in h and k["dates"] in h and k["line"] in h
-    assert f'<b style="color:#1F2A37">Ahead:</b> {o["ahead_line"]}' in h.replace("&#39;", "’")
+        assert k["name"] in h and k["dates"] in h and plain_line(k["line"]) in h
+    assert f'<b style="color:#1F2A37">Ahead:</b> {plain_line(o["ahead_line"])}' in h.replace(
+        "&#39;", "’"
+    )
     # each picture attached once, even when two weeks share a scene
     cids = [i.cid for i in msg.images]
     assert len(cids) == len(set(cids))
@@ -343,10 +348,12 @@ def test_the_header_is_the_briefs_scene_with_its_line_on_the_panel(name):
 @pytest.mark.parametrize("name", BRIEFS)
 def test_the_plain_text_has_the_kicker_the_line_and_the_ahead_line_only(name):
     from othor.briefs import weather
+    from othor.briefs.outlook import plain_line  # stored words, shown in today's (0.50)
 
     text = EMAILS_WX[name].text
     s = weather.SCENES[WX["scene"]]
-    head = f"TODAY · {s.label.upper()}\n{WX['line']}\nAhead: {WX['outlook']['ahead_line']}\n\n"
+    ahead = plain_line(WX["outlook"]["ahead_line"])
+    head = f"TODAY · {s.label.upper()}\n{plain_line(WX['line'])}\nAhead: {ahead}\n\n"
     assert text.startswith(head)
     for k in WX["outlook"]["weeks"]:
         assert k["dates"] not in text  # the weeks are in the HTML only

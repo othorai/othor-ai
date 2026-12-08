@@ -10,22 +10,26 @@ day. A snoozed item stays in the issue it was made in, marked; a sent brief isn'
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import uuid
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from typing import Any
 
 import sqlalchemy as sa
+from markupsafe import Markup
 from sqlalchemy.orm import Session
 
-from othor.briefs import service
+from othor import figures
+from othor.briefs import service, shown_issue
 from othor.briefs.models import Brief, BriefIssue
 from othor.briefs.words import card_title, reworded, words_note
 from othor.briefs.words import shown as shown_words
 from othor.charts.spec import ChartSpec
 from othor.core import fmt
 from othor.core.config import Settings
-from othor.engine.finding_charts import load as load_chart
+from othor.core.numbers import N
+from othor.engine.finding_charts import shown as load_chart
 from othor.engine.ledger import step_label
 from othor.engine.models import DETECTING_KINDS, Run, RunStep
 from othor.jobs.models import Job
@@ -50,6 +54,9 @@ class BriefView:
     # the (i) Words row: from templates, or how many sentences Othor AI reworded (#124)
     words_note: str = "from templates"
     reworded: tuple[int, int] = (0, 0)  # (sentences reworded, sentences)
+    # brief rules 14 (owner, 7 Dec 2026): "5 more in Sweep · 1 worse · 1 good news"; empty for an
+    # issue made before, which keeps "N more found last night, not in this brief"
+    more_line: str = ""
 
 
 def _chart(raw: str | None) -> ChartSpec | None:
@@ -161,15 +168,23 @@ def load(
         previous = next((i.date for i in all_ if i.date < issue.date), None)
         latest_of_day = next(i for i in all_ if i.date == issue.date).id == issue.id
     run = s.scalars(sa.select(Run).where(Run.id == issue.run_id)).one() if issue else None
-    body = dict(issue.body) if issue else {}
+    # fixes 0.42.1: as shown today (a finding's words in text version 2, good news apart)
+    body = shown_issue.load(s, settings, issue) if issue else {}
+    prose = shown_issue.prose(s, issue)  # #217: the sources by their own names
     more = int(body.get("more_in_sweep") or 0)
+    tags = body.get("more")
     version = None
     if run is not None:
         rv = sv.load(s, settings, run, today)
         if rv is not None:  # the overlay: snoozes and mutes the owner set today
-            open_ = {f["fingerprint"] for f in rv.shown if f["status"] == "open"}
+            live = figures.open_findings(rv.shown)
+            open_ = {f["fingerprint"] for f in live}
             mine = {i["fingerprint"] for i in body.get("items") or []}
             more = max(rv.counts["findings"] - len(mine & open_), 0)
+            if isinstance(tags, dict):  # the same overlay as the count, so they agree
+                from othor.briefs.assemble import more_tags
+
+                tags = more_tags([{**f, "status": "open"} for f in live], mine)
         spec = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).one()
         version = int(spec.compiled.get("ontology_version") or 0) or None
     return BriefView(
@@ -178,14 +193,15 @@ def load(
         issue=issue,
         run=run,
         body=body,
-        words=shown_words(body, issue.prose if issue else None),
+        words=shown_words(body, prose),
         previous=previous,
         failed=failed,
         more_in_sweep=more,
         spec_version=version,
         latest_of_day=latest_of_day,
-        words_note=words_note(body, issue.prose if issue else None),
-        reworded=reworded(body, issue.prose if issue else None),
+        words_note=words_note(body, prose),
+        reworded=reworded(body, prose),
+        more_line=figures.more_line(more, tags) if isinstance(tags, dict) else "",
     )
 
 
@@ -197,6 +213,45 @@ def _drawable(c: ChartSpec | None) -> bool:
     if c.categories:
         return True
     return any(len(sr.points) >= 2 for sr in c.series)
+
+
+def lead_chart_raw(body: dict[str, Any] | None, *, quiet: bool = False) -> str | None:
+    """The stored chart `lead_chart` picks, as stored (its JSON), so a page can keep the drawn
+    chart for it (Home review #10: `card_svg`)."""
+    body = body or {}
+    if quiet or not body.get("items"):
+        return None
+    for group in (body.get("items") or [], body.get("tiles") or []):
+        for i in group:
+            raw = i.get("chart")
+            if raw and _drawable_raw(raw):
+                return str(raw)
+    return None
+
+
+@functools.lru_cache(maxsize=512)
+def _drawable_raw(raw: str) -> bool:
+    return _drawable(_chart(raw))
+
+
+@functools.lru_cache(maxsize=256)
+def _card_svg(raw: str, currency: str, width: int, height: int) -> str:
+    from othor.charts.svg import render_svg
+    from othor.core import fmt
+
+    with fmt.money_style(currency):
+        spec = _chart(raw)
+        return render_svg(spec, (width, height)) if spec is not None else ""
+
+
+def card_svg(raw: str | None, currency: str, width: int = 240, height: int = 152) -> Markup | None:
+    """A card's chart drawn once and kept (Home review #10, owner 7 Dec 2026): the same stored
+    chart in the same currency draws the same SVG, so a visit takes the drawn one instead of
+    drawing it again. Kept in this process only, by the chart's own stored JSON."""
+    if not raw:
+        return None
+    svg = _card_svg(raw, currency, width, height)
+    return Markup(svg) if svg else None  # noqa: S704 - our own SVG
 
 
 def lead_chart(body: dict[str, Any] | None, *, quiet: bool = False) -> ChartSpec | None:
@@ -248,21 +303,21 @@ def items(bv: BriefView) -> list[dict[str, Any]]:
     return out
 
 
+def is_good_news(i: dict[str, Any]) -> bool:
+    """An item its number's good direction reads as good news (0.40)."""
+    return figures.is_good_news(i)
+
+
+def groups(items_: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(Needs attention, Good news) (fixes 0.42.1, a partner's brief of 27 Nov 2026): good news is
+    not something that needs attention; it has its own small group after it, in rank order."""
+    return [i for i in items_ if not is_good_news(i)], [i for i in items_ if is_good_news(i)]
+
+
 def since_line(bv: BriefView) -> str:
-    """'2 new · 1 worse · 1 open' over the items shown (4d)."""
-    tags = [i["change"] for i in bv.body.get("items") or []]
-    parts = []
-    for word, test in (
-        ("new", lambda t: t == "New"),
-        ("worse", lambda t: t == "Worse"),
-        ("better", lambda t: t == "Better"),
-        ("open", lambda t: t.startswith("Open")),
-        ("came back", lambda t: t == "Came back"),
-    ):
-        n = sum(1 for t in tags if test(t))
-        if n:
-            parts.append(f"{n} {word}")
-    return " · ".join(parts)
+    """'2 new · 1 worse · 1 open · 1 good news': the issue's own since counts in words
+    (`figures.since`, what its boxes and email show; 0.48)."""
+    return figures.since_line(bv.body)
 
 
 def early(bv: BriefView) -> list[dict[str, Any]]:
@@ -303,24 +358,13 @@ def stale_banner(s: Session, bv: BriefView) -> dict[str, str] | None:
 
 
 def sources_line(s: Session, bv: BriefView) -> list[dict[str, Any]]:
-    """Each source the run read and when (4d1's info line), from the run's steps."""
+    """Each source the run read, by its own name, and the day its data runs to (4d1's info line),
+    from the run's steps; never its key or the read's clock time (fixes 0.42.1)."""
     if bv.run is None:
         return []
-    from othor.core.localtime import local_now
-    from othor.core.models import Company
+    from othor.mail.delivery import source_reads
 
-    company = s.scalars(sa.select(Company).where(Company.id == bv.run.company_id)).one()
-    out = []
-    for st in s.scalars(
-        sa.select(RunStep).where(RunStep.run_id == bv.run.id).order_by(RunStep.ordinal)
-    ):
-        if not st.name.startswith("read:"):
-            continue
-        name = st.name.split(":", 1)[1]
-        ok = st.status == "done"
-        when = local_now(company, st.ended_at) if st.ended_at else None
-        out.append({"name": name, "ok": ok, "at": when})
-    return out
+    return source_reads(s, bv.run)
 
 
 # --- the briefs page (4a, 4b) -------------------------------------------------------------------
@@ -351,8 +395,6 @@ def scope_text(spec: dict[str, Any], body: dict[str, Any]) -> str:
 
 
 def listing(s: Session, settings: Settings) -> dict[str, Any]:
-    from othor.briefs.models import Recipient
-
     run = s.scalars(
         sa.select(Run)
         .where(Run.status.in_(("done", "partial")), Run.kind.in_(DETECTING_KINDS))
@@ -361,22 +403,13 @@ def listing(s: Session, settings: Settings) -> dict[str, Any]:
     ).first()
     spec = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).one() if run else None
     compiled = dict(spec.compiled) if spec else {}
-    tests = 0
-    if run is not None:
-        from othor.engine.store import RunFiles, read_json
-
-        doc = read_json(RunFiles(settings.runs_dir(run.company_id), run.id).outputs_json) or {}
-        tests = int((doc.get("sweep") or {}).get("tests") or 0)
+    tests = figures.tests_of_run(settings, run)
     cards = []
-    for b in service.active(s):
+    for b in figures.briefs(s):
         v = service.current(s, b)
         body = v.body if v else {}
         issue = card_issue(s, b, body, run)
-        n = s.scalar(
-            sa.select(sa.func.count())
-            .select_from(Recipient)
-            .where(Recipient.brief_id == b.id, Recipient.status == "active")
-        )
+        n = figures.recipients(s, b.id)
         ask = ((issue.body.get("ask") or {}) if issue else {}).get("to")
         cards.append(
             {
@@ -430,33 +463,27 @@ def held(s: Session, today: dt.date) -> dict[str, str]:
 
 
 def recipient_count(s: Session, brief_id: Any) -> int:
-    from othor.briefs.models import Recipient
-
-    return int(
-        s.scalar(
-            sa.select(sa.func.count())
-            .select_from(Recipient)
-            .where(Recipient.brief_id == brief_id, Recipient.status == "active")
-        )
-        or 0
-    )
+    return figures.recipients(s, brief_id)
 
 
-def watch_since(s: Session, body: dict[str, Any]) -> dict[str, Any]:
-    """{watch id: the day it first breached} for the brief's Watching line (M15.3), read from the
-    watch itself so the stored brief stays as it is."""
-    from othor.engine.models import Watch
-
-    ids = []
-    for w in body.get("watching") or []:
-        try:
-            ids.append(uuid.UUID(str(w.get("id"))))
-        except ValueError:
-            continue
-    if not ids:
+def watch_since(
+    s: Session, body: dict[str, Any], settings: Settings | None = None, run: Run | None = None
+) -> dict[str, Any]:
+    """{watch id: the day it first breached} for the brief's Watching line (M15.3), as the run
+    that made the issue evaluated it (`figures.breached_since`; 0.48: never a later night's, so
+    an old brief keeps its date and Sweep's run of that night agrees)."""
+    del s
+    wanted = {str(w.get("id")) for w in body.get("watching") or []}
+    if not wanted or settings is None or run is None:
         return {}
-    rows = s.execute(sa.select(Watch.id, Watch.breached_since).where(Watch.id.in_(ids))).all()
-    return {str(i): d for i, d in rows if d is not None}
+    from othor.engine.store import RunFiles, read_json
+
+    out = read_json(RunFiles(settings.runs_dir(run.company_id), run.id).outputs_json) or {}
+    return {
+        str(w["id"]): d
+        for w in (out.get("sweep") or {}).get("watches") or []
+        if str(w.get("id")) in wanted and (d := figures.breached_since(w, run.run_date))
+    }
 
 
 def sent_to(s: Session, issue_id: Any) -> tuple[Any, int]:
@@ -515,7 +542,7 @@ def archive(
             "brief_id": i.brief_id,
             "title": i.title,
             "item_count": len(i.body.get("items") or []),
-            "tests": int(i.body.get("tests") or 0),
+            "tests": figures.tests_run(i.body),
             "run": r.number if r else None,
             "stale": bool(i.body.get("stale")),
             "rerun": rerun,
@@ -812,13 +839,28 @@ def edit_view(
 
 def numbers_text(n: int) -> str:
     """The headline numbers' count, never empty: "1 number", "6 numbers" (v0.11)."""
-    return f"{fmt.num(n)} number{'' if n == 1 else 's'}"
+    return f"{N.count(n)} number{'' if n == 1 else 's'}"
 
 
-def _owner_note(o: dict[str, Any] | None) -> str:
+def _owner_note(o: dict[str, Any] | None, spec: dict[str, Any] | None = None) -> str:
+    """'Head of Sales, owns Orders, Customer': each owned thing by its plain name (fixes
+    0.42.1), never a stored key."""
     if not o:
         return ""
-    areas = [str(a) for a in o.get("areas") or []]
+    from othor.ontology.areas import owned_name
+
+    sp = spec or {}
+    metrics = {k: str(m.get("name") or k) for k, m in (sp.get("metrics") or {}).items()}
+    bds = {k: str(b.get("name") or k) for k, b in (sp.get("breakdowns") or {}).items()}
+    rules = {
+        str(r["key"]): str(r.get("text") or "") for r in sp.get("rules") or [] if r.get("text")
+    }
+    pats = {
+        str(p["key"]): str(p.get("short") or p.get("name") or "")
+        for p in sp.get("suppressions") or []
+    }
+    pats = {k: v for k, v in pats.items() if v}
+    areas = [owned_name(str(a), metrics, bds, rules, pats) for a in o.get("areas") or []]
     return ", ".join(
         x for x in (str(o.get("role") or ""), "owns " + ", ".join(areas) if areas else "") if x
     )
@@ -855,7 +897,7 @@ def draft_rows(
         note = ", ".join(x for x in (today.get("to"), today.get("role")) if x)
         note = f"today: {note}" if note else ""
     else:
-        who, note = ask, _owner_note(owners.get(ask))
+        who, note = ask, _owner_note(owners.get(ask), spec)
     from othor.briefs.schedule import label as schedule_label
 
     when = schedule_label(body)
@@ -918,6 +960,7 @@ def new_preview(
     """Tomorrow's brief from last night's data (4c1): the run's own function on the draft, and
     the draft as a table (v0.11)."""
     from othor.briefs import edit, step
+    from othor.engine import sweep_text
     from othor.web import run_cache
 
     parts = run_parts(s, settings)
@@ -940,7 +983,11 @@ def new_preview(
         "kicker": f"{body['name']} · {fmt.date_short(day)}",
         "tiles": [{**t, "spark": _chart(t.get("chart"))} for t in issue.get("tiles") or []][:3],
         "top_items": [
-            {**i, "n": f"{int(i.get('rank') or n):02d}"}
+            {
+                **i,
+                "n": f"{int(i.get('rank') or n):02d}",
+                "label": sweep_text.shown_label(i.get("label")),  # 0.47.1: plain words
+            }
             for n, i in enumerate((issue.get("items") or [])[:2], start=1)
         ],
         "rows": draft_rows(spec, body, options, issue),
@@ -995,7 +1042,7 @@ def ask_cards(s: Session, settings: Settings, suggested: list[Any]) -> list[dict
                 if len(vals) == 2
                 else f"Which {label} is behind on {what}?"
             )
-            rules.append({"q": q, "from": f"From your business · {fmt.num(len(vals))} {label}s"})
+            rules.append({"q": q, "from": f"From your business · {N.count(len(vals))} {label}s"})
             break
     for r in rules:
         if len(out) < 3 and r["q"].lower() not in asked:
@@ -1029,6 +1076,7 @@ def add_options(s: Session, settings: Settings, f: dict[str, Any]) -> list[dict[
     from othor.briefs import edit, step
     from othor.briefs.scope import finding_in
     from othor.engine.findings import pattern_of
+    from othor.ontology.compiler.api import canonical
     from othor.web import run_cache
 
     parts = run_parts(s, settings)
@@ -1061,20 +1109,23 @@ def add_options(s: Session, settings: Settings, f: dict[str, Any]) -> list[dict[
             what = str(names.get(f["metric"], {}).get("name") or f["metric"]).lower()
             row["blocked"] = f"Doesn’t cover {what} · add the area in Edit brief first"
         else:
-            after = step.preview(
-                files,
-                spec,
-                run.run_date,
-                {
-                    **body,
-                    "pinned": [*body["pinned"], pat],
-                    "id": str(b.id),
-                    "number": v.number,
-                    **_default(b),
-                },
-                run_cache.points(files.series),
-            )
-            fps = [i["fingerprint"] for i in after.get("items") or []]
+            version = {
+                **body,
+                "pinned": [*body["pinned"], pat],
+                "id": str(b.id),
+                "number": v.number,
+                **_default(b),
+            }
+
+            def ranked(version: dict[str, Any] = version) -> list[str]:
+                after = step.preview(
+                    files, spec, run.run_date, version, run_cache.points(files.series)
+                )
+                return [i["fingerprint"] for i in after.get("items") or []]
+
+            # the same on every load of the page while the run and the brief stand (#151)
+            key = ("add_options", str(run.id), canonical(version))
+            fps = list(run_cache.memo(files.series, key, ranked))
             if f["fingerprint"] in fps:
                 at = fps.index(f["fingerprint"]) + 1
                 pushed = n_today >= 4 and not row["in_today"]
@@ -1104,12 +1155,25 @@ def fp_briefs(s: Session, run: Run) -> dict[str, str]:
 
 def in_todays_briefs(s: Session, run: Run) -> dict[str, Any]:
     """Every brief's items tonight, once each (5a's "Also in today's briefs · 4")."""
+    from othor.core import memo
+
+    return memo.get(s, ("in_todays_briefs", run.id), lambda: _in_todays_briefs(s, run))
+
+
+def _in_todays_briefs(s: Session, run: Run) -> dict[str, Any]:
     titles: dict[str, str] = {}
     first: Brief | None = None
-    for b in service.active(s):
-        i = s.scalars(
-            sa.select(BriefIssue).where(BriefIssue.brief_id == b.id, BriefIssue.run_id == run.id)
-        ).first()
+    bs = service.active(s)
+    # every brief's issue tonight in one query (Home review #10)
+    got: dict[Any, BriefIssue] = {}
+    for i in s.scalars(
+        sa.select(BriefIssue)
+        .where(BriefIssue.brief_id.in_([b.id for b in bs] or [None]), BriefIssue.run_id == run.id)
+        .order_by(BriefIssue.created_at)
+    ):
+        got.setdefault(i.brief_id, i)
+    for b in bs:
+        i = got.get(b.id)
         if i is None:
             continue
         first = first or b
@@ -1138,3 +1202,355 @@ def _who(s: Session, raw: str) -> str:
     if a.kind == actors.OTHOR_AI:
         return f"Othor AI (asked by {name})" if name else "Othor AI"
     return name or "Othor AI"
+
+
+# --- Share (0.42, docs/plans/brief-share.md) -----------------------------------------------------
+
+SHARE_JOB = "deliver:share:"  # Send now's and Send today's only's dedupe keys start with it
+
+
+@dataclass
+class ShareRow:
+    id: uuid.UUID
+    name: str
+    email: str
+    role: str
+    status: str  # active · once · unsubscribed · bounced
+    how: str  # "email · role · Got today’s · 6:00 AM IST"
+    new: bool = False
+
+
+@dataclass
+class ShareView:
+    brief: Brief
+    subtitle: str  # "Emailed every day at 6:00 AM IST"
+    rows: list[ShareRow]
+    count: int  # active recipients
+    suggestion: Any  # othor.briefs.share.Suggestion | None
+    delivery: dict[str, Any]  # schedule, on, time, email_format
+    on_options: list[tuple[str, str]]
+    issue_id: uuid.UUID | None  # what Send now would send: today's newest issue
+    foot: str
+    can_send: bool
+    sending: int  # people a Send now or one-off is still going to
+    pending: list[uuid.UUID]  # active recipients who haven't had today's issue
+    body: dict[str, Any] = dc_field(default_factory=dict)  # the current version's body
+
+
+def share_job_key(issue_id: uuid.UUID, ids: list[uuid.UUID]) -> str:
+    """One Send now per issue and set of people: a second press queues nothing."""
+    import hashlib
+
+    h = hashlib.sha256(",".join(sorted(str(i) for i in ids)).encode()).hexdigest()[:16]
+    return f"{SHARE_JOB}{issue_id}:{h}"
+
+
+def today_issues(s: Session, brief_id: uuid.UUID, today: dt.date) -> list[BriefIssue]:
+    """Today's issues of a brief, newest first (a Run again now makes a newer one)."""
+    return list(
+        s.scalars(
+            sa.select(BriefIssue)
+            .where(
+                BriefIssue.brief_id == brief_id,
+                BriefIssue.date == today,
+                BriefIssue.status != "failed",
+            )
+            .order_by(BriefIssue.created_at.desc())
+        )
+    )
+
+
+def _delivered(
+    s: Session, issue_ids: list[uuid.UUID]
+) -> tuple[dict[uuid.UUID, tuple[str, Any]], set[str]]:
+    """({recipient: (status, sent_at)} for today's issues, the recipient ids Share sent to)."""
+    from othor.core.models import Event
+    from othor.mail.models import Delivery
+
+    if not issue_ids:
+        return {}, set()
+    got: dict[uuid.UUID, tuple[str, Any]] = {}
+    for rid, status, at in s.execute(
+        sa.select(Delivery.recipient_id, Delivery.status, Delivery.sent_at)
+        .where(
+            Delivery.brief_issue_id.in_(issue_ids),
+            Delivery.kind == "brief",
+            Delivery.status.in_(("sent", "bounced")),
+        )
+        .order_by(Delivery.created_at)
+    ):
+        if rid is not None and rid not in got:
+            got[rid] = (status, at)
+    via: set[str] = set()
+    for after in s.scalars(
+        sa.select(Event.after).where(
+            Event.action.in_(("brief.share_sent", "brief.sent_once")),
+            Event.object_id.in_([str(i) for i in issue_ids]),
+        )
+    ):
+        via.update(str(x) for x in (after or {}).get("ids") or [])
+    return got, via
+
+
+def _sending(s: Session, issue_ids: list[uuid.UUID]) -> int:
+    n = 0
+    for iid in issue_ids:
+        for payload in s.scalars(
+            sa.select(Job.payload).where(
+                Job.kind == "deliver",
+                Job.dedupe_key.like(f"{SHARE_JOB}{iid}:%"),
+                Job.status.in_(("queued", "running")),
+            )
+        ):
+            n += len((payload or {}).get("only") or [])
+    return n
+
+
+def _suggestion(
+    s: Session, settings: Settings, brief: Brief, today_body: dict[str, Any], today: dt.date
+) -> Any:
+    """Othor AI's one suggested recipient, by code (othor.briefs.share.suggest): the Business
+    Model's owners, this week's items of the brief, the members. Names only, no rows."""
+    from othor.briefs import share
+    from othor.briefs.models import Recipient
+    from othor.core.models import AppUser, Membership
+
+    parts = run_parts(s, settings)
+    owners = list((parts[1] if parts else {}).get("owners") or [])
+    week = s.scalars(
+        sa.select(BriefIssue.body).where(
+            BriefIssue.brief_id == brief.id,
+            BriefIssue.date > today - dt.timedelta(days=7),
+            BriefIssue.date <= today,
+        )
+    ).all()
+    items = [it for b in week for it in (b or {}).get("items") or []]
+    members = [
+        share.Person(str(n or ""), str(e))
+        for n, e in s.execute(
+            sa.select(AppUser.name, AppUser.email).join(
+                Membership, Membership.user_id == AppUser.id
+            )
+        )
+    ]
+    rows = s.scalars(sa.select(Recipient)).all()
+    on_brief = [
+        share.Person(r.name, r.email, r.role, r.status) for r in rows if r.brief_id == brief.id
+    ]
+    return share.suggest(
+        ask_to=str((today_body.get("ask") or {}).get("to") or "") or None,
+        owners=owners,
+        week_items=items,
+        members=members,
+        on_brief=on_brief,
+        with_a_brief={r.email for r in rows if r.status == "active"},
+    )
+
+
+def _row_state(r: Any, sent: tuple[str, Any] | None, via: set[str]) -> str | None:
+    """What a row says after the email and role; None hides the row (a one-off of another day)."""
+    if r.status == "once":
+        if str(r.id) not in via:
+            return None  # a one-off shows on the day it was sent only; the row stays stored
+        if sent and sent[0] == "sent":
+            return f"Sent once · today {fmt.clock(sent[1])}"
+        return "Sent once"
+    if r.status == "unsubscribed":
+        at = f" · {fmt.date_short(r.unsubscribed_at.date())}" if r.unsubscribed_at else ""
+        return "Unsubscribed" + at
+    if r.status == "bounced":
+        at = f" · {fmt.date_short(r.bounced_at.date())}" if r.bounced_at else ""
+        return f"Bounced{at} · emails to this address fail"
+    return ""
+
+
+def _foot(company: Any, today_issue: bool, sending: int, pending: list[str], count: int) -> str:
+    if not company.email_delivery:
+        return "Email is off in Settings"
+    if not today_issue:
+        return "No issue to send today"
+    if sending:
+        return f"Sending to {N.count(sending)}…"
+    if len(pending) == 1:
+        return f"{pending[0]} hasn’t had today’s brief"
+    if pending:
+        return f"{N.count(len(pending))} people haven’t had today’s brief"
+    if count == 0:
+        return "No one gets this brief yet"
+    return "Everyone here has today’s brief"
+
+
+def share_view(
+    s: Session,
+    settings: Settings,
+    company: Any,
+    brief: Brief,
+    today: dt.date,
+    new: set[str] | None = None,
+) -> ShareView | None:
+    """The Share panel: recipients and whether each has today's issue, Othor AI's suggestion,
+    the Delivery fields (the current version's), and what Send now would do."""
+    from othor.briefs import share
+    from othor.briefs.models import Recipient
+    from othor.briefs.schedule import clean_on, kind
+    from othor.briefs.schedule import on_options as schedule_on_options
+
+    v = service.current(s, brief)
+    if v is None:
+        return None
+    body = dict(v.body)
+    sched = kind(body)
+    delivery = {
+        "schedule": sched,
+        "on": clean_on(sched, body.get("on")),
+        "time": str(body.get("time") or "06:00"),
+        "email_format": "full" if body.get("email_format") == "full" else "simple",
+    }
+    issues_today = today_issues(s, brief.id, today)
+    ids = [i.id for i in issues_today]
+    got, via = _delivered(s, ids)
+    recipients = s.scalars(
+        sa.select(Recipient)
+        .where(Recipient.brief_id == brief.id, Recipient.status != "removed")
+        .order_by(Recipient.created_at, Recipient.email)
+    ).all()
+    order = {"active": 0, "once": 1, "unsubscribed": 2, "bounced": 2}
+    rows: list[ShareRow] = []
+    pending: list[tuple[uuid.UUID, str]] = []
+    for r in sorted(recipients, key=lambda r: order.get(r.status, 9)):
+        sent = got.get(r.id)
+        state = _row_state(r, sent, via)
+        if state is None:
+            continue
+        if r.status == "active" and issues_today:
+            if sent and sent[0] == "sent":
+                word = "Sent" if str(r.id) in via else "Got"
+                state = f"{word} today’s · {fmt.clock(sent[1])}"
+            elif sent is None:
+                state = "Not sent today’s yet"
+                pending.append((r.id, r.name or r.email))
+        how = r.email + (f" · {r.role}" if r.role else "") + (f" · {state}" if state else "")
+        rows.append(
+            ShareRow(r.id, r.name, r.email, r.role, r.status, how, str(r.id) in (new or set()))
+        )
+    count = sum(1 for r in rows if r.status == "active")
+    sending = _sending(s, ids)
+    foot = _foot(company, bool(issues_today), sending, [n for _, n in pending], count)
+    can = bool(company.email_delivery and issues_today and pending and not sending)
+    return ShareView(
+        brief=brief,
+        subtitle=share.sent_line(body),
+        rows=rows,
+        count=count,
+        suggestion=_suggestion(
+            s, settings, brief, dict(issues_today[0].body) if issues_today else {}, today
+        ),
+        delivery=delivery,
+        on_options=schedule_on_options(sched),
+        issue_id=ids[0] if ids else None,
+        foot=foot,
+        can_send=can,
+        sending=sending,
+        pending=[i for i, _ in pending] if can else [],
+        body=body,
+    )
+
+
+def _sent_toast(s: Session, job_id: uuid.UUID | None) -> dict[str, Any] | None:
+    """After Send now or Send today's only: who got it, or the address that bounced. None while
+    the job is still sending (the footer says so and the panel polls)."""
+    from othor.briefs.models import Recipient
+    from othor.mail.models import Delivery
+
+    job = s.scalars(sa.select(Job).where(Job.id == job_id)).first() if job_id else None
+    if job is None or not str(job.dedupe_key or "").startswith(SHARE_JOB):
+        return None
+    if job.status in ("queued", "running"):
+        return {"poll": True}
+    ids = [uuid.UUID(str(x)) for x in job.payload.get("only") or []]
+    rows = s.execute(
+        sa.select(Recipient.name, Recipient.email, Delivery.status)
+        .join(Delivery, Delivery.recipient_id == Recipient.id)
+        .where(
+            Delivery.brief_issue_id == uuid.UUID(str(job.payload.get("issue_id"))),
+            Delivery.recipient_id.in_(ids),
+            Delivery.kind == "brief",
+        )
+    ).all()
+    bounced = [e for _n, e, st in rows if st == "bounced"]
+    if bounced:
+        return {"text": f"Didn’t send to {bounced[0]} · the address bounced", "kind": "err"}
+    sent = [n or e for n, e, st in rows if st == "sent"]
+    if not sent:
+        return {"text": "Didn’t send today’s brief · it will try again", "kind": "err"}
+    who = sent[0] if len(sent) == 1 else f"{N.count(len(sent))} people"
+    return {"text": f"Sent today’s brief to {who}"}
+
+
+def share_toast(
+    s: Session, sv: ShareView, args: dict[str, str], now_local: dt.datetime
+) -> dict[str, Any] | None:
+    """The panel's toast from the address it came back to: `added`, `removed` (with Undo),
+    `changed` (with Undo) or `sent`. {text, kind, undo: {action, fields}, poll}."""
+    from othor.briefs import share
+    from othor.briefs.models import BriefVersion, Recipient
+
+    def rid(key: str) -> Any:
+        try:
+            k = uuid.UUID(args.get(key) or "")
+        except ValueError:
+            return None
+        return s.scalars(
+            sa.select(Recipient).where(Recipient.id == k, Recipient.brief_id == sv.brief.id)
+        ).first()
+
+    base = f"/brief/{sv.brief.id}"
+    if args.get("added"):
+        r = rid("added")
+        if r is not None:
+            when = share.first_send(sv.body, now_local)
+            clock = fmt.clock(sv.delivery["time"])
+            return {"text": f"Added {r.name or r.email} · gets the brief from {when} {clock}"}
+    if args.get("removed"):
+        r = rid("removed")
+        if r is not None and r.status == "removed":
+            return {
+                "text": f"Removed {r.name or r.email} · their links stopped",
+                "undo": {
+                    "action": f"{base}/recipients",
+                    "fields": {"r_email": r.email, "r_name": r.name, "undo": "1", "via": "share"},
+                },
+            }
+    if args.get("changed") in share.DELIVERY_FIELDS:
+        prev = s.scalars(
+            sa.select(BriefVersion).where(
+                BriefVersion.brief_id == sv.brief.id,
+                BriefVersion.number == sv.brief.current_version - 1,
+            )
+        ).first()
+        when = share.first_send(sv.body, now_local)
+        out: dict[str, Any] = {
+            "text": f"{share.change_line(str(args['changed']), sv.body)} · from {when}"
+        }
+        if prev is not None:
+            from othor.briefs.schedule import clean_on, kind
+
+            pb = dict(prev.body)
+            fields = {
+                "schedule": kind(pb),
+                "time": str(pb.get("time") or "06:00"),
+                "email_format": "full" if pb.get("email_format") == "full" else "simple",
+                "undo": "1",
+            }
+            on = clean_on(kind(pb), pb.get("on"))
+            if on is not None:
+                fields["on"] = on
+            out["undo"] = {"action": f"{base}/share/delivery", "fields": fields}
+        return out
+    if args.get("sent"):
+        try:
+            jid = uuid.UUID(args["sent"])
+        except ValueError:
+            return None
+        return _sent_toast(s, jid)
+    return None

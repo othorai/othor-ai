@@ -106,6 +106,13 @@ def test_the_log_filters_by_task_and_pages(session_factory, two_companies):
 def test_every_prompt_has_a_label_in_the_owners_words():
     ids = sorted(p.name for p in PROMPTS.iterdir() if p.is_dir() and not p.name.startswith("_"))
     assert ids and [i for i in ids if i not in usage.LABEL] == []
+    # 0.47.1 (ABG demo: the Task filter read "forecasts"): every kind's prompts, the Enterprise
+    # Edition's too, have their words; one without reads capitalised, never as its key
+    from othor.ai.kinds import PROMPT_KIND
+
+    assert [p for p in PROMPT_KIND if p not in usage.LABEL] == []
+    assert usage.task_words("forecasts") == "Forecasts page words"
+    assert usage.task_words("some_new_task") == "Some new task"
 
 
 def test_each_result_in_words():

@@ -215,7 +215,7 @@ def render(node: dict[str, Any], scope: Scope, *, where: str, convert: bool = Tr
         if fn == "date":
             return exp.cast(a[0], "DATE")
         if fn == "add_days":
-            return exp.DateAdd(this=a[0], expression=a[1], unit=exp.var("DAY"))
+            return add_days(a[0], a[1], d)
         if fn == "days_between":  # fractional days, a − b
             return days_between(a[0], a[1], d)
         raise CompileError(f"{scope.metric}: {fn} isn't available here")
@@ -256,17 +256,47 @@ def render(node: dict[str, Any], scope: Scope, *, where: str, convert: bool = Tr
     raise CompileError(f"{scope.metric}: can't render {sorted(node)}")
 
 
+def add_days(day: exp.Expr, n: exp.Expr, dialect: str) -> exp.Expr:
+    """day + n days. Oracle adds a number of days to a DATE with `+` (it has no DATE_ADD)."""
+    if dialect == "oracle":
+        return exp.Add(this=day, expression=n)
+    return exp.DateAdd(this=day, expression=n, unit=exp.var("DAY"))
+
+
 def days_between(a: exp.Expr, b: exp.Expr, dialect: str) -> exp.Expr:
-    """a − b in days, with fractions for timestamps (dispatch time 4.1 d)."""
+    """a − b in days, with fractions for timestamps (dispatch time 4.1 d).
+
+    PostgreSQL (0.41.1, compiler m29.2): exact NUMERIC, not DOUBLE PRECISION (sqlglot renders
+    EXTRACT(EPOCH …) cast to a double). A double's AVG or STDDEV depends on the order the rows
+    reach it, which the source's query plan and table layout choose, so the same rows gave
+    4.242187499999999 one night and 4.2421875 the next, and the value stored to 6 places
+    (4.242187 or 4.242188) with them. NUMERIC sums exactly, in any order."""
     if dialect == "mysql":
         secs: exp.Expr = exp.Anonymous(this="TIMESTAMPDIFF", expressions=[exp.var("SECOND"), b, a])
     elif dialect == "postgres":
-        secs = exp.Extract(
-            this=exp.var("EPOCH"),
-            expression=exp.Paren(
-                this=exp.Sub(this=exp.cast(a, "TIMESTAMP"), expression=exp.cast(b, "TIMESTAMP"))
+        secs = exp.cast(
+            exp.Extract(
+                this=exp.var("EPOCH"),
+                expression=exp.Paren(
+                    this=exp.Sub(this=exp.cast(a, "TIMESTAMP"), expression=exp.cast(b, "TIMESTAMP"))
+                ),
             ),
+            "NUMERIC",
         )
+    elif dialect == "oracle":  # DATE - DATE is days in Oracle (whole seconds)
+        return exp.Paren(this=exp.Sub(this=exp.cast(a, "DATE"), expression=exp.cast(b, "DATE")))
+    elif dialect in ("tsql", "snowflake", "redshift", "bigquery", "clickhouse"):
+        # C1: each engine's own whole-seconds difference, as an exact decimal (not a float, for
+        # the reason above), divided without the float cast sqlglot adds for SQL Server/Redshift
+        secs = exp.cast(
+            exp.DateDiff(
+                this=exp.cast(a, "TIMESTAMP"),
+                expression=exp.cast(b, "TIMESTAMP"),
+                unit=exp.var("SECOND"),
+            ),
+            exp.DataType.build("DECIMAL(38, 6)"),
+        )
+        return exp.Div(this=secs, expression=exp.Literal.number("86400.0"), typed=True)
     else:
         secs = exp.Anonymous(
             this="DATE_DIFF",
@@ -284,6 +314,8 @@ def period(col: exp.Expr, grain: str, dialect: str) -> exp.Expr:
     d = exp.cast(col, "DATE")
     if grain == "day":
         return d
+    if dialect in _OWN_PERIODS:
+        return _OWN_PERIODS[dialect](d, grain)
     if grain == "month":
         return exp.cast(exp.DateTrunc(this=d.copy(), unit=exp.Literal.string("MONTH")), "DATE")  # type: ignore[no-untyped-call]
     if dialect == "mysql":  # MySQL has no week trunc: subtract WEEKDAY() (0 = Monday)
@@ -293,6 +325,66 @@ def period(col: exp.Expr, grain: str, dialect: str) -> exp.Expr:
             unit=exp.var("DAY"),
         )
     return exp.cast(exp.DateTrunc(this=d, unit=exp.Literal.string("WEEK")), "DATE")  # type: ignore[no-untyped-call]  # ISO Monday
+
+
+def _tsql_period(d: exp.Expr, grain: str) -> exp.Expr:
+    """SQL Server 2012 on (DATE_TRUNC is 2022's): the month's first day from its parts; the
+    Monday from the days since 1 Jan 1900, a Monday, so no session setting (DATEFIRST) moves it."""
+    if grain == "month":
+        return exp.Anonymous(
+            this="DATEFROMPARTS",
+            expressions=[
+                exp.Anonymous(this="YEAR", expressions=[d.copy()]),
+                exp.Anonymous(this="MONTH", expressions=[d.copy()]),
+                exp.Literal.number(1),
+            ],
+        )
+    since = exp.Anonymous(
+        this="DATEDIFF", expressions=[exp.var("DAY"), exp.Literal.string("19000101"), d.copy()]
+    )
+    back = exp.Neg(this=exp.Paren(this=exp.Mod(this=since, expression=exp.Literal.number(7))))
+    return exp.cast(
+        exp.Anonymous(this="DATEADD", expressions=[exp.var("DAY"), back, d.copy()]), "DATE"
+    )
+
+
+def _oracle_period(d: exp.Expr, grain: str) -> exp.Expr:
+    """TRUNC(d, 'MM'); TRUNC(d, 'IW') is the ISO Monday ('WEEK' would follow the year's 1 Jan)."""
+    unit = "MM" if grain == "month" else "IW"
+    return exp.Anonymous(this="TRUNC", expressions=[d.copy(), exp.Literal.string(unit)])
+
+
+def _bigquery_period(d: exp.Expr, grain: str) -> exp.Expr:
+    """BigQuery's WEEK starts on Sunday; ISOWEEK on Monday."""
+    unit = "MONTH" if grain == "month" else "ISOWEEK"
+    return exp.Anonymous(this="DATE_TRUNC", expressions=[d.copy(), exp.var(unit)])
+
+
+def _snowflake_period(d: exp.Expr, grain: str) -> exp.Expr:
+    """The Monday from DAYOFWEEKISO (1 = Monday), so the account's WEEK_START can't move it."""
+    if grain == "month":
+        return exp.cast(exp.DateTrunc(this=d.copy(), unit=exp.Literal.string("MONTH")), "DATE")  # type: ignore[no-untyped-call]
+    back = exp.Sub(
+        this=exp.Literal.number(1),
+        expression=exp.Anonymous(this="DAYOFWEEKISO", expressions=[d.copy()]),
+    )
+    return exp.cast(exp.DateAdd(this=d.copy(), expression=back, unit=exp.var("DAY")), "DATE")
+
+
+def _clickhouse_period(d: exp.Expr, grain: str) -> exp.Expr:
+    """toStartOfMonth; toMonday (ISO weeks)."""
+    fn = "toStartOfMonth" if grain == "month" else "toMonday"
+    return exp.Anonymous(this=fn, expressions=[d.copy()])
+
+
+# C1: each engine's own month and Monday-week start, where sqlglot's DATE_TRUNC isn't one
+_OWN_PERIODS = {
+    "tsql": _tsql_period,
+    "oracle": _oracle_period,
+    "bigquery": _bigquery_period,
+    "snowflake": _snowflake_period,
+    "clickhouse": _clickhouse_period,
+}
 
 
 def prefix_case(col: exp.Expr, vocab: dict[str, Any]) -> exp.Expr:
@@ -323,7 +415,38 @@ def aggregate(agg: str, value: exp.Expr | None) -> exp.Expr:
     return AGG[agg](this=value)
 
 
+# C1: engines whose sqlglot placeholder isn't :name (BigQuery @name, ClickHouse {name: }) get
+# :name back, the one bound-parameter style the executor and SQLAlchemy text() take
+COLON_PARAMS = frozenset({"tsql", "oracle", "snowflake", "bigquery", "redshift", "clickhouse"})
+
+
+def portable(sql: str, dialect: str) -> str:
+    """A hand-written PostgreSQL-style statement (setup's discoveries) in a C1 engine's dialect:
+    parsed and rendered by sqlglot, GROUP BY positions spelled out (SQL Server and Oracle have
+    none). PostgreSQL, MySQL and DuckDB statements are returned as written."""
+    if dialect not in COLON_PARAMS:
+        return sql
+    import sqlglot
+
+    tree = sqlglot.parse_one(sql, read="postgres")
+    group = tree.args.get("group")
+    if isinstance(tree, exp.Select) and group is not None:
+        cols = [c.unalias() for c in tree.expressions]
+        group.set(
+            "expressions",
+            [
+                cols[int(g.this) - 1].copy() if isinstance(g, exp.Literal) and g.is_int else g
+                for g in group.expressions
+            ],
+        )
+    return to_sql(tree, dialect)
+
+
 def to_sql(e: exp.Expr, dialect: str) -> str:
+    if dialect in COLON_PARAMS:
+        e = e.transform(
+            lambda n: exp.var(f":{n.name}") if isinstance(n, exp.Placeholder) and n.name else n
+        )
     sql = e.sql(dialect=dialect, pretty=True)
     # one bound-parameter style for SQL sources (SQLAlchemy text): :name
     return re.sub(r"%\((\w+)\)s", r":\1", sql)

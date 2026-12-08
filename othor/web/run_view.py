@@ -14,11 +14,14 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
+from othor.briefs import values
 from othor.connectors.models import RunQuery
 from othor.core import features, fmt
 from othor.core.config import Settings
 from othor.core.localtime import local_now
 from othor.core.models import Company
+from othor.core.numbers import N
 from othor.engine.models import Run, RunStep
 from othor.engine.sources import metrics_on
 from othor.engine.store import RunFiles, read_json
@@ -221,7 +224,7 @@ def progress(
     start = local_now(company, run.started_at)
     view.started = fmt.time_hm(start.time(), seconds=True)
     end = run.ended_at or now
-    view.elapsed = f"{fmt.num(max(0, int((end - run.started_at).total_seconds())))} s elapsed"
+    view.elapsed = f"{N.count(max(0, int((end - run.started_at).total_seconds())))} s elapsed"
     done = sum(1 for st in steps if st.status in ("done", "stale"))
     view.progress = (done, max(1, len(steps)))
     view.columns = _columns(spec.compiled, steps, int(sent), int(ms))
@@ -244,13 +247,18 @@ def progress(
     outputs = read_json(files.outputs_json) if view.finished or _derived(steps) else None
     if outputs:
         view.headlines = _headlines(spec.compiled, outputs)
+        if outputs.get("sweep"):  # 0.48: how many checks ran, as Sweep's strip counts them
+            view.columns = [
+                _checks_column(outputs["sweep"]) if c.name == "Detectors" and c.dot == "ok" else c
+                for c in view.columns
+            ]
     view.provenance = " · ".join(
         [
             view.number,
             f"spec v{spec.ontology_version}",
             f"image {run.image_version}",
             f"sha {_short(spec.hash)}",
-            f"inputs {fmt.num(len(spec.compiled['sources']))} sources",
+            f"inputs {N.count(figures.sources_in_use(spec.compiled))} sources",
             f"hash {_short(run.run_hash) if run.run_hash else 'pending'}",
         ]
     )
@@ -279,12 +287,18 @@ def phases(s: Session, run: Run) -> list[Column]:
         names = ", ".join(st.name.split(":", 1)[1] for st in bad)
         dot = "neg" if any(st.status == "failed" for st in bad) else "warn"
         read = Column(
-            "Read sources", dot, f"{fmt.num(ok)} of {fmt.num(len(reads))} · {names} not read"
+            "Read sources",
+            dot,
+            f"{N.count(ok)} of {N.count(len(reads))} · {names} not read",
         )
     elif all(st.status == "done" for st in reads):
-        read = Column("Read sources", "ok", f"{fmt.num(ok)} of {fmt.num(len(reads))}")
+        read = Column("Read sources", "ok", f"{N.count(ok)} of {N.count(len(reads))}")
     else:
-        read = Column("Read sources", "warn", f"{fmt.num(ok)} of {fmt.num(len(reads))} · reading")
+        read = Column(
+            "Read sources",
+            "warn",
+            f"{N.count(ok)} of {N.count(len(reads))} · reading",
+        )
     return [read, *_columns(spec.compiled, steps, int(sent), int(ms))]
 
 
@@ -310,12 +324,12 @@ def _columns(spec: dict[str, Any], steps: Any, sent: int, ms: int) -> list[Colum
         dot = "warn"  # in progress (status dots are never accent, docs/07)
     else:
         dot = "muted"
-    secs = fmt.num(Decimal(ms) / 1000, decimals=1)
+    secs = N.show(N.number(Decimal(ms) / 1000), decimals=1)
     read_done = all(st.status in ("done", "stale") for st in src_steps) and bool(src_steps)
     queries = Column(
         "Queries",
         dot,
-        f"{fmt.num(sent)} of {fmt.num(planned)} · {secs} s",
+        f"{N.count(sent)} of {N.count(planned)} · {secs} s",
         "done" if read_done else "",  # a stale read is done (amber), not still running
     )
     derive = next((st for st in steps if st.name == "derive"), None)
@@ -324,7 +338,7 @@ def _columns(spec: dict[str, Any], steps: Any, sent: int, ms: int) -> list[Colum
         baselines = Column(
             "Baselines",
             "ok",
-            f"{fmt.num(d.get('metrics', 0))} metrics · {fmt.num(d.get('history_days', 0))} days",
+            f"{N.count(d.get('metrics', 0))} metrics · {N.count(d.get('history_days', 0))} days",
         )
     elif derive is not None and derive.status == "running":
         baselines = Column("Baselines", "warn", "computing")
@@ -347,7 +361,7 @@ def _brief(steps: Any) -> Column:
     st = next((x for x in steps if x.name == "brief"), None)
     if st is not None and st.status == "done":
         n = int(st.detail.get("issues", 0))
-        return Column("Brief", "ok", f"{fmt.num(n)} written" if n != 1 else "written")
+        return Column("Brief", "ok", f"{N.count(n)} written" if n != 1 else "written")
     if st is not None and st.status == "running":
         return Column("Brief", "warn", "writing")
     return Column("Brief", "muted", "waiting")
@@ -362,7 +376,9 @@ def _forecasts(steps: Any) -> Column:
             return Column("Forecasts", "muted", "None yet", "skipped")
         dot = "ok" if d.get("banded") == d.get("series") else "warn"
         return Column(
-            "Forecasts", dot, f"{fmt.num(d.get('banded', 0))} of {fmt.num(d.get('series', 0))}"
+            "Forecasts",
+            dot,
+            f"{N.count(d.get('banded', 0))} of {N.count(d.get('series', 0))}",
         )
     if st is not None and st.status == "running":
         return Column("Forecasts", "warn", "fitting")
@@ -379,7 +395,7 @@ def _brief_note(s: Any, company: Any, steps: Any) -> tuple[str | None, bool]:
     to = sorted(
         {r.email for r in s.scalars(sa.select(Recipient).where(Recipient.status == "active"))}
     )
-    tz = fmt.tz_abbr(company.timezone or "Asia/Kolkata", dt.date.today())
+    tz = fmt.tz_abbr(company.timezone or "Asia/Kolkata")  # today's, by the request clock
     who = f" to {', '.join(to)}" if to else ""
     return (
         f"First brief tomorrow at {fmt.time_hm(company.brief_time or '06:00')} {tz}{who}. "
@@ -396,7 +412,18 @@ def forecast_note(steps: Any) -> str | None:
     n = int(st.detail.get("series", 0)) - int(st.detail.get("banded", 0))
     if n <= 0:
         return None
-    return f"{fmt.num(n)} forecast{'s' if n != 1 else ''} start once 8 weeks of history exist."
+    return f"{N.count(n)} forecast{'s' if n != 1 else ''} start once 8 weeks of history exist."
+
+
+def _checks_column(doc: dict[str, Any]) -> Column:
+    """The Detectors column once the run's sweep document is written: the checks that ran of
+    those Sweep counts (`figures.checks`) and the night's tests (`figures.tests_run`)."""
+    n = figures.checks(doc.get("coverage", []))
+    return Column(
+        "Detectors",
+        "ok",
+        f"{N.count(n['ran'])} of {N.count(n['total'])} · {N.count(figures.tests_run(doc))} tests",
+    )
 
 
 def _detectors(spec: dict[str, Any], steps: Any) -> Column:
@@ -412,10 +439,10 @@ def _detectors(spec: dict[str, Any], steps: Any) -> Column:
     det = next((st for st in steps if st.name == "detect"), None)
     n = len(shipped)
     if det is not None and det.status == "done":
-        tests = fmt.num(det.detail.get("tests", 0))
-        return Column("Detectors", "ok", f"{fmt.num(n)} of {fmt.num(n)} · {tests} tests")
+        tests = N.show(N.count(figures.tests_run(det.detail)))
+        return Column("Detectors", "ok", f"{N.count(n)} of {N.count(n)} · {tests} tests")
     if det is not None and det.status == "running":
-        return Column("Detectors", "warn", f"{fmt.num(n)} detectors · running")
+        return Column("Detectors", "warn", f"{N.count(n)} detectors · running")
     return Column("Detectors", "muted", "waiting")
 
 
@@ -438,7 +465,7 @@ def _headlines(spec: dict[str, Any], outputs: dict[str, Any]) -> list[Headline]:
         for key in spec.get("order", []):
             m = spec["metrics"].get(key, {})
             grain = m.get("grain") or "month"
-            if m.get("listed") is False or f"{key}|{grain}" not in outputs["baselines"]:
+            if not figures.is_listed(m) or f"{key}|{grain}" not in outputs["baselines"]:
                 continue
             heads.append(
                 {
@@ -462,18 +489,17 @@ def _headlines(spec: dict[str, Any], outputs: dict[str, Any]) -> list[Headline]:
         notes = []
         prev = b.get("prev")
         if prev and Decimal(prev["value"]) != 0:
-            change = (Decimal(last["value"]) - Decimal(prev["value"])) / abs(Decimal(prev["value"]))
-            notes.append(
-                f"{fmt.pct(change, decimals=1, sign=True)} vs "
-                f"{_period(dt.date.fromisoformat(prev['period']), h['grain'])}"
-            )
+            was, now = Decimal(prev["value"]), Decimal(last["value"])
+            # a share moves in points, by the one formatter (0.48)
+            said = values.relative(unit, (now - was) / abs(was), among=(was, now), decimals=1)
+            notes.append(f"{said} vs {_period(dt.date.fromisoformat(prev['period']), h['grain'])}")
         if b.get("reconstructed_to"):
             notes.append(
                 f"History reconstructed to {_long(dt.date.fromisoformat(b['reconstructed_to']))} "
                 f"from {b['reconstructed_from']}"
             )
         else:
-            notes.append(f"{fmt.num(b['history_days'])} days of history")
+            notes.append(f"{N.count(b['history_days'])} days of history")
         out.append(Headline(h["name"], value_text(last["value"], unit), period, " · ".join(notes)))
     return out
 

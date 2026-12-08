@@ -83,10 +83,33 @@ def applies(company_id: uuid.UUID | None = None, slug: str | None = None) -> boo
     return (slug or "").lower() not in _policy.allow
 
 
+# IPv6 forms that carry an IPv4 address inside them (VAPT L4, 28 Nov 2026): NAT64 (well-known and
+# local-use prefixes) and the old IPv4-compatible form; 6to4 and Teredo are read by `ipaddress`
+_NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+_COMPAT = ipaddress.ip_network("::/96")
+
+
+def _embedded(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
+    out: list[ipaddress.IPv4Address] = []
+    if ip.ipv4_mapped is not None:
+        out.append(ip.ipv4_mapped)
+    if ip.sixtofour is not None:
+        out.append(ip.sixtofour)
+    if ip.teredo is not None:
+        out.extend(ip.teredo)
+    if any(ip in n for n in _NAT64) or (ip in _COMPAT and int(ip) > 1):
+        out.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    return out
+
+
 def _public(addr: str) -> bool:
     ip = ipaddress.ip_address(addr.split("%", 1)[0])
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        inner = _embedded(ip)
+        if inner:  # every IPv4 address it carries must be public, and so must the wrapper's own
+            return all(v.is_global and not v.is_multicast for v in inner) and not any(
+                ip in n for n in _NAT64
+            )
     return ip.is_global and not ip.is_multicast
 
 

@@ -36,17 +36,19 @@
 </div>
 {%- endmacro %}
 
-{# The one side-panel head (docs/07): tags or kicker, then the title, then the subtitle, 4 px
+{# The one side-panel head (docs/07): tags or kicker, then the title (the dialog's heading, an h2:
+   the finding panel review, owner 7 Dec 2026), then the subtitle, 4 px
    apart, with an optional tile on the left, an optional aside (money) and the 32 px muted ×
    on the right. Every 680 px panel uses it, through side_panel or inside pane()'s head.
    Tags: {% call pane_title(...) %}<tags>{% endcall %}. #}
-{% macro pane_title(title, subtitle=None, close="#", kicker=None, tile=None, aside=None) -%}
+{# icon: a sprite symbol before the title (an outside number's kind, style C, owner 26 Nov 2026) #}
+{% macro pane_title(title, subtitle=None, close="#", kicker=None, tile=None, aside=None, icon=None) -%}
 <div class="panel-head-row">
   <div class="flex items-center gap-12 min-w-0">
     {%- if tile == "+" %}<span class="tile-kind accent">+</span>{% elif tile %}{% from "components/sources.html" import kind_tile %}{{ kind_tile(tile) }}{% endif -%}
-    <div class="panel-heading">{% if caller is defined %}<span class="panel-tags">{{ caller() }}</span>{% endif %}{% if kicker %}<p class="panel-kicker">{{ kicker }}</p>{% endif %}<p class="panel-title">{{ title }}</p>{% if subtitle %}<p class="hint">{{ subtitle }}</p>{% endif %}</div>
+    <div class="panel-heading">{% if caller is defined %}<span class="panel-tags">{{ caller() }}</span>{% endif %}{% if kicker %}<p class="panel-kicker">{{ kicker }}</p>{% endif %}{% if icon %}{% from "components/icons.html" import icon as sprite %}<div class="flex items-start gap-8"><span class="lead-icon is-title">{{ sprite(icon) }}</span><h2 class="panel-title">{{ title }}</h2></div>{% else %}<h2 class="panel-title">{{ title }}</h2>{% endif %}{% if subtitle %}<p class="hint">{{ subtitle }}</p>{% endif %}</div>
   </div>
-  <div class="flex items-center gap-12">{% if aside %}<span class="panel-money">{{ aside }}</span>{% endif %}<a class="btn quiet" href="{{ close }}" aria-label="Close">×</a></div>
+  <div class="panel-head-end">{% if aside %}<span class="panel-money">{{ aside }}</span>{% endif %}<a class="btn quiet" href="{{ close }}" aria-label="Close">×</a></div>
 </div>
 {%- endmacro %}
 
@@ -93,4 +95,15 @@
 <div class="flex items-center justify-between gap-8 w-full"><p class="prov-foot">Goes to {{ k.to }}; we reply by email</p></div>
 {% endif %}
 {% endcall %}
+{%- endmacro %}
+
+{# The finding panel opening (the finding panel review, owner 7 Dec 2026, item 14): shown at once
+   on a click, with what the card already knows (its tags, title and money, filled in by the
+   panel's script) and a quiet body, until the panel arrives. A <template> in the shells. #}
+{% macro panel_skeleton() -%}
+<a class="scrim" href="" aria-label="Close"></a>
+<aside class="panel wide finding-panel" role="dialog" aria-modal="true" aria-busy="true" aria-label="Loading">
+  <div class="pane"><header class="pane-head"><div class="panel-head-row"><div class="panel-heading"><span class="panel-tags" data-skel-tags></span><h2 class="panel-title" data-skel-title></h2></div><div class="panel-head-end"><span class="panel-money" data-skel-money></span><a class="btn quiet" href="" aria-label="Close">×</a></div></div></header>
+  <div class="pane-body"><div class="panel-skel">{% for _ in range(5) %}<div class="skeleton"></div>{% endfor %}</div></div></div>
+</aside>
 {%- endmacro %}

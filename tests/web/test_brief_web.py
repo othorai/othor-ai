@@ -47,7 +47,7 @@ def test_the_brief_opens_with_p1_first(night):  # noqa: F811
         # New brief is a card among the briefs (v0.15 design, in v0.11)
         'class="brief-card new" href="/brief/new"',
         # M15.3: "Briefs · N", each card's findings and Open brief →; no First run table
-        "Briefs · 1",
+        'Briefs <span class="hint count">· 1</span>',
         "4 findings",
         "Open brief →",
         f"/brief/{bid}",
@@ -68,8 +68,9 @@ def test_the_brief_opens_with_p1_first(night):  # noqa: F811
     page = env.client.get(h + f"/brief/{bid}").text
     for text in (
         "Leadership",
-        # 0.28.4 (owner, 19 Nov 2026): the name with an (i) (run, sources, order), the day and time
-        'class="brief-kicker"',
+        # owner, 6 Dec 2026: the day and time with the (i) (run, sources, order), quiet, at the
+        # end of the tab row (and on a phone at the end of the headline's line)
+        'class="brief-when',
         'aria-label="About this brief"',
         "by money, how soon, and how sure",
         "Sun 1 Nov · 6:00 AM IST",
@@ -77,16 +78,31 @@ def test_the_brief_opens_with_p1_first(night):  # noqa: F811
         "Headline numbers",
         "Net revenue",
         "₹4.62 Cr",
-        "What needs you · 4",
+        # a section heading in sentence case, its count a muted hint (owner, 6 Dec 2026)
+        'What needs you <span class="hint count">· 4</span>',
         'class="consequence"',
         "Question to ask today",
         "for Priya Menon · Head of Sales",
         "Settles item 01.",
-        "more found last night, not in this brief",
+        # brief rules 14 (owner, 7 Dec 2026): the left-out findings, linked to Sweep
+        'href="/sweep">5 more in Sweep<',
         "See them in Sweep →",
-        "Recipients · ",
+        # 0.42: Share in the ⋯ menu, in place of "Recipients · N"
+        f'href="/brief/{bid}?panel=share">Share<',
     ):
         assert text in page, text
+    # owner, 6 Dec 2026: no eyebrow over the headline; the date and (i) once in the tab row
+    # (from md up) and once ending the headline's line (phones), each its own popover
+    assert "brief-kicker" not in page
+    row = page[page.index('class="tabs-row"') : page.index('class="brief-title"')]
+    assert 'class="brief-when hidden md:inline-flex' in row and 'id="brief-about"' in row
+    assert row.index("Sun 1 Nov · 6:00 AM IST") < row.index("New brief")
+    line = page[page.index('class="brief-line"') :]
+    line = line[: line.index("</div>")]
+    assert 'class="brief-when md:hidden"' in line and "· Sun 1 Nov · 6:00 AM IST" in line
+    assert 'id="brief-about-m"' in page
+    # the section links: one macro, one look
+    assert page.count('class="link sec-link foot" href="/sweep">See them in Sweep →') >= 1
     # 0.28.4: no "from last night's run", no Ask line under the title (Ask stays at the foot)
     assert "from last night’s run" not in page and 'class="ask-line"' not in page
     # the run line is Full detail's (the design drops it from Simple)
@@ -103,7 +119,9 @@ def test_the_brief_opens_with_p1_first(night):  # noqa: F811
     # the same address as the title; "How is this calculated?" is gone from the cards
     first = re.search(r'<a class="title" href="([^"]+)">', page).group(1)
     assert "tab=test" not in first
-    assert f'<a class="chart visual" href="{first}"' in page
+    # the finding panel review (item 18, owner 7 Dec 2026): the title and Why? open it; the
+    # chart is no longer a link
+    assert f'<a class="chart visual" href="{first}"' not in page and 'class="chart visual"' in page
     assert "More info" not in page  # 0.28.4 (owner): the chart and the title open it
     assert "How is this calculated?" not in page.split('class="brief-items"', 1)[1]
 
@@ -112,13 +130,14 @@ def test_full_detail_and_the_panel(night):  # noqa: F811
     env, h, cid, rid, svc = night
     bid = _brief_id(svc, cid)
     full = env.client.get(h + f"/brief/{bid}?view=full").text
-    assert "Situation" in full and "Needs attention · 4" in full
+    assert "Situation" in full and 'Needs attention <span class="hint count">· 4</span>' in full
     assert "Since yesterday’s brief" in full
     assert 'class="view-switch"' in full and "Every number is computed" in full
     assert "· replayable" in full and "template prose" in full
     p1 = _fp(svc, cid, rid, "net_hiding_gross")
     panel = env.client.get(h + f"/brief/{bid}/finding/{p1}?date=2026-11-01").text
-    assert "Leadership brief · Sun 1 Nov · In the brief · day 1" in panel
+    # item 11 (the finding panel review): the head doesn't repeat the day ("· day 1")
+    assert "Leadership brief · Sun 1 Nov · " in panel and "In the brief · day 1" not in panel
     test = env.client.get(h + f"/brief/{bid}/finding/{p1}?date=2026-11-01&tab=test").text
     assert "Benjamini–Hochberg" in test
     # a finding that isn't one of the brief's items isn't opened from the brief
@@ -500,7 +519,8 @@ def test_add_to_a_brief_shows_where_it_would_rank_and_saves_a_version(night):  #
 
     env, h, cid, rid, svc = night
     bid = _brief_id(svc, cid)
-    p3 = _fp(svc, cid, rid, "concentration")  # not one of Leadership's 4 items tonight
+    # not one of Leadership's 4 items: from 0.41 (#168) the freight finding, ₹18 L
+    p3 = _fp(svc, cid, rid, "broken_relationship")
     page = env.client.get(h + f"/sweep/finding/{p3}/brief").text
     for text in (
         "Add to a brief",
@@ -548,7 +568,7 @@ def test_the_read_only_brief_has_no_actions(night):  # noqa: F811
         "‹ Previous days are not shared",
         "South fell ₹1.4 Cr while West’s growth hid it",
         "Question to ask today",
-        "more found last night, not in this brief",
+        "5 more in Sweep",  # read-only: no link (brief rules 14)
     ):
         assert text in page, text
     for hidden in (
@@ -676,3 +696,20 @@ def test_findings_come_from_areas_on_the_numbers_tab(night):  # noqa: F811
         'aria-label="Findings from Collections" checked' in again
     )
     assert "Collections" in env.client.get(h + "/brief").text  # the card's scope line
+
+
+def test_a_check_on_a_brief_card_reads_in_plain_words(night):  # noqa: F811
+    """0.47.1 (ABG demo, rule 10): a card read "CHANGEPOINT"; the stored issue keeps the run's
+    label and the page shows the check's plain name."""
+    from othor.briefs.models import BriefIssue
+
+    env, h, cid, _rid, svc = night
+    bid = _brief_id(svc, cid)
+    with svc.sf() as s, tenant_scope(cid):
+        issue = s.scalars(sa.select(BriefIssue).where(BriefIssue.brief_id == bid)).first()
+        body = json.loads(json.dumps(issue.body))
+        body["items"][0]["label"] = "Changepoint"
+        issue.body = body
+        s.commit()
+    page = env.client.get(h + f"/brief/{bid}").text
+    assert "Step change" in page and "Changepoint" not in _text(page)

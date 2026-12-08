@@ -10,7 +10,7 @@ enterprise licence, which runs several companies on one install).
 
 ## What you need
 
-- A Linux server with **2 CPUs, 4 GB of memory and 40 GB of disk** (more disk if you keep many
+- A Linux server with **2 CPUs, 8 GB of memory and 40 GB of disk** (more disk if you keep many
   months of results). Ubuntu 24.04 is what we test on.
 - **Docker** with the Compose plugin (`docker compose version` prints 2.24 or newer).
 - An **address** for it, either:
@@ -62,8 +62,11 @@ enterprise licence, which runs several companies on one install).
 
 ## Connect your data
 
-In Othor AI, go to **Data sources** and add PostgreSQL, MySQL or Google Sheets. Give it a
-read-only login, for example on PostgreSQL:
+In Othor AI, go to **Data sources** and add PostgreSQL, MySQL, SQL Server, Oracle, Snowflake,
+BigQuery, Redshift, ClickHouse or Google Sheets. Every driver is inside the image (no ODBC driver
+or Oracle Instant Client to install). Give it a read-only login (each connect panel shows the
+exact statements for that database; a login that can change data is refused), for example on
+PostgreSQL:
 
 ```sql
 CREATE ROLE othor_reader LOGIN PASSWORD '…';

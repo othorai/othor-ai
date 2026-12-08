@@ -9,6 +9,7 @@ formatted here or in the templates through `othor.core.fmt`; nothing is computed
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import hashlib
 import re
@@ -20,19 +21,22 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
+from othor.briefs import values
 from othor.charts.spec import Annotation, ChartSpec, Period, Series, Unit
 from othor.connectors.models import RunQuery, Source
-from othor.core import features, fmt
+from othor.core import features, fmt, lead_icons
 from othor.core.config import Settings
 from othor.core.fmt import lower_first
 from othor.core.models import Event
+from othor.core.numbers import N
 from othor.engine import findings as fnd
 from othor.engine import holds, sweep_text, watches
-from othor.engine.detectors import REGISTRY, core
+from othor.engine.detectors import REGISTRY
 from othor.engine.detectors.base import SeriesIndex
-from othor.engine.models import DETECTING_KINDS, Finding, Proposal, Run, RunStep, Watch
+from othor.engine.models import DETECTING_KINDS, Finding, Proposal, Run, RunStep
 from othor.engine.store import RunFiles, read_json
-from othor.ontology.models import Spec
+from othor.ontology import specs
 
 RUNS_SHOWN = 7
 STORE = "Othor AI’s analytics store, from the run’s stored series"
@@ -100,19 +104,15 @@ BOARD_ORDER = (
 def shipped() -> list[str]:
     """The detectors the product runs tonight (Forecast breach from M7, 5 Nov 2026), in the
     boards' order (5f, 10i)."""
-    on = {
-        d.name
-        for d in core().values()  # a plug-in's checks show in their own places
-        if d.enabled or (d.name == "forecast_breach" and features.FORECASTS)
-    }
+    on = figures.checks_on()
     return [n for n in BOARD_ORDER if n in on] + sorted(on - set(BOARD_ORDER))
 
 
 def _new(rv: RunView, detector: str) -> int:
     return sum(
         1
-        for f in rv.shown
-        if f["detector"] == detector and f["status"] == "open" and f["change"] == "New"
+        for f in figures.open_findings(rv.shown)
+        if f["detector"] == detector and f["change"] == "New"
     )
 
 
@@ -131,6 +131,10 @@ class RunView:
     counts: dict[str, int]
     today: dt.date
     series: SeriesIndex | None = None
+    # Members 3.0 (0.50): the member's view (None: the whole company) and the night's results
+    # before their part was taken, which their coverage counts read by place (a customer's)
+    view: dict[str, Any] | None = None
+    every_result: list[dict[str, Any]] | None = None
 
     @property
     def compiled(self) -> dict[str, Any]:
@@ -158,15 +162,70 @@ def load(s: Session, settings: Settings, run: Run, today: dt.date) -> RunView | 
     doc = outputs.get("sweep")
     if not doc:
         return None
-    spec = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).one()
-    rows = s.scalars(sa.select(Finding).where(Finding.run_id == run.id)).all()
-    stored = sorted((dict(r.body) for r in rows), key=_order)
-    snoozes, mutes = holds.active(s, today)
-    shown = fnd.overlay(stored, snoozes, mutes, today)
-    live = watch_rows(s, doc)
-    counts = fnd.view_counts(shown, live, doc["counts"])
+    spec = specs.one(s, run.spec_id)  # read once per page (Home speed, 8 Dec 2026)
+    # fixes 0.42.1: each finding's words as shown today (text version 2, the sources' own names)
+    from othor.briefs import shown_issue
+    from othor.engine.replay import sealed_style
+
+    # 0.53 (speed): the night's words are made once per page and shared with Home and the brief
+    _, words = shown_issue.night_words(
+        s,
+        settings,
+        run,
+        spec.compiled,
+        sealed_style(settings, run),
+        # Home review #6 (owner, 7 Dec 2026): every source in words on the page, the owner's
+        # name or its key in plain words ("the sales database"), never "sales_dw"
+        shown_issue.source_names(s, run.company_id),
+    )
+    # 0.47.1: each check by its plain name ("Step change", never "Changepoint")
+    stored = sorted((sweep_text.plain_label(f) for f in words), key=_order)
+    # 0.51: each finding's tag, first night and nights open as the night's facts record says
+    from othor import night_facts
+
+    stored = sorted(
+        night_facts.shown(night_facts.for_run(s, settings, run, briefs=False), stored), key=_order
+    )
     results = read_json(files.outputs / "detection.json") or []
-    return RunView(run, spec, files, doc, results, stored, shown, counts, today)
+    from othor.core import viewing
+
+    view = viewing.scope()
+    every = results
+    if view is not None:  # Members 2.0 (0.49): a member's run view holds their part only
+        stored, results, doc = _in_view(view, dict(spec.compiled), stored, results, doc)
+    shown = figures.findings_now(s, stored, today)
+    live = watch_rows(s, doc)
+    counts = figures.finding_counts(shown, live, doc["counts"])
+    return RunView(
+        run,
+        spec,
+        files,
+        doc,
+        results,
+        stored,
+        shown,
+        counts,
+        today,
+        view=view,
+        every_result=every if view is not None else None,
+    )
+
+
+def _in_view(
+    view: dict[str, Any],
+    spec: dict[str, Any],
+    stored: list[dict[str, Any]],
+    results: list[dict[str, Any]],
+    doc: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """The run as a member sees it: their findings and the tests on their numbers and places;
+    the checks' coverage keeps its counts, its named matches are left out
+    (`othor.briefs.scope.in_view`)."""
+    from othor.briefs.scope import in_view
+
+    mine = [f for f in stored if in_view(view, "finding", f, spec)]
+    tests = [r for r in results if in_view(view, "finding", r, spec)]
+    return mine, tests, {**doc, "matches": []}
 
 
 def _order(f: dict[str, Any]) -> tuple[Any, ...]:
@@ -186,8 +245,7 @@ def series_of(rv: RunView) -> SeriesIndex:
 
 def summary(rv: RunView, s: Session) -> dict[str, Any]:
     spec = rv.compiled
-    metrics = [k for k in spec.get("order", []) if spec["metrics"][k].get("listed") is not False]
-    breakdowns = {b for k in metrics for b in spec["metrics"][k].get("breakdowns") or []}
+    metrics = figures.metrics_active(spec)
     pairs = {(k, b) for k in metrics for b in spec["metrics"][k].get("breakdowns") or []}
     cov = rv.doc.get("coverage", [])
     nothing = [c for c in cov if c["detector"] in shipped() and c["status"] != "could_not_run"]
@@ -198,50 +256,46 @@ def summary(rv: RunView, s: Session) -> dict[str, Any]:
 
     company = s.scalars(sa.select(Company).where(Company.id == rv.run.company_id)).one()
     start = local_now(company, rv.run.started_at)
-    parts = [f"Run #{rv.run.number:04d}", fmt.clock(start.time())]
+    parts = [f"Run #{rv.run.number:04d}", fmt.clock(start.time(), on=start.date())]
     c = rv.counts
-    parts.append(f"{fmt.num(c['new'])} new")
+    parts.append(f"{N.count(c['new'])} new")
     if c["needs_confirmation"]:
-        parts.append(f"{fmt.num(c['needs_confirmation'])} needs confirmation")
+        parts.append(f"{N.count(c['needs_confirmation'])} needs confirmation")
     if nothing:
-        parts.append(f"{fmt.num(len(nothing))} categories found nothing")
+        parts.append(f"{N.count(len(nothing))} categories found nothing")
     # the same things the Coverage card lists under "Could not run": detectors, and the numbers
     # that need a source (5a, M12b)
-    waiting = [
-        k
-        for k, m in spec.get("metrics", {}).items()
-        if m.get("status") == "needs_source" and m.get("listed") is not False
-    ]
+    waiting = figures.metrics_waiting(spec)
     if cnr or waiting:
-        parts.append(f"{fmt.num(len(cnr) + len(waiting))} could not run")
+        parts.append(f"{N.count(len(cnr) + len(waiting))} could not run")
     rep = last_replay(s, rv.run.id)
     if rep is not None and rep.get("ok"):
         parts.append("replay identical")  # 5f
-    del breakdowns
     return {
-        "sources": len(spec.get("sources", {})),
+        "sources": figures.sources_in_use(spec),
         "metrics": len(metrics),
         "breakdowns": len(pairs),
-        "tests": rv.doc.get("tests", 0),
-        "fdr": fmt.pct(q := Decimal(str(spec.get("detectors", {}).get("fdr_q", "0.01")))),
+        # Members 3.0: a member's tests are those on their part, by the same figure
+        "tests": figures.tests_in_view(rv.doc, rv.results, spec=spec, scope=rv.view),
+        "fdr": N.show(N.percent(q := Decimal(str(spec.get("detectors", {}).get("fdr_q", "0.01"))))),
         # the same rate in plain words (non-negotiable 10): "at most 1 in 100 could be chance"
-        "chance": fmt.num(int((1 / q).to_integral_value())) if q > 0 else "",
+        "chance": N.show(N.count(int((1 / q).to_integral_value()))) if q > 0 else "",
         "line": " · ".join(parts),
         "date": rv.run.run_date,
     }
 
 
 def _found(rv: RunView, detector: str) -> int:
-    return sum(1 for f in rv.shown if f["detector"] == detector and f["status"] == "open")
+    return sum(1 for f in figures.open_findings(rv.shown) if f["detector"] == detector)
 
 
 def tabs(rv: RunView, base: str) -> list[tuple[str, str]]:
     c = rv.counts
     return [
-        (f"Findings · {fmt.num(c['findings'])}", f"{base}"),
-        (f"Watching · {fmt.num(c['watching'])}", f"{base}&tab=watching"),
-        (f"Suppressed · {fmt.num(c['suppressed'])}", f"{base}&tab=suppressed"),
-        (f"Resolved · {fmt.num(c['resolved'])}", f"{base}&tab=resolved"),
+        (f"Findings · {N.count(c['findings'])}", f"{base}"),
+        (f"Watching · {N.count(c['watching'])}", f"{base}&tab=watching"),
+        (f"Suppressed · {N.count(c['suppressed'])}", f"{base}&tab=suppressed"),
+        (f"Resolved · {N.count(c['resolved'])}", f"{base}&tab=resolved"),
     ]
 
 
@@ -249,13 +303,58 @@ def tabs(rv: RunView, base: str) -> list[tuple[str, str]]:
 
 
 def chart_of(f: dict[str, Any]) -> ChartSpec | None:
-    from othor.engine.finding_charts import load
+    from othor.engine.finding_charts import shown as load
 
     raw = f.get("chart")
     return load(raw) if raw else None
 
 
-def card(f: dict[str, Any], number: int) -> dict[str, Any]:
+def card_chart(rv: RunView | None, f: dict[str, Any]) -> ChartSpec | None:
+    """The card's chart: the one stored with the finding, else (0.41) one drawn now from what
+    the night stored (a forecast breach, an outside number that just moved), never stored."""
+    stored = chart_of(f)
+    if stored is not None or rv is None:
+        return stored
+    from othor.engine import sweep_charts
+
+    got = sweep_charts.drawn(rv, f, card=True)
+    return got.main if got else None
+
+
+def page_charts(rv: RunView, f: dict[str, Any]) -> dict[str, Any]:
+    """The finding page's chart(s): the stored one, else (0.41) drawn now, with its phone twin
+    and a second chart under it (the lead bars)."""
+    stored = chart_of(f)
+    if stored is not None:
+        return {"chart": stored, "chart_phone": None, "chart2": None, "drawn": False}
+    from othor.engine import sweep_charts
+
+    got = sweep_charts.drawn(rv, f)
+    if got is None:
+        return {"chart": None, "chart_phone": None, "chart2": None, "drawn": False}
+    return {"chart": got.main, "chart_phone": got.phone, "chart2": got.second, "drawn": True}
+
+
+def probe_files(rv: RunView) -> dict[str, Any]:
+    """The run's stored probe files (inputs/probes_<source>.json), by source file name."""
+    return {
+        p.stem.removeprefix("probes_"): read_json(p) or {}
+        for p in sorted(rv.files.inputs.glob("probes_*.json"))
+    }
+
+
+def also_found(rv: RunView) -> list[dict[str, Any]]:
+    """0.41 (owner decision 3, 26 Nov 2026): what the checks found that carries no money (a
+    lead, a pile-up under a limit, an average over two groups), in a quiet list on Sweep only,
+    each with its chart. Never the brief or Home."""
+    from othor.engine import sweep_charts
+
+    if not any(r.get("detector") in sweep_charts.ALSO for r in rv.results):
+        return []
+    return sweep_charts.also_found(rv.results, rv.compiled, series_of(rv), probe_files(rv))
+
+
+def card(f: dict[str, Any], number: int, rv: RunView | None = None) -> dict[str, Any]:
     w = f.get("text") or {}
     return {
         "number": f"{number:02d}",
@@ -267,12 +366,14 @@ def card(f: dict[str, Any], number: int) -> dict[str, Any]:
         "change": _change(f["change"]),
         "title": w.get("title", ""),
         "line": w.get("line", ""),
-        "chart": chart_of(f),
+        "chart": card_chart(rv, f),
         "rows": _card_rows(w.get("rows")),
         "why": w.get("why_unseen"),
         "question": w.get("question"),
         "home_note": _home_note(f, w),
         "detector": f["detector"],
+        # a plug-in's icon before the title (External Signals, style C), looked up, not stored
+        "icon": lead_icons.for_finding(f),
     }
 
 
@@ -322,15 +423,15 @@ def _home_note(f: dict[str, Any], w: dict[str, Any]) -> str | None:
 
 def finding_cards(rv: RunView) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(new, open before): the open findings, each group by money."""
-    live = [f for f in rv.shown if f["status"] == "open"]
+    live = figures.open_findings(rv.shown)
     new = [f for f in live if f["change"] == "New"]
     old = [f for f in live if f["change"] != "New"]
 
     def by_money(xs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return sorted(xs, key=lambda f: (-Decimal(f.get("money") or 0), f["fingerprint"]))
 
-    out_new = [card(f, i + 1) for i, f in enumerate(by_money(new))]
-    out_old = [card(f, len(new) + i + 1) for i, f in enumerate(by_money(old))]
+    out_new = [card(f, i + 1, rv) for i, f in enumerate(by_money(new))]
+    out_old = [card(f, len(new) + i + 1, rv) for i, f in enumerate(by_money(old))]
     return out_new, out_old
 
 
@@ -347,7 +448,7 @@ def coverage(rv: RunView) -> dict[str, list[dict[str, Any]]]:
         c = cov.get(name)
         if c is None:
             continue
-        label = sweep_text.LABELS.get(name, name)
+        label = sweep_text.name_of(name)
         if c["status"] == "could_not_run":
             cnr.append(
                 {
@@ -358,15 +459,15 @@ def coverage(rv: RunView) -> dict[str, list[dict[str, Any]]]:
             )
         elif not _found(rv, name):
             clean.append({"label": label, "text": sweep_text.checked(c, 0)})
-    for key, m in spec.get("metrics", {}).items():
-        if m.get("status") == "needs_source" and m.get("listed") is not False:
-            cnr.append(
-                {
-                    "label": m.get("name") or key,
-                    "text": m.get("needs") or "Needs a source",
-                    "action": ("Connect a source", "/sources?panel=add"),
-                }
-            )
+    for key in figures.metrics_waiting(spec):
+        m = spec["metrics"][key]
+        cnr.append(
+            {
+                "label": m.get("name") or key,
+                "text": m.get("needs") or "Needs a source",
+                "action": ("Connect a source", "/sources?panel=add"),
+            }
+        )
     # one item per known pattern, naming the metrics and periods it covered (5 Nov 2026)
     groups: dict[str, dict[str, Any]] = {}
     for r in rv.results:
@@ -437,6 +538,39 @@ NEEDS_SHORT = {
 }
 
 
+# 0.43 (the tester's Sweep): a check that couldn't run with no record to ask for says why, in
+# plain words, and the next step: what kind of number it needs, or that it waits for history
+NO_NUMBER = {
+    "net_hiding_gross": (
+        "Needs a ₹ number split by region, plant or another short list",
+        ("Add a breakdown →", "/ontology?panel=othor&subject=ontology"),
+    ),
+    "rising_variance": (
+        "Needs an average or rate counted each day, like days to deliver",
+        ("Add a number →", "/ontology?panel=othor&subject=ontology:add"),
+    ),
+    "changepoint": (
+        "Needs a number with weekly history",
+        ("Add a number →", "/ontology?panel=othor&subject=ontology:add"),
+    ),
+}
+
+
+def cannot_run_why(name: str, c: dict[str, Any]) -> tuple[str, tuple[str, str] | None]:
+    """(why, the next step) for a check that couldn't run without a missing record: numbers it
+    could test but not yet (history), or none of the kind it tests."""
+    if int(c.get("eligible_total") or 0) > 0:
+        return "Waiting for more history; turns on by itself as the weeks complete", None
+    why, step = NO_NUMBER.get(
+        name,
+        (
+            "None of your numbers is of the kind this check tests",
+            ("Add a number →", "/ontology?panel=othor&subject=ontology:add"),
+        ),
+    )
+    return why, step
+
+
 def open_needs(s: Session) -> dict[str, Any]:
     """{need: its question} for the needs questions still waiting (open or set aside)."""
     from othor.ontology.models import Question
@@ -454,6 +588,7 @@ def detector_rows(rv: RunView, s: Session | None = None) -> list[dict[str, Any]]
     A check waiting on the owner links to its question, answered in place on Sweep; one waiting
     on history says when it turns on by itself."""
     cov = {c["detector"]: c for c in rv.doc.get("coverage", [])}
+    places = entity_places(rv) if rv.view is not None else {}
     asked = open_needs(s) if s is not None else {}
     early = first_days(rv, s) if s is not None else None
     full_from = early["full_from"] if early else None
@@ -469,12 +604,15 @@ def detector_rows(rv: RunView, s: Session | None = None) -> list[dict[str, Any]]
         status = STATUS[c["status"]]
         missing, action = "", None
         covers = sweep_text.count(c["checked"], c["unit"])
+        if rv.view is not None:  # Members 3.0: what the check tested in their part
+            out.append(_member_row(rv, name, c, status, places, core_names))
+            continue
         if c["status"] == "partly":
             short = max(int(c.get("eligible_total", 0)) - int(c.get("checked", 0)), 0)
             covers = (
-                f"{fmt.num(c['checked'])} of {sweep_text.count(c['eligible_total'], c['unit'])}"
+                f"{N.count(c['checked'])} of {sweep_text.count(c['eligible_total'], c['unit'])}"
             )
-            missing = f"{fmt.num(short)} still building history"
+            missing = f"{N.count(short)} still building history"
             if c.get("notes"):
                 missing = "; ".join(c["notes"])
             elif full_from is not None:
@@ -490,10 +628,15 @@ def detector_rows(rv: RunView, s: Session | None = None) -> list[dict[str, Any]]
                     "Answer 1 question →",
                     f"/sweep?run={rv.run.number}&panel=othor&subject=questions",
                 )
+            elif need in NEEDS_SHORT:  # set aside or not asked: still says how to give it
+                missing = NEEDS_SHORT[need]
+                action = ("Tell Othor AI →", "/ontology?panel=othor&subject=ontology")
+            if not missing:  # 0.43: every "Could not run" says why and the next step
+                missing, action = cannot_run_why(name, c)
         out.append(
             {
                 "key": name,
-                "label": sweep_text.LABELS.get(name, name),
+                "label": sweep_text.name_of(name),
                 "short": sweep_text.short_of(name),
                 "catches": sweep_text.CATCHES.get(name)
                 or (sweep_text.OUTSIDE_WORDS["catches"] if name == sweep_text.OUTSIDE else ""),
@@ -506,9 +649,86 @@ def detector_rows(rv: RunView, s: Session | None = None) -> list[dict[str, Any]]
                 "plugin": name not in core_names,
             }
         )
-    if sweep_text.OUTSIDE not in names:  # always 12: Outside grey where it isn't on (21 Nov)
-        out.append(_outside_off())
+    # Outside grey while it waits for a link, only where External Signals is on (owner, 4 Dec
+    # 2026: only checks that are switched on count; was always 12 from 21 Nov)
+    if sweep_text.OUTSIDE not in names and figures.outside_on():
+        row = _outside_off()
+        if rv.view is not None and row["action"]:  # linking an outside number is an admin's
+            row = {**row, "missing": f"{row['missing']} · {ADMIN_STEP}", "action": None}
+        out.append(row)
     return out
+
+
+ADMIN_STEP = "an admin sets this up"
+
+
+def entity_places(rv: RunView) -> dict[str, dict[str, dict[str, Any]]]:
+    """Each customer's places as the night stored them (breakdown → name → its other
+    breakdowns' values, from the customer check's inputs): what puts a customer in a member's
+    part for their coverage counts. Names and places only, never a row's figures."""
+    spec = rv.compiled
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for f in probe_files(rv).values():
+        for key, rows in ((f or {}).get("entities") or {}).items():
+            ent = (spec.get("entities") or {}).get(key) or (
+                (spec.get("probes") or {}).get("entities") or {}
+            ).get(key)
+            attrs = list((ent or {}).get("attributes") or [])
+            if not attrs:
+                continue
+            got = out.setdefault(key, {})
+            for row in rows or []:
+                if row and row[0]:
+                    got[str(row[0])] = {
+                        a: row[4 + i] for i, a in enumerate(attrs) if len(row) > 4 + i
+                    }
+    return out
+
+
+def _member_row(
+    rv: RunView,
+    name: str,
+    c: dict[str, Any],
+    status: str,
+    places: dict[str, dict[str, dict[str, Any]]],
+    core_names: list[str],
+) -> dict[str, Any]:
+    """A check's row as a member sees it (Members 3.0, screen i): its coverage counted over their
+    part by the same figure the admins' row reads (`figures.check_coverage`), the place named
+    for customers; a step only an admin can take reads "an admin sets this up"."""
+    from othor.briefs.scope import only_of
+
+    n, _ = figures.check_coverage(
+        c, rv.every_result or rv.results, spec=rv.compiled, scope=rv.view, places=places
+    )
+    covers, missing = "", ""
+    if c["status"] != "could_not_run":
+        covers = sweep_text.count(n, c["unit"]) if n else "Nothing in your part"
+        where = [v for vs in only_of(rv.view).values() for v in vs]
+        if n and str(c.get("unit")) in ("entities", "customers") and where:
+            covers += " · " + ", ".join(where)
+        if c["status"] == "partly":
+            missing = "Some series still building history"
+    else:
+        need = c.get("needs") or ""
+        missing = NEEDS_SHORT.get(need) or sweep_text.NEEDS.get(need, "")
+        if not missing:
+            missing, _step = cannot_run_why(name, c)
+        missing = f"{missing} · {ADMIN_STEP}"
+    return {
+        "key": name,
+        "label": sweep_text.name_of(name),
+        "short": sweep_text.short_of(name),
+        "catches": sweep_text.CATCHES.get(name)
+        or (sweep_text.OUTSIDE_WORDS["catches"] if name == sweep_text.OUTSIDE else ""),
+        "status": status,
+        "kind": STATUS_KIND[c["status"]],
+        "covers": covers,
+        "missing": missing,
+        "action": None,
+        "result": sweep_text.checked(c, _new(rv, name)),
+        "plugin": name not in core_names,
+    }
 
 
 def _outside_off() -> dict[str, Any]:
@@ -538,12 +758,13 @@ def strip(rv: RunView, s: Session) -> dict[str, Any]:
     one square bar per detector, its short name under it and a card behind it (M15.7b);
     suppressed is the Suppressed tab's count."""
     rows = detector_rows(rv, s)
-    asked = open_needs(s)
+    asked = open_needs(s) if rv.view is None else {}  # answering is an admin's step
     unlock = sum(1 for r in rows if r["action"] and not r.get("plugin"))
+    n = figures.checks(rv.doc.get("coverage", []))
     return {
-        "total": len(rows),
-        "active": sum(1 for r in rows if r["kind"] != "off"),
-        "inactive": sum(1 for r in rows if r["kind"] == "off"),
+        "total": n["total"],
+        "active": n["ran"],
+        "inactive": n["could_not_run"],
         "suppressed": rv.counts["suppressed"],
         "segments": rows,
         "questions": len(asked),
@@ -562,8 +783,8 @@ def strip_info(st: dict[str, Any]) -> str:
     if st["questions"]:
         n = st["questions"]
         text += (
-            f" Answer {fmt.num(n)} question{'s' if n != 1 else ''} to turn on up to "
-            f"{fmt.num(st['unlock'])} more."
+            f" Answer {N.count(n)} question{'s' if n != 1 else ''} to turn on up to "
+            f"{N.count(st['unlock'])} more."
         )
     return text
 
@@ -574,7 +795,7 @@ def finding_rows(rv: RunView, s: Session) -> list[dict[str, Any]]:
     from othor.briefs.rank import score
 
     spec = rv.compiled
-    live = [f for f in rv.shown if f["status"] == "open"]
+    live = figures.open_findings(rv.shown)
     live.sort(key=lambda f: (-score(f, spec, rv.run.run_date), f["fingerprint"]))
     briefs: dict[str, str] = {}
     if features.BRIEFS:
@@ -583,7 +804,7 @@ def finding_rows(rv: RunView, s: Session) -> list[dict[str, Any]]:
         briefs = bvw.fp_briefs(s, rv.run)
     out = []
     for i, f in enumerate(live):
-        c = card(f, i + 1)
+        c = card(f, i + 1)  # a row draws no chart
         name = briefs.get(f["fingerprint"])
         c["brief"] = (
             None if not name else name if name.lower().endswith("brief") else f"{name} brief"
@@ -610,13 +831,14 @@ def _history(rv: RunView) -> tuple[list[dict[str, Any]], list[dt.date]]:
             real_start.append(min(real))
         days = (as_of - min(sr.periods)).days + 1 if sr.periods else 0
         m = spec["metrics"][key]
-        if days < FULL_HISTORY_DAYS and m.get("listed") is not False:
+        if days < FULL_HISTORY_DAYS and figures.is_listed(m):
             start = min(sr.periods)
             short.append(
                 {
+                    "key": key,
                     "name": m.get("name") or key,
                     "why": _why_short(m),
-                    "history": f"{fmt.num(days)} day{'s' if days != 1 else ''}",
+                    "history": f"{N.count(days)} day{'s' if days != 1 else ''}",
                     "ready": start + dt.timedelta(days=FULL_HISTORY_DAYS),
                 }
             )
@@ -624,10 +846,11 @@ def _history(rv: RunView) -> tuple[list[dict[str, Any]], list[dt.date]]:
 
 
 def history_counts(rv: RunView) -> dict[str, int]:
-    """The first of Sweep's three numbers: metrics with enough history (M15.2), every night."""
-    spec = rv.compiled
+    """The first of Sweep's three numbers: metrics with enough history (M15.2), every night; a
+    member's over the numbers in their part (Members 3.0), by the same figure."""
     short, _ = _history(rv)
-    listed = [k for k in spec.get("order", []) if spec["metrics"][k].get("listed") is not False]
+    listed = figures.metrics_active(rv.compiled, scope=rv.view)
+    short = [x for x in short if x["key"] in listed]
     return {"ok": len(listed) - len(short), "all": len(listed)}
 
 
@@ -662,15 +885,8 @@ def _why_short(m: dict[str, Any]) -> str:
 
 
 def watch_rows(s: Session, doc: dict[str, Any]) -> list[dict[str, Any]]:
-    """The watches the run evaluated, still active now (a stopped one leaves at once)."""
-    active = {str(w.id): w for w in s.scalars(sa.select(Watch).where(Watch.stopped_at.is_(None)))}
-    out = []
-    for w in doc.get("watches", []):
-        row = active.get(w["id"])
-        if row is None:
-            continue
-        out.append({**w, "row": row})
-    return out
+    """The watches the run evaluated, still active now (`figures.watching`)."""
+    return figures.watching(s, doc)
 
 
 def watching(rv: RunView, s: Session) -> list[dict[str, Any]]:
@@ -686,7 +902,7 @@ def watching(rv: RunView, s: Session) -> list[dict[str, Any]]:
                 "status": w["status"],
                 "direction": w["direction"],
                 "owner": w["owner_name"],
-                "since": dt.date.fromisoformat(w["since"]),
+                "since": figures.watching_since(w, rv.run.run_date),
             }
         )
     # breached first, then the rest; oldest first within each (5e, M12b)
@@ -721,13 +937,17 @@ def suppressed(rv: RunView, s: Session) -> dict[str, Any]:
         snz = {
             r.fingerprint: r
             for r in s.scalars(
-                sa.select(Snooze).where(Snooze.fingerprint.in_(fps), Snooze.ended_at.is_(None))
+                sa.select(Snooze).where(
+                    Snooze.fingerprint.in_(fps), Snooze.ended_at.is_(None), holds.seen(Snooze)
+                )
             )
         }
         mut = {
             r.fingerprint: r
             for r in s.scalars(
-                sa.select(Mute).where(Mute.fingerprint.in_(fps), Mute.ended_at.is_(None))
+                sa.select(Mute).where(
+                    Mute.fingerprint.in_(fps), Mute.ended_at.is_(None), holds.seen(Mute)
+                )
             )
         }
     origin = holds.origins(s, [r.id for r in (*snz.values(), *mut.values())])
@@ -798,6 +1018,8 @@ def _where(origin: str | None, briefs: dict[str, str]) -> str:
         return "from the action plan"
     if origin == "sweep":
         return "from Sweep"
+    if origin == "smaller":  # Sweep › Smaller changes (0.42)
+        return "from Smaller changes"
     name = briefs.get(origin)
     if not name:
         return "from a brief"
@@ -812,6 +1034,8 @@ def resolved(rv: RunView) -> list[dict[str, Any]]:
             "on": dt.date.fromisoformat(f["resolved"]["date"]),
             "how": fnd.shown_reason(f["resolved"]["reason"]),
             "into": f["resolved"].get("into"),
+            # the finding panel review (owner, 7 Dec 2026): a resolved finding opens its panel
+            "fp": f["fingerprint"],
         }
         for f in rv.shown
         if f["status"] == "resolved"
@@ -827,35 +1051,125 @@ def finding(rv: RunView, fp: str) -> dict[str, Any] | None:
     return next((f for f in rv.shown if f["fingerprint"] == fp), None)
 
 
-def panel(
-    rv: RunView, s: Session, f: dict[str, Any], tab: str, where: str | None = None
-) -> dict[str, Any]:
-    """The five-tab panel. `where`: the context it opened from ("Leadership brief · Sat 1 Nov
-    · In the brief · day 1"); Sweep's own is "Sweep · run #0031"."""
+# the finding panel review (owner, 7 Dec 2026): Details holds the record tabs, in this order
+DETAIL_TABS = (
+    ("test", "How it’s calculated"),
+    ("metric", "The number"),
+    ("sql", "Query"),
+    ("run", "Run"),
+)
+
+
+def latest_number(s: Session) -> int | None:
+    """The newest detecting run's number (the run Sweep opens on)."""
+    return s.scalar(
+        sa.select(sa.func.max(Run.number)).where(
+            Run.status.in_(("done", "partial")), Run.kind.in_(DETECTING_KINDS)
+        )
+    )
+
+
+def held(f: dict[str, Any]) -> dict[str, str] | None:
+    """A snoozed or muted finding as its panel says it (the finding panel review, 7 Dec 2026):
+    the head's tag and the foot's undo, never "Open · day 4" with Snooze offered again."""
+    if f.get("status") == "snoozed" and f.get("snoozed_until"):
+        until = dt.date.fromisoformat(str(f["snoozed_until"])[:10])
+        return {
+            "kind": "snooze",
+            "tag": f"Snoozed until {fmt.day_month(until)}",
+            "undo": "Undo snooze",
+        }
+    if f.get("status") == "muted":
+        return {"kind": "mute", "tag": "Muted", "undo": "Undo mute"}
+    if f.get("status") == "resolved" and (f.get("resolved") or {}).get("date"):
+        # opened from Sweep's Resolved tab: said in the head, nothing to snooze or watch
+        on = dt.date.fromisoformat(str(f["resolved"]["date"])[:10])
+        return {"kind": "resolved", "tag": f"Resolved on {fmt.day_month(on)}", "undo": ""}
+    return None
+
+
+def can_watch(rv: RunView, f: dict[str, Any]) -> bool:
+    """Whether the finding has a number to watch each night (an action that can't run is hidden:
+    Watch is offered only then)."""
+    try:
+        return watches.draft(f, series_of(rv), rv.compiled) is not None
+    except Exception:  # a finding whose series is gone: nothing to watch
+        return False
+
+
+def all_rows(f: dict[str, Any]) -> dict[str, Any] | None:
+    """Every row behind the panel's top rows ("Show all 27 accounts", in place): the stored table
+    when it holds them all, else the drill's accounts (name and change, one unit per column)."""
     w = f.get("text") or {}
+    r = w.get("rows")
+    if not r or not r.get("rows"):
+        return None
+    total = int(r.get("total") or 0)
+    if len(r["rows"]) >= total > 5:
+        return _rows(r, len(r["rows"]))
+    d = (f.get("slots") or {}).get("drill") or {}
+    every = d.get("rows") or []
+    if len(every) > len(r["rows"]):
+        col = sweep_text.change_col([a["change"] for a in every])
+        return {
+            "headers": ["Account", "Change"],
+            "rows": [[a["name"], c] for a, c in zip(every, col, strict=True)],
+            "noun": r.get("noun") or "accounts",
+            "total": len(every),
+        }
+    return None
+
+
+def panel(
+    rv: RunView,
+    s: Session,
+    f: dict[str, Any],
+    tab: str,
+    where: str | None = None,
+    readonly: bool = False,
+) -> dict[str, Any]:
+    """The finding panel. `where`: the page it opened over ("Leadership brief · Wed 4 Nov");
+    Sweep's own is "Sweep · Wed 4 Nov" (no run number in plain copy, the finding panel review:
+    the run sits behind the foot's (i) and on the Run tab). `readonly`: a recipient's link or the
+    owner's preview of it, with no actions."""
+    from othor.core import plugins
+
+    w = f.get("text") or {}
+    extra = {t.key: t for t in plugins.finding_tabs()}  # 0.45: a plug-in's tabs, after ours
+    latest = latest_number(s) if s is not None else rv.run.number
+    old = latest is not None and rv.run.number < latest
+    # read-only (owner, 7 Dec 2026): a recipient sees no Query and no Run (SQL, database names)
+    details = DETAIL_TABS[:2] if readonly else DETAIL_TABS
+    own = ("finding", *(k for k, _ in details))
     base = {
         "fp": f["fingerprint"],
-        "tab": tab if tab in PANEL_TABS else "finding",
+        "tab": tab if tab in own or tab in extra else "finding",
+        "extra_tabs": [(t.key, t.label, t.after, t.chips is not None) for t in extra.values()],
+        "detail_tabs": details,
         "state": f["state"],
         "confidence": f.get("confidence"),
         "change": _change(f["change"]),
         "label": w.get("label", f["detector"]),
         "money": w.get("money", ""),
         "title": w.get("title", ""),
+        "icon": lead_icons.for_finding(f),  # style C: an outside number's kind
         "context": " · ".join(
             x
             for x in (
-                *((where,) if where else ("Sweep", f"run #{rv.run.number:04d}")),
+                *((where,) if where else ("Sweep", fmt.date_short(rv.run.run_date))),
                 w.get("consequence")
                 if f["state"] == "needs_confirmation"
-                else (f"Consequence · {w['consequence']}" if w.get("consequence") else ""),
+                else (f"Why it matters · {w['consequence']}" if w.get("consequence") else ""),
             )
             if x
         ),
         "status": f["status"],
+        "held": held(f),
+        "readonly": readonly,
         "footer": footer(rv, s),
         # 0.33: the foot's run line in plain words; its details behind the (i)
         "run_number": rv.run.number,
+        "run_label": "The run of " + fmt.date_short(rv.run.run_date) if old else "Last night’s run",
         "run_word": run_word(rv, s),
         "run_detail": run_detail(rv, s),
         # already watched (matched by what is watched, not only the finding it came from): the
@@ -863,11 +1177,19 @@ def panel(
         "watching": watching_text(s, f) if s is not None else "",
     }
     if base["tab"] == "finding":
+        hist, later = history(s, f, rv.run if old else None) if s is not None else ([], "")
+        base["can_watch"] = not base["watching"] and can_watch(rv, f)
         base["body"] = {
             "line": w.get("line", ""),
             "why": w.get("why_unseen"),
-            "chart": None if f["state"] == "needs_confirmation" else chart_of(f),
+            # the stored chart, else (0.41) one drawn now, its phone twin and a second under it
+            **(
+                {"chart": None, "chart_phone": None, "chart2": None}
+                if f["state"] == "needs_confirmation"
+                else page_charts(rv, f)
+            ),
             "rows": _rows(w.get("rows"), 5),
+            "all_rows": all_rows(f),
             "reasons": w.get("reasons", []),
             "measured": w.get("measured", []),
             "settle": w.get("settle", []),
@@ -875,7 +1197,8 @@ def panel(
             "home_note": _home_note(f, w),
             "nd": f["state"] == "not_determinable",
             "nc": f["state"] == "needs_confirmation",
-            "history": history(s, f) if s is not None else [],
+            "history": hist,
+            "later": later,
         }
     elif base["tab"] == "test":
         base["body"] = test_tab(rv, s, f)
@@ -883,6 +1206,10 @@ def panel(
         base["body"] = metric_tab(rv, s, f)
     elif base["tab"] == "sql":
         base["body"] = sql_tab(rv, s, f)
+    elif base["tab"] in extra:
+        t = extra[base["tab"]]
+        base["body"] = t.body(rv, s, f)
+        base["plugin_template"] = t.template
     else:
         base["body"] = run_tab(rv, s)
     return base
@@ -915,7 +1242,7 @@ def supporting(rv: RunView, f: dict[str, Any]) -> list[str]:
             f"{sweep_text.money(sl['actual'])} against its 80% band "
             f"{sweep_text.money(sl['lower'])} – {sweep_text.money(sl['upper'])}, "
             f"{sweep_text.money(r['money'])} {side}"
-            + (f" (q = {fmt.num(q, decimals=3)}, not significant on its own)" if q else "")
+            + (f" (q = {N.number(q):.3}, not significant on its own)" if q else "")
         )
     return out
 
@@ -959,8 +1286,24 @@ def _small(v: Any) -> str:
     """p and q values: 4 places, or "below 0.0001"."""
     d = Decimal(str(v))
     return (
-        "below 0.0001" if d < Decimal("0.0001") else fmt.num(d, decimals=4).rstrip("0").rstrip(".")
+        "below 0.0001"
+        if d < Decimal("0.0001")
+        else N.show(N.number(d), decimals=4).rstrip("0").rstrip(".")
     )
+
+
+def _night_tests(rv: Any) -> int | None:
+    doc = getattr(rv, "doc", None)
+    return figures.tests_run(doc) if isinstance(doc, dict) else None
+
+
+def weighed_with(tests: Any, night: int | None) -> str:
+    """The tests a finding was corrected with, named against Sweep's count of the night (0.47.2,
+    ABG 4 Dec: "all 857 tests of the night" beside Sweep's 861). The finding's group leaves out
+    goal checks and other groups' tests (outside numbers), so "all" only when the two agree."""
+    if night is None or int(night) == int(tests):
+        return f"all {N.count(tests)} tests of the night"
+    return f"across the {N.count(tests)} tests weighed with it, of the night’s {N.count(night)}"
 
 
 def gates(rv: RunView, f: dict[str, Any], result: dict[str, Any] | None) -> list[dict[str, str]]:
@@ -982,8 +1325,8 @@ def gates(rv: RunView, f: dict[str, Any], result: dict[str, Any] | None) -> list
             {
                 "name": "The parts offset each other",
                 "why": "Moves up and down, against the net change · needs "
-                f"{fmt.num(need)}× or more",
-                "value": f"{fmt.num(Decimal(str(result['statistic'])), decimals=1)}×",
+                f"{N.count(need)}× or more",
+                "value": f"{N.number(Decimal(str(result['statistic']))):.1}×",
             }
         )
     elif f.get("p_value") is not None or (result or {}).get("p_value") is not None:
@@ -1007,13 +1350,13 @@ def gates(rv: RunView, f: dict[str, Any], result: dict[str, Any] | None) -> list
         )
     if f.get("q_value") is not None:
         fdr = Decimal(str(params.get("fdr_q", spec.get("detectors", {}).get("fdr_q", "0.01"))))
-        tests = params.get("tests")
+        tests = figures.tests_weighed(params)
         keep = params.get("keep_q")  # #142: the looser bar an open finding stays open under
         out.append(
             {
                 "name": "It isn’t chance",
                 "why": (
-                    f"After correcting all {fmt.num(tests)} tests of the night"
+                    "After correcting " + weighed_with(tests, _night_tests(rv))
                     if tests
                     else "After correcting the night’s tests"
                 )
@@ -1026,7 +1369,7 @@ def gates(rv: RunView, f: dict[str, Any], result: dict[str, Any] | None) -> list
     out.append(
         {
             "name": "No known pattern explains it",
-            "why": f"Checked against your {fmt.num(n)} known pattern{'s' if n != 1 else ''}",
+            "why": f"Checked against your {N.count(n)} known pattern{'s' if n != 1 else ''}",
             "value": "None match",
         }
     )
@@ -1091,6 +1434,13 @@ def moved(rv: RunView, f: dict[str, Any]) -> dict[str, Any] | None:
     if abs(other) >= fold:
         cats.append(Category("Other", float(round(other / cr, 2)), "muted"))
     cats.append(Category(f"{nm} total", float(round(after / cr, 2)), "neutral", total=True))
+    # each bar labelled as the words say it (the finding panel review, owner 7 Dec 2026)
+    exact = [before, *(contrib[k] for k in shown)]
+    exact += [other] if abs(other) >= fold else []
+    cats = [
+        dataclasses.replace(c, label=sweep_text.money(v) if c.total else values.change("inr", v))
+        for c, v in zip(cats, [*exact, after], strict=True)
+    ]
     name = str(rv.compiled.get("metrics", {}).get(metric, {}).get("name") or metric)
     spec = ChartSpec(
         id=f"test:{f['fingerprint']}",
@@ -1101,7 +1451,7 @@ def moved(rv: RunView, f: dict[str, Any]) -> dict[str, Any] | None:
         categories=tuple(cats),
         alt_text=f"{name}: {pm} total {sweep_text.money(before)}, "
         + ", ".join(
-            f"{c.key or '—'} {fmt.inr(contrib[c.key], sign=True)}"
+            f"{c.key or '—'} {values.change('inr', contrib[c.key])}"
             for c in cats[1:-1]
             if c.key in contrib
         )
@@ -1126,11 +1476,11 @@ def moved(rv: RunView, f: dict[str, Any]) -> dict[str, Any] | None:
     now_col = sweep_text.money_col(
         [level.get(k, {}).get(now_p, Decimal(0)) for k in keys] + [after]
     )
-    rows = [
-        [k or "—", prev_col[i], now_col[i], fmt.inr(contrib[k], sign=True)]
-        for i, k in enumerate(keys)
-    ]
-    rows.append(["Total", prev_col[-1], now_col[-1], fmt.inr(net, sign=True)])
+    # the change column in one unit too, a part that didn't move '₹0' (the finding panel review,
+    # owner 7 Dec 2026: never '+₹0.23' in rupees beside '−₹1.4 Cr')
+    ch_col = sweep_text.change_col([contrib[k] for k in keys] + [net])
+    rows = [[k or "—", prev_col[i], now_col[i], ch_col[i]] for i, k in enumerate(keys)]
+    rows.append(["Total", prev_col[-1], now_col[-1], ch_col[-1]])
     stake = None
     fl = (sl.get("fall") or {}).get("name")
     if fl is not None and fl in level:
@@ -1143,7 +1493,7 @@ def moved(rv: RunView, f: dict[str, Any]) -> dict[str, Any] | None:
         "headers": [b.capitalize() or "Part", pm, nm, "Change"],
         "rows": rows,
         "stake": stake,
-        "breakdown": f"{b.capitalize()} · {fmt.num(len(contrib))} values" if b else None,
+        "breakdown": f"{b.capitalize()} · {N.count(len(contrib))} values" if b else None,
         "window": f"{pm} {prev_p[:4]} → {nm} {now_p[:4]}, complete months",
     }
 
@@ -1151,26 +1501,70 @@ def moved(rv: RunView, f: dict[str, Any]) -> dict[str, Any] | None:
 HISTORY_NIGHTS = 30
 
 
-def history(s: Session, f: dict[str, Any]) -> list[dict[str, Any]]:
+def history(
+    s: Session, f: dict[str, Any], upto: Run | None = None
+) -> tuple[list[dict[str, Any]], str]:
     """A finding's dated History (board 4g, M15.3): the nights it was found, from what the runs
     already store (its row in each run, the briefs that carried it, the owner's holds), newest
-    first. No engine change: nights its test ran without passing aren't stored per finding."""
+    first, and a line for what came after the run shown. No engine change: nights its test ran
+    without passing aren't stored per finding.
+
+    One row per night (0.47.1, ABG run #0329; the finding panel review, owner 7 Dec 2026): a date
+    run again keeps its latest run only, as the brief does, and the briefs that carried it that
+    night join its row ("Open · day 4 · ₹1.4 Cr · in the Leadership brief"); "Resolved" carries no
+    money. A panel opened on an older run (`upto`) stops at that night, and says in one line when
+    the finding was resolved after it ("Resolved on 2 Nov"), never listing later nights."""
     from othor.briefs.models import Brief, BriefIssue
     from othor.engine.models import Mute, Snooze
 
     fp = f["fingerprint"]
-    found = s.execute(
+    q = (
         sa.select(Finding, Run.number, Run.run_date)
         .join(Run, Run.id == Finding.run_id)
         .where(Finding.fingerprint == fp)
         .order_by(Run.number.desc())
-        .limit(HISTORY_NIGHTS)
-    ).all()
+        .limit(HISTORY_NIGHTS * 4)
+    )
+    every = s.execute(q).all()
+    later = ""
+    if upto is not None:
+        # by night, not run number: a date run again later has a higher number but the same night
+        def after(g: Any) -> bool:
+            return g[2] > upto.run_date or (g[2] == upto.run_date and g[1] > upto.number)
+
+        gone = [g for g in every if after(g) and g[0].status == "resolved"]
+        if gone:
+            later = f"Resolved on {fmt.day_month(min(g[2] for g in gone))}"
+        every = [g for g in every if not after(g)]
+    nights: set[dt.date] = set()
+    found = []
+    for got in every:  # newest run first: the first of each date is that night's latest run
+        if got[2] in nights:
+            continue
+        nights.add(got[2])
+        found.append(got)
+    found = found[:HISTORY_NIGHTS]
+    # resolved once is enough: the nights after it that still carry it resolved add nothing
+    # (the finding panel review, owner 7 Dec 2026: never "Resolved" three nights running)
+    found = [
+        g
+        for i, g in enumerate(found)
+        if not (
+            g[0].status == "resolved"
+            and i + 1 < len(found)
+            and found[i + 1][0].status == "resolved"
+        )
+    ]
     rows: list[dict[str, Any]] = []
-    run_ids = []
+    by_run: dict[Any, dict[str, Any]] = {}
     for row, number, day in found:
-        run_ids.append(row.run_id)
-        money = sweep_text.money(row.money) if row.money else ""
+        # the money as the finding's header says it (#168, 0.41): "₹1.5 L / month" for a broken
+        # relationship, "₹92.8 L at risk" for a spread, not the year's total beside a month
+        money = (
+            sweep_text.money_tag({**(row.body or {}), "detector": row.detector, "money": row.money})
+            if row.money and row.status != "resolved"
+            else ""
+        )
         if row.status == "resolved":
             what = "Resolved"
         elif row.change == "New":
@@ -1179,27 +1573,27 @@ def history(s: Session, f: dict[str, Any]) -> list[dict[str, Any]]:
             what = row.change
         else:
             what = row.change or "Open"
-        rows.append(
-            {"on": day, "run": number, "what": what + (f" · {money}" if money else ""), "order": 2}
-        )
-    if run_ids:
+        r = {"on": day, "run": number, "what": what + (f" · {money}" if money else ""), "order": 1}
+        by_run[row.run_id] = r
+        rows.append(r)
+    if by_run:
         issues = s.execute(
             sa.select(BriefIssue, Brief.name)
             .join(Brief, Brief.id == BriefIssue.brief_id)
-            .where(BriefIssue.run_id.in_(run_ids))
+            .where(BriefIssue.run_id.in_(list(by_run)))
+            .order_by(Brief.name)
         ).all()
         seen: set[tuple[Any, str]] = set()
-        numbers = {row.run_id: (number, day) for row, number, day in found}
         for issue, name in issues:
             if any(i.get("fingerprint") == fp for i in issue.body.get("items") or []):
                 key = (issue.run_id, name)
                 if key in seen:
                     continue
                 seen.add(key)
-                number, day = numbers[issue.run_id]
                 label = name if name.lower().endswith("brief") else f"{name} brief"
-                rows.append({"on": day, "run": number, "what": f"In the {label}", "order": 1})
-    for sn in s.scalars(sa.select(Snooze).where(Snooze.fingerprint == fp)):
+                by_run[issue.run_id]["what"] += f" · in the {label}"
+    until = upto.run_date if upto is not None else None
+    for sn in s.scalars(sa.select(Snooze).where(Snooze.fingerprint == fp, holds.seen(Snooze))):
         rows.append(
             {
                 "on": fmt.local(sn.created_at).date(),
@@ -1217,7 +1611,7 @@ def history(s: Session, f: dict[str, Any]) -> list[dict[str, Any]]:
                     "order": 0,
                 }
             )
-    for mu in s.scalars(sa.select(Mute).where(Mute.fingerprint == fp)):
+    for mu in s.scalars(sa.select(Mute).where(Mute.fingerprint == fp, holds.seen(Mute))):
         rows.append(
             {"on": fmt.local(mu.created_at).date(), "run": None, "what": "Muted", "order": 0}
         )
@@ -1225,8 +1619,10 @@ def history(s: Session, f: dict[str, Any]) -> list[dict[str, Any]]:
             rows.append(
                 {"on": fmt.local(mu.ended_at).date(), "run": None, "what": "Unmuted", "order": 0}
             )
+    if until is not None:  # an older run's panel: nothing after its night
+        rows = [r for r in rows if r["run"] is not None or r["on"] <= until]
     rows.sort(key=lambda r: (r["on"], -(r["run"] or 0), r["order"]), reverse=True)
-    return rows
+    return rows, later
 
 
 STATE_NOTE = {
@@ -1251,12 +1647,38 @@ def at_risk_setting(params: dict[str, Any], spec: dict[str, Any]) -> tuple[str, 
     of = f"{linked} ({sweep_text.money(params['linked_money'])} since the change)"
     if params.get("at_risk_scaling") == "from_zero":
         return ("Money at risk", f"Can't be sized: the number started from 0 · linked to {of}")
+    said = str(params.get("at_risk_direction") or "")
+    if params.get("good_when") and params.get("at_risk_fraction_used") is None:
+        # 0.40: read by the number's good direction (its goal's, or its own setting)
+        why = (
+            "it came back inside its range"
+            if said.startswith("good: back")
+            else "it moved the way its goal wants"
+            if said.startswith("good") and params.get("good_when_from") == "goal"
+            else "it moved the way its good direction wants"
+            if said.startswith("good")
+            else "it stayed inside its range"
+            if said.startswith("inside")
+            else "it is a number to just watch"
+        )
+        return ("Money at risk", f"None: {why} · linked to {of}")
     if params.get("at_risk_fraction_used") is None:  # a move the way its goal wants
         return ("Money at risk", f"None: it moved the way its goal wants · linked to {of}")
-    how = (
-        "the move in points of the whole"
-        if params.get("at_risk_scaling") == "share"
-        else "the move as a share of where it was"
+    share = params.get("at_risk_scaling") == "share"
+    how = {  # what the share was read from (#158: a spread's extra, a stock's distance out)
+        "spread": "the extra spread in points of the whole"
+        if share
+        else "the extra spread as a share of the usual level",
+        "outside_usual_range": "how far it went outside its usual range, in points of the whole"
+        if share
+        else "how far it went outside its usual range, as a share of where it was",
+        # 0.40: only the part outside the owner's range
+        "outside_its_range": "only the part outside your range, in points of the whole"
+        if share
+        else "only the part outside your range, as a share of the edge it crossed",
+    }.get(
+        str(params.get("at_risk_measure")),
+        "the move in points of the whole" if share else "the move as a share of where it was",
     )
     return (
         "Money at risk",
@@ -1297,7 +1719,10 @@ def test_tab(rv: RunView, s: Session | None, f: dict[str, Any]) -> dict[str, Any
         settings.append(("Breakdown", mv["breakdown"]))
     if f["detector"] == "net_hiding_gross" and params.get("offset_ratio"):
         settings.append(
-            ("Offset needed", f"{fmt.num(Decimal(str(params['offset_ratio'])))}× the net change")
+            (
+                "Offset needed",
+                f"{N.count(Decimal(str(params['offset_ratio'])))}× the net change",
+            )
         )
     at_risk = at_risk_setting(params, spec)
     if at_risk is not None:
@@ -1306,8 +1731,14 @@ def test_tab(rv: RunView, s: Session | None, f: dict[str, Any]) -> dict[str, Any
         ("Materiality floor", f"{sweep_text.money(floor)} · company setting"),
         (
             "False discoveries",
-            f"{fmt.pct(fdr)} (Benjamini–Hochberg), across every test of the night"
-            + (f" ({fmt.num(params['tests'])})" if params.get("tests") else ""),
+            f"{N.percent(fdr)} (Benjamini–Hochberg), "
+            + (
+                weighed_with(figures.tests_weighed(params), _night_tests(rv)).replace(
+                    "all ", "across all ", 1
+                )
+                if figures.tests_weighed(params)
+                else "across every test of the night"
+            ),
         ),
         *(
             [
@@ -1337,7 +1768,7 @@ def test_tab(rv: RunView, s: Session | None, f: dict[str, Any]) -> dict[str, Any
         "moved": mv,
         "chart": mv["chart"] if mv else chart_of(f),
         "gates": g,
-        "gates_title": f"{fmt.num(len(g))} gate{'s' if len(g) != 1 else ''}, all passed",
+        "gates_title": f"{N.count(len(g))} gate{'s' if len(g) != 1 else ''}, all passed",
         "money": sweep_text.money(f["money"]) if f.get("money") else None,
         "stake": (mv or {}).get("stake")
         or (_basis(f.get("money_basis", ""), spec) + "." if f.get("money_basis") else None),
@@ -1354,22 +1785,37 @@ def test_tab(rv: RunView, s: Session | None, f: dict[str, Any]) -> dict[str, Any
         "state": f["state"],
         "confidence": f.get("confidence"),
         "reconstructed": f.get("reconstructed_only"),
-        "allocated": sl.get("allocated"),
+        # in the number's own unit by the one formatter (0.48), never ₹ whatever the unit
+        "allocated": values.text(_metric_unit(spec, f) or "inr", sl["allocated"])
+        if sl.get("allocated")
+        else None,
         "also": [sweep_text.LABELS.get(a, a) for a in also],
         "support": supporting(rv, f),
         "evidence": None
         if mv or not evidence
         else {
             "headers": headers,
-            "rows": [[_cell(e.get(h), h) for h in headers] for e in evidence[:50]],
+            "rows": [
+                [_cell(e.get(h), h, _metric_unit(spec, f)) for h in headers] for e in evidence[:50]
+            ],
         },
     }
 
 
 MONEY_KEYS = {"change", "value", "last_12m", "money", "amount"}
+VALUE_KEYS = MONEY_KEYS | {"a", "b", "difference", "before", "after", "actual", "expected"}
 
 
-def _cell(v: Any, key: str = "") -> str:
+def _metric_unit(spec: dict[str, Any], f: dict[str, Any]) -> str | None:
+    """The unit of the number a finding is on (None when the spec doesn't name one)."""
+    u = (f.get("slots") or {}).get("unit")
+    return u or ((spec.get("metrics") or {}).get(f.get("metric")) or {}).get("unit")
+
+
+def _cell(v: Any, key: str = "", unit: str | None = None) -> str:
+    """An evidence cell: a date as a day, a figure of the finding's number in its unit by the one
+    formatter (0.48: a count of 1,20,000 was written '₹1.2 L'); money where the number is money
+    or names no unit."""
     if v is None:
         return ""
     s = str(v)
@@ -1382,9 +1828,17 @@ def _cell(v: Any, key: str = "") -> str:
         d = Decimal(s)
     except ArithmeticError:  # not a number (decimal.InvalidOperation)
         return s
-    if key in MONEY_KEYS or abs(d) >= 100000:
-        return sweep_text.money(d)
-    return fmt.num(d, decimals=2 if d % 1 else 0)
+    if key == "share" and abs(d) <= 1:
+        return values.share_fine("percent", d)
+    if unit and unit != "inr":
+        if key in VALUE_KEYS:
+            return values.text(unit, d)
+        return N.show(
+            N.number(d), decimals=2 if d % 1 else 0
+        )  # a count of rows or days, not the number
+    if key in MONEY_KEYS or abs(d) >= fmt.LAKH:
+        return values.text("inr", d)
+    return N.show(N.number(d), decimals=2 if d % 1 else 0)
 
 
 def _components(spec: dict[str, Any], key: str, seen: set[str] | None = None) -> list[str]:
@@ -1398,26 +1852,58 @@ def _components(spec: dict[str, Any], key: str, seen: set[str] | None = None) ->
     return out
 
 
-def metric_tab(rv: RunView, s: Session, f: dict[str, Any]) -> dict[str, Any]:
-    spec = rv.compiled
-    m = spec["metrics"].get(f["metric"], {})
-    parts = set(_components(spec, f["metric"]))
+def rules_for(spec: dict[str, Any], metric: str) -> list[dict[str, str]]:
+    """The rules a number follows in a compiled spec (its own and its parts'), one per text."""
+    parts = set(_components(spec, metric))
     rules: list[dict[str, str]] = []
     for r in spec.get("rules", []):
         row = {"text": r["text"] or r["key"], "kind": r["kind"].replace("_", " ")}
         # one rule per text: a join written once per part metric reads once (4f1, M12b)
         if parts & set(r.get("applies_to") or []) and row not in rules:
             rules.append(row)
+    return rules
+
+
+def kind_words(m: dict[str, Any]) -> str:
+    """The number panel's "Kind" (#307): a share in % is neither a total nor a value as of a
+    day, so a share or a ratio says so."""
+    flow = m.get("kind") == "flow"
+    if m.get("unit") == "percent":
+        return "a share, per period" if flow else "a share as of each day"
+    if m.get("unit") == "ratio":
+        return "a ratio, per period" if flow else "a ratio as of each day"
+    return "a total per period" if flow else "a value as of each day"
+
+
+def _named(text: str, names: dict[str, str]) -> str:
+    """A rule's words with every source key, as a whole word, in the page's words for it."""
+    out = str(text or "")
+    for key in sorted(names, key=len, reverse=True):
+        if key and names[key] and key != names[key]:
+            out = re.sub(rf"(?<![\w]){re.escape(key)}(?![\w])", names[key], out)
+    return out
+
+
+def metric_tab(rv: RunView, s: Session, f: dict[str, Any]) -> dict[str, Any]:
+    from othor.connectors import naming
+
+    spec = rv.compiled
+    m = spec["metrics"].get(f["metric"], {})
+    # a rule's words name each source as the page does ("in the ERP", never "in erp_db"; the
+    # finding panel review, owner 7 Dec 2026); the compiled spec is untouched
+    names = naming.spoken_names(s, rv.run.company_id)
+    rules = [{**r, "text": _named(r["text"], names)} for r in rules_for(spec, f["metric"])]
     unit = {
         "inr": fmt.currency_symbol(),
         "count": "count",
         "days": "days",
+        "hours": "hours",
         "percent": "%",
         "ratio": "ratio",
         "metres": "metres",
     }
     defs = [
-        ("Kind", "a total per period" if m.get("kind") == "flow" else "a value as of each day"),
+        ("Kind", kind_words(m)),
         ("Grain", str(m.get("grain") or "")),
         (
             "Breakdowns",
@@ -1462,7 +1948,7 @@ def metric_tab(rv: RunView, s: Session, f: dict[str, Any]) -> dict[str, Any]:
             ("Definition", str(m.get("definition_hash") or "")[:12]),
             (
                 "Used in",
-                f"{fmt.num(len(used))} detectors" + (f" · {', '.join(used)}" if used else ""),
+                f"{N.count(len(used))} detectors" + (f" · {', '.join(used)}" if used else ""),
             ),
         ],
     }
@@ -1474,19 +1960,46 @@ def _series_key(f: dict[str, Any]) -> tuple[str, str, str]:
     return metric, grain, bd
 
 
+def _query_key(q: dict[str, Any], grain: str, bd: str, total: bool = True) -> str | None:
+    """The spec's statement behind one stored series. The compiler keys a metric's statements
+    `grain:breakdown` (the total is `week:`, with the colon); a snapshot has one grain, `as_of`,
+    whatever grain its series is read at; a series the run builds from the daily statement (a
+    week of days) falls back to `day:`; and (`total`, the series' own metric only) a breakdown
+    the metric can't be queried by (a share's) to its total. #323: the total's key was looked
+    up without its colon, and `as_of` not at all, so most findings showed no statement."""
+    for b in (bd, "") if bd and total else (bd,):
+        for g in (grain, "day", "as_of"):
+            for key in (f"{g}:{b}", *((g,) if not b else ())):  # bare grain: as looked up before
+                if key in q:
+                    return key
+    return None
+
+
+def _series_keys(f: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Every metric series the finding read (a relationship reads two), in order, once each."""
+    out: list[tuple[str, str, str]] = []
+    for first in f.get("series") or [f"{f['metric']}|month||"]:
+        metric, grain, bd = ([*str(first).split("|"), "", "", ""])[:3]
+        if (metric, grain, bd) not in out:
+            out.append((metric, grain, bd))
+    return out
+
+
 def sql_tab(rv: RunView, s: Session, f: dict[str, Any]) -> dict[str, Any]:
     """The statements the run executed for this finding's metric (and, for a derived metric,
     its parts), as `run_query` holds them, with where they ran."""
     spec = rv.compiled
     metric, grain, bd = _series_key(f)
-    statements = []
-    for part in _components(spec, metric):
-        m = spec["metrics"].get(part, {})
-        q = m.get("queries") or {}
-        for key in (f"{grain}:{bd}" if bd else grain, grain, f"day:{bd}" if bd else "day"):
-            if key in q:
+    statements: list[tuple[str, str, str]] = []
+    keys = _series_keys(f)
+    if f.get("metric") and all(k[0] != f["metric"] for k in keys):
+        keys.append((str(f["metric"]), grain, bd))  # its own metric, if no series names it
+    for name, g, b in keys:
+        for part in _components(spec, name):
+            q = spec["metrics"].get(part, {}).get("queries") or {}
+            key = _query_key(q, g, b, total=part == name)
+            if key is not None and (part, key, q[key]) not in statements:
                 statements.append((part, key, q[key]))
-                break
     fam = str(f.get("family") or "")
     probes = spec.get("probes") or {}
     if fam.startswith("reconcile:"):
@@ -1542,6 +2055,8 @@ def sql_tab(rv: RunView, s: Session, f: dict[str, Any]) -> dict[str, Any]:
                 "ms": sum(x.duration_ms for x in hits),
                 "times": len(hits),
                 "params": hits[0].params if hits else {},
+                # the finding panel review (7 Dec 2026): the values :from and :to ran with
+                "values": param_text(hits[0].params if hits else {}),
             }
         )
     return {
@@ -1550,20 +2065,43 @@ def sql_tab(rv: RunView, s: Session, f: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def param_text(params: Any) -> str:
+    """A statement's parameter values as the run log keeps them, in words: ":from 1 Sep 2026 ·
+    :to 4 Nov 2026" (a date in the company's day format, anything else as it is)."""
+    if not isinstance(params, dict) or not params:
+        return ""
+    out = []
+    for k in sorted(params):
+        v = params[k]
+        try:
+            day = dt.date.fromisoformat(str(v)[:10]) if len(str(v)) >= 10 else None
+        except ValueError:
+            day = None
+        out.append(f":{k} {fmt.day_month_year(day)}" if day else f":{k} {v}")
+    return " · ".join(out)
+
+
 def result_csv(rv: RunView, f: dict[str, Any]) -> str:
     """The run's stored values for the finding's series (aggregates, never source rows)."""
     metric, grain, bd = _series_key(f)
+    from othor.core import csvsafe
     from othor.web import run_cache
 
-    lines = ["period,breakdown_value,value,reconstructed"]
     mine = run_cache.by_metric(rv.files.series).get(metric, ())
-    for p in sorted(mine, key=lambda p: p.sort_key()):
-        if p.metric == metric and p.grain == grain and p.breakdown == bd and p.complete:
-            lines.append(
-                f"{p.period.isoformat()},{p.breakdown_value or ''},"
-                f"{'' if p.value is None else p.value},{str(p.reconstructed).lower()}"
-            )
-    return "\n".join(lines) + "\n"
+    # quoted, and no formulas into a spreadsheet: a breakdown value is a name (VAPT L1)
+    return csvsafe.rows(
+        ["period", "breakdown_value", "value", "reconstructed"],
+        (
+            [
+                p.period.isoformat(),
+                p.breakdown_value or "",
+                "" if p.value is None else p.value,
+                str(p.reconstructed).lower(),
+            ]
+            for p in sorted(mine, key=lambda p: p.sort_key())
+            if p.metric == metric and p.grain == grain and p.breakdown == bd and p.complete
+        ),
+    )
 
 
 def _phases(s: Session, run: Run) -> list[Any]:
@@ -1604,10 +2142,13 @@ def run_tab(rv: RunView, s: Session) -> dict[str, Any]:
                 f"{fmt.day_month(r.run_date)} {r.run_date.year} · "
                 f"data to {fmt.day_month(r.run_date - dt.timedelta(days=1))}",
             ),
-            ("Took", f"{fmt.num(took, decimals=1)} s" if took is not None else ""),
+            ("Took", f"{N.number(took):.1} s" if took is not None else ""),
             ("Spec", f"v{rv.spec.ontology_version} · {rv.spec.hash[:12]}"),
             ("Image", str(r.image_version)),
-            ("Input hash", f"{(r.input_hash or '')[:12]} · {fmt.num(len(read_rows))} sources"),
+            (
+                "Input hash",
+                f"{(r.input_hash or '')[:12]} · {N.count(len(read_rows))} sources",
+            ),
             ("Run hash", (r.run_hash or "")[:12]),
         ],
         "sources": read_rows,
@@ -1628,6 +2169,15 @@ def run_tab(rv: RunView, s: Session) -> dict[str, Any]:
 
 
 def last_replay(s: Session, run_id: uuid.UUID) -> dict[str, Any] | None:
+    # asked up to three times for one run in one panel (its foot, its chip, the run line): read
+    # once per session (the finding panel review, item 20)
+    memo = s.info.setdefault("last_replay", {})
+    if run_id not in memo:
+        memo[run_id] = _last_replay(s, run_id)
+    return memo[run_id]
+
+
+def _last_replay(s: Session, run_id: uuid.UUID) -> dict[str, Any] | None:
     ev = s.scalars(
         sa.select(Event)
         .where(Event.action == "run.replayed", Event.object_id == str(run_id))
@@ -1675,9 +2225,11 @@ def watching_text(s: Session, f: dict[str, Any]) -> str:
 
 
 def run_word(rv: RunView, s: Session) -> str:
-    """The run line's plain promise (0.33): every run replays; a replay that differed says so."""
+    """The run line's word: empty while the run replays as it should (the app never states its own
+    rules in visible copy, owner 6 Dec 2026; the (i) holds the replay detail); a replay that
+    differed still says so."""
     rep = last_replay(s, rv.run.id) if s is not None else None
-    return "same numbers on replay" if rep is None or rep.get("ok") else "the replay differed"
+    return "" if rep is None or rep.get("ok") else "the replay differed"
 
 
 def run_detail(rv: RunView, s: Session | None = None) -> str:
@@ -1764,6 +2316,7 @@ def watch_draft(rv: RunView, f: dict[str, Any], threshold: str | None = None) ->
     who = w.get("owners") or []
     owner = who[0]["name"] if who else ""
     unit = d["unit"]
+    kind = d["indicator"]["kind"]
     end = rv.run.run_date - dt.timedelta(days=1)
     rep = watches.replay(d["indicator"], series, thr, d["direction"], end)
     today = watches.indicator(d["indicator"], series, [])
@@ -1780,16 +2333,17 @@ def watch_draft(rv: RunView, f: dict[str, Any], threshold: str | None = None) ->
     if h["kind"] == "halfway":
         before = fmt.day_month(dt.date.fromisoformat(h["before"]))
         hint = (
-            f"Halfway between its usual high ({_unit_value(h['value'], unit)}, before {before})"
-            f" and today ({_unit_value(h['today'], unit)}). Change it if you want a different line."
+            f"Halfway between its usual high ({_unit_value(h['value'], unit, kind)}, before "
+            f"{before}) and today ({_unit_value(h['today'], unit, kind)}). Change it if you want "
+            "a different line."
         )
     elif h["kind"] == "never_passed":
         before = fmt.day_month(dt.date.fromisoformat(h["before"]))
-        hint = f"Before {before} it never went past {_unit_value(h['value'], unit)}"
+        hint = f"Before {before} it never went past {_unit_value(h['value'], unit, kind)}"
     elif h["kind"] == "level_before":
-        hint = f"Where it was before the step: {_unit_value(h['value'], unit)}"
+        hint = f"Where it was before the step: {_unit_value(h['value'], unit, kind)}"
     elif h["kind"] == "today":
-        hint = f"Today {_unit_value(h['value'], unit)}"
+        hint = f"Today {_unit_value(h['value'], unit, kind)}"
     first_name = owner.split(" ")[0] if owner else ""
     covers = _covers(spec, f)
     briefs = (
@@ -1823,8 +2377,8 @@ def watch_draft(rv: RunView, f: dict[str, Any], threshold: str | None = None) ->
         when=when,
         unit=unit,
         owners=sorted(o["name"] for o in spec.get("owners", [])),
-        today_text=_unit_value(today, unit) if today is not None else "",
-        threshold_text=threshold_text(thr, unit),
+        today_text=_unit_value(today, unit, kind) if today is not None else "",
+        threshold_text=threshold_text(thr, unit, kind),
         alert_label=f"Tell me when it goes {d['direction']}",
         source=str(w.get("title") or ""),
     )
@@ -1875,28 +2429,27 @@ def _area_name(spec: dict[str, Any], key: str) -> str:
     return str(label or key.replace("_", " ")).lower()
 
 
-def _unit_value(v: Any, unit: str) -> str:
+def _unit_value(v: Any, unit: str, kind: str | None = "value") -> str:
+    """A watch's figure in its number's unit, by the one formatter (`values.indicator_text`):
+    '2.4 days', '₹64 L', '45%' (a level, never '+45%'), '+10%' (a change against the average),
+    '95%' or '2.9×' for a ratio (never '1'), '14'."""
+    from othor.briefs.values import indicator_text
+
     if v is None:
         return "—"
-    d = Decimal(str(v))
-    if unit == "days":
-        return f"{fmt.num(d, decimals=1)} days"
-    if unit == "percent":
-        return fmt.pct(d, sign=True)
-    if unit == "inr":
-        return sweep_text.money(d)
-    return fmt.num(d)
+    return indicator_text(Decimal(str(v)), kind, unit or None)
 
 
-def threshold_text(v: Any, unit: str) -> str:
-    """The limit as the field shows it: ₹64 L, 2.4 days, 10%, 14 (never 6.4E+6)."""
+def threshold_text(v: Any, unit: str, kind: str | None = "value") -> str:
+    """The limit as the field shows it: ₹64 L, 2.4 days, 10%, 2.9×, 14 (never 6.4E+6); what
+    `parse_threshold` reads back."""
     try:
         d = Decimal(str(v))
     except (ArithmeticError, ValueError):
         return str(v)
-    if unit == "percent":
-        return fmt.pct(d)
-    return _unit_value(d, unit)
+    if kind == "vs_average":
+        return _unit_value(d, unit, kind).lstrip("+")
+    return _unit_value(d, unit, kind)
 
 
 def parse_threshold(text: str | None, unit: str) -> str | None:
@@ -1906,6 +2459,10 @@ def parse_threshold(text: str | None, unit: str) -> str | None:
         return None
     t = text.strip().lower().replace(",", "").replace("₹", "").replace("$", "").replace(" ", "")
     t = re.sub(r"(days?|d)$", "", t)
+    if unit == "hours":
+        t = re.sub(r"(hours?|hrs?|h)$", "", t)
+    if unit == "ratio":
+        t = t.removesuffix("×").removesuffix("x")  # a multiple, as the field writes it: '2.9×'
     mult = Decimal(1)
     for suffix, m in (("crore", 7), ("cr", 7), ("lakh", 5), ("l", 5), ("k", 3), ("m", 6), ("b", 9)):
         if t.endswith(suffix) and unit == "inr":
@@ -1919,8 +2476,8 @@ def parse_threshold(text: str | None, unit: str) -> str | None:
         return None
     if not d.is_finite():
         return None
-    if unit == "percent" and (pct or abs(d) > 1):
-        d = d / 100
+    if (unit == "percent" and (pct or abs(d) > 1)) or (unit == "ratio" and pct):
+        d = d / 100  # a ratio typed as a share ('95%') is 0.95; '2.9×' or '2.9' is 2.9
     return str(d.normalize()) if d != d.to_integral() else str(d.quantize(Decimal(1)))
 
 
@@ -1939,7 +2496,7 @@ def _replay_chart(
     u, div = _watch_unit(unit, [v for _, v in raw] + [float(thr)])
     pts = [(day, v / div) for day, v in raw]
     side = "above" if d["direction"] == "above" else "below"
-    limit = _unit_value(thr, unit)
+    limit = _unit_value(thr, unit, d["indicator"]["kind"])
     ann = [Annotation("threshold", value=float(thr) / div, label=f"alert {side} {limit}")]
     first = dt.date.fromisoformat(rep["first_breach"]) if rep["first_breach"] else None
     if first is not None:
@@ -1961,28 +2518,32 @@ def _replay_chart(
     return ChartSpec(
         id=f"watch:{f['fingerprint']}",
         kind="line",
-        title=f"{label} · last {fmt.num(len(pts))} days, against this limit",
+        title=f"{label} · last {N.count(len(pts))} days, against this limit",
         unit=u,
         period=Period("day", pts[0][0], pts[-1][0]),
         series=(Series("v", "Value", "neutral", tuple(pts)),),
         annotations=tuple(ann),
         provenance={"finding": f["fingerprint"]},
-        alt_text=f"{label} over the last {fmt.num(len(pts))} days against the limit {limit}" + ends,
+        alt_text=f"{label} over the last {N.count(len(pts))} days against the limit {limit}" + ends,
     )
 
 
-def _watch_unit(unit: str, values: list[float]) -> tuple[Unit, float]:
+def _watch_unit(unit: str, values_: list[float]) -> tuple[Unit, float]:
     """The chart's unit and divisor: money in crore (or $ millions) so its axis labels fit the
     gutter, lakh-sized money too (0.33: the axis showed 0,000 and raw 76,38,304)."""
     if unit == "inr":
         from othor.engine.finding_charts import money_unit
 
-        top = max((abs(v) for v in values), default=0.0)
+        top = max((abs(v) for v in values_), default=0.0)
         big, div = money_unit()
         return (Unit(big.type, big.code, big.scale, 2 if top / div >= 0.1 else 3), div)
     if unit == "days":
         return Unit("days", decimals=1), 1.0
+    if unit == "hours":
+        return Unit("hours", decimals=1), 1.0
     if unit in ("percent", "ratio"):
+        if values.chart_scale(unit, values_) == values.TIMES:  # a multiple: '2.9×' (0.48)
+            return Unit("times", decimals=1), 1.0
         return Unit("percent", decimals=0), 1.0
     return Unit("count"), 1.0
 
@@ -2034,7 +2595,7 @@ def history_chart(s: Session) -> ChartSpec | None:
     busiest = max(pts, key=lambda x: (x[1], x[0]))
     alt = f"Findings open each night, {fmt.day_month(pts[0][0])} to {fmt.day_month(pts[-1][0])}"
     if busiest[1]:
-        alt += f"; the most on {fmt.day_month(busiest[0])} ({fmt.num(busiest[1])})"
+        alt += f"; the most on {fmt.day_month(busiest[0])} ({N.count(busiest[1])})"
     return ChartSpec(
         id="sweep-history",
         kind="sparkline",
@@ -2096,7 +2657,7 @@ def history_nights(s: Session, shown: int = HISTORY_FIRST) -> dict[str, Any]:
                 "date": r.run_date,
                 "kind": RUN_KIND.get(r.kind, ""),
                 "done": done,
-                "tests": int(c.get("tests") or 0),
+                "tests": figures.tests_run(c),
                 "new": int(c.get("new") or 0),
                 "open": int(c.get("findings") or 0),
                 "resolved": int(c.get("resolved") or 0),
@@ -2114,13 +2675,13 @@ def history_nights(s: Session, shown: int = HISTORY_FIRST) -> dict[str, Any]:
         bd, bc = max(done_all, key=lambda x: (int(x[1].get("new") or 0), x[0]))
         busy = {"date": bd, "new": int(bc.get("new") or 0)}
         parts = [
-            f"{fmt.num(nights)} night{'s' if nights != 1 else ''}",
-            f"{fmt.num(new)} new finding{'s' if new != 1 else ''}",
-            f"{fmt.num(resolved)} resolved",
+            f"{N.count(nights)} night{'s' if nights != 1 else ''}",
+            f"{N.count(new)} new finding{'s' if new != 1 else ''}",
+            f"{N.count(resolved)} resolved",
         ]
         if busy["new"]:
             parts.append(
-                f"busiest night {fmt.day_month(busy['date'])} ({fmt.num(busy['new'])} new)"
+                f"busiest night {fmt.day_month(busy['date'])} ({N.count(busy['new'])} new)"
             )
         line = " · ".join(parts)
     more = len(every) - len(runs)

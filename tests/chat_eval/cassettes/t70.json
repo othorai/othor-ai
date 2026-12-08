@@ -1,0 +1,23 @@
+{
+  "route": "questions",
+  "questions": [
+    "threshold"
+  ],
+  "outputs": [
+    {
+      "edits": [],
+      "reply": "Thanks: the approval limit is ₹2,00,000 on expenses. The approval-limit question can only be left for now, so I can't record that here and it stays skipped.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "answered": {
+      "threshold": {
+        "type": "rule",
+        "limit": "200000",
+        "column": "amount",
+        "table": "expenses"
+      }
+    }
+  }
+}

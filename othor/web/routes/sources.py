@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from othor.connectors import service
+from othor.connectors import kinds, service
 from othor.connectors.models import SheetTab, Source, SourceTable
 from othor.connectors.sheets.client import SHEETS_MIME, FixtureSheetsClient
 from othor.connectors.sheets.oauth import authorize_url
@@ -26,6 +26,7 @@ from othor.connectors.sql.engine import DEFAULT_PORT
 from othor.core import fmt
 from othor.core.events import record_event
 from othor.core.models import Event, SetupState
+from othor.core.numbers import N
 from othor.core.tenancy import Repo, tenant_scope
 from othor.setup import connect
 from othor.web import sources_view as sv
@@ -41,7 +42,15 @@ GONE = (
     ("Data sources", "/sources"),
 )
 CSRF = [Depends(check_csrf)]
-SQL_KINDS = {"postgres": "postgresql", "mysql": "mysql"}
+# database kind -> its driver dialect: PostgreSQL, MySQL and C1's six (1 Dec 2026)
+SQL_KINDS = {k.kind: str(k.sqlalchemy) for k in kinds.CORE if k.family == "sql"}
+# the fields a kind's form adds (the rest: host, port, database, user, password, SSL)
+KIND_FIELDS = {
+    "snowflake": ("account", "warehouse", "role"),
+    "bigquery": ("location",),
+}
+# no host to enter: the warehouse's own address (Snowflake: from the account)
+NO_HOST = frozenset({"snowflake", "bigquery"})
 MANAGE_TABS = {
     "overview": "Overview",
     "connection": "Connection",
@@ -106,22 +115,76 @@ def _redirect(request: Request, url: str) -> Response:
 
 
 def _sql_config(
-    kind: str, host: str, port: str, database: str, user: str, ssl: str, schemas: list[str]
+    kind: str,
+    host: str,
+    port: str,
+    database: str,
+    user: str,
+    ssl: str,
+    schemas: list[str],
+    extra: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """M11c: the form has no schema field. A new source reads every schema its role can see
-    (`schemas` empty); a source saved with named schemas keeps them when edited."""
-    return {
+    (`schemas` empty); a source saved with named schemas keeps them when edited.
+
+    C1: Snowflake's host is its account's (<account>.snowflakecomputing.com) and BigQuery's is
+    Google's; their extra fields (account, warehouse, role; location) are kept beside."""
+    extra = {k: v.strip() for k, v in (extra or {}).items() if k in KIND_FIELDS.get(kind, ())}
+    cfg: dict[str, Any] = {
         "host": host.strip(),
         "port": int(port) if port.strip().isdigit() else DEFAULT_PORT[SQL_KINDS[kind]],
         "database": database.strip(),
         "user": user.strip(),
         "ssl": ssl if ssl in dict(SSL_OPTIONS) else "require",
-        "schemas": schemas if kind == "postgres" else [],
+        "schemas": schemas if kind in kinds.schema_kinds() else [],
     }
+    if kind == "snowflake":
+        account = extra.get("account", "").lower()
+        account = account.removeprefix("https://").split(".snowflakecomputing.com")[0]
+        extra["account"] = account.strip("/")
+        cfg.update(host=f"{extra['account']}.snowflakecomputing.com" if account else "", port=443)
+    if kind == "bigquery":
+        cfg.update(host="bigquery.googleapis.com", port=443, ssl="verify-ca")
+    return {**cfg, **{k: v for k, v in extra.items() if v}}
+
+
+def _missing(kind: str, cfg: dict[str, Any], has_secret: bool) -> str | None:
+    """What the form still needs, in plain words; None when it's complete."""
+    if kind == "bigquery":
+        if not has_secret:
+            return "Paste the service account's JSON key."
+        return None if cfg["database"] else "Fill in the project."
+    if kind == "snowflake":
+        need = [("account", "account"), ("database", "database"), ("user", "user")]
+        if any(not cfg.get(k) for k, _ in need) or not has_secret:
+            return "Fill in account, database, user and a password or key."
+        return None
+    if any(not cfg[k] for k in ("host", "database", "user")) or not has_secret:
+        return (
+            "Fill in host, service name, user and password."
+            if kind == "oracle"
+            else "Fill in host, database, user and password."
+        )
+    return None
+
+
+def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None]:
+    """The pasted JSON key, and its fields when it's a service account's (else None)."""
+    from othor.connectors.sql.databases import service_account
+
+    raw = raw.strip()
+    if not raw:
+        return "", None
+    try:
+        return raw, service_account(raw)
+    except ValueError:
+        return raw, None
 
 
 def _role_sql(kind: str, cfg: dict[str, Any], egress: list[str]) -> str:
     db = cfg.get("database") or "<database>"
+    if kind in ROLE_SQL:
+        return ROLE_SQL[kind](cfg, db)
     if kind == "postgres":
         return (
             "CREATE ROLE othor_ro LOGIN PASSWORD '…';\n"
@@ -137,6 +200,92 @@ def _role_sql(kind: str, cfg: dict[str, Any], egress: list[str]) -> str:
         f"CREATE USER 'othor_ro'@'{host}' IDENTIFIED BY '…';\n"
         f"GRANT SELECT, SHOW VIEW ON {db}.* TO 'othor_ro'@'{host}';"
     )
+
+
+def _sqlserver_sql(cfg: dict[str, Any], db: str) -> str:
+    return (
+        "CREATE LOGIN othor_ro WITH PASSWORD = '…';\n"
+        f"USE [{db}];\n"
+        "CREATE USER othor_ro FOR LOGIN othor_ro;\n"
+        "ALTER ROLE db_datareader ADD MEMBER othor_ro;\n"
+        "-- read-only: no db_owner, db_datawriter or db_ddladmin"
+    )
+
+
+def _oracle_sql(cfg: dict[str, Any], db: str) -> str:
+    return (
+        'CREATE USER othor_ro IDENTIFIED BY "…";\n'
+        "GRANT CREATE SESSION TO othor_ro;\n"
+        "-- then, for each table or view to read:\n"
+        "GRANT READ ON <owner>.<table> TO othor_ro;"
+    )
+
+
+def _snowflake_sql(cfg: dict[str, Any], db: str) -> str:
+    wh = cfg.get("warehouse") or "<warehouse>"
+    return (
+        "CREATE ROLE othor_ro;\n"
+        f"GRANT USAGE ON WAREHOUSE {wh} TO ROLE othor_ro;\n"
+        f"GRANT USAGE ON DATABASE {db} TO ROLE othor_ro;\n"
+        f"GRANT USAGE ON ALL SCHEMAS IN DATABASE {db} TO ROLE othor_ro;\n"
+        f"GRANT SELECT ON ALL TABLES IN DATABASE {db} TO ROLE othor_ro;\n"
+        f"GRANT SELECT ON ALL VIEWS IN DATABASE {db} TO ROLE othor_ro;\n"
+        "CREATE USER othor_ro TYPE = SERVICE DEFAULT_ROLE = othor_ro "
+        "RSA_PUBLIC_KEY = '<public key>';\n"
+        "GRANT ROLE othor_ro TO USER othor_ro;"
+    )
+
+
+def _bigquery_sql(cfg: dict[str, Any], db: str) -> str:
+    project = cfg.get("database") or "<project>"
+    return (
+        f"gcloud iam service-accounts create othor-ro --project={project}\n"
+        f"gcloud projects add-iam-policy-binding {project} \\\n"
+        f"  --member=serviceAccount:othor-ro@{project}.iam.gserviceaccount.com \\\n"
+        "  --role=roles/bigquery.jobUser\n"
+        "# then, for each dataset to read (in the dataset's Share menu):\n"
+        "#   BigQuery Data Viewer for othor-ro\n"
+        f"gcloud iam service-accounts keys create key.json \\\n"
+        f"  --iam-account=othor-ro@{project}.iam.gserviceaccount.com"
+    )
+
+
+def _redshift_sql(cfg: dict[str, Any], db: str) -> str:
+    return (
+        "CREATE USER othor_ro PASSWORD '…';\n"
+        "GRANT USAGE ON SCHEMA public TO othor_ro;\n"
+        "GRANT SELECT ON ALL TABLES IN SCHEMA public TO othor_ro;\n"
+        "-- repeat the last two lines for each other schema to read"
+    )
+
+
+def _clickhouse_sql(cfg: dict[str, Any], db: str) -> str:
+    return (
+        "CREATE USER othor_ro IDENTIFIED BY '…' SETTINGS readonly = 2;\n"
+        f"GRANT SELECT ON {db}.* TO othor_ro;"
+    )
+
+
+ROLE_SQL = {
+    "sqlserver": _sqlserver_sql,
+    "oracle": _oracle_sql,
+    "snowflake": _snowflake_sql,
+    "bigquery": _bigquery_sql,
+    "redshift": _redshift_sql,
+    "clickhouse": _clickhouse_sql,
+}
+HOST_HINT = {
+    "sqlserver": "yourserver.database.windows.net",
+    "redshift": "cluster.abc123.ap-south-1.redshift.amazonaws.com",
+    "clickhouse": "abc123.ap-south-1.aws.clickhouse.cloud",
+}
+# step 1's title and hint per kind: who to create, where to run it
+WHO = {"postgres": "role", "bigquery": "service account"}
+RUN_IN = {
+    "snowflake": "Run this in a Snowflake worksheet as an admin first.",
+    "bigquery": "Run this in Cloud Shell first, then paste the key below.",
+    "oracle": "Run this as an admin first.",
+}
 
 
 def _with_param(url: str, **params: str | None) -> str:
@@ -264,15 +413,15 @@ def _connected_rows(s: Session, svc: Any, added: str | None) -> list[dict[str, A
         sheets = src.kind == "gsheets"
         unit = "tabs" if sheets else "tables"
         if view.running:
-            done = fmt.num(min(view.scanned, view.total))
-            sub = f"Scanning · {done} of {fmt.num(view.total)} {unit}"
+            done = N.show(N.count(min(view.scanned, view.total)))
+            sub = f"Scanning · {done} of {N.count(view.total)} {unit}"
         else:
             sub = (
-                f"{fmt.num(c.tables_used)} of {fmt.num(c.tables_total)} {unit} used · "
-                f"{fmt.num(c.rows_used)} rows"
+                f"{N.count(c.tables_used)} of {N.count(c.tables_total)} {unit} used · "
+                f"{N.count(c.rows_used)} rows"
             )
-            if src.kind == "postgres" and len(c.schemas) > 1:
-                sub += f" · {fmt.num(len(c.schemas))} schemas"
+            if src.kind in kinds.schema_kinds() and len(c.schemas) > 1:
+                sub += f" · {N.count(len(c.schemas))} schemas"
         rows.append(
             {
                 "src": src,
@@ -422,22 +571,27 @@ def _sql_ctx(
             "port": DEFAULT_PORT[SQL_KINDS[kind]],
             # the name it was suggested under is usually the database's ("sales_dw")
             "database": (sug["name"] if sug else ""),
-            "user": "othor_ro",
+            "user": "othor_ro" if kind != "bigquery" else "",
             "ssl": svc.settings.default_ssl,
             "schemas": [],
         }
     )
+    who = WHO.get(kind, "user")
     return {
         "kind": kind,
+        "who": who,
+        "run_in": RUN_IN.get(kind) or f"Run this in {cfg.get('database') or 'the database'} first.",
+        "no_host": kind in NO_HOST,
+        "host_hint": HOST_HINT.get(kind, "db.yourcompany.internal"),
         "kind_name": sv.KIND_NAME[kind],
         "for_name": sug["name"] if sug else "",
         "seen": sug["seen"] if sug else "",
         "src": src,
         "cfg": cfg,
         "setup": setup,
-        "ssl_options": SSL_OPTIONS
-        if kind == "postgres"
-        else [(v, SSL_LABELS_MYSQL[v]) for v, _ in SSL_OPTIONS],
+        "ssl_options": [(v, SSL_LABELS_MYSQL[v]) for v, _ in SSL_OPTIONS]
+        if kind == "mysql"
+        else SSL_OPTIONS,
         "role_sql": _role_sql(kind, cfg, svc.settings.egress_ips),
         "egress": svc.settings.egress_ips,
         "egress_v4": [ip for ip in svc.settings.egress_ips if ":" not in ip],
@@ -464,32 +618,61 @@ def sql_test(
     ssl: str = Form("require"),
     setup: str = Form(""),
     go: str = Form(""),
+    account: str = Form(""),
+    warehouse: str = Form(""),
+    role: str = Form(""),
+    location: str = Form(""),
+    key: str = Form(""),
     o: Owner = Depends(signed_in),
 ) -> Response:
     """Save the details (password encrypted at once), queue Test connection, return the chip.
-    With go=1 (the panel's Connect, M11c) the chip connects once the test passes."""
+    With go=1 (the panel's Connect, M11c) the chip connects once the test passes.
+
+    C1: Snowflake adds account, warehouse and role, and takes a password or a private key;
+    BigQuery takes a service account's JSON key (its project and email filled from it), and a
+    location. A key is encrypted with the password; neither is shown again."""
     if kind not in SQL_KINDS:
         return not_found(request, o.site, *GONE)
     svc = services(request)
+
+    def chip(message: str, src_id: Any = None) -> Response:
+        return page(
+            request,
+            "sources/_test_chip.html",
+            {
+                "test": {"ok": False, "message": message},
+                "src": {"id": src_id} if src_id else None,
+                "kind": kind,
+                "go": go,
+            },
+        )
+
     with svc.sf() as s, tenant_scope(o.company.id):
         src = _source(s, uuid.UUID(sid)) if sid else None
         keep = list((src.config or {}).get("schemas") or []) if src else []
-        cfg = _sql_config(kind, host, port, database, user, ssl, keep)
-        missing = [k for k in ("host", "database", "user") if not cfg[k]]
-        if missing or (src is None and not password):
-            return page(
-                request,
-                "sources/_test_chip.html",
-                {
-                    "test": {"ok": False, "message": "Fill in host, database, user and password."},
-                    "src": {"id": src.id} if src else None,
-                    "kind": kind,
-                    "go": go,
-                },
-            )
+        extra = {"account": account, "warehouse": warehouse, "role": role, "location": location}
+        if kind == "bigquery":
+            key, info = _bigquery_key(key)
+            if key and info is None:
+                return chip(
+                    "That isn't a service account's JSON key. Download one from Google Cloud.",
+                    src.id if src else None,
+                )
+            if info is not None:
+                user = str(info["client_email"])
+                database = database.strip() or str(info["project_id"])
+            elif src is not None:
+                user = user or str((src.config or {}).get("user") or "")
+        else:
+            key = key.strip() if kind == "snowflake" else ""
+        cfg = _sql_config(kind, host, port, database, user, ssl, keep, extra)
+        has_secret = src is not None or bool(password or key)
+        need = _missing(kind, cfg, has_secret)
+        if need:
+            return chip(need, src.id if src else None)
         # othor.ai's source-host guard (owner, 16 Nov 2026): a private or sample host is refused
         # before anything is saved; checked again on every connection (make_engine)
-        if hostguard.applies(slug=o.company.slug):
+        if kind != "bigquery" and hostguard.applies(slug=o.company.slug):
             why, _addrs = hostguard.refusal(cfg["host"], cfg["port"])
             if why:
                 record_event(
@@ -521,10 +704,17 @@ def sql_test(
                 password=password,
                 actor=str(o.viewer.id),
                 in_setup=setup == "1",
+                secret_key=key,
             )
         else:
             service.update_sql_source(
-                s, svc.key, src, config=cfg, password=password or None, actor=str(o.viewer.id)
+                s,
+                svc.key,
+                src,
+                config=cfg,
+                password=password or None,
+                actor=str(o.viewer.id),
+                secret_key=key or None,
             )
         service.request_test(s, src)
         s.commit()
@@ -869,13 +1059,71 @@ def _callback(request: Request) -> str:
     return root_url(request, "/sources/google/callback")
 
 
+# how long Google's account chooser may take: people switch accounts or look up a password
+# (#195, 0.42.3: 10 min sent a 21-min sign-in to a bare 404)
+GOOGLE_STATE_S = 1800
+LATE = "google=late"  # back on the company host: "Google sign-in took too long. Try again."
+
+
 def _google_state(request: Request, state: str) -> dict[str, Any]:
     svc = services(request)
     try:
-        data = svc.signer("google-oauth").loads(state, svc.clock(), 600)
+        data = svc.signer("google-oauth").loads(state, svc.clock(), GOOGLE_STATE_S)
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _late_google_state(request: Request, state: str) -> dict[str, Any]:
+    """A state of ours with a good signature but too old: only to send the owner back to their
+    company to try again. Its code is never exchanged. Anything else gives {}."""
+    from othor.core.signing import BadSignature
+
+    svc = services(request)
+    signer = svc.signer("google-oauth")
+    try:
+        signer.loads(state, svc.clock(), GOOGLE_STATE_S)
+    except BadSignature as e:
+        if str(e) != "expired":
+            return {}
+    except Exception:
+        return {}
+    else:
+        return {}  # not late
+    try:
+        data = signer.loads(state, svc.clock(), 10**10)  # signature checked again, age ignored
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _try_again_path(data: dict[str, Any]) -> str:
+    """Where a late or stale sign-in lands: the panel it started from, with the calm note."""
+    reconnect = str(data.get("r") or "")
+    if reconnect and re.fullmatch(r"[0-9a-f-]{36}", reconnect):
+        return f"/sources?panel=reconnect&s={reconnect}&{LATE}"
+    if data.get("setup") == "1":
+        return f"/setup/sources/sheets?{LATE}"
+    return f"/sources?panel=sheets&{LATE}"
+
+
+def _record_late(request: Request, data: dict[str, Any]) -> None:
+    """The expiry is an event of the company the state names (no one is signed in here)."""
+    try:
+        cid = uuid.UUID(str(data.get("c") or ""))
+    except ValueError:
+        return
+    svc = services(request)
+    with svc.sf() as s, tenant_scope(cid):
+        record_event(
+            s,
+            actor="google",
+            action="source.google_signin_expired",
+            object_type="company",
+            object_id=cid,
+            after={"after_s": GOOGLE_STATE_S},
+        )
+        s.commit()
 
 
 @router.get("/sources/google/callback", name="google_callback")
@@ -886,6 +1134,12 @@ def google_callback(request: Request, code: str = "", state: str = "") -> Respon
     site = resolve_site(request)
     data = _google_state(request, state)
     slug = str(data.get("s") or "")
+    if site.is_root and not data:
+        late = _late_google_state(request, state)
+        late_slug = str(late.get("s") or "")
+        if re.fullmatch(r"[a-z0-9-]{1,63}", late_slug):
+            _record_late(request, late)
+            return RedirectResponse(company_url(request, late_slug, _try_again_path(late)), 303)
     if not site.is_root or not code or not re.fullmatch(r"[a-z0-9-]{1,63}", slug):
         return not_found(request, site)
     q = urlencode({"code": code, "state": state})
@@ -902,6 +1156,9 @@ def google_finish(
     svc = services(request)
     data = _google_state(request, state)
     if data.get("c") != str(o.company.id) or not code:
+        late = _late_google_state(request, state)
+        if late.get("c") == str(o.company.id):
+            return RedirectResponse(_try_again_path(late), 303)
         return RedirectResponse("/setup/sources/sheets", 303)
     tokens = oauth.exchange(svc.settings, code, _callback(request))
     account = GoogleSheetsClient(tokens.access_token).account()

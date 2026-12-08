@@ -540,7 +540,36 @@ def goals(
             for r in rows
             if r["metric"] == metric and r["grain"] == "month" and not r["reconstructed"]
         }
-        if g.get("aggregate") == "fiscal_year_total":
+        extra: dict[str, str] = {}
+        if g.get("period") in ("month", "quarter"):
+            from othor.engine.forecast.goals_v2 import period_fields, period_window
+
+            ps, vs = _series(index, metric, "month")
+            last_p = max(ps, default=None)
+            win = period_window(str(g["period"]), by, last_p)
+            if win is None:
+                continue
+            first, end = win
+            extra = period_fields(str(g["period"]), first, end)
+            done = [Decimal(repr(v)) for p, v in zip(ps, vs, strict=True) if first <= p <= end]
+            months = [first]
+            while months[-1] < end:
+                months.append(next_periods(months[-1], "month", 1)[0])
+            found = [tonight.get(p.isoformat()) for p in months if last_p is None or p > last_p]
+            ahead = [r for r in found if r is not None]
+            if not ahead or len(ahead) != len(found):
+                continue
+            actual = sum(done, Decimal(0))
+            projection = actual + sum((Decimal(r["point"]) for r in ahead), Decimal(0))
+            has_band = all(r["lower"] is not None for r in ahead)
+            lower = (
+                actual + sum((Decimal(r["lower"]) for r in ahead), Decimal(0)) if has_band else None
+            )
+            upper = (
+                actual + sum((Decimal(r["upper"]) for r in ahead), Decimal(0)) if has_band else None
+            )
+            to_date = actual if done else None
+        elif g.get("aggregate") == "fiscal_year_total":
             start = by.replace(year=by.year - 1) + dt.timedelta(days=1)
             ps, vs = _series(index, metric, "month")
             actual = sum(
@@ -594,6 +623,7 @@ def goals(
                 "upper": None if upper is None else str(upper.quantize(Decimal("0.01"))),
                 "short_by": str(short.quantize(Decimal("0.01"))),
                 "on_track": short <= 0,
+                **extra,
             }
         )
     return out

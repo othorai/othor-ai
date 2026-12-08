@@ -6,37 +6,38 @@ South fell ₹1.4 Cr while West’s growth hid it; three accounts carry 72% of t
 
 Sources fresh · erp_db 02:03 · sales_dw 02:04
 
-South fell ₹1.4 Cr; West’s rise hid it. Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days. 14 customers still marked active haven’t invoiced in 90+ days. Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep.
+14 customers still marked active haven’t invoiced in 90+ days. Four customers now hold 58% of the order book. Receivables over 60 days came in 72% above its forecast for the week of 31 Aug.
 
 Needs attention · 4
 
 1. South fell ₹1.4 Cr; West’s rise hid it · ₹1.4 Cr
    Assessed · High · New
 
-2. Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days · ₹4.06 Cr at risk
-   Assessed · High · New
-
-3. 14 customers still marked active haven’t invoiced in 90+ days · ₹3.6 Cr
+2. 14 customers still marked active haven’t invoiced in 90+ days · ₹3.6 Cr
    Measured · New
 
-4. Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep · ₹5.84 L / month
+3. Four customers now hold 58% of the order book · ₹91.5 L
    Assessed · Medium · New
 
-Since yesterday, across every finding this brief covers: 8 new.
+4. Receivables over 60 days came in 72% above its forecast for the week of 31 Aug · ₹29.8 L
+   Assessed · High · New
+
+Since yesterday, across the items above and those still open: 4 new.
+5 more in Sweep: https://indigothread.othor.ai/sweep
 
 What's ahead
-Net revenue: ₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value · Reliable, tested on its last 11 periods: inside its range 10 times
-DSO: 44 d expected by Mar 2027 (37–50 d) · 61% likely to stay under 45 d · Reliable, tested on its last 11 periods: inside its range 9 times
-Gross margin per metre: ₹45.8–59.4 expected this week · Reliable, tested on its last 5 periods: inside its range 4 times
-Metres dispatched: 74,778–1,25,290 m expected this week · Fair, tested on its last 5 periods: inside its range 4 times
-Receivables over 60 days: ₹0.8–1.2 Cr expected this week · Fair, tested on its last 5 periods: inside its range 4 times
+Net revenue: ₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value
+DSO: 44 d expected by Mar 2027 (37–50 d) · 61% likely to stay under 45 d
+Gross margin per metre: ₹45.8–59.4 expected this week
+Metres dispatched: 74,778–1,25,290 m expected this week
+Receivables over 60 days: No trusted forecast yet, as nothing tested did better than repeating its last value
 Known ahead for the whole business: Skarfab paused orders until 1 Dec (EU audit) (its effect not yet measured).
 
 Question to ask today · for Priya Menon · Head of Sales
 Have Tessora EU and Ravira Exports moved orders elsewhere, or are they on hold?
 
 Since last week
-Last 7 days: 8 reported · 0 fixed · 7 still open (4 in today’s items) · longest open: Ravira Exports stopped invoicing on 9 Oct, day 1
+Last 7 days: 9 reported · 0 fixed · 8 still open (4 in today’s items) · longest open: Ravira Exports stopped invoicing on 9 Oct, day 1
 
 Open the brief: https://indigothread.othor.ai/l/OPEN-TOKEN
 

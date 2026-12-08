@@ -96,13 +96,20 @@ def with_reason(url: str, code: str) -> str:
 # --- the remade brief ---------------------------------------------------------------------------
 
 
-def updated_line(s: Session, issue: Any, run: Run | None) -> str | None:
-    """'Updated 15:40 · run #0034' on an issue Run again now made; None on the 06:00 one."""
+def updated_at(s: Session, issue: Any, run: Run | None) -> str | None:
+    """'15:40': when Run again now made this issue (the brief's (i) row "Updated", whose run has
+    its own row); None on the 06:00 one."""
     if issue is None or run is None or issue.status != "rerun":
         return None
     company = s.scalars(sa.select(Company).where(Company.id == run.company_id)).one()
-    at = local_now(company, run.ended_at or run.started_at)
-    return f"Updated {fmt.time_hm(at.time())} · run #{run.number:04d}"
+    return fmt.time_hm(local_now(company, run.ended_at or run.started_at).time())
+
+
+def updated_line(s: Session, issue: Any, run: Run | None) -> str | None:
+    """'Updated 15:40' on an issue Run again now made; None on the 06:00 one. Home review #6
+    (owner, 7 Dec 2026; a principle): no run number in plain copy; it lives in provenance."""
+    at = updated_at(s, issue, run)
+    return None if at is None else f"Updated {at}"
 
 
 @dataclass
@@ -125,20 +132,14 @@ def send_offer(s: Session, company: Company, issue: Any, latest: bool) -> SendOf
     """After Run again now: "Send the updated brief to N recipients?" Not re-sent by default;
     offered on the day's newest issue while email is on and the brief has recipients. A new
     brief's issue made at creation (0.29.4) has the same offer as a quiet Send now."""
-    from othor.briefs.models import Recipient
     from othor.mail.models import Delivery
 
     if issue is None or issue.status not in SENDABLE or not latest or not company.email_delivery:
         return None
     kind = "created" if issue.status == "created" else "update"
-    n = int(
-        s.scalar(
-            sa.select(sa.func.count(Recipient.id)).where(
-                Recipient.brief_id == issue.brief_id, Recipient.status == "active"
-            )
-        )
-        or 0
-    )
+    from othor import figures
+
+    n = figures.recipients(s, issue.brief_id)
     job = s.scalars(sa.select(Job).where(Job.dedupe_key == send_key(issue.id))).first()
     if job is not None:
         if job.status in ("queued", "running"):

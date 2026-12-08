@@ -17,7 +17,7 @@
   {% else %}
     <div id="connect-review" class="flex flex-col gap-16"{% if panel.drafting %} hx-get="/setup/metrics?panel=connect&key={{ panel.key }}&kind=gsheets&sid={{ panel.src.id }}" hx-trigger="every 1s" hx-select="#connect-review" hx-swap="outerHTML"{% endif %}>
     <div>{% call el("p", "section-title") %}The {{ panel.card.title }} is connected.{% endcall %}
-      {% call el("p", "hint") %}Scanned {{ fmt.num(panel.card.tables_total) }} tab{{ "s" if panel.card.tables_total != 1 else "" }}, {{ fmt.num(panel.card.tables_used) }} used{% if panel.card.excluded %} · {{ fmt.num(panel.card.excluded) }} excluded, personal data{% endif %}{% endcall %}</div>
+      {% call el("p", "hint") %}Scanned {{ (N.count(panel.card.tables_total) | show) }} tab{{ "s" if panel.card.tables_total != 1 else "" }}, {{ (N.count(panel.card.tables_used) | show) }} used{% if panel.card.excluded %} · {{ (N.count(panel.card.excluded) | show) }} excluded, personal data{% endif %}{% endcall %}</div>
     {% if panel.drafting %}{% call el("p", "progress-line") %}Redrafting from the new tabs…{% endcall %}
     {% else %}
       {% if panel.target %}
@@ -37,7 +37,7 @@
 {% else %}
   {% if panel.step == 5 %}
     {% set n = (panel.added | length) + (1 if panel.target else 0) %}
-    {% call el("span", "hint") %}{{ fmt.num(n) }} metric{{ "s" if n != 1 else "" }} added to the list{% endcall %}{{ button("Back to Metrics", "primary", href="/setup/metrics") }}
+    {% call el("span", "hint") %}{{ (N.count(n) | show) }} metric{{ "s" if n != 1 else "" }} added to the list{% endcall %}{{ button("Back to Metrics", "primary", href="/setup/metrics") }}
   {% else %}
     <span id="sheets-foot" class="contents">
     {% if not (panel.src and panel.rows) %}{% call el("span", "hint") %}Pick a spreadsheet to continue{% endcall %}{% endif %}

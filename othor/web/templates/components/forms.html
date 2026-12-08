@@ -117,7 +117,7 @@
    sign-up page's invitation-only state, and the app's side panel. The topic comes from the link
    (`form.topic`); `pick_topic=False` keeps it hidden. `who=False`: the app knows the sender, so
    name, email and company travel hidden. A hidden honeypot field catches bots; no CAPTCHA. #}
-{% macro contact_fields(form, errors, csrf_token, pick_topic=True, who=True, sizes=True) -%}
+{% macro contact_fields(form, errors, csrf_token, pick_topic=True, who=True, sizes=True, default_topic="sales") -%}
 <input type="hidden" name="csrf" value="{{ csrf_token }}">
 {% if pick_topic %}
 <div class="field">
@@ -128,7 +128,7 @@
   </select>
   {% if errors.topic %}<p class="field-error" id="e-topic">{{ errors.topic }}</p>{% endif %}
 </div>
-{% else %}<input type="hidden" name="topic" value="{{ form.topic or 'sales' }}">{% endif %}
+{% else %}<input type="hidden" name="topic" value="{{ form.topic or default_topic }}">{% endif %}
 {% if who %}
 {{ text_input("name", "Your name", form.name or "", error=errors.name, attrs='autocomplete="name"') }}
 {{ text_input("email", "Work email", form.email or "", type="email", error=errors.email, attrs='autocomplete="email"') }}

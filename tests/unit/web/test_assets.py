@@ -13,6 +13,12 @@ STATIC = ROOT / "othor" / "web" / "static"
 TEMPLATES = ROOT / "othor" / "web" / "templates"
 
 
+def _unwrap(html: str) -> str:
+    """A template's `{{ static_url('/static/x.js') }}` (site speed, 8 Dec 2026: the URL with the
+    file's content hash) read as the path it names."""
+    return re.sub(r"\{\{ static_url\('([^']+)'\) \}\}", r"\1", html)
+
+
 def test_alpine_is_pinned_in_the_manifest() -> None:
     manifest = json.loads((STATIC / "MANIFEST.json").read_text())
     entry = manifest["js/alpine-csp.min.js"]
@@ -28,7 +34,7 @@ def test_alpine_is_the_csp_build() -> None:
 
 
 def test_base_loads_alpine_after_othor_js_with_defer() -> None:
-    base = (TEMPLATES / "base.html").read_text()
+    base = _unwrap((TEMPLATES / "base.html").read_text())
     scripts = re.findall(r'<script src="([^"]+)"([^>]*)>', base)
     srcs = [s for s, _ in scripts]
     assert "/static/js/alpine-csp.min.js" in srcs
@@ -41,7 +47,7 @@ def test_no_template_loads_a_script_from_another_host() -> None:
     bad = []
     for p in TEMPLATES.rglob("*.html"):
         picker = p.relative_to(TEMPLATES).parts[0] == "sources"
-        for src in re.findall(r'<script[^>]*\bsrc="([^"]+)"', p.read_text()):
+        for src in re.findall(r'<script[^>]*\bsrc="([^"]+)"', _unwrap(p.read_text())):
             if not src.startswith("/static/") and not (
                 picker and src.startswith("https://apis.google.com/")
             ):

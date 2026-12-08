@@ -1,7 +1,8 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {#- Settings › AI Model (Any model, 0.37): which model writes Othor AI's words, for every kind of
    work or one kind each. Change opens the row in place; the provider list redraws the form for
-   that provider; Save, Check this model and Back to the usual model swap the pane. The key is
+   that provider; Save, Check this model (on a chosen model's row and on the usual model's,
+   0.41) and Back to the usual model swap the pane. The key is
    never shown back: a saved one shows as "Key saved". -#}
 {% from "components/ui.html" import el %}
 {% from "components/forms.html" import text_input, select %}
@@ -23,7 +24,7 @@
     {% endcall %}
     {% if m.can_edit and not r.editing %}
     {% call el("div", layout="flex items-center gap-8 flex-wrap") %}
-      {% if r.current and r.current.provider != "template" %}{{ button("Check this model", "soft", "sm", attrs={"hx-post": "/settings/model/check", "hx-vals": '{"kind": "' ~ r.kind ~ '"}', "data-busy": "Checking…", "hx-target": "#model-pane", "hx-swap": "outerHTML"}) }}{% endif %}
+      {% if (r.current and r.current.provider != "template") or (r.kind == "all" and not r.current and m.install.provider != "template") %}{{ button("Check this model", "soft", "sm", attrs={"hx-post": "/settings/model/check", "hx-vals": '{"kind": "' ~ r.kind ~ '"}', "data-busy": "Checking…", "hx-target": "#model-pane", "hx-swap": "outerHTML"}) }}{% endif %}
       {{ button("Change", "", "sm", attrs={"hx-get": "/settings/model?edit=" ~ r.kind, "hx-target": "#model-pane", "hx-swap": "outerHTML"}) }}
       {% if r.current %}{{ button("Back to the usual model" if r.kind == "all" else "Same as every kind", "quiet", "sm", attrs={"hx-post": "/settings/model/reset", "hx-vals": '{"kind": "' ~ (r.kind if r.kind != "all" else "") ~ '"}', "hx-target": "#model-pane", "hx-swap": "outerHTML"}) }}{% endif %}
     {% endcall %}

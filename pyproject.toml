@@ -1,6 +1,6 @@
 [project]
 name = "othor"
-version = "0.39.0"
+version = "0.53.2"
 description = "Othor AI v0.1"
 requires-python = "==3.12.*"
 # Every dependency is pinned exactly (non-negotiable 2: same inputs, same numbers).
@@ -8,8 +8,11 @@ dependencies = [
   "alembic==1.20.1",
   "anthropic==2.4.0",
   "apscheduler==3.11.0",
+  "brotli==1.2.1",  # site speed: br for text responses (web/compress.py); was already in the lock via fonttools[woff]
+  "clickhouse-connect==1.13.0",  # C1: ClickHouse over HTTP(S)
   "cryptography==50.0.2",
   "defusedxml==0.7.1",
+  "dlt==1.32.0",  # Another system (API): dlt's REST API source (Apache-2.0), run in a subprocess
   "duckdb==2.0.0",
   "fastapi==0.162.0",
   "httpx==0.28.1",
@@ -17,19 +20,25 @@ dependencies = [
   "mcp==2.3.0",  # Othor MCP (0.27, Enterprise Edition): the protocol only; auth and tenancy are ours
   "numpy==2.5.4",
   "openpyxl==3.1.5",
+  "oracledb==26.2.0",  # C1: Oracle, thin mode (no Instant Client)
   "pandas==3.1.0",
   "pillow==13.0.0",
   "psycopg[binary]==3.3.7",
   "pydantic-settings==2.16.2",
   "pymysql==1.2.3",
+  "pyopenssl==26.4.0",  # C1: SQL Server over TLS (python-tds uses it)
   "pypdf==6.21.4",
   "python-docx==1.1.2",
   "python-multipart==0.0.33",
+  "python-tds==1.17.1",  # C1: SQL Server, pure Python (no ODBC in the image)
   "pyyaml==6.0.2",
   "resvg-py==0.5.0",
   "ruptures==1.1.10",
   "scipy==1.18.1",
+  "snowflake-sqlalchemy==2.1.0",  # C1: Snowflake
   "sqlalchemy==2.1.8",
+  "sqlalchemy-bigquery==1.18.0",  # C1: BigQuery
+  "sqlalchemy-pytds==1.0.3",
   "sqlglot==30.29.0",
   "statsmodels==0.15.0",
   "typer==0.27.3",
@@ -65,6 +74,9 @@ packages = ["othor"]  # othor_site: private, the hosted build only (M20.2)
 
 [tool.uv]
 package = true
+# google-cloud-bigquery (C1) asks for python-dateutil<3 but uses only relativedelta; keep the
+# version pandas has read dates with since 0.1, so no number moves (same inputs, same numbers)
+override-dependencies = ["python-dateutil==4.0.0"]
 
 [tool.ruff]
 line-length = 100
@@ -78,6 +90,8 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311", "S603", "S608"]
 "scripts/**" = ["E501", "S310"]
+# the chat test harness (4 Dec 2026): the scoring rules kept as they scored edition 1
+"tools/chat-test/**" = ["E501", "E731", "B023", "F841", "RUF005"]
 "othor/web/components_demo.py" = ["E501"]  # chart data for the review pages
 "marketing/**" = ["E501"]  # the handbook's copy, one line per sentence
 # The fixture generator: closures are called inside their own loop iteration (bisection).

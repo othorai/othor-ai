@@ -131,7 +131,11 @@ def test_pair_and_finding_previews_come_from_stored_results(night):  # noqa: F81
         logged = s.scalar(sa.select(sa.func.count()).select_from(RunQuery))
     got = env.client.get(h + pair[0])
     assert got.headers["cache-control"] == "no-store" and "<svg" in got.text
-    assert "last 12 weeks" in got.text
+    assert "last 12 weeks, each from 100" in got.text
+    # 0.43.3: the axis names its unit, and no value label starts left of the chart
+    assert re.search(r">Week of \d{1,2} [A-Z][a-z]{2} = 100<", got.text)
+    for x in re.findall(r'<text x="(-?[\d.]+)"[^>]*text-anchor="end"', got.text):
+        assert float(x) >= 18
     seen = ""
     for u in rows:
         r = env.client.get(h + u).text

@@ -50,9 +50,10 @@ def test_smooth_by_default_and_never_past_a_value() -> None:
 
 def test_key_points_carry_their_values() -> None:
     svg = render_svg(_spec(), (480, 180))
-    assert ">Invoice value · 5.20</text>" in svg  # the last rides with the line's name
-    texts = re.findall(r">([\d.]+)</text>", svg)
-    assert "5.80" in texts or "4.10" in texts  # the highest or the lowest, where they fit
+    # the last rides with the line's name; each value with its unit, in the chart's scale (0.43.5)
+    assert ">Invoice value · ₹5.2 Cr</text>" in svg
+    texts = re.findall(r">(₹[\d.]+ Cr)</text>", svg)
+    assert "₹5.8 Cr" in texts or "₹4.1 Cr" in texts  # the highest or the lowest, where they fit
 
 
 def test_a_findings_point_is_a_key_point_and_the_caps_hold() -> None:
@@ -76,7 +77,7 @@ def test_a_findings_point_is_a_key_point_and_the_caps_hold() -> None:
 def test_hover_on_pages_never_in_pictures() -> None:
     svg = render_svg(_spec(), (480, 180))
     assert svg.count('fill="transparent"><title>Invoice value · ') == 12
-    assert "Invoice value · Mar 2025 · ₹4.10 Cr" in svg
+    assert "Invoice value · Mar 2025 · ₹4.1 Cr" in svg
     with fmt.chart_style(fmt.ChartStyle(hover=False)):
         assert 'fill="transparent"' not in render_svg(_spec(), (480, 180))
     assert render_png(_spec(), (480, 180))[:8] == b"\x89PNG\r\n\x1a\n"

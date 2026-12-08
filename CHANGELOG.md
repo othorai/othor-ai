@@ -4,10 +4,482 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
-## [Unreleased]
+## [0.53.2] - 2026-12-08
+
+### Changed
+- Home opens about twice as fast on a company with a long history: it reads only the latest findings and the parts of past briefs it shows, and reads the Business Model's current version once per page instead of every stored version.
+- The first page after the app starts no longer waits for its templates to be prepared: each web process prepares them in the background when it starts.
+- Pages compress their responses (brotli or gzip) when no session cookie is sent, and hashed static files are cached for a year.
+
+## [0.53.1] - 2026-12-08
 
 ### Added
+- When a number's name says it is a percent ("(%)", "percent") but its unit is a count, To review suggests showing it as a percent. Accepting sets the unit; a number kept in points (3.5 for 3.5%) has its figures and its goals' targets turned into shares at the same time, so it reads 3.5%. Nothing changes until you accept.
+
+### Changed
+- A goal row in the Action plan (and Home's action plan) opens the goal's panel over the page: the number's forecast with the goal marked, the row's own pace, range and chance, and a quiet link to edit the goal in Business Model, its only action. Escape or Back returns to the Action plan. It opened the Business Model page before.
+
+### Fixed
+- A finding folded into another some nights ago that comes back on its own reads "Back again", not New, and keeps its first night.
+- "Since last week" no longer lists a finding folded into another under Fixed or counts it as fixed: it is still open, under the finding it joined.
+- The "Open items" chart in "Since last week" no longer marks a finding folded into another as fixed; its dots now match the list and the count.
+- An action plan step says "Back again" like its item, in the brief, the email and the PDF (it said "Came back").
+- A widening spread's chart names its line "average" with the line's own last figure, instead of two averages in one label ("average 4.3 d · 4.1 d"). The dated marker line no longer runs through the chart's labels, and its own label sits beside it.
+- A figure written from a chart and from the stored results is recognised as the same figure on every platform, so it is shown in today's style on macOS too.
+- Nights made before the update keep their own words and charts.
+
+## [0.53.0] - 2026-12-08
+
+### Changed
+- A finding opens in one panel with at most six tabs: Finding, Why?, Explanations, What moved first, Is it the data? and Details (How it's calculated, The number, Query and Run). Case file appears once a case is open.
+- The panel opens in place over Home, the action plan and the forecasts, shows its outline at once, and Back or Escape returns to the page underneath. Switching tabs doesn't add to the browser's history.
+- How it's calculated says a change and each of its parts in the same way as the words do, with one unit for each money column and ₹0 for a part that didn't move. "Show all" opens the remaining rows in place.
+- An explanation that would say more than a part's name, but can't be backed by the data, reads "Can't tell" and says what was checked.
+- Snoozed, muted and resolved findings say so at the top of their panel and open from Sweep. Watch shows only when there is something to watch. History has one row for each night, and the panel of an older night stops at that night.
+- A forecast's method and settings sit behind "In detail".
+- Home: plain tags (Fact, Likely, Check this, Day N) on Home and Sweep, with the exact term one click away; sources named in plain words; no run numbers in plain text; actions that can't run are hidden; Dismiss sits inside its banner; "See all N" opens the rest of the suggestions in place; the action plan's rows count their days.
+- The line under a brief's findings says how many more are in Sweep and how many of them got worse or are good news ("5 more in Sweep · 1 worse · 1 good news"), and links to Sweep, on the page, in the email and in the PDF.
+- A source named in a finding's words, the panel and the chat is said in plain words ("the sales database", "the ERP") everywhere, from one list.
+- Home, a brief, Sweep and a finding's panel write each finding's words once per page, and each page has a fixed budget of database reads that the tests check.
+- Self-hosting asks for a server with 2 CPUs, 8 GB of memory and 40 GB of disk (was 4 GB of memory); the speed figures were measured on 8 GB.
+
+### Fixed
+- Suggested briefs list each reason once, keep only reasons about the numbers they cover, and are never named the same as one of your briefs or another suggestion. One already shown with a repeated name is taken off the list at the next night.
+- A Data Spy case opened from a widening spread asks why the spread widened, in the week it began, not why the number fell. A date reads "on 3 Nov" or "in the week of 3 Nov", and the number's name is lower-cased within the sentence.
+- A read-only link's finding panel shows no query, database name, run or owner action.
+- Charts in the finding and forecast panels are drawn again at phone width so their labels stay readable.
+- Sweep's word list is no longer inside a paragraph, so it no longer showed open.
+- A finding that ranks clearly above the one kept at the top of a brief from yesterday now leads it, instead of the kept one staying first.
+- What's ahead shows a percentage number (such as on-time delivery) and its range in whole percents ("96%", not "95.8%"), as the number's own tile does.
+- What's ahead shows a small count with one decimal ("3.5", range "2.4–4.6") instead of rounding it to a whole number.
+
+## [0.52.0] - 2026-12-06
+
+### Changed
+- Figures shown together read in one scale and with one number of decimals: a forecast and its likely range ("₹0.99 Cr expected, ₹0.86–1.12 Cr"), a "from … to …", and the parts of a change with their total ("moved −₹0.19 Cr: South −₹1.40 Cr, West +₹1.21 Cr"). A decimal place that is zero in every figure of the group is left out ("₹5.8–7.1 L").
+- Every chart's axis and bar labels say their unit ("₹4.5 Cr", "−₹1.40 Cr", "10%", "50,000 m", "2.9×"), and the axis is as wide as its longest label.
+- A dated label on a chart is in the chart's own scale.
+- A forecast breach reads in one scale in its words and its chart: lakh only while every figure is under ₹1 Cr, crore as soon as one reaches it ("₹0.94 Cr against the ₹0.55 Cr expected (likely range ₹0.45–0.64 Cr)" beside "31 Aug · ₹0.94 Cr" on a chart that peaks at ₹1.02 Cr, never "₹94.2 L" beside it or "₹102 L" on it).
+- Every figure is printed one way, from a value that knows what kind of number it is; nothing else picks its own format.
+- A night made before the update keeps its own words; its charts show the units.
+
+### Fixed
+- What's ahead shows a rate as a percent ("97% expected, 94–99%"), never "1.0".
+- A company that reports in dollars sees $ beside a typed limit in the Business Model.
+- After a company changes its currency in Settings, the briefs already written show their forecast words (What's ahead's sentence and card, its chart, Big Picture's forecast cards, the email and the PDF) in the new currency at once, as their charts did; never "₹56.7 Cr expected" beside a "$541M" bar.
+
+## [0.51.0] - 2026-12-06
+
+### Changed
+- One night, one set of facts: each finding's tag, how long it has been open, its place in each brief, the item that leads and the night's counts are worked out once when the night's run makes its briefs, kept with the run, and read by the brief, Home, Sweep, System Health, the email and the PDF. A night made before the update gets the same facts from its stored files when shown; nothing stored changes.
+- The item that leads a brief is its first item, and the same item leads Home: the highest-ranked item that changed overnight (new, worse, back again, or better when that is the night's biggest change), otherwise the top item with how long it has been open. The email subject names it too.
+- "Since yesterday" counts what the brief shows: its items and those still open.
+- A brief's "Since yesterday" boxes show Better when an item got better.
+- System Health counts findings that got better.
+
+### Fixed
+- A headline no longer says "Still open, day N" over an item tagged Better.
+- A finding first told for one region and then for the company total keeps counting its days from the first night ("Open · day 7", not "day 2").
+- A finding folded into another and back on its own reads "Back again", not New.
+- "Still open" on the action plan and the headline say the same number of days.
+
+## [0.50.1] - 2026-12-06
+
+### Fixed
+- Home, a brief's page, its email and PDF open quickly again after an update: a brief made before the update is written in today's words once, kept beside its night, and read from there (Home took up to 26 seconds after 0.50). After each start the worker prepares every company's latest briefs this way, after any other waiting work.
+- A finding you added to a daily brief stays one of its items however long it stays unchanged; it no longer moves to "Still open" after a week. Earlier issues are kept as they were made.
+- A finding's Query tab shows the query behind every kind of finding; a concentration, a forecast breach, a step change in a share and a relationship showed none. A relationship shows both its numbers' queries.
+- A row of tabs keeps its place when you pick a tab that was scrolled out of view, on the brief, Sweep and every panel.
+
+### Changed
+- Home reads each connected source's numbers once, with fewer database queries.
+- The brief page is calmer: "Send the updated brief" moved from a banner into the ⋯ menu (admins only), the date and its (i) sit at the end of the tab row, and the headline's line sits right under it.
+- Section headings on every page read in sentence case, larger than the items under them, with a count beside one muted; panel sub-headings follow, one step smaller. Every "… →" link that belongs to a whole section has one size, weight and place.
+- A What's ahead card opens its number's own forecast in the side panel, in place; All forecasts still opens the Forecasts page.
+- The forecast panel no longer states how it was made in its foot, a brief's (i) no longer reads "Updated · Updated", and the ⋯ menu's entries line up.
+
+## [0.50.0] - 2026-12-06
+
+### Added
+- Dashboards (Enterprise Edition): say what you want to see in one line ("Cash: weekly collections, days to get paid by region, what's overdue, the 45-day goal") and Othor AI lays out a dashboard from your Business Model's numbers: headline numbers, charts, the period and the split, with a preview drawn from last night's results. Switch a card on or off, see why one was left out, then Apply.
+- Change a dashboard with one line: each card is marked Removed, Changed or Added before you apply. Add a card from a short list (no model needed), switch the period, drag cards into place, Undo any step.
+- Share a dashboard: each person sees only their part ("2 of 11 cards"). Email it after the night's run on the days you choose, with the charts in the email and a PDF attached; Send a test to me.
+- Members make dashboards from their part's numbers and apply their own; sharing or emailing one waits in an admin's To review.
+- Ask Othor AI in the side panel for a dashboard and it drafts one: Open the draft takes you to Dashboards.
+- People (Enterprise Edition): each person has a coverage page. Start from Othor AI's first guess, switch company totals, shared numbers and suggestions on or off, tick the places they cover area by area, and see "N of M numbers" change as you go; Preview their Home, then Save.
+- Add to what a person covers in your own words ("also dispatch time at Coimbatore"): a single number, at one place if you say so, and nothing else of that area. Works without a model.
+- Suggest a person: on Who covers what, a part nobody covers opens a draft for the person the Business Model names as its owner, with why; you add the email and invite.
+- A member's Sweep counts the tests and each check's coverage over their own part, and says "an admin sets this up" where an admin has a step to take.
+- A member's Forecasts: from the first night after they join, Othor AI forecasts each part they cover (for example Net revenue · North), shows the company goals they can see, and lets them suggest a goal for their own numbers for an admin to apply.
+- One word, many ways to say it: a PDF from the Business Model's ⋯ menu lists each word Othor AI uses for where a number stands, the everyday ways of saying it that Othor AI reads as the same word, and what its checks do with each.
+
+### Changed
+- Discover is now Dashboards, in the same place in the menu. What Othor AI finds is under Found by Othor AI; your own dashboards are under Yours. Old /discover links redirect.
+- More everyday wordings are now checked: "ahead of plan" or "beat the goal" reads as on track, and a goal shows one tag, On track, everywhere.
+- A figure never shows needless zeros; a range or change whose two ends are the same is said once.
+- Brief tiles say where a number stands against its usual range in plain words.
+- Two numbers that stop moving together are described in plain words.
+- What's ahead and Forecasts write a forecast and its range in one money unit.
+- A figure in a sentence keeps its unit.
+- A forecast's range is called its likely range on goals, What's ahead, Home, Sweep and Dashboards.
+
+## [0.49.2] - 2026-12-06
+
+### Changed
+- People: a check quoted in "Who to add next" names its source in plain words (your own name for it, or "your MySQL database"), never its key.
+- Audit log: each brief send names who it went to, so one send to two people no longer reads as the same send twice.
+- A number shown in % says "a share, per period" in its panel's Kind, not "a total per period".
+- Ask: a question about good news is never offered as "… should I worry?".
+- Data Spy: Why? on a spread says it is about the spread, not the average, instead of "didn't move".
+
+### Fixed
+- A scan no longer fails, and the source no longer stays at "scanning", when a date column holds a value the database driver can't read (such as the year 10000): that column's range is skipped and the rest is scanned.
+- System Health no longer reads a source's usual quiet day (no Sunday rows, read on Monday) as "100% fewer new rows".
+- Data Spy shows a case's money in the company's currency, written by today's formatter.
+- Data Spy's Explanations say a share's parts in their own unit (money), never as "points".
+- The Action plan no longer bolds the "2" in a name like TiO2; Data Spy and Summary write the run number as "#0329", as every other page.
+
+## [0.49.1] - 2026-12-06
+
+### Changed
+- Look back asks about a goal whenever its card doesn't say "On track" (at risk or off track), not only when it is less likely than not; its tag reads "Goal not on track".
+- In a member's Business Model, a number that isn't limited to their places says "Whole company".
+- Who covers what counts an open invitation until it is accepted: "Anil Kumar (invited)" instead of "Nobody yet".
+- othor.ai: each feature's popup on the home page has a "Learn more" link to its Learn page, where one exists.
+
+### Fixed
+- A step in a weekly number with a yearly swing is found again; a number returning to a level it already held this year isn't reported as a new step.
+
+## [0.49.0] - 2026-12-06
+
+### Added
+- Members (Enterprise Edition): a third role beside the super admin and admins. A member sees only their part of the business: the areas and numbers chosen for them, and, where a number splits by a place or group, only the values named for them (for example "Sales, North").
+- People is its own page. One line ("Name, role, email") drafts the person: their areas, their places by plain name, their first brief and what they will and won't see, with a Member | Admin switch. Invite gives them their part and their first brief; Undo takes it back.
+- Every page, partial, Othor AI answer and brief a member can reach checks their part on the server. A member's menu is Home, Action plan, Morning Brief, Sweep, Forecasts and a read-only Business Model.
+- A member's Home has a band naming their part. Their snoozes and mutes are their own.
+- A member's suggested change to the Business Model waits in the admins' To review, at the top with Apply and Not now, and is never part of Accept all.
+- An admin can preview a member's Home, read only; each preview is logged.
+- Who covers what: which areas and places have someone, and who to add next.
+- Invitation emails and the join page say the role and the part ("as a member, for Sales, North").
+
+### Changed
+- Settings › People opens the new People page.
+- The audit log names the role in an invitation and in a change to someone's part.
+
+## [0.48.1] - 2026-12-05
+
+### Changed
+- Parquet files are written with zstd (smaller, read as fast).
+
+## [0.48.0] - 2026-12-04
+
+### Changed
+- Numbers agree everywhere: Home, the brief, Sweep, Forecasts, the Weekly Digest, Discover, Look back, the Business Model, System Health and Othor AI's answers show each count and each goal the same way, worked out once.
+- A goal reads one way on every page, email and PDF: "at today's pace ₹56.7 Cr against the ₹60 Cr goal".
+- Five checks have plain names: "Stopped moving together", "Two sources disagree", "Outside its forecast", "Records went missing" and "A few carry most of it". Look back's "What Othor AI would have caught" uses the same names.
+
+### Fixed
+- Checks are counted only when they are switched on.
+- Look back's goal suggestion now appears.
+- Briefs, Weekly Digests and suggestions made before this release show today's figures and wording when opened; what was stored is kept as it was.
+- A share's money is the money in its own part: the receivables over 60 days step now shows ₹34.0 L, the step in the money over 60 days, not in all open receivables (#289).
+- The Business Model's goal proposal shows the same projection as the goal row.
+- Othor AI's written sentences keep each status as worked out ("off track", "at risk", "on course"); a sentence that changes or drops one is not used.
+
+## [0.47.2] - 2026-12-04
+
+### Changed
+- One week across the brief, Forecasts and Home: calendar weeks, Monday to Sunday (owner, 4 Dec 2026; replaces the rolling weeks of 12 Nov). Home and Forecasts name a past week "Week of 23 Nov".
+- Home no longer shows the Data sources table; the Data sources page and System Health show each source.
+- A quiet brief's email subject and preview line say the numbers are steady ("Quiet day · all steady", "2 of 5 numbers steady"), as the brief itself does, instead of "on plan".
+
+### Fixed
+- A goal the forecast can't call reads "at today's pace" on the brief, the Forecasts page and the action plan, so it no longer contradicts the forecast table.
+- The Forecasts page says how many numbers it can call ("2 of 3 numbers are clear to call for the next week"), from the counts.
+- What's ahead says when there is no trusted forecast, instead of repeating the last value as one.
+- Sweep's count of tests and a finding's "after correcting" line agree, or say which tests each counts.
+- Home's outside-numbers card counts the same suggestions as External signals.
+- The Business Model's To review counts say what they count ("Accept 11 of 15").
+- System Health counts the listed numbers and Sweep's own checks.
+- "Watching since" is never after the night shown or the day the alert line was first crossed.
+- Look back lists one report per question, counts the months a report reads, and keeps "+₹4 L" on one line.
+- A suggested brief quotes the latest night's finding and says "Business Model".
+- Discover skips a number the data can't move, instead of writing about a flat line.
+
+## [0.47.1] - 2026-12-04
+
+### Fixed
+- The chat no longer quotes an older night's Big Picture as this morning's: it reads only the latest night's report, so its money matches the brief and Sweep (#279).
+- The Weekly Digest shows a ratio as the brief does (2.9×, not 290%).
+- "Is it the data?" counts only Business Model changes made on or before the night it explains, as that night's version had them.
+- A finding's history shows one row per night, and a resolved night carries no old money.
+- The brief's second line says a number is within its usual range, unchanged, or on track for its goal, instead of "on plan" next to goals that are off track.
+- Why? shows a share's steps with the card's precision (3.2% → 3.8%).
+- Look back and Home suggestions read plainly ("Primary sales from “No scheme” went from 83% to 99% of the total"), a closed quarter is tagged "Quarter closed", and the same move is suggested once.
+- Plain names for checks: Step change, Widening spread, One part hid another, Two groups, one average, Looks like a data quirk and Moves ahead of another; Sweep's check squares show whole names.
+- "Why it matters" in place of "Consequence"; the Big Picture and AI usage pages no longer state the app's rules; AI usage names every kind of work.
+- Data sources: a source's row fits at desktop width, with Manage in view.
+
+## [0.47.0] - 2026-12-04
+
+### Added
+- Data Spy cases (Enterprise Edition): ask why a number moved, on the new Data Spy page (first in the menu's Enterprise group), from the chat, or on a "Why?". The case is worked out in the side panel, then Othor AI looks at it again every night after Sweep and writes a line only when something changed, such as an account invoicing again or a known pause ending. A case closes by itself when the data answers it.
+- A case's file: what's at stake, how much is explained, what closes it, each night's lines, and questions to people. A question goes to a member of the company in the app and by email; for anyone else, Copy. The answer is kept in the person's own words.
+- Close a case as Answered, Not answerable or Stop; it is kept as it was when it closed, with a PDF.
+- When a case changed overnight: a Data Spy card on Home, "Open cases" on the brief's page, and one short email in the morning.
+- "Case open" shows in place of "Why?" on Sweep, the finding panel and the brief, and the case links back to its finding and brief item.
+- At most 5 cases are open at once; the number is a setting. Only the super admin or an admin opens, asks or closes a case.
+
+### Fixed
+- In the chat, an answer now arrives smoothly: the working lines give way to it with a short fade, the panel scrolls to its start, chart bars grow in and table rows fade in (at once when reduced motion is on).
+- In a breakdown answer, the rest of the customers summed together reads "All other customers" and always comes last; it is never read as one customer.
+
+## [0.46.0] - 2026-12-04
+
+### Added
+- Data Spy (Enterprise Edition), "What moved first": on a finding, everything Othor AI saw change around it, on one dated line from 16 weeks before: other findings, the last orders of the accounts behind it, your answers and known patterns, Business Model edits, goals and sources reconnected. It says how long before the change each one came and whether the link was ever tested; it never says one caused the other.
+- Data Spy, "Explanations": the usual explanations for a change (a few accounts went quiet, billing running late, the time of year, accounts moved to another group, the data, and prices and items where the Business Model has a quantity for the number), each checked against the numbers and marked Consistent, Ruled out or Can't tell, with what decided it. With a model on, Othor AI adds up to three more. "Suggest another" tests your own line in place; a line no check can test becomes a question for a person. Only the super admin or an admin adds one.
+- Each brief's top items get their line-up every night, after the run. `othor spy replay <trace id>` makes a trace and its line-up again from what is stored and says whether they match.
+
+### Changed
+- Recent chats have short titles told apart: Othor AI's own questions read "<finding> · what’s behind it", and a second chat with the same title gets "(2)".
+
+### Fixed
+- With no model, Othor AI's own "From last night" questions are answered from the finding they name, instead of "Which one do you mean?".
+- "Why did it move?" for an average or a rate no longer shows its parts as adding up to the change: no contribution chart, an Overall row, and a line saying so.
+
+## [0.45.1] - 2026-12-04
+
+### Fixed
+- A rupee goal under ₹1 Cr (freight per litre, ₹3.10 by 31 Mar) shows its figures and the gap in the action plan to its own paise: "down by ₹0.47", where it read "down by ₹0".
+- A spread in a share or a count (first-pass QC rate) says how its middle 80% widened, where it read "the slowest tenth still take about 100.0%" (#129).
+- What's ahead shows a percent as a percent: "92–100% expected", where it read "0.9–1.0" and "1.0 expected" (#131).
+- Look back opens when a breakdown has no column of its own; it showed an error page (ABG demo).
+- Why? splits a count in its own unit: scans by zone read "+80", where they read "+₹80".
+
+## [0.45.0] - 2026-12-04
+
+### Added
+- Data Spy (Enterprise Edition), "Why?": on a finding or a brief item, the change is followed step by step (the company, the part that carries it, what that part's change is made of, the accounts behind it) until one answer explains most of it, with how each step was worked out. Each brief's top four items are worked out every night, after the run, so they open at once; each one replays from what it was made from.
+- Data Spy, "Is it the data?": whether last night's read came on time, whether the rows look normal, whether records arrived late, and whether how the number is worked out changed. When it is possibly the data, it names the Business Model entry behind it and drafts the fix.
+- After a "Why?": watch the accounts it stopped at, a question to copy for the person who would know, or add the finding to a brief, each a draft in place. Only the super admin or an admin applies a draft.
+- The chat panel widens: drag its left edge, from its usual width to 60% of the screen; the width is kept in the browser, and a double-click puts it back.
+
+### Changed
+- The chat keeps the open conversation: going back, closing and reopening the panel, or another page brings back the chat you were in. Every answer lands with its question at the top; a clicked question shows at once; while an answer is coming, the other suggestions wait. A new chat opens on the box and last night's questions alone. The box grows to six lines.
+- "Compare with last year" compares the same week, day or month a year back, and says so when last year isn't stored; a week or day from another year shows its year. A month named in a question means its latest complete week or day, and a follow-up keeps the period it follows.
+- Two figures from the same system that differ are named by what each is ("Collections and bank credits in ERP differ by …"), in Sweep, the brief and Home's question; runs sealed before replay with their own words. Discover's cards name their source and table in plain words.
+- Pill text in the chat is at normal weight.
+- A known pattern covers only the numbers it names: a plant's or a customer's pattern covers that place's numbers, and one that names neither covers none. Home asks which numbers such a pattern explains, with a suggestion. Before, it covered every number, and could hold back an unrelated change in its dates.
+- A week (or a day) counts as covered by a known pattern when the pattern's dates hold most of it (4 of its 7 days); one day of overlap no longer covers a week. Runs from before this version replay unchanged.
+
+### Fixed
+- Day figures in the chat keep their part of a day ("+0.1 d", never "+0 d" beside a long bar).
+- With the chat panel open, one click on the side menu opens the page, and opening a page from the chat no longer flashes one page over the other.
+- Charts keep their size in the wide panel; a phone shows every column of a finding's accounts table.
+- The chat's progress lines come in the order of the work.
+- A "no real change" row in "Why?" is written in its step's unit, not in whole rupees.
+
+## [0.44.1] - 2026-12-03
+
+### Changed
+- The chat's suggestions are pills: after an answer, a question to ask next is a light-blue pill and a place to go is a white pill with an arrow; a new chat's "From last night" questions are pills too, with each figure on hover. The labels and helper lines around them ("Not quite right? Tell me", "Enter to send") are gone; Enter still sends. The questions name sources by their plain names.
+
+### Removed
+- The Summary page. Its figures are in the Morning Brief, Big Picture and Discover; /summary now opens Home, so old links still land. The page's saved layout is kept in the database, unused.
+
+## [0.44.0] - 2026-12-03
+
+### Changed
+- The check for "the week a number's level moved" now allows for numbers that carry over from one week to the next, as receivables, stock and balances do. Before, such a number wandering on its own could be reported as a change far more often than the check promised (about one clean number in four for a strongly carried-over one, instead of one in a hundred); now it is about one in a hundred whatever the number. A real change is still found, with its week. The level "before" is now the level just before the change, not an average that could reach back past an earlier change. Nights already run keep their results exactly as they were made.
+- In the sample company, the August step in overdue receivables is now reported on the share over 60 days (about 9% to 14%), the step that was planted, and the amount over 60 days in rupees shows as above its expected range.
+
+- The check for "a spread widening while the average holds" always pays for having searched the last eight weeks for the start, as it always said it did; before, a widening with no clear start, or one under four weeks old, was tested without that correction and could be reported a little too readily. Nights already run keep their results.
+
+### Fixed
+- A "two numbers stopped moving together" finding still open now measures its figures (how closely the two moved before and since, the change in one per unit of the other, and the money) from the date its words name, so "+8%" in the sentence is the gap the chart draws.
+
+### Security
+- Test connection now refuses every login that can change data, however the database grants its rights. On MySQL, rights on a database written with an escaped underscore, a wildcard (`shop%`), or a quoted name with a space or a dot were not seen; on PostgreSQL, a right to change some columns of a table was not seen. A grant line the check can't read now counts as a write. Othor AI never writes to a source, so no data was at risk. Reported by Anirban Ghosh (@kekubhai).
+
+## [0.43.5] - 2026-12-02
+
+### Fixed
+- A "two numbers stopped moving together" finding names one date everywhere: its title, its question and its chart now agree, and "tracked … for N weeks" counts the weeks the check tested, not the whole history.
+- Charts of metres show metres ("1,00,034 m"), not lakh with no unit.
+- Every value written on a chart (the line ends, the highest and lowest, the hover) carries its unit and the chart's own scale.
+- The Action plan no longer sits alone on a nearly empty page of the brief's PDF.
+
+### Security
+- A person's or company's name can't be a web address, an email address or markup any more (sign-up, company rename, your account, joining by invitation), so no name turns into a link in an email.
+
+## [0.43.4] - 2026-12-02
+
+### Added
+- Six more databases can be connected and read where they are, the same way as PostgreSQL and MySQL: SQL Server, Oracle, Snowflake, BigQuery, Redshift and ClickHouse. Each connect panel shows the exact statements to create a read-only login for that database, and a login that can change data is refused. Snowflake takes an account, warehouse and role, with a password or a private key; BigQuery takes a service account's JSON key, kept encrypted like a password. Every driver is inside the image: nothing extra to install.
+- Enterprise Edition: **Another system (API)**. For a system with a JSON API and no ready connector, say what to read (and, if you like, paste its documentation's address or a sample answer); Othor AI drafts the connector, a quick try shows how many records it finds, and nothing is saved until you apply it. Every call only reads, personal fields are left out, and the connector can reach only that system's own address. Without an AI model you fill in the same form yourself.
 - `make doctor` checks a machine before `make demo`: Docker with its daemon answering and Compose v2, uv, `make`, WSL 2 on Windows, and the six host ports (each `OTHOR_*_PORT` override honoured). It prints one line per check, says the command or setting that fixes each problem, and exits non-zero when it finds one. It needs only Python's standard library, so it runs before anything else is installed.
+
+### Fixed
+- Enter in a Business Model chat shows what you wrote straight away, with a "Working on it…" line under it, while Othor AI drafts the change. Before, nothing moved for several seconds and it looked as if Enter hadn't sent.
+- The Business Model chat takes a definition said in plain words, such as "Net revenue is invoiced value minus rebates (cost_ledger account 4410)". It shows the change before → after, or says the definition is already as you describe it.
+- Links that open a side panel no longer show a spinning cursor or fade while the panel opens.
+- `make demo` on Linux and WSL no longer stops at the seed step with `PermissionError: ... 'data/sample/sheets'`: `make dev` now creates `data/sample` before starting the containers, so the folder belongs to you rather than to root.
+
+## [0.43.3] - 2026-12-02
+
+### Changed
+- Ask Othor AI lives in one place: the side panel opened from "Ask Othor AI" in the top bar, over whatever page you are on. A new chat shows a heading, the typing box ready to type in, and four questions from last night's results, each with a short line on what it is about. "Recent" in the panel's header lists your chats (Today and Earlier, one line each, with search and New chat); a tap opens one. There is no "Open in full chat" any more.
+- Answers read like a note from an analyst: the answer to your question first, then why in two or three sentences, then one table, chart or row of figures (always with units and the names you use), any change Othor AI drafted for you to apply, and "What to do next" (places to go and questions to ask next). "How this was worked out" and "Not quite right? Tell me" sit quietly underneath. Short replies are plain text with a link.
+- While Othor AI works, one line says what it is doing and changes in place; Stop sets the question aside. Enter sends; Shift+Enter starts a new line.
+- There is no "On this page" box to tick any more. Othor AI works out what your question is about: if it names something on the page you are on (a finding, a brief, a goal, a figure) or says "this" or "here", it answers about that; if it names another page or something that lives there (Forecasts, Sweep, Look back, a brief's name), it answers from that page and links it ("From Forecasts →"); otherwise it answers from the whole of last night.
+- The other places Othor AI helps (fixing a source during setup, a conflict between files, the setup decisions, Change with Othor AI and To review on the Business Model page, Suggested and Questions for you on Home) now look like the answers in the side panel: the same type, small blue labels, before → after cards, your messages in a grey bubble and "Enter to send" in the typing box. Nothing moved and every button is where it was.
+
+### Fixed
+- The move-together chart in Questions for you no longer cuts off its axis labels, and its axis says what the numbers are ("Week of 3 Aug = 100").
+- What Sweep found reads properly when nothing was open before ("All 8 are new." instead of "8 new, 0 still open.").
+- Othor AI no longer offers "Is Other's drop a one-off?" for a catch-all group such as Other or Unknown.
+- A waterfall chart with nothing to draw shows an empty chart instead of an error page.
+- A forecast breach in a brief with too little forecast history for its line (for example "Order value came in 69% above its forecast for the week of 23 Nov") now shows a bar of the range that was expected, the expected value and where it came in, instead of an empty chart area. An item with no chart has no chart area at all, on the page and in the email. Briefs made before keep how they were made.
+- A monthly goal draft no longer shows your yearly goal struck through: its pace reads as a plain comparison ("Same as the yearly ₹60 Cr goal, checked each month"), because the yearly goal stays.
+- What Sweep found, asked in the chat, sums up the list (how many, how many are new, the largest with its money), names your sources as Data sources does, and suggests next steps from the answer itself instead of repeating your question.
+- "Ask Othor AI" shows at once that the panel is opening, and a second click while it opens no longer starts it again.
+- Look back on a number that is one figure per another, such as gross margin per metre, now gives each year's value the way the number is defined: the year's margin over the year's metres. Before, it added up the monthly values, so a year read many times too high (₹1,031.6 a metre on the demo company, where the definition gives tens of rupees). Its breakdown, for example by plant, now shows each plant's value in each year side by side in rupees per metre, instead of a "how the total moved" chart in ₹ crore that had nothing to show. Reports made before keep the figures they were made with.
+- Opening Big Picture twice quickly no longer shows "Couldn't save": the second opening shows the report the first one wrote.
+- The details behind a Sweep finding now describe the checks as they are run: a change is too old to count once it is older than 13 weeks (the details said 26), and a relationship that broke is tested with Chow's predictive-failure test. Findings from earlier nights keep the details they were made with.
+
+## [0.43.2] - 2026-12-01
+
+### Fixed
+- Ask Othor AI no longer repeats the same lookup over and over; it answers with what it already has.
+- A question about a week ("the week of 19 Oct") is answered for that week, and a balance's weekly figures now reach the latest night instead of stopping at an earlier week. If you ask about a week that hasn't been worked out yet, the answer says which is the latest one.
+- The same table is never shown twice in one conversation, and the table shown is the one the answer's figures come from.
+- Charts in the chat label each bar with its money (₹ lakh or ₹ crore); money in one column uses one style; part names are never shown as raw codes; "31–60 days's" and "with a down ₹3.51 L" read properly.
+- "What should I look at first?" links to this morning's Big Picture instead of pasting it.
+- Asking for a number by a breakdown it doesn't have yet (for example net revenue by region) gives the total first, says what can't be split yet, and offers the one-click change that adds it, with no unrelated table.
+- A monthly goal draft says how it compares with your yearly goal and where last month stands against it.
+- Asking for customers' phone numbers or emails gets a short answer saying where to find them, with a link to those customers in Sweep.
+- "How do I add someone to a brief?" gets a short answer with a link to the brief's Recipients, and the chat only suggests questions it can answer.
+- Older conversations no longer show a raw comparison ("Compared {'kind': …}"), "1 months", a "no finished run yet" card under real figures, or an empty card.
+
+## [0.43.1] - 2026-12-01
+
+### Changed
+- Sweep and the Morning Brief: when two numbers that moved together have drifted apart but no single week of change can be found, the finding says they "have been drifting apart over recent weeks" instead of naming a date (the date used to move a week later every night). Once a finding is open it keeps the date it was first reported with, and "tracked … for N weeks" counts how long the two really moved together.
+- The side menu no longer lists Ask Othor AI for now; it is still in the top bar, and its page works as before.
+- Wording: the check for values piling up under a limit says what it does: it looks just under the limits you have set, not at round numbers.
+
+### Fixed
+- Chat: a monthly goal and a "moves with" rule are saved under the same name every time, so the same goal or rule is never added twice.
+- Chat: a drafted line that already ends with a full stop no longer shows two.
+- Chat: asking to count new customers from their first invoice date says how the number is counted now and that the dates are in the invoices tab.
+- Chat: asking for a share built from a number that doesn't exist yet (a gross margin share from gross profit) drafts both numbers in one go, and a share is shown as a percentage.
+- Morning brief PDF: an Action plan row is never split across two pages, and its heading stays with the first row.
+
+## [0.42.2] - 2026-11-28
+
+### Changed
+- Pages: on a wide window the page sits in the middle of the space beside the menu, and the top bar lines up with it.
+- Morning brief PDF: the What's ahead chart's labels fit, counts show no decimals, step charts name ₹ Cr, and the Since last week chart has a caption.
+- Sweep and Big Picture: a partner or customer gone quiet is described in the business's own words; counts in step sentences are whole numbers; a step up in a good direction is never "at risk".
+- Forecasts: the page reads the same goals the brief tracks.
+- Wording: plural and possessive forms ("policy", "Exports’") are right.
+- Security page rewritten, with the date of the latest security test.
+
+### Fixed
+- Sign-up, sign-in, invitations and join codes say so in place when the mail provider refuses an address (was a server error).
+
+### Security
+- CSV exports escape spreadsheet formulas; uploads are measured by what they unpack to; the source-host guard reads IPv4 inside IPv6 forms and refuses NAT64 addresses.
+- New response headers (Permissions-Policy, Cross-Origin-Opener-Policy, X-Permitted-Cross-Domain-Policies), a tighter form-action, no Server or Server-Timing headers in production, and a minimal /healthz.
+- Downloads are limited per company; invitation routes check the admin role on the server.
+- The image is rebuilt on a fresh base with operating-system security updates.
+- `othor admin person export|erase`, and removing a member erases their account when it was their last company; a daily clean-up deletes model request text after 90 days and expired sessions, codes, invitations and old contact requests.
+
+## [0.42.1] - 2026-11-27
+
+### Changed
+- Morning brief: a step in one part of a number names the part ("Premium collected in the Himalayan zone stepped down…"), on the brief, the email, the PDF and Sweep; the same sentence is never said twice in the opening lines.
+- Morning brief: the line under the headline names each source by its display name and says how far the data runs ("Data to 31 Jul"), never a source's key or the clock time of a re-run.
+- Morning brief: good news sits in its own "Good news" group after "Needs attention", and is not counted as open.
+- Sweep: a group gone quiet says "Your data has no status for…" (or the source's name), its table's gap column reads "Usual gap" in days, and its money is "over the last 12 months".
+- Side menu: the Enterprise Edition's items sit in their own Enterprise group.
+- Business Model document: owners shown by plain names, hours as a unit, multiples as 2.2×, a goal's name follows its target on upload, and entries one of Othor AI's people set up say "Set up for you by Othor AI".
+- Missing records: a quiet spell ends on the newest day the data has, so a partly loaded end of the data is never a gap.
+
+## [0.42.0] - 2026-11-27
+
+### Added
+- Business Model: the whole Business Model as a document, out and back in. Download it from the ⋯ menu as a PDF to read, or as Word or text to edit, every entry with a number that stays the same; edit it as you would any document and upload it back. Othor AI lists every change it found, one row each with today's value before and after, worked out by code from your records and your stored results; what code can't read is read by the model, which must quote your own words, and anything it can't make is left for the chat. One Apply makes them one Business Model version; Undo puts everything back. A document of your own (notes, a glossary) is read the same way, matched by name.
+- Sweep › Smaller changes, from Sweep's ⋯ menu: the real changes the night found that no brief shows: under your money floor, with no money linked, or good news, and outside moves through a tested link that are small for you. Each has its plain lines, a small chart, Watch and Mute; one with no money linked has Othor AI's suggested money link, applied in one click. Filters: All · No money linked · Under your floor · Good news · Outside. Never a finding, so never in a brief.
+- Morning brief: Share in the brief's ⋯ menu: who gets the brief and when in one panel over the brief, Send now to the people just added, Send today's only to an address that doesn't become a recipient (at most 10 a day), and Othor AI's suggested recipient. Admins only. On a phone, Download PDF is in the ⋯ menu too.
+
+### Changed
+- What's ahead: each row is its sentence and an (i) holding how sure the forecast is and how it was made, on the brief and on the read-only link; no confidence word. A weak forecast says so at the end of its sentence; the PDF and email put its test record in a small line under it.
+- A finding whose money is counted per month also says the yearly figure its rank uses: "₹1.5 L / month · ₹18 L a year", on the brief, Sweep and a finding's History.
+- A ratio is a share (a percent) only while it stays between 0 and 1; above that it reads as a multiple ("2.9×") on the tiles, movers, the Weekly Digest, What's ahead, Sweep and the charts (#173).
+- Money under ₹100 keeps three figures ("₹3.62 a litre", not "₹4"), and a money chart whose values are all under a lakh is drawn in rupees (#171).
+- Two values side by side that round to the same text get one more decimal (never "from 4.1 days to 4.1 days"); a change row never says "Today: 1% → 1%".
+- Business Model: the version shown by the page title follows every change made in place (Apply, Undo, Good when, an accepted suggestion, the floor).
+- Good direction from the name reads "on time" as up, a stock-out as down, cover days as unclear, and a word that says something bad happened (late, unpaid, delayed, missed) as down, so "Customers paying late" reads down (#169).
+- Runs made before these changes replay as they were.
+
+### Fixed
+- Home's weather and the Weekly Digest read the same goal forecast the brief shows, and a goal line keeps the target's decimals and unit ("₹3.11 against the ₹3.10 goal") (#170).
+- Weekly Digest: it counts only findings open on one of the week's nights; one closed in the week is counted as fixed or cleared, and a shared figure links to its own section's finding (#172).
+
+## [0.41.1] - 2026-11-27
+
+### Fixed
+- A time between two dates read from a PostgreSQL source (such as days from order to dispatch) is now averaged in exact decimals. Before, its average could differ in the sixth decimal from one night to the next on the same rows, depending on the order the database read them, and a number built on it (the money at risk behind a spread) with it. Earlier runs replay as they were made.
+
+## [0.41.0] - 2026-11-27
+
+### Added
+- Sweep: the checks that had no picture now have one. A week that came in outside the range expected for it shows its line with the range as it was stated before each week, the week marked (red the bad way, green the way the number should go, dark for a number you only watch); the finding page runs on to tonight and names a known week such as Diwali.
+- Sweep: "Also found", a quiet list under the findings, closed until opened, for what the checks found that has no money at stake: one number that moves weeks before another (the two lines, the leader moved on by its lead, and how closely they follow at each gap tried), values piling up just under a limit (how many fall in each band either side of it), and an average sitting between two groups (both groups and the average marked). It never enters the brief or Home.
+- External signals: an outside number that just moved shows its recent moves and the week to watch, with nothing drawn in the weeks ahead; its finding page shows the company's number with the outside number moved on by its lead, and how closely they follow at each lead from 1 to 12 weeks, with a ring where the later check agrees. The brief's Outside items and the brief email carry a small chart of the two.
+- Morning brief email: a week outside its expected range is drawn as its own chart, with its range and the marked week, instead of a small line.
+- Settings › AI Model: Check this model is on the usual model's row too, so the model Othor AI writes with by default can be tried in one click.
+
+### Changed
+- Sweep: a relationship that broke now measures its change as total over total (all the freight over all the metres, before and since the break), not the average of weekly ratios, so one thin week can no longer carry it. On the sample company the freight finding's change and its money are lower. Its chart now draws the same number: freight per metre each week, with the level before the break and the level since, so the gap between them is the change the words state. Runs made before this change replay as they were.
+- Sweep: a finding's History shows its money as its header does ("Found · ₹1.5 L / month", "₹92.8 L at risk").
+- Charts: green is used for a move the way the number should go, and nowhere else.
+- Business Model: To review has Accept all suggestions at the top, accepting every row with a plain Accept in one version; Undo reopens those rows. The header sits on one row, its right edge in line with the table.
+
+## [0.40.0] - 2026-11-27
+
+### Added
+- External signals: outside numbers are now tested every night, week by week as well as month by month (a lead of 1 to 12 weeks beside 1 to 6 months), each against only the numbers its reason names; a series added today has its first result after tonight's run, not at the month's check. A shared season (a monsoon, Diwali) and a shared trend are taken out first, so they aren't mistaken for a connection. At most 40 outside numbers are tested for a company, 200 pairs a night; what doesn't fit tonight is tested first tomorrow, and the run records it. Runs made before this change replay as they were.
+- External signals: Add a signal, a search of the catalogue beside Suggested for you ("crude", "rain pune", "euro"), with results as you type; one click adds a line to the test, Not now sets it aside. Each kind of line has its own picture (market demand, production, trade, prices, calendars, rates, power, temperature), shown as a small grey icon before its name wherever an outside number is listed, the metric panel included.
+- Business Model: a number's panel shows the outside numbers that move it, in one line each ("Moves first by about 3 weeks, the same way"), with how it was tested behind the (i).
+- Morning brief: its outside items (at most two) are ordered by the money behind the number they move.
+- Business Model: every number can say which way is good: good when it goes up, good when it goes down, best within a range (between two values in its own unit), or just watch it. Obvious numbers are set from their names (revenue and leads up; days, costs and complaints down) and a goal always wins; Othor AI suggests the rest, with its reason, as proposals to accept. A range is suggested from the number's own last 12 months.
+- A move the good way is good news, with no money at risk; leaving a range puts at risk only the part outside it, and coming back inside is good news; a number you only watch shows its moves with no money attached. Tiles turn red only when a number moves the bad way. Runs made before this change replay as they were.
+- Business Model: To review is the first tab ("To review · N"), with every proposal in one list: new numbers, good directions and Othor AI's decisions; the page opens on it while something waits.
+- External signals: the small grey icon of an outside number also shows in the morning brief's Outside section, the read-only link, Sweep, the finding page, the Action plan, the Weekly Digest and the brief email.
+
+## [0.39.2] - 2026-11-26
+
+### Fixed
+- The web's processes get 60 s to answer their start-up check, so a restart on a busy machine no longer keeps stopping them (#161).
+- A brief no longer keeps yesterday's first item in place when a new finding, or one with more at stake, ranks above it tonight (#162).
+- Every item in a brief asks the person Ask today would ask for that finding, not the first owner by name (#163).
+- The line under a "Still open, day N" title no longer repeats the title (#164).
+- A still-open item's better/worse and the "unchanged for" suggestion count from the same night (#165).
+- These brief rules are recorded in each new run, so earlier runs replay as they were made.
+
+## [0.39.1] - 2026-11-26
+
+### Fixed
+- A change in the direction its goal wants no longer carries money at risk: the direction is read from the goals where the Business Model keeps them (#152; changepoint v4). Older runs replay as they ran.
+- A night run late, after later nights already exist, compares with the latest night dated before it, never a later one; the choice is stored in the run. This ends stale "fixed" lists, money carried from later nights and negative day counts after a backfill (#153).
+- The Weekly Digest counts one run per date (the latest), so a re-run night is not counted twice and "first seen" is Sweep's own date (#154).
+- A widening spread's title starts on the same date as its window and money (#155), and spreads and stock-level steps put at risk only the gap to normal, capped at half, not a plant's whole sales (#158; rising variance v3).
+- Highlighted figures no longer split words or dates ("31 Mar", "TiO2") (#156); goal targets keep their paise ("₹3.10") and whole watch values drop the ".0" (#157).
+- External Signals' suggested reasons read plainly ("Some of your business is in US dollars") (#159).
+- The finding page works out where a finding would rank in each brief once per run, not on every load (#151).
 
 ## [0.39.0] - 2026-11-25
 

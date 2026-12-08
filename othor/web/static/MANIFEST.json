@@ -1,6 +1,6 @@
 {
  "css/fonts.css": {
-  "sha256": "f930e3294fc31daabfa94eb36d09a38626422b88ccadf8922afc2a3ae39c7b03",
+  "sha256": "6e1ce2b8fc469b9c77789afd3091e13d25d5a28d23a0adb13bb8fb528397526a",
   "source": "generated"
  },
  "fonts/GeistMono-400-00.woff2": {
@@ -188,7 +188,7 @@
   "source": "https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf"
  },
  "icons/sprite.svg": {
-  "sha256": "9f914d26f43c04d643707e023b6ae5d0ca8e009580bd4d9f2e7c2fcffec80b09",
+  "sha256": "2186542311e207fca2cd4c41839567b58474d82e01804521c5fdf1d9e08c1d9a",
   "source": "https://unpkg.com/lucide-static@0.469.0/icons/*.svg"
  },
  "js/alpine-csp.min.js": {

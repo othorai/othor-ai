@@ -145,8 +145,15 @@ def test_a_rerun_remakes_the_brief_replays_and_compares_with_yesterday(night):  
     assert sent == 0 and not deliver and not _briefs_sent(env)
 
     page = env.client.get(h + f"/brief/{bid}").text
-    assert f"Updated 3:40 PM · run #{rerun_number:04d}" in page
-    assert "Send the updated brief to 1 recipient?" in page
+    # the (i) says when it was updated, once; the run has its own row (owner, 6 Dec 2026)
+    assert "<dt>Updated</dt><dd>3:40 PM</dd>" in page and "Updated · Updated" not in page
+    assert f"<dt>Run</dt><dd>#{rerun_number:04d}" in page
+    # the offer to send is the ⋯ menu's first entry, not a banner on the page
+    menu = _menu(page)
+    assert menu.index("Send the updated brief") < menu.index(">Share<")
+    assert "1 recipient · changed since 6:00 AM IST" in menu
+    assert f'action="/brief/{bid}/issues/' in menu and "Not now" not in page
+    assert "Send the updated brief to" not in page and 'class="banner note"' not in page
     assert "Running again" not in page
 
     # the Archive keeps the 06:00 issue, and opens it
@@ -160,7 +167,8 @@ def test_a_rerun_remakes_the_brief_replays_and_compares_with_yesterday(night):  
     # one row for the day (owner, 16 Nov 2026): the 06:00 issue opens from its "1 earlier run"
     assert "1 earlier run" in archive and archive.count("Sun 1 Nov") == 1
     old = env.client.get(h + f"/brief/{bid}?date=2026-11-01&issue={early.id}").text
-    assert "Updated 3:40 PM" not in old and "6:00 AM" in old
+    assert "<dt>Updated</dt>" not in old and "6:00 AM" in old
+    assert "Send the updated brief" not in old  # the 06:00 issue was emailed: nothing to send
 
     # Home: the button, and its words for the run
     home = env.client.get(h + "/home").text
@@ -182,15 +190,21 @@ def test_the_owner_sends_the_update_or_keeps_it(night):  # noqa: F811
 
     r = _post(env, h, f"/brief/{bid}/issues/{iid}/send")
     assert r.status_code == 303
-    assert "Sending the updated brief to 1 recipient" in env.client.get(h + f"/brief/{bid}").text
+    page = env.client.get(h + f"/brief/{bid}").text
+    # a toast while it sends (polled in place), and the menu's entry is gone
+    assert "Sending the updated brief to 1 recipient…" in page and 'id="send-dock"' in page
+    assert "Send the updated brief" not in _menu(page)
     assert len(env.events("brief.update_send_requested")) == 1
     _work(env, svc)
     assert len(_briefs_sent(env)) == 1
     with svc.sf() as s, tenant_scope(cid):
         rows = s.scalars(sa.select(Delivery)).all()
         assert [(d.brief_issue_id, d.status) for d in rows] == [(iid, "sent")]
+    # the poll's answer says it was sent; the page opened later says nothing more
+    polled = env.client.get(h + f"/brief/{bid}?sending=1").text
+    assert "Sent the updated brief" in polled and "to 1 of 1 recipient" in polled
     page = env.client.get(h + f"/brief/{bid}").text
-    assert "Sent the updated brief" in page and "Send the updated brief to" not in page
+    assert "Sent the updated brief" not in page and "Send the updated brief" not in _menu(page)
     # a second press sends nothing more
     _post(env, h, f"/brief/{bid}/issues/{iid}/send")
     _work(env, svc)
@@ -207,8 +221,14 @@ def test_not_now_keeps_the_update_unsent(night):  # noqa: F811
         iid = s.scalars(sa.select(BriefIssue.id).where(BriefIssue.status == "rerun")).first()
     assert _post(env, h, f"/brief/{bid}/issues/{iid}/keep").status_code == 303
     page = env.client.get(h + f"/brief/{bid}").text
-    assert "Send the updated brief" not in page and "Updated 3:40 PM" in page
+    assert "Send the updated brief" not in page and "<dt>Updated</dt><dd>3:40 PM</dd>" in page
     assert len(env.events("brief.update_kept")) == 1 and not _briefs_sent(env)
+
+
+def _menu(page: str) -> str:
+    """The top bar's ⋯ menu."""
+    at = page.index('class="use top-more"')
+    return page[at : page.index("</details>", at)]
 
 
 def env_ctx(svc, env):  # type: ignore[no-untyped-def]

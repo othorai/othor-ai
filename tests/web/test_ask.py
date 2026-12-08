@@ -36,6 +36,12 @@ def _fake(monkeypatch, outs):
     monkeypatch.setattr(routes, "provider_for", lambda settings: Fake())
 
 
+def _turn(**kw):
+    """A recorded `chat_turn` v1 output (Chat 2.0, 0.43: Ask runs on the guided-answer loop)."""
+    base = {"step": "", "tool": "", "args_json": "{}", "lead": "", "story": "", "question": ""}
+    return {**base, "choices": [], "missing": "", "next": [], **kw}
+
+
 def _events(svc, cid):
     with svc.sf() as s, tenant_scope(cid):
         return list(s.scalars(sa.select(Event).where(Event.action == "tool.called")))
@@ -44,18 +50,23 @@ def _events(svc, cid):
 def test_a_question_is_answered_from_a_tools_card(night, monkeypatch):  # noqa: F811
     env, h, cid, _rid, svc = night
     page = env.client.get(h + BACK).text
-    assert "Ask me about your numbers" in page
+    # 0.43.2: opened fresh, the new chat: the box, four questions from last night; 0.45 (owner,
+    # 3 Dec 2026): no company line, heading or description above the box
+    assert "in your own words" not in page and "ask-hello-t" not in page
+    assert ">From last night<" in page and 'class="ans-pill"' in page  # 3 Dec: pills
     _fake(
         monkeypatch,
         [
-            {"tool": "findings", "args_json": '{"limit": 3}', "change": False, "reply": ""},
-            {"answer": "Sweep found 999 problems."},  # a figure the card doesn't hold
+            _turn(step="tool", tool="findings", args_json='{"limit": 3}'),
+            _turn(step="answer", lead="Sweep found 999 problems."),  # a figure no card holds
         ],
     )
-    _post(env, h, "/othor/reply", {"subject": "ask", "text": "what's wrong?", "back": BACK})
-    page = env.client.get(h + BACK).text.split('id="othor-chat"', 1)[1]
-    assert "What Sweep found in run #" in page and "How this was worked out" in page
-    assert "999 problems" not in page and "what I found." in page  # not "999": hashes vary
+    r = _post(env, h, "/othor/reply", {"subject": "ask", "text": "what's wrong?", "back": BACK})
+    page = r.text.split('id="othor-chat"', 1)[1]  # 0.43: lands in its conversation
+    assert "What Sweep found" in page and "How this was worked out" in page
+    # Chat 2.0: the dropped lead gives way to code's first line, the card's own (0.43.2: the
+    # answer's anatomy, no box)
+    assert "999 problems" not in page and 'class="ans-verdict"' in page
     (ev,) = _events(svc, cid)
     assert ev.after["tool"] == "findings" and ev.after["args"] == {"limit": 3}
     assert ev.after["via"] == "chat" and ev.after["run"]
@@ -63,9 +74,9 @@ def test_a_question_is_answered_from_a_tools_card(night, monkeypatch):  # noqa: 
 
 def test_without_a_model_the_words_find_the_tool(night):  # noqa: F811
     env, h, cid, _rid, svc = night
-    _post(env, h, "/othor/reply", {"subject": "ask", "text": "show my numbers", "back": BACK})
-    page = env.client.get(h + BACK).text
-    assert "Your numbers, as of the last run" in page
+    r = _post(env, h, "/othor/reply", {"subject": "ask", "text": "show my numbers", "back": BACK})
+    page = r.text
+    assert "Your numbers" in page  # 0.43.2: the card's title is the evidence's caps label
     assert [e.after["tool"] for e in _events(svc, cid)] == ["numbers"]
 
 
@@ -82,17 +93,17 @@ def test_a_change_request_is_drafted_in_the_business_model_chat(night, monkeypat
     _fake(
         monkeypatch,
         [
-            {"tool": None, "args_json": "{}", "change": True, "reply": ""},
+            _turn(step="change"),
             {"changes": [change], "reply": "Noted.", "clarify": None},
         ],
     )
-    _post(
+    r = _post(
         env,
         h,
         "/othor/reply",
         {"subject": "ask", "text": "Kochi invoices from December", "back": BACK},
     )
-    page = env.client.get(h + BACK).text
+    page = r.text
     assert "drafted that as a change" in page and "Review the change" in page
     assert not _events(svc, cid)
     draft = env.client.get(h + "/ontology?panel=othor&subject=ontology").text
@@ -134,19 +145,20 @@ def test_the_four_home_tools_answer_from_homes_own_view(night):  # noqa: F811
         "how much intelligence do we have?": ("intelligence", "How much Sweep can check"),
         "what is coming up next week?": ("whats_ahead", "The next weeks"),
     }
-    for q, (_tool, title) in asks.items():
-        _post(env, h, "/othor/reply", {"subject": "ask", "text": q, "back": BACK})
+    pages = {}
+    for q, (tool, title) in asks.items():  # 0.43: each a conversation of its own
+        r = _post(env, h, "/othor/reply", {"subject": "ask", "text": q, "back": BACK})
         import html
 
-        page = html.unescape(env.client.get(h + BACK).text)
-        assert title in page, q
+        pages[tool] = r.text
+        assert title in html.unescape(r.text), q
     assert [e.after["tool"] for e in _events(svc, cid)] == [t for t, _ in asks.values()]
-    page = env.client.get(h + BACK).text
+    page = pages["intelligence"]
     # the Intelligence card says the same share as the top bar's ring
     import re
 
     pct = re.search(r'aria-label="Intelligence at (\d+)%"', home).group(1)
-    assert f"<td>{pct}%</td>" in page  # 0.28.4: the card is a table
+    assert f">{pct}%<" in page  # the card's figure, as the evidence shows it
 
 
 def test_big_picture_and_numbers_tools_say_what_each_number_is(night):  # noqa: F811
@@ -184,13 +196,89 @@ def test_big_picture_and_numbers_tools_say_what_each_number_is(night):  # noqa: 
         )
         s.flush()
         card = tools.call(ctx, "big_picture", {}, actor="t")
-        assert card.title.startswith("Big Picture for night run #")
+        assert card.title == "This morning's Big Picture"
         assert card.facts == [("Net revenue", "₹4.77 Cr")]
         assert card.lines[:2] == ["Sales held up; cash is slower.", "Net revenue rose 3%"]
         assert "Look first: Overdue in the South" in card.lines
         nums = tools.call(ctx, "numbers", {"limit": 40}, actor="t")
         words = " ".join(v for _k, v in nums.facts)
         assert "total for" in words and ("balance on" in words or "balance at" in words)
+        s.rollback()
+
+
+def test_big_picture_of_an_older_run_is_never_read_as_this_mornings(night):  # noqa: F811
+    """#279 (0.47.1, ABG demo): "What should I look at first today?" quoted an older run's Big
+    Picture (₹48.3 Cr at risk, findings resolved since) as "this morning's", beside the brief's
+    and Sweep's figures. The tool reads last night's report alone, as the Big Picture page does."""
+    import datetime as dt
+
+    from othor.briefs.models import BigPicture
+    from othor.core.models import Company
+    from othor.engine.models import Run
+
+    _env, _h, cid, rid, svc = night
+    with svc.sf() as s, tenant_scope(cid):
+        company = s.get(Company, cid)
+        ctx = tools.Ctx(s, svc.settings, company, dt.date(2026, 11, 1))
+        old = s.get(Run, rid)
+        s.add(
+            BigPicture(
+                company_id=cid,
+                workspace_id=cid,
+                run_id=rid,
+                language="en",
+                body={
+                    "one_line": [{"t": "Old night."}],
+                    "kpis": [],
+                    "findings": [],
+                    "stakes": [{"value": "₹48.3 Cr", "unit": "at risk", "desc": [{"t": "scans"}]}],
+                    "look_first": [],
+                },
+                prompt="big_picture@v1",
+                input_hash="x",
+                guard="passed",
+            )
+        )
+        newer = Run(
+            company_id=cid,
+            workspace_id=cid,
+            number=old.number + 1,
+            kind="nightly",
+            run_date=old.run_date + dt.timedelta(days=1),
+            spec_id=old.spec_id,
+            image_version=old.image_version,
+            started_at=old.started_at,
+            ended_at=old.ended_at,
+            status="done",
+        )
+        s.add(newer)
+        s.flush()
+        card = tools.call(ctx, "big_picture", {}, actor="t")
+        assert "No Big Picture report yet" in card.empty
+        assert not any("48.3" in x for x in card.lines)
+        s.add(
+            BigPicture(
+                company_id=cid,
+                workspace_id=cid,
+                run_id=newer.id,
+                language="en",
+                body={
+                    "one_line": [{"t": "Last night."}],
+                    "kpis": [],
+                    "findings": [],
+                    "stakes": [{"value": "₹31.3 L", "unit": "at risk", "desc": [{"t": "scans"}]}],
+                    "look_first": [],
+                },
+                prompt="big_picture@v1",
+                input_hash="y",
+                guard="passed",
+            )
+        )
+        s.flush()
+        card = tools.call(ctx, "big_picture", {}, actor="t")
+        assert card.provenance["run"] == newer.number
+        assert "At stake: ₹31.3 L at risk · scans" in card.lines
+        assert not any("48.3" in x for x in card.lines)
         s.rollback()
 
 

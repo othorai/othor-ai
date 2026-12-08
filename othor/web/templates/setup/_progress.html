@@ -19,7 +19,7 @@
     {% endcall %}
     {% endfor %}
     {% for _ in range(slots - (items[:8] | length)) %}{% call el('div', 'progress-row', attrs='aria-hidden="true"') %}{% call el('span', 'skeleton line mid') %}{% endcall %}{% call el('span', 'skeleton line short') %}{% endcall %}<span></span>{% endcall %}{% endfor %}
-    {% if items | length > 8 %}{% call el("div", "box-foot") %}{{ fmt.num(items | length - 8) }} more{% endcall %}{% endif %}
+    {% if items | length > 8 %}{% call el("div", "box-foot") %}{{ (N.count(items | length - 8) | show) }} more{% endcall %}{% endif %}
   {% endcall %}
   {% endif %}
   <div class="flex items-center justify-end gap-12 mt-24">

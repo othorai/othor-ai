@@ -31,7 +31,7 @@
   {% endif %}
   {% call el("p", "label-caps") %}When it goes {{ w.direction }}{% endcall %}{% call el("p", "finding-line") %}{{ w.when }}{% endcall %}
   {% if w.chart %}{% call el("p", "label-caps") %}The last 90 days, against this limit{% endcall %}{% call el("div", "chart") %}{{ chart(w.chart, 620, 170) }}{% endcall %}
-  {% call el("p", "footnote") %}{% if w.first_breach %}It would first have gone {{ w.direction }} on {{ fmt.day_month(w.first_breach) }}, {{ fmt.num(w.days_ago) }} days ago.{% else %}It wouldn’t have gone {{ w.direction }} in the last 90 days.{% endif %}{% endcall %}{% endif %}
+  {% call el("p", "footnote") %}{% if w.first_breach %}It would first have gone {{ w.direction }} on {{ fmt.day_month(w.first_breach) }}, {{ (N.count(w.days_ago) | show) }} days ago.{% else %}It wouldn’t have gone {{ w.direction }} in the last 90 days.{% endif %}{% endcall %}{% endif %}
 </div>
 {% else %}
 {% call el("div", layout="flex items-center justify-between gap-12 w-full") %}{% call el("p", "prov-foot") %}Checked every night · change or stop any time{% endcall %}<div class="flex items-center gap-8">{{ button("Cancel", href=close) }}{{ button("Start watching", kind="primary", type="submit") }}</div>{% endcall %}

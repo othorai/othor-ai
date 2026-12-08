@@ -8,7 +8,10 @@ from typing import Any
 
 import sqlalchemy as sa
 
+from othor.chat import chips
+from othor.connectors import naming
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.tools import Card, Ctx, Refused, Tool, register
 
 NO_RUN = "There's no finished run yet: the first one makes these numbers."
@@ -78,7 +81,11 @@ def _numbers(ctx: Ctx, args: dict[str, Any]) -> Card:
     from othor.web.ontology_view import number_rows
 
     rd = _rd(ctx)
-    rows = number_rows(ctx.s, rd)[: int(args.get("limit") or 12)]
+    from othor.briefs.scope import viewer_keeps
+
+    # a member: the numbers whose figure as a whole is in their part (0.49)
+    rows = [r for r in number_rows(ctx.s, rd) if viewer_keeps(rd.spec, "total", r["key"])]
+    rows = rows[: int(args.get("limit") or 12)]
     run_date = rd.run.run_date if rd.run is not None else None
     return Card(
         "numbers",
@@ -193,14 +200,182 @@ def _findings(ctx: Ctx, args: dict[str, Any]) -> Card:
     new, old = sv.finding_cards(rv)
     cards = (new + old)[: int(args.get("limit") or 5)]
     rd = _rd(ctx)
-    return Card(
+    names = source_words(ctx)
+    out = Card(
         "findings",
-        f"What Sweep found in run #{runs[0].number:04d}",
-        lines=[f"{c['title']} · {c['label'].lower()}" for c in cards]
-        + [f"{fmt.num(len(new))} new, {fmt.num(len(old))} still open."],
+        "Open findings, the largest first",  # 0.43.3: not the kicker's words again
+        # the finding's own words; the check's name ("rising variance") stays on the Sweep page
+        # (0.42.3: the chat read as jargon); a source by its name, never its key (#217)
+        lines=[naming.shown(str(c["title"]), names) for c in cards],
         provenance=_provenance(ctx, rd),
         empty="Nothing open: every check came back quiet." if not cards else "",
     )
+    if not cards:
+        return out
+    # 0.43.3: the verdict sums the list up (never its first row again), figures from the run
+    raw = {str(f.get("fingerprint")): _money(f.get("money")) for f in rv.shown}
+    top = max(new + old, key=lambda c: (raw.get(str(c.get("fp")), 0), -int(c.get("number") or 0)))
+    # 0.48: the counts Sweep's tabs show (`figures.finding_counts`, read once into rv.counts)
+    total, fresh = int(rv.counts["findings"]), int(rv.counts["new"])
+    title = naming.shown(str(top["title"]), names)
+    out.data = {
+        "lead": f"{N.count(total)} {'finding' if total == 1 else 'findings'} open after last "
+        f"night. {new_and_open(fresh, total - fresh)} The largest: {title}"
+        + (f" ({top['money']})." if top.get("money") else ".")
+    }
+    metric = next(
+        (str(f.get("metric") or "") for f in rv.shown if f.get("fingerprint") == top.get("fp")),
+        "",
+    )
+    name = str((rd.spec.get("metrics", {}).get(metric) or {}).get("name") or "") if rd else ""
+    # what to do next follows this answer: open the largest, its number, the rest in Sweep
+    out.chips = [
+        chips.open_(
+            "Open the largest finding",
+            f"/sweep/finding/{top['fp']}",
+            line=str(top.get("money") or "") or "The finding in Sweep",
+        ),
+        *(
+            [chips.ask(f"Why did {name} move?", "why_changed", line="The number behind it")]
+            if name
+            else []
+        ),
+        chips.open_(f"See all {N.count(total)} in Sweep", "/sweep", line="Each with its detail"),
+    ]
+    return out
+
+
+def _finding(ctx: Ctx, args: dict[str, Any]) -> Card:
+    """One finding, in its own stored words (#260, 0.46): what Othor AI's own "From last
+    night" questions open ("<title>: what's behind it?"), answered by code, model or not. The
+    finding by its fingerprint, else by the question's title."""
+    from othor.chat import suggest
+    from othor.web import sweep_view as sv
+
+    runs = sv.detecting_runs(ctx.s)
+    rv = sv.load(ctx.s, ctx.settings, runs[0], ctx.today) if runs else None
+    if rv is None:
+        return Card("finding", "What Sweep found", empty=NO_RUN)
+    fp = str(args.get("fingerprint") or "") or (
+        suggest.asked_finding(ctx.s, ctx.today, str(args.get("question") or "")) or ""
+    )
+    f = sv.finding(rv, fp) if fp else None
+    if f is None:
+        return Card(
+            "finding",
+            "What Sweep found",
+            empty="That finding isn't open after last night any more.",
+            chips=[chips.ask("What did Sweep find?", "findings")],
+        )
+    names = source_words(ctx)
+    w = f.get("text") or {}
+
+    def say(t: Any) -> str:
+        return naming.shown(str(t or ""), names)
+
+    lines = [say(w.get("line"))]
+    if w.get("why_unseen"):
+        lines.append(say(w["why_unseen"]))
+    lines += [say(x) for x in (w.get("reasons") or [])[:2] if isinstance(x, str)]
+    facts: list[tuple[str, str]] = []
+    if w.get("money"):
+        facts.append(("At stake", str(w["money"])))
+    if w.get("consequence"):
+        facts.append(("Why it matters", str(w["consequence"])))
+    owners = w.get("owners") or []
+    if owners:
+        facts.append(("Owner", ", ".join(f"{o['name']}, {o['role']}" for o in owners[:2])))
+    table = None
+    rows = w.get("rows") or {}
+    if isinstance(rows, dict) and rows.get("headers") and rows.get("rows"):
+        table = {
+            "columns": [str(h) for h in rows["headers"]],
+            "lines": [[say(c) for c in r] for r in rows["rows"][:8]],
+            "total": None,
+        }
+    rd = _rd(ctx)
+    metric = str(f.get("metric") or "")
+    name = str((rd.spec.get("metrics", {}).get(metric) or {}).get("name") or "") if rd else ""
+    out_chips = [
+        chips.open_("Open the finding", f"/sweep/finding/{f['fingerprint']}?run={rv.run.number}"),
+    ]
+    if name:
+        out_chips.append(chips.ask(f"Why did {name} move?", "why_changed"))
+    qn = (w.get("question") or {}).get("text") if isinstance(w.get("question"), dict) else None
+    if qn:
+        lines.append(f"The question to ask: {qn}")
+    return Card(
+        "finding",
+        say(w.get("title")) or "What Sweep found",
+        facts=facts,
+        lines=[x for x in lines if x],
+        table=table,
+        provenance=_provenance(ctx, rd),
+        chips=out_chips,
+        focus={"metric": metric} if metric else {},
+        data={"fingerprint": f["fingerprint"], "lead": say(w.get("line"))},
+    )
+
+
+register(
+    Tool(
+        "finding",
+        "One finding from the last Sweep, in its own words: what it found, what is at stake, "
+        "who owns it and the question to ask. `question` is the owner's question naming it.",
+        {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string", "maxLength": 300},
+                "fingerprint": {"type": "string", "maxLength": 64},
+            },
+            "additionalProperties": False,
+        },
+        _finding,
+    )
+)
+
+
+def _money(v: Any) -> Any:
+    """A finding's stored money (a decimal string, never formatted) as a number for "the
+    largest"; none counts as nothing."""
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        return Decimal(str(v)) if v not in (None, "") else Decimal(0)
+    except InvalidOperation:
+        return Decimal(0)
+
+
+def source_words(ctx: Ctx) -> dict[str, str]:
+    """Each source as a finding's words name it in the chat (#217): the owner's name for it,
+    else its kind and key as Data sources shows it ("PostgreSQL · sales_dw")."""
+    from othor.connectors import kinds
+    from othor.connectors.models import Source
+
+    out = {}
+    for src in ctx.s.scalars(sa.select(Source).where(Source.company_id == ctx.company.id)):
+        if src.display_name:
+            out[src.name] = str(src.display_name)
+            continue
+        label = next((k.label for k in kinds.all_kinds() if k.kind == src.kind), "")
+        if label:  # an unknown kind keeps its key
+            out[src.name] = f"{label} · {src.name}"
+    return out
+
+
+def new_and_open(new: int, old: int) -> str:
+    """How many are new and how many were open before, in words (0.43.3: never "8 new, 0
+    still open.")."""
+    if not old:
+        return "It is new since the night before." if new == 1 else f"All {N.count(new)} are new."
+    if not new:
+        return (
+            "It was already open before last night."
+            if old == 1
+            else f"None is new: all {N.count(old)} were already open."
+        )
+    were = "was" if old == 1 else "were"
+    return f"{N.count(new)} new; {N.count(old)} {were} already open before last night."
 
 
 register(
@@ -231,10 +406,10 @@ def _coverage(ctx: Ctx, args: dict[str, Any]) -> Card:
     facts = []
     for group, rows in cov.items():
         if isinstance(rows, list):
-            facts.append((str(group).replace("_", " ").capitalize(), fmt.num(len(rows))))
+            facts.append((str(group).replace("_", " ").capitalize(), N.show(N.count(len(rows)))))
     return Card(
         "sweep_coverage",
-        f"Which checks ran in run #{runs[0].number:04d}",
+        "Which checks ran last night",
         facts=facts,
         provenance=_provenance(ctx, _rd(ctx)),
     )
@@ -291,7 +466,7 @@ def _questions(ctx: Ctx, args: dict[str, Any]) -> Card:
         "questions",
         "Questions waiting for you",
         facts=[(f"{i + 1}", q.text) for i, q in enumerate(qs[:8])],
-        lines=[f"{fmt.num(len(qs))} waiting. Answering them lets Sweep run more checks."]
+        lines=[f"{N.count(len(qs))} waiting. Answering them lets Sweep run more checks."]
         if qs
         else [],
         empty="No questions for you right now." if not qs else "",
@@ -305,6 +480,50 @@ register(
         {"type": "object", "properties": {}, "additionalProperties": False},
         _questions,
         ("question", "waiting", "need from me"),
+    )
+)
+
+
+# --- the catalogue (0.43, M43.3, #208) -------------------------------------------------------
+
+
+def _catalogue(ctx: Ctx, args: dict[str, Any]) -> Card:
+    """Tables and columns by name: names, kinds, row counts and which numbers read each table.
+    Never a value, never a personal column (rule 3)."""
+    from othor.ontology import catalogue_search
+
+    hits = catalogue_search.search(ctx.s, str(args.get("words") or ""))
+    facts = []
+    for h in hits:
+        cols = ", ".join(f"{c['name']} ({c['kind']})" for c in h["columns"][:12])
+        facts.append((f"{h['source']} › {h['table']}", cols))
+    lines = [
+        f"{h['table']} is read by {', '.join(h['read_by'])}." for h in hits[:3] if h["read_by"]
+    ]
+    return Card(
+        "catalogue_search",
+        "Tables and columns",
+        facts=facts,
+        lines=lines,
+        provenance={"tables": hits},
+        empty="" if hits else "No table or column has those words in its name.",
+    )
+
+
+register(
+    Tool(
+        "catalogue_search",
+        "Find tables and columns in the connected sources by words (names only, never values): "
+        "which tables exist, their columns and kinds, and which numbers read them.",
+        {
+            "type": "object",
+            "properties": {"words": {"type": "string", "maxLength": 200}},
+            "required": ["words"],
+            "additionalProperties": False,
+        },
+        _catalogue,
+        ("which tables", "what tables", "which columns", "what columns"),
+        worded=False,
     )
 )
 
@@ -413,10 +632,10 @@ def _intelligence(ctx: Ctx, args: dict[str, Any]) -> Card:
     c = home.get("checks")
     if not c:
         return Card("intelligence", "Intelligence", empty=NO_RUN)
-    facts = [("Intelligence", f"{fmt.num(c['pct'])}%")]
+    facts = [("Intelligence", f"{N.count(c['pct'])}%")]
     for g in c.get("groups") or []:
         if g.get("n"):
-            facts.append((str(g.get("label")), fmt.num(g["n"])))
+            facts.append((str(g.get("label")), N.show(N.count(g["n"]))))
     lines = [str(c.get("explain") or "")]
     if c.get("tail"):
         lines.append(str(c["tail"]))
@@ -484,23 +703,28 @@ def _big_picture(ctx: Ctx, args: dict[str, Any]) -> Card:
     """0.27.3: the latest Big Picture report as stored (never written anew: no model call)."""
     del args
     from othor.briefs.models import BigPicture
-    from othor.engine.models import Run
+    from othor.web.home_view import latest_run
 
-    row = ctx.s.execute(
-        sa.select(BigPicture, Run.number, Run.run_date)
-        .join(Run, Run.id == BigPicture.run_id)
-        .where(BigPicture.deleted_at.is_(None))
-        .order_by(
-            Run.number.desc(), (BigPicture.language == "en").desc(), BigPicture.created_at.desc()
-        )
-    ).first()
-    if row is None:
+    # #279 (0.47.1): last night's report only, the one the Big Picture page opens. A report of an
+    # older run was read as "this morning's" and its money (findings resolved since, figures the
+    # night has replaced) was quoted beside the brief's and Sweep's
+    run = latest_run(ctx.s)
+    bp = (
+        ctx.s.scalars(
+            sa.select(BigPicture)
+            .where(BigPicture.run_id == run.id, BigPicture.deleted_at.is_(None))
+            .order_by((BigPicture.language == "en").desc(), BigPicture.created_at.desc())
+        ).first()
+        if run is not None
+        else None
+    )
+    if bp is None or run is None:
         return Card(
             "big_picture",
             "Big Picture",
             empty="No Big Picture report yet: open Big Picture in Othor AI to make one.",
         )
-    bp, number, run_date = row
+    number, run_date = run.number, run.run_date
     b = bp.body or {}
     facts = [(str(k.get("label", "")), str(k.get("value", ""))) for k in b.get("kpis") or []]
     lines = [_segs(b.get("one_line"))] + [_segs(x) for x in b.get("summary") or []]
@@ -513,7 +737,7 @@ def _big_picture(ctx: Ctx, args: dict[str, Any]) -> Card:
         lines.append(f"Look first: {_segs(a.get('text'))}")
     return Card(
         "big_picture",
-        f"Big Picture for night run #{number}",
+        "This morning's Big Picture",
         facts=facts,
         lines=[x for x in lines if x and x != ":"],
         provenance={"run": number, "run_date": run_date.isoformat(), "written": bp.prompt},
@@ -531,3 +755,7 @@ register(
         ("big picture", "summary report", "overall", "how are we doing"),
     )
 )
+
+
+# 0.43 (Chat 2.0, part 1): the draft tools register with the read tools (never listed on MCP)
+from othor.tools import drafts as _drafts  # noqa: E402, F401

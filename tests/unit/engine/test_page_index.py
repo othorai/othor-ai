@@ -172,3 +172,29 @@ def test_the_worker_keeps_a_companys_newest_index_files_only(tmp_path: Path) -> 
     run_cache.clear()
     assert run_cache.series_index(files[0]).get("orders", "month") is not None  # rebuilt
     assert page_index.path_for(files[0]).exists()
+
+
+def test_a_page_result_is_made_once_per_run_and_key_and_again_after_a_rewrite(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """#151: the finding page's "Add to a brief" ranks ran the brief's step on every load."""
+    run_cache.clear()
+    path = tmp_path / "series.parquet"
+    path.write_bytes(b"one")
+    made: list[str] = []
+
+    def make(tag: str):  # type: ignore[no-untyped-def]
+        return lambda: made.append(tag) or [tag]
+
+    assert run_cache.memo(path, ("a",), make("a")) == ["a"]
+    assert run_cache.memo(path, ("a",), make("a")) == ["a"]
+    assert run_cache.memo(path, ("b",), make("b")) == ["b"]
+    assert made == ["a", "b"]
+    path.write_bytes(b"rewritten")  # another size: computed again
+    run_cache.memo(path, ("a",), make("a"))
+    assert made == ["a", "b", "a"]
+    monkeypatch.setattr(run_cache, "MEMO_SIZE", 1)
+    run_cache.memo(path, ("c",), make("c"))
+    assert len(run_cache._MEMO) == 1
+    assert run_cache.memo(tmp_path / "none", ("a",), make("x")) == ["x"]  # no file: not kept
+    run_cache.clear()

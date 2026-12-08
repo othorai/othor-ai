@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- Members 2.0 (0.49): the Business Model as a member reads it: their numbers, read only. -#}
+{% extends "shells/app.html" %}
+{% from "components/ui.html" import el %}
+{% from "components/blocks.html" import page_title, calm_state %}
+{% from "components/buttons.html" import button %}
+{% from "components/ontology.html" import member_numbers %}
+{% block title %}Business Model · {{ company.name }} · Othor AI{% endblock %}
+{% block crumb %}Business Model{% endblock %}
+{% block main %}
+{% call el('div', layout="flex flex-col gap-24") %}
+{% call page_title("Business Model", lede=lede) %}{{ button("Suggest a change", "soft", href="/ontology?panel=othor&subject=ask", attrs={"data-panel": true}) }}{% endcall %}
+{% if rows %}{{ member_numbers(rows) }}{% else %}{{ calm_state("None of the company’s numbers are in what you cover yet.", action=None) }}{% endif %}
+{% endcall %}
+{% endblock %}

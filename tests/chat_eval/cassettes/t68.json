@@ -1,0 +1,28 @@
+{
+  "route": "questions",
+  "questions": [
+    "entity",
+    "threshold",
+    "reconcile"
+  ],
+  "outputs": [
+    {
+      "edits": [],
+      "reply": "Thanks for confirming that your customers table is the customer list and that Active means a customer is active. This question can only be left for now, so it stays skipped, and everything else is unchanged.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "answered": {
+      "entity": {
+        "type": "breakdown",
+        "entity": {
+          "status_column": "status",
+          "active_values": [
+            "Active"
+          ]
+        }
+      }
+    }
+  }
+}

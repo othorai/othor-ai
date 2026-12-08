@@ -97,7 +97,7 @@ def test_picker_and_forms_render(env: Env):
     # M11c G: Add a source is the onboarding list in a panel, no stepper
     add = env.client.get(f"{h}/sources?panel=add").text
     assert "Choose data" not in add and "panel-steps" not in add
-    assert "Other connectors · 3" in add and "Request a connector" in add
+    assert "Other connectors · 9" in add and "Request a connector" in add
     assert "Contact your Othor AI representative" not in add
     assert "tile-kind conn pg" in add and "tile-kind conn gs" in add
     sheets = env.client.get(f"{h}/sources?panel=sheets").text
@@ -348,6 +348,17 @@ def test_sheets_pick_check_and_connect(env: Env, tmp_path):
         card = source_card(s, src)
     assert names == ["Deals", "Open orders"], names
     assert card.tables_used == 2 and card.tables_total == 2, card
+    # #202: a read that left something out is never "Healthy", and says what in plain words
+    line = "3 cells in Order date on the Open orders tab aren’t a date, so those rows have no date."
+    with sf() as s, tenant_scope(src.company_id):
+        row = s.scalars(sa.select(Source).where(Source.id == src.id)).one()
+        row.health = {**row.health, "problem": {"kind": "partial", "lines": [line]}}
+        s.commit()
+    for page in (f"{h}/sources?panel=manage&s={sid}", f"{h}/sources/{sid}", f"{h}/sources"):
+        r = env.client.get(page)
+        assert "Partly read" in r.text and "Healthy" not in r.text, page
+    assert line in env.client.get(f"{h}/sources?panel=manage&s={sid}").text
+    assert line in env.client.get(f"{h}/sources/{sid}").text
 
 
 def test_other_company_gets_404_on_source_pages(env: Env, tmp_path):
@@ -453,6 +464,23 @@ def test_manage_is_the_primary_button_on_a_connected_source() -> None:
         Path(__file__).resolve().parents[2] / "othor/web/templates/sources/_manage.html"
     ).read_text()
     assert "Numbers it feeds" in mtpl and "Matched with your other sources" in mtpl
+
+
+def test_a_source_row_fits_so_manage_stays_in_view() -> None:
+    """0.47.1 (ABG demo, 1512 px: the row ran off the page and Manage was cut off): the source's
+    name and its feeds wrap, and the column names may take two lines; the chips, figures and
+    buttons stay on one line."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    tpl = (root / "othor/web/templates/sources/sources.html").read_text()
+    row = tpl[tpl.index("{% for c in cards %}") : tpl.index("{% endfor %}</tbody>")]
+    assert row.count("{% call el('td', 'wrap') %}") == 2
+    css = (root / "othor/web/styles/components.css").read_text()
+    assert ".table.one-line td { white-space: nowrap; }" in css
+    assert ".table.one-line td.wrap { white-space: normal; }" in css
+    assert not re.search(r"\.table\.one-line th[^{]*\{[^}]*nowrap", css)
 
 
 def test_a_new_source_never_takes_a_name_already_in_use(env: Env, tmp_path):

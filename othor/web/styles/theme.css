@@ -27,6 +27,7 @@
   --color-accent: #2CCAFF;
   --color-accent-hover: #17B9EE;
   --color-accent-active: #0FA6D9;
+  --color-member-band: #007EA8;  /* a member's Home band: the cyan's hue, deep enough for white text at AA (owner, 4 Dec 2026) */
   --color-accent-deep: #0A78A4;  /* AA on accent-tint (M11a; was #0B7AA6) */
   --color-accent-visited: #086A90;
   --color-accent-tint: #E8F8FF;
@@ -69,6 +70,11 @@
   --color-mark: #FFF1B8;
   --color-native: #767676;
   --color-scrim: rgba(16, 32, 44, 0.28);
+  /* Chat 2.0 (0.43): the person's own messages in a light grey bubble with dark text (owner,
+     30 Nov 2026), and the typing box's focus line: thin, one colour, no halo (owner to confirm;
+     change it here, the one rule is "the typing box's focus" in components.css) */
+  --color-bubble-user: #F1F3F5;
+  --color-composer-focus: #2CCAFF;
   /* connector tiles only (M11c, owner 8 Nov 2026): one hue per connector, line icon on a light tint.
      Never data, never status. */
   --color-conn-pg: #336791;
@@ -79,12 +85,26 @@
   --color-conn-gs-tint: #E7F3EB;
   --color-conn-xl: #0F766E;
   --color-conn-xl-tint: #E5F2F1;
+  /* C1 (1 Dec 2026): the six more databases read in place */
+  --color-conn-ms: #B42625;
+  --color-conn-ms-tint: #FBEAEA;
+  --color-conn-or: #A5372A;
+  --color-conn-or-tint: #F9ECEA;
+  --color-conn-sf: #1A7FA8;
+  --color-conn-sf-tint: #E6F4FA;
+  --color-conn-bq: #2F6CD6;
+  --color-conn-bq-tint: #E9F0FC;
+  --color-conn-rs: #6A3FC2;
+  --color-conn-rs-tint: #F0EBFA;
+  --color-conn-ch: #8A6D00;
+  --color-conn-ch-tint: #FAF4DC;
 
   /* the public website only (othor.ai, M11d; design/site): never used inside the app */
   --color-site-head: #111827;     /* headlines */
   --color-site-grey: #64748B;     /* the grey half of a two-tone headline, secondary text (AA on white) */
   --color-site-faint: #94A3B8;    /* the grey half on dark bands */
   --color-site-blue: #1C8FD9;     /* icons, and headline text at 40 px and up (3:1, large text only) */
+  --color-site-blue-text: #1675B5; /* the site blue for small text on white and the light greys: AA 4.5:1 (8 Dec 2026) */
   --color-site-violet: #6D4AFF;
   --color-site-violet-2: #8B72FF;
   --color-site-hair: #E2E8F0;
@@ -161,6 +181,7 @@
   --radius-6: 6px;
   --radius-8: 8px;
   --radius-12: 12px;
+  --radius-14: 14px;  /* the chat's own-message bubble (Chat 2.0, owner 30 Nov 2026) */
   --radius-16: 16px;  /* the onboarding box (owner, 10 Nov 2026) */
   --radius-full: 9999px;
 
@@ -191,4 +212,20 @@
    token block whatever order the build emits them in. */
 @media (prefers-reduced-motion: reduce) {
   :root:root { --dur-control: 0s; --dur-panel: 0s; --dur-swap: 0s; --transition-quick: 0s; }
+}
+
+/* The source tiles in a dark theme (C1, 1 Dec 2026). The app is light only today; when a dark
+   theme comes (data-theme="dark" on <html>), every connector tile keeps its hue on a deep tint.
+   Doubled :root, as above. */
+:root:root[data-theme="dark"] {
+  --color-conn-pg: #8DB4DA; --color-conn-pg-tint: #1C2A38;
+  --color-conn-my: #F0B261; --color-conn-my-tint: #33261A;
+  --color-conn-gs: #7FD19A; --color-conn-gs-tint: #17301F;
+  --color-conn-xl: #6FD1C6; --color-conn-xl-tint: #142E2B;
+  --color-conn-ms: #F29A98; --color-conn-ms-tint: #3A1C1C;
+  --color-conn-or: #EFA295; --color-conn-or-tint: #36201C;
+  --color-conn-sf: #7FCDEB; --color-conn-sf-tint: #14303B;
+  --color-conn-bq: #9DBBF2; --color-conn-bq-tint: #1A2840;
+  --color-conn-rs: #C3A9F5; --color-conn-rs-tint: #2A2140;
+  --color-conn-ch: #E6CD6A; --color-conn-ch-tint: #332C12;
 }

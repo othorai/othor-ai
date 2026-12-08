@@ -22,16 +22,19 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
 from othor.briefs import service as briefs
 from othor.briefs.models import BriefIssue, Recipient
 from othor.core import features, fmt
 from othor.core.config import Settings
 from othor.core.localtime import local_now
 from othor.core.models import Company, Event
+from othor.core.numbers import N
 from othor.engine import sweep_text
 from othor.engine.models import DETECTING_KINDS, Proposal, Run, SeriesMeta
 from othor.home import answers
 from othor.ontology import service
+from othor.ontology import suggest as sweep_suggest
 from othor.ontology.models import OntologyRecord, Question
 from othor.ontology.questions import NEEDS_EXPLAIN, NEEDS_QUESTIONS
 from othor.web import sweep_view as sv
@@ -44,7 +47,10 @@ KIND_LABEL = {
     "breakdowns": "Breakdowns",
     "areas": "Areas",
     "duplicate_metric": "Same number twice",
+    "percent_unit": "Unit",  # 0.53.1, #334
     "size_number": "New number",  # #76
+    "direction": "Good direction",  # 0.40
+    "member_change": "Suggested change",  # 0.49: from a member
 }
 CONFIDENCE = {"high": "High", "medium": "Medium", "low": "Low"}
 
@@ -83,6 +89,7 @@ def latest_run(s: Session) -> Run | None:
 
 def stale_banners(s: Session, run: Run | None, spec: dict[str, Any]) -> list[dict[str, Any]]:
     """10k: each source the last run couldn't read, what it affects and since when."""
+    from othor.connectors import naming
     from othor.connectors.models import Source
 
     if run is None or run.status != "partial":
@@ -109,22 +116,36 @@ def stale_banners(s: Session, run: Run | None, spec: dict[str, Any]) -> list[dic
         )
         last = [m.last_good_at for m in metas if m.metric in keys and m.last_good_at]
         since = min(last) if last else None
-        shown = [str(metrics.get(k, {}).get("name") or k) for k in keys]
+        # Home review #7 (owner, 7 Dec 2026): said once, in plain words: the numbers in running
+        # text ("active customers, cash balance, cost of goods and 15 more numbers")
+        shown = [fmt.lower_first(str(metrics.get(k, {}).get("name") or k)) for k in keys]
         in_briefs = [i for i in issues if set(i.body.get("stale") or []) & set(keys)]
         src = sources.get(name)
         parts = []
         if shown:
-            nums = _join(shown[:3]) + (f" and {len(shown) - 3} more" if len(shown) > 3 else "")
+            nums = (
+                _join(shown[:3]) + f" and {N.count(len(shown) - 3)} more numbers"
+                if len(shown) > 3
+                else _join(shown)
+            )
             are = "is" if len(shown) == 1 else "are"
             when = f" from {fmt.date_short(since)}" if since else " from an earlier day"
             parts.append(f"{nums} {are}{when}")
             if in_briefs:
                 n = len(in_briefs)
-                parts[-1] += f", in {fmt.num(n)} brief{'s' if n != 1 else ''}"
+                parts[-1] += f", in {N.count(n)} brief{'s' if n != 1 else ''}"
         from othor.web.sources_view import KIND_NAME
 
         kind = KIND_NAME.get(src.kind, "") if src else ""
-        lead = f"{kind} · {name}" if kind else name
+        # Home review #6 (owner, 7 Dec 2026): never the database's key ("erp_db"); the owner's own
+        # name for it (#217), else its key in plain words with its kind: "ERP (MySQL)"
+        if src is not None and src.display_name:
+            lead = str(src.display_name)
+        elif src is not None:
+            words = naming.spoken(src).removeprefix("the ")
+            lead = f"{words[:1].upper()}{words[1:]}" + (f" ({kind})" if kind else "")
+        else:
+            lead = "A source"
         if src is not None and src.status == "disconnected":
             lead += " disconnected"
             why = src.disconnect_reason or ""
@@ -202,117 +223,173 @@ def _uuid(v: Any) -> Any:
 LATE_SEND_MINUTES = 30
 
 
-def _today_mail(
-    s: Session, brief_id: Any, company: Company, now: dt.datetime | None
-) -> dict[str, int]:
-    """This brief's emails today (the company's day), by status, whichever issue they carried."""
-    from othor.briefs.models import BriefIssue
+class _Shown:
+    """A stored issue with its body as shown today (`shown_issue.load`); everything else is the
+    issue's own. Nothing is written."""
+
+    def __init__(self, issue: Any, body: dict[str, Any]) -> None:
+        self._issue, self.body = issue, body
+        was = (issue.body or {}).get("title")
+        self.title = body.get("title") if body.get("title") != was else issue.title
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._issue, name)
+
+
+def _as_shown(s: Session, settings: Any, issue: Any) -> Any:
+    from othor.briefs import shown_issue
+
+    return _Shown(issue, shown_issue.load(s, settings, issue))
+
+
+def _batched(
+    s: Session, bs: list[Any], run: Run | None, company: Company, now: dt.datetime | None
+) -> dict[str, Any]:
+    """Every brief card's reads in one query each (Home review #10, owner 7 Dec 2026: the page
+    read each brief's version, issue, recipients and emails one by one, about 13 queries a
+    brief): the current versions, tonight's issues, the active recipients, each issue's sent
+    emails and today's emails by status."""
     from othor.mail.models import Delivery
 
-    out = {"sent": 0, "failed": 0, "bounced": 0}
-    if now is None:
-        return out
-    local = local_now(company, now)
-    start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.UTC)
-    rows = s.execute(
-        sa.select(Delivery.status, sa.func.count())
-        .join(BriefIssue, BriefIssue.id == Delivery.brief_issue_id)
-        .where(
-            Delivery.kind == "brief",
-            BriefIssue.brief_id == brief_id,
-            Delivery.created_at >= start,
-        )
-        .group_by(Delivery.status)
-    ).all()
-    for status, n in rows:
-        if status in out:
-            out[status] = int(n)
-    return out
+    ids = [b.id for b in bs] or [None]
+    versions = briefs.current_many(s, bs)
+    issues: dict[Any, BriefIssue] = {}
+    if run is not None:
+        for i in s.scalars(
+            sa.select(BriefIssue)
+            .where(BriefIssue.brief_id.in_(ids), BriefIssue.run_id == run.id)
+            .order_by(BriefIssue.created_at)
+        ):
+            issues.setdefault(i.brief_id, i)
+    recipients = dict(
+        s.execute(
+            sa.select(Recipient.brief_id, sa.func.count())
+            .where(Recipient.brief_id.in_(ids), Recipient.status == "active")
+            .group_by(Recipient.brief_id)
+        ).all()
+    )
+    mail: dict[Any, dict[str, int]] = {}
+    if now is not None:
+        local = local_now(company, now)
+        start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.UTC)
+        for bid, status, n in s.execute(
+            sa.select(BriefIssue.brief_id, Delivery.status, sa.func.count())
+            .join(BriefIssue, BriefIssue.id == Delivery.brief_issue_id)
+            .where(
+                Delivery.kind == "brief",
+                BriefIssue.brief_id.in_(ids),
+                Delivery.created_at >= start,
+            )
+            .group_by(BriefIssue.brief_id, Delivery.status)
+        ).all():
+            mail.setdefault(bid, {})[str(status)] = int(n)
+    return {"versions": versions, "issues": issues, "recipients": recipients, "mail": mail}
+
+
+def _sent(s: Session, issue_ids: list[Any]) -> dict[Any, int]:
+    from othor.mail.models import Delivery
+
+    if not issue_ids:
+        return {}
+    return dict(
+        s.execute(
+            sa.select(Delivery.brief_issue_id, sa.func.count())
+            .where(
+                Delivery.kind == "brief",
+                Delivery.brief_issue_id.in_(issue_ids),
+                Delivery.status == "sent",
+            )
+            .group_by(Delivery.brief_issue_id)
+        ).all()
+    )
+
+
+def _card_meta(head: str, rest: str) -> str:
+    """ "4 findings · goes out at 6:00 AM IST …"; a quiet card's line starts with its time, its
+    picture already says "Quiet day" (Home review #9)."""
+    return f"{head} · {rest}" if head else rest[:1].upper() + rest[1:]
 
 
 def brief_cards(
-    s: Session, run: Run | None, company: Company, now: dt.datetime | None = None
+    s: Session,
+    run: Run | None,
+    company: Company,
+    now: dt.datetime | None = None,
+    settings: Settings | None = None,
 ) -> list[dict[str, Any]]:
-    from othor.mail.models import Delivery
+    from othor.briefs import shown_issue
+    from othor.briefs.schedule import PERIODIC, kind
+    from othor.briefs.words import card_title
+    from othor.web.brief_view import card_issue, card_svg, lead_chart_raw, next_line
 
+    # #217: with sources the owner has named, each card's words as the brief shows them; 0.48:
+    # always, so an issue made by older rules shows today's words (one figure, one place)
+    named = settings is not None
+    currency = shown_issue.company_currency(s, company.id)
     out = []
     leads: dict[str, str] = {}  # a lead item's fingerprint -> the first card it leads
-    for b in briefs.active(s):
-        v = briefs.current(s, b)
+    # 0.51 (#308): the default brief first, so its lead (the night's lead in its facts record)
+    # is never another card's "Same lead as" and leads Home's hero
+    bs = sorted(briefs.active(s), key=lambda x: not x.is_default)
+    got = _batched(s, bs, run, company, now)
+    picked: dict[Any, Any] = {}
+    for b in bs:
+        v = got["versions"].get(b.id)
         body = v.body if v else {}
-        from othor.web.brief_view import card_issue, next_line
-
-        issue = card_issue(s, b, body, run)
-        n = int(
-            s.scalar(
-                sa.select(sa.func.count())
-                .select_from(Recipient)
-                .where(Recipient.brief_id == b.id, Recipient.status == "active")
-            )
-            or 0
-        )
-        sent = (
-            int(
-                s.scalar(
-                    sa.select(sa.func.count())
-                    .select_from(Delivery)
-                    .where(
-                        Delivery.kind == "brief",
-                        Delivery.brief_issue_id == issue.id,
-                        Delivery.status == "sent",
-                    )
-                )
-                or 0
-            )
-            if issue
-            else 0
-        )
+        issue = got["issues"].get(b.id)
+        # a rerun with no issue of its own, or a Weekly or Monthly brief between its issues:
+        # its latest (`card_issue`, read only for those)
+        if issue is None and run is not None and (run.kind == "rerun" or kind(body) in PERIODIC):
+            issue = card_issue(s, b, body, run)
+        picked[b.id] = (body, issue)
+    sent_by = _sent(s, [i.id for _, i in picked.values() if i is not None])
+    for b in bs:
+        body, issue = picked[b.id]
+        if issue is not None and named:
+            issue = _as_shown(s, settings, issue)
+        n = int(got["recipients"].get(b.id) or 0)
+        sent = int(sent_by.get(issue.id) or 0) if issue is not None else 0
         time = body.get("time", "06:00")
         if issue is None:
             title, meta = "", "No issue yet"
         else:
             items = len(issue.body.get("items") or [])
-            head = (
-                "Quiet day"
-                if issue.quiet
-                else f"{fmt.num(items)} finding{'s' if items != 1 else ''}"
-            )
+            # Home review #9 (owner, 7 Dec 2026): a quiet card's picture says "Quiet day"; its
+            # line doesn't say it again
+            head = "" if issue.quiet else f"{N.count(items)} finding{'s' if items != 1 else ''}"
             k = sent or n
-            to = f"to {fmt.num(k)} recipient{'s' if k != 1 else ''}"
-            meta = f"{head} · {'sent' if sent else 'goes out at'} {fmt.clock(time)} {to}"
+            to = f"to {N.count(k)} recipient{'s' if k != 1 else ''}"
+            meta = _card_meta(head, f"{'sent' if sent else 'goes out at'} {fmt.clock(time)} {to}")
             # a Weekly or Monthly brief's last (a same-day issue after a rerun keeps "sent")
             if run is not None and issue.run_id != run.id and issue.date != run.run_date:
-                meta = f"{head} · {next_line(body, run)}"
+                meta = _card_meta(head, next_line(body, run))
             if issue.status == "rerun" and run is not None:  # Run again now (v0.11)
                 from othor.web.again_view import updated_line
 
-                meta = f"{head} · {updated_line(s, issue, run)}"
+                meta = _card_meta(head, updated_line(s, issue, run))
                 if sent:
                     meta += f" · sent {to}"
-            from othor.briefs.words import card_title
-
             title = card_title(issue.body, issue.title)
         # amber dot: a stale tile or a breached watch in this brief's scope
         flag = bool(issue and (issue.body.get("stale") or issue.body.get("watching")))
-        from othor.web.brief_view import lead_chart
-
         body_shown = issue.body if issue else None
         # Same lead as another card (owner, 21 Nov 2026): a brief whose top item already leads an
         # earlier card says so and shows its own next item; the brief itself keeps its order
-        items = (issue.body.get("items") or []) if issue else []
-        lead_fp = items[0].get("fingerprint") if items and not issue.quiet else None
-        if lead_fp and lead_fp in leads and len(items) > 1:
-            body_shown = {**issue.body, "items": items[1:]}
-            title = str(items[1].get("title") or title)
+        items_ = (issue.body.get("items") or []) if issue else []
+        lead_fp = items_[0].get("fingerprint") if items_ and not issue.quiet else None
+        if lead_fp and lead_fp in leads and len(items_) > 1:
+            body_shown = {**issue.body, "items": items_[1:]}
+            title = str(items_[1].get("title") or title)
             meta = f"Same lead as {leads[lead_fp]} · {meta}"
         elif lead_fp:
             leads.setdefault(lead_fp, b.name)
-        chart = lead_chart(body_shown, quiet=issue.quiet) if issue else None
+        # Home review #10: the card's chart drawn once and kept (`card_svg`), not on every visit
+        raw = lead_chart_raw(body_shown, quiet=issue.quiet) if issue else None
         # for the morning checklist: due tonight (a Weekly or Monthly brief between its issues
         # isn't), made, sent, or not yet due
         here = issue is not None and run is not None and issue.run_id == run.id
         clock_now = local_now(company, now).time() if now is not None else None
-        today = _today_mail(s, b.id, company, now)
+        today = {"sent": 0, "failed": 0, "bounced": 0, **got["mail"].get(b.id, {})}
         due_at = dt.datetime.combine(dt.date(2000, 1, 1), dt.time.fromisoformat(time))
         out.append(
             {
@@ -335,9 +412,11 @@ def brief_cards(
                 "title": title,
                 "meta": meta,
                 "flag": flag,
-                "chart": chart,
+                "chart_svg": card_svg(raw, currency),
+                "chart": None,
                 "count": len(issue.body.get("items") or []) if issue else 0,
                 "quiet": bool(issue is None or issue.quiet),
+                "default": bool(b.is_default),
             }
         )
     return out
@@ -350,7 +429,16 @@ def brief_row(cards: list[dict[str, Any]]) -> dict[str, Any]:
     """Home's briefs (design B2): those with things that need you first (most first), quiet ones
     after, in their own order otherwise; at most two rows. With more than six, five cards and a
     sixth that groups the rest and opens the Morning Brief."""
-    ordered = sorted(cards, key=lambda c: (c.get("quiet", False), -int(c.get("count") or 0)))
+    # 0.51 (#308): the default brief, whose lead is the night's, first while it has items: the
+    # hero names the item its headline, Big Picture and the brief card name
+    ordered = sorted(
+        cards,
+        key=lambda c: (
+            c.get("quiet", False),
+            not c.get("default", False),
+            -int(c.get("count") or 0),
+        ),
+    )
     if len(ordered) <= BRIEF_CARDS_MAX:
         return {"cards": ordered, "rest": [], "more": None}
     shown, rest = ordered[: BRIEF_CARDS_MAX - 1], ordered[BRIEF_CARDS_MAX - 1 :]
@@ -419,10 +507,11 @@ def checks_strip(
     order = {"ran": 0, "waiting": 1, "history": 2, "cannot": 3}
     kinds = []
     names: dict[str, list[tuple[str, str]]] = {k: [] for k in order}  # the info box's lists
-    for name in sv.shipped():
-        c = cov.get(name)
-        if c is None:
-            continue
+    # 0.48 (one figure, one place): the checks Sweep's strip counts (`figures.checks`), a
+    # plug-in's check with them, and the outside-numbers check where it isn't on
+    core = sv.shipped()
+    for name in [n for n in core if n in cov] + sorted(n for n in cov if n not in core):
+        c = cov[name]
         if c["status"] in ("ran", "partly"):
             kind = "ran"
         elif c.get("needs") in ANSWERABLE and (pending is None or c.get("needs") in pending):
@@ -435,22 +524,31 @@ def checks_strip(
             kind = "cannot"
         kinds.append(kind)
         need = "" if kind == "ran" else sweep_text.NEEDS.get(c.get("needs") or "", "")
-        names[kind].append((sweep_text.LABELS.get(name, name), need))
+        names[kind].append((sweep_text.name_of(name), need))
+    if sweep_text.OUTSIDE not in cov and figures.outside_on():  # the strip's grey square
+        off = sv._outside_off()
+        kinds.append("cannot")
+        names["cannot"].append((str(off["label"]), str(off["missing"])))
     kinds.sort(key=order.__getitem__)
     n = {k: kinds.count(k) for k in order}
-    total = len(kinds)
+    counted = figures.checks(rv.doc.get("coverage", []))
+    total = counted["total"]
     when = {"nightly": "last night", "dry": "in the first run", "rerun": "today"}.get(
         getattr(rv.run, "kind", ""), "in the last run"
     )
     found = int(rv.counts.get("findings", 0))
-    pct = round(100 * n["ran"] / total) if total else 0
+    pct = figures.share(counted["ran"], total) or 0
     # "Intelligence" (owner, 12 Nov 2026): the share of the shipped checks that ran; the info
     # box says so in its first line
     lead = f"At {pct}% Intelligence."
-    q = f"{fmt.num(questions)} question{'s' if questions != 1 else ''}"
-    if total and n["ran"] == total:
+    q = f"{N.count(questions)} question{'s' if questions != 1 else ''}"
+    # every check that is on ran (a plug-in's check not on stays counted, grey, as on Sweep)
+    if total and counted["ran"] + counted["not_on"] == total:
         if found:
-            state, tail = "all_found", f"{fmt.num(found)} thing{'s' if found != 1 else ''} found."
+            state, tail = (
+                "all_found",
+                f"{N.count(found)} thing{'s' if found != 1 else ''} found.",
+            )
             action = ("Open Sweep", "/sweep")
         else:
             state, tail, action = "all_quiet", "Nothing needs you today.", ("Open brief", "/brief")
@@ -461,20 +559,20 @@ def checks_strip(
             action = ("Review the split", "/ontology#proposals")
         elif questions and n["waiting"]:
             reach = round(100 * (n["ran"] + n["waiting"]) / total)
-            answers = f"{fmt.num(questions)} quick answer{'s' if questions != 1 else ''}"
+            answers = f"{N.count(questions)} quick answer{'s' if questions != 1 else ''}"
             tail = f"Reach {reach}% with {answers}."
             action = (f"Answer {q}", "/home?panel=othor&subject=questions")
         elif later and n["waiting"]:
-            aside = f"{fmt.num(later)} question{'s' if later != 1 else ''}"
-            tail = f"You set aside {aside}; answering turns on up to {fmt.num(n['waiting'])} more."
+            aside = f"{N.count(later)} question{'s' if later != 1 else ''}"
+            tail = f"You set aside {aside}; answering turns on up to {N.count(n['waiting'])} more."
             action = ("Answer questions", "/home?panel=othor&subject=questions")
         elif proposals:
-            p = f"{fmt.num(proposals)} proposal{'s' if proposals != 1 else ''}"
+            p = f"{N.count(proposals)} proposal{'s' if proposals != 1 else ''}"
             tail = f"Review {p} that change what the checks can see."
             action = ("Review proposals", "/ontology#proposals")
         elif n["history"] and not n["waiting"]:
             h = n["history"]
-            tail = f"{fmt.num(h)} more turn{'s' if h == 1 else ''} on as your history grows."
+            tail = f"{N.count(h)} more turn{'s' if h == 1 else ''} on as your history grows."
             action = ("Update the Business Model", "/ontology")
         else:
             tail, action = "See what each check needs.", ("Update the Business Model", "/ontology")
@@ -521,7 +619,7 @@ def checks_strip(
         "total": total,
         "segments": kinds,
         "explain": (
-            f"{pct}% Intelligence means {fmt.num(n['ran'])} of the {fmt.num(total)} checks "
+            f"{pct}% Intelligence means {N.count(n['ran'])} of the {N.count(total)} checks "
             f"Sweep runs every night could run on your data {when}."
         ),
         "groups": groups,
@@ -541,15 +639,15 @@ def sweep_card(s: Session, rv: Any) -> dict[str, Any] | None:
         return None
     c = rv.counts
     return {
-        "tests": f"{fmt.num(rv.doc.get('tests', 0))} tests last night · "
-        f"{fmt.num(len(sv.shipped()))} detectors",
-        "meta": f"{fmt.num(c['findings'])} finding{'s' if c['findings'] != 1 else ''} · "
-        f"{fmt.num(c['suppressed'])} suppressed",
+        "tests": f"{N.count(figures.tests_run(rv.doc))} tests last night · "
+        f"{N.count(len(sv.shipped()))} detectors",
+        "meta": f"{N.count(c['findings'])} finding{'s' if c['findings'] != 1 else ''} · "
+        f"{N.count(c['suppressed'])} suppressed",
         "fps": {f["fingerprint"] for f in rv.shown},
         # leads with the Sweep page's first card that has a chart (M11c)
         **_lead(rv, _in_briefs(s, rv)),
         "n": c["findings"],
-        "count": f"{fmt.num(c['findings'])} finding{'s' if c['findings'] != 1 else ''}",
+        "count": f"{N.count(c['findings'])} finding{'s' if c['findings'] != 1 else ''}",
     }
 
 
@@ -612,9 +710,12 @@ def proposal_rows(s: Session) -> list[dict[str, Any]]:
 
 def review_order(rows: Sequence[Proposal]) -> list[Proposal]:
     """#76: the numbers suggested for the company's size first, in their rank (the lead line
-    sits above them), then every other proposal as it came (a stable sort)."""
+    sits above them), then every other proposal as it came (a stable sort). A member's suggested
+    change (0.49) comes before them all (board e)."""
 
     def key(p: Proposal) -> tuple[int, int]:
+        if p.kind == "member_change":  # 0.49: a person's own suggestion leads (board e)
+            return (-1, 0)
         if p.kind == "size_number":
             return (0, int((p.evidence or {}).get("rank", 99)))
         return (1, 0)
@@ -623,10 +724,8 @@ def review_order(rows: Sequence[Proposal]) -> list[Proposal]:
 
 
 def twin_key(p: Proposal) -> str:
-    """Proposals that say the same thing: a goal's head (number, year, target), else itself."""
-    if p.kind == "goal":
-        return "goal:" + p.text.split(" → ", 1)[0]
-    return str(p.id)
+    """Proposals that say the same thing (one definition, in figures)."""
+    return figures.twin_key(p)
 
 
 def open_twins(s: Session, p: Proposal) -> list[Proposal]:
@@ -669,25 +768,66 @@ def proposal_row(p: Proposal) -> dict[str, Any]:
         frm = "Sources · your tables"
     elif p.kind == "duplicate_metric":
         frm = "Sweep · your numbers"
-    elif p.kind == "areas":
+    elif p.kind in ("areas", "percent_unit"):
         frm = "Business Model · your numbers"
     elif p.kind == "size_number":
         frm = "Othor AI · for your size"
+    elif p.kind == "direction":  # 0.40: by its name (code) or Othor AI's reading of it
+        frm = "From its name" if ev.get("by") == "name" else "Othor AI · from its name"
+    elif p.kind == "member_change":  # 0.49: "from Rohit Mehra · Tell Othor AI"
+        from othor.chat.from_member import from_line
+
+        frm = from_line(p)
     elif p.kind in PROPOSALS:
         frm = PROPOSALS[p.kind].from_line(p)
     else:
         frm = "Home · your answers"
     del origin
+    text, line = p.text, ev.get("line", "")
+    if p.kind == "goal" and p.status == "open":
+        text, line = goal_words_now(p, text, line)
     return {
         "id": str(p.id),
         "kind": kind_label(p.kind),
-        "text": p.text,
-        "line": ev.get("line", ""),
+        "kind_key": p.kind,
+        "text": text,
+        "line": line,
         "from": frm,
         "confidence": CONFIDENCE.get(ev.get("confidence", ""), "Medium"),
         "status": p.status,
         **(size_row(p) if p.kind == "size_number" else {}),
     }
+
+
+def goal_words_now(p: Proposal, text: str, line: str) -> tuple[str, str]:
+    """An open goal proposal in tonight's figures (0.48, one figure, one place): it was written
+    on the night it was made, so beside the goal rows (tonight's projection) it said another
+    figure for the same goal. Its head stays; the one goal wording and how far short are written
+    from the goal as every page shows it tonight (`figures.goals_shown`)."""
+    from sqlalchemy.orm import object_session
+
+    from othor.briefs import values
+
+    s = object_session(p)
+    key = str((p.evidence or {}).get("goal") or "")
+    g = figures.goals_shown(s).get(key) if s is not None and key else None
+    if not g or g.get("projection") is None or g.get("target") is None:
+        return text, line
+    if " · at today’s pace " in text:
+        head = text.split(" · at today’s pace ", 1)[0]
+    elif " target " in text and " → " in text:  # before 0.48: "… FY27 target ₹60 Cr → tracking …"
+        head = text.split(" target ", 1)[0]
+    else:
+        return text, line
+    unit = g.get("unit")
+    text = f"{head} · {values.goal_words(unit, g['projection'], g['target'])}"
+    short = figures.goal_short_by(g)
+    if short > 0 and line.startswith("Mark as at risk"):
+        line = f"Mark as at risk · short by {values.rounded(unit, short, like=g['target'])}"
+        if g.get("lower") is not None and g.get("upper") is not None:
+            rng = values.band(unit, g["lower"], g["upper"], like=g["target"])
+            line += f" · {values.likely_range(rng)}"
+    return text, line
 
 
 def size_row(p: Proposal) -> dict[str, Any]:
@@ -743,21 +883,21 @@ def page(
     run = latest_run(s)
     spec: dict[str, Any] = {}
     if run is not None:
-        from othor.ontology.models import Spec
+        from othor.ontology import specs
 
-        row = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).first()
+        row = specs.by_id(s, run.spec_id)
         spec = dict(row.compiled) if row else {}
     props = proposal_rows(s)
     qs = answers.queue(s, today)
     rv = last_detecting(s, settings, today)
-    cards = brief_cards(s, run, company, now)
+    cards = brief_cards(s, run, company, now, settings)
     fps = todays_brief_fps(s, run)
     version = service.current_number(s)
     counts = []
-    if props:
-        counts.append(f"{fmt.num(len(props))} proposal{'s' if len(props) != 1 else ''} to review")
+    if review := figures.to_review(s):
+        counts.append(f"{N.count(review)} to review")
     if qs:
-        counts.append(f"{fmt.num(len(qs))} question{'s' if len(qs) != 1 else ''}")
+        counts.append(f"{N.count(len(qs))} question{'s' if len(qs) != 1 else ''}")
     if not counts:
         counts.append("Nothing to review")
     counts.append(f"Business Model v{version}")
@@ -765,7 +905,7 @@ def page(
     if run is not None and run.ended_at is not None:
         end = local_now(company, run.ended_at)
         day = "today" if end.date() == today else fmt.date_short(end.date())
-        updated = f"Updated {day} {fmt.clock(end.time())}"
+        updated = f"Updated {day} {fmt.clock(end.time(), on=end.date())}"
     order = answers.todays_order(s, today, _tz(company))
     sources = source_rows(s, settings, rv.run if rv is not None else None)
     checks = (
@@ -794,12 +934,11 @@ def page(
         "notices": recipient_notices(s, now),
         "cards": cards,
         "briefs": brief_row(cards),
-        "sweep": sweep_card(s, rv),
         "swept": sweep_box(s, rv),
         # v0.12: the company's weather, from the run the checks strip reads
         "weather": weather_view.banner(settings, rv.run if rv is not None else None),
         "outlook": _to_forecasts(
-            weather_view.outlook(settings, rv.run if rv is not None else None)
+            weather_view.outlook(settings, rv.run if rv is not None else None, today)
         ),
         # What to do (Morning Brief 2.5, #110): today's first steps across the briefs
         "todo": _todo(s, today),
@@ -833,6 +972,24 @@ def _lights(
 
     files = RunFiles(settings.runs_dir(run.company_id), run.id)
     outputs = read_json(files.outputs_json) or {}
+    if checks and rv is not None:
+        # 0.47.2 (ABG, 4 Dec: "10 of 11" beside Sweep's "10 / 12"): how many ran is Sweep's own
+        # count of its squares, the outside-numbers check with them; a plug-in check that
+        # didn't run says why
+        st = sv.strip(rv, s)
+        off = [
+            f"{r['label']}: {r['missing'][:1].lower()}{r['missing'][1:]}"
+            for r in st["segments"]
+            if r.get("plugin") and r["kind"] == "off" and r.get("missing")
+        ]
+        checks = {
+            **checks,
+            "ran": st["active"],
+            "total": st["total"],
+            "plugins_off": off,
+            # a plug-in's check that isn't on says why by name, not as one that can't run
+            "cannot": max(0, int(checks.get("cannot") or 0) - len(off)),
+        }
     facts = lights_view.gather(s, company, run, rv, sources, checks, cards, outputs, spec, now)
     return lights_view.lights(facts)
 
@@ -879,11 +1036,15 @@ def source_rows(s: Session, settings: Settings, run: Any) -> list[dict[str, Any]
 
     got = weather_view._stored(settings, run)
     facts = got[1].get("facts") if got is not None else None
+    from othor.web.ontology_view import in_briefs
+
     rows = []
+    used: dict[str, list[str]] | None = None  # the briefs per metric, read once for all cards
     for src in srcv.sources(s):  # the same list as the Data sources page
         if src.status not in ("connected", "paused", "disconnected"):
             continue
-        card = srcv.source_card(s, src)
+        used = in_briefs(s) if used is None else used
+        card = srcv.source_card(s, src, briefs_by=used)
         status, dot, newest = source_status(src.name, facts)
         rows.append(
             {
@@ -913,6 +1074,8 @@ TYPE_NOTES = {
     "Type the plant's name below.",
     "Type the plant's name only.",
     "Type your answer below.",
+    sweep_suggest.NO_COLUMN,  # #145: a typed column for single order values
+    sweep_suggest.WHICH_NUMBER,
 }
 
 
@@ -957,9 +1120,9 @@ def questions_summary(order: list[Question], today: dt.date) -> str:
     later = sum(1 for q in order if answers.set_aside_today(q, today))
     parts = []
     if done:
-        parts.append(f"{fmt.num(done)} answered")
+        parts.append(f"{N.count(done)} answered")
     if later:
-        parts.append(f"{fmt.num(later)} for later")
+        parts.append(f"{N.count(later)} for later")
     return " · ".join(parts)
 
 
@@ -969,7 +1132,7 @@ def decided_summary(s: Session) -> str:
     n = len(answers.decided_records(s))
     if not n:
         return ""
-    return f"{fmt.num(n)} {'decision' if n == 1 else 'decisions'} by Othor AI to check"
+    return f"{N.count(n)} {'decision' if n == 1 else 'decisions'} by Othor AI to check"
 
 
 def next_open_after(order: list[Question], q: Question, today: dt.date) -> Question | None:
@@ -981,6 +1144,13 @@ def next_open_after(order: list[Question], q: Question, today: dt.date) -> Quest
         if x.id != q.id and answers.is_open(x, today):
             return x
     return None
+
+
+def _named_why(s: Session, company: Company, why: str) -> str:
+    from othor.briefs.shown_issue import source_names
+    from othor.connectors import naming
+
+    return naming.shown(why, source_names(s, company.id)) if why else why
 
 
 def questions_panel(
@@ -1029,7 +1199,8 @@ def questions_panel(
         # v0.12: the owner's terms and what the check does, also on a question raised before
         # (no count of Sweep tests, #33)
         "text": NEEDS_QUESTIONS.get(need, q.text),
-        "why": why_parts(NEEDS_EXPLAIN.get(need, q.why)),
+        # #217: a finding's sources by their own names; the stored question keeps the keys
+        "why": why_parts(_named_why(s, company, NEEDS_EXPLAIN.get(need, q.why))),
         "note": None if note == CANT_DECIDE else note,
     }
     if q.status == "answered":
@@ -1138,15 +1309,55 @@ def intelligence_share(
     rv = sv.load(s, settings, runs[0], today) if runs else None
     if rv is None:
         return None
-    cov = {c["detector"]: c for c in rv.doc.get("coverage", [])}
-    total = ran = 0
-    for name in sv.shipped():
-        c = cov.get(name)
-        if c is None:
-            continue
-        total += 1
-        if c["status"] in ("ran", "partly") or (
-            unlock and name in unlock and c.get("needs") in ANSWERABLE
-        ):
-            ran += 1
-    return round(100 * ran / total) if total else None
+    counted = figures.checks(
+        rv.doc.get("coverage", []),
+        also=lambda c: bool(unlock) and c["detector"] in unlock and c.get("needs") in ANSWERABLE,
+    )
+    return figures.share(counted["ran"], counted["total"])
+
+
+def member_page(
+    s: Session, settings: Settings, company: Company, today: dt.date, viewer: Any
+) -> dict[str, Any]:
+    """Home for a member (Members 2.0, 0.49): their briefs, their Sweep and their action plan,
+    under the cyan band that names whose view it is. The company's weather line, the outlook of
+    whole-company figures (unless they see company totals), System Health, Intelligence, Big
+    Picture, the trial and the setup banners are the admins'. Every list here is already their
+    part: the briefs (`othor.briefs.service.in_view`), the run view and the holds read the
+    request's member view (`othor.core.viewing`)."""
+    run = latest_run(s)
+    rv = last_detecting(s, settings, today)
+    cards = brief_cards(s, run, company, None, settings)
+    updated = None
+    if run is not None and run.ended_at is not None:
+        end = local_now(company, run.ended_at)
+        day = "today" if end.date() == today else fmt.date_short(end.date())
+        updated = f"Updated {day} {fmt.clock(end.time(), on=end.date())}"
+    totals = bool((viewer.scope or {}).get("company_totals"))
+    weather = weather_view.banner(settings, rv.run if rv is not None else None)
+    outlook = (
+        _to_forecasts(weather_view.outlook(settings, rv.run if rv is not None else None, today))
+        if totals
+        else None
+    )
+    return {
+        "member": {"who": f"{viewer.name} · {viewer.covers}", "covers": viewer.covers},
+        "run": run,
+        "updated": updated,
+        "banners": [],
+        "notices": [],
+        "cards": cards,
+        "briefs": brief_row(cards),
+        "swept": sweep_box(s, rv),
+        "weather": weather,
+        "outlook": outlook,
+        "todo": _todo(s, today),
+        "weather_run": rv.run if rv is not None else None,
+        "checks": None,
+        "lights": None,
+        "trial": None,
+        "proposals": [],
+        "questions": [],
+        "question_count": 0,
+        "size_lead": {"item": None},
+    }

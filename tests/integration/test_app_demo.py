@@ -65,3 +65,46 @@ def test_the_currency_sets_the_time_zone(tmp_path, currency, tz):
 def test_only_dollars_or_rupees(tmp_path):
     with pytest.raises(ValueError):
         app_demo.install(_ctx(tmp_path), currency="EUR")
+
+
+def test_the_demo_company_is_paused_so_the_worker_runs_no_night_of_its_own(tmp_path):
+    """#212 (30 Nov 2026): the sample's data ends 4 Nov; with the company live the worker queued
+    a nightly for today's date after 02:00 and that run became the newest brief. Paused, the
+    scheduler (and the catch-up, the 06:00 delivery) leave it alone; `othor demo` runs 1 Nov."""
+    import datetime as dt
+
+    from othor.engine import scheduler
+
+    ctx = _ctx(tmp_path)
+    got = app_demo.install(ctx)
+    with ctx.sf() as s, system_scope("test"):
+        assert s.scalars(sa.select(Company.paused)).one() is True
+    now = dt.datetime(2026, 11, 30, 12, 0, tzinfo=dt.UTC)  # past 02:00 in New York
+    assert scheduler.tick(ctx.sf, now) == []
+    assert scheduler.catch_up(ctx.sf, now) == []
+    # a demo made before the fix is paused on the next make demo, once
+    with ctx.sf() as s, system_scope("test"):
+        s.scalars(sa.select(Company)).one().paused = False
+        s.commit()
+    assert app_demo.hold(ctx, got.company_id) is True
+    assert app_demo.hold(ctx, got.company_id) is False
+    assert scheduler.tick(ctx.sf, now) == []
+
+
+def test_the_brief_link_opens_the_night_it_ran(tmp_path):
+    """#212: make demo ends with the 1 Nov brief's own link (the default brief, that date)."""
+    from othor.briefs.models import Brief
+
+    ctx = _ctx(tmp_path)
+    got = app_demo.install(ctx)
+    assert app_demo.brief_path(ctx, got.company_id, "2026-11-01") == "/brief"  # none yet
+    with ctx.sf() as s, tenant_scope(got.company_id):
+        other = Brief(company_id=got.company_id, name="Weekly", position=1)
+        main = Brief(company_id=got.company_id, name="Leadership", position=0, is_default=True)
+        s.add_all([other, main])
+        s.flush()
+        bid = main.id
+        s.commit()
+    assert app_demo.brief_path(ctx, got.company_id, "2026-11-01") == (
+        f"/brief/{bid}?date=2026-11-01"
+    )

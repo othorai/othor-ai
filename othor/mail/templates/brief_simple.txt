@@ -12,17 +12,23 @@
 {% endif %}
 {% for i in items %}
 {{ i.rank }}. {{ i.title }} · {{ i.money }}
-   {{ i.consequence.text }} · {{ i.state_text }}{% if i.change %} · {{ i.change }}{% endif %}
-{% endfor %}{% for sec in b.get("sections") or [] %}
+   {% if i.consequence.text %}{{ i.consequence.text }} · {% endif %}{{ i.state_text }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
+{% endfor %}{% if good_news %}
+Good news · {{ (N.count(good_news | length) | show) }}
+{% for i in good_news %}
+{{ i.rank }}. {{ i.title }} · {{ i.money }}
+   {% if i.consequence.text %}{{ i.consequence.text }} · {% endif %}{{ i.state_text }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
+{% endfor %}{% endif %}{% for sec in b.get("sections") or [] %}
 {{ sec.title }}
 {% for i in sec["items"] %}{{ i.text }}{% if i.get("line") %}
    {{ i.line }}{% endif %}
 {% endfor %}{% endfor %}{% if ahead %}
 What's ahead
-{% for r in ahead %}{{ r.name }}: {{ r.get('says') or r.get('why') }}{% if r.get('confidence') %} · {{ r.confidence.word }}, {{ r.confidence.why }}{% endif %}
+{% for r in ahead %}{{ r.name }}: {{ r.get('says') or r.get('why') }}{% if r.get('weak') %} · {{ r.weak }}{% if r.get('confidence') %}
+   {{ r.confidence.why[:1] | upper }}{{ r.confidence.why[1:] }}{% endif %}{% endif %}
 {% endfor %}{% if ahead_note %}{{ ahead_note }}
 {% endif %}{% endif %}{% if b.watching %}
-Watching · {{ fmt.num(b.watching | length) }} breached: {{ b.watching[0].text }}{% if b.watching | length > 1 %} · {{ fmt.num(b.watching | length - 1) }} more{% endif %}
+Watching · {{ (N.count(b.watching | length) | show) }} breached: {{ b.watching[0].text }}{% if b.watching | length > 1 %} · {{ (N.count(b.watching | length - 1) | show) }} more{% endif %}
 {% endif %}{% if b.ask %}
 Question to ask today{% if b.ask.to %} · for {{ b.ask.to }}{% if b.ask.role %} · {{ b.ask.role }}{% endif %}{% endif %}
 {{ b.ask.text }}

@@ -47,6 +47,11 @@ GLOBAL: dict[str, str] = {
     "outside_fetch": "kept: the fetch log of public series, no company data",
     "worker_heartbeat": "kept: the worker's heartbeat, no company data",
     "purge_lock": "the lock itself: a row only inside the purge's transaction",
+    # othor.ai's own visit count (the website plug-in, 0.42, named here only): no company data
+    "site_visit": "kept: othor.ai's single page visits (no address), deleted after 30 days",
+    "site_day": "kept: othor.ai's daily visit totals, no company data",
+    "site_salt": "kept: the day's salt for othor.ai's visitor codes, no company data",
+    "site_signup": "othor.ai's sign-up count: the company's rows (by its address) deleted",
     "auth_session": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
     "login_code": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
 }
@@ -109,6 +114,12 @@ def purge(s: Session, settings: Settings, company_id: uuid.UUID, now: dt.datetim
     n = s.execute(sa.delete(invitation).where(invitation.c.used_by_company == company_id)).rowcount  # type: ignore[attr-defined]
     if n:
         done.tables["invitation"] = int(n)
+    # othor.ai's sign-up count (the website plug-in, when loaded) names the company's address
+    signup = Base.metadata.tables.get("site_signup")
+    if signup is not None:
+        n = s.execute(sa.delete(signup).where(signup.c.slug == c.slug)).rowcount  # type: ignore[attr-defined]
+        if n:
+            done.tables["site_signup"] = int(n)
     # a user whose last membership this was: their sessions and codes (othor.core.auth), then
     # the user
     from othor.core.auth import purge_rows

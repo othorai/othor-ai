@@ -15,16 +15,20 @@ card shows without words (rule 4)."""
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from othor import tools
 from othor.ai.slots import Slots, keep_clean
+from othor.chat.text import whole
 from othor.core.events import record_event
+from othor.core.tenancy import Repo
 from othor.setup.models import ChatMessage, ChatThread
 
 log = logging.getLogger(__name__)
@@ -63,7 +67,7 @@ def _route(
         tool,
         args if isinstance(args, dict) else {},
         bool(out.get("change")),
-        str(out.get("reply") or "")[:300],
+        whole(str(out.get("reply") or ""), 300),
         got.guard,
     )
 
@@ -93,7 +97,7 @@ def _words(gateway: Any, company_id: Any, text: str, card: tools.Card) -> str:
     inputs, slots = slotted(text, card)
     got = gateway.complete(company_id, *ANSWER, inputs)
     out = got.output if got.ok and isinstance(got.output, dict) else None
-    said = str((out or {}).get("answer") or "").strip()[:1200]
+    said = whole(str((out or {}).get("answer") or ""), 1200)
     if not said:
         return ""
     allowed = json.dumps([text, inputs["card"]], ensure_ascii=False)
@@ -169,6 +173,94 @@ def plain_dates(text: str) -> str:
     return ISO_DAY.sub(one, text)
 
 
+def _last_turn(s: Session, t: ChatThread) -> dict[str, Any]:
+    """The last Othor AI turn's stored proposal (its focus and shape), {} when none. A turn
+    still running (or lost) is passed over."""
+    from othor.chat import service as chat
+
+    for m in reversed(chat.messages(s, t)):
+        if m.role == "ai":
+            p = m.proposal or {}
+            if p.get("kind") in (PENDING, LOST, STOPPED):
+                continue
+            return p if p.get("kind") == "turn" else {}
+    return {}
+
+
+PENDING, LOST = "pending", "lost"  # a turn still running (M43.7), one that never finished
+STOPPED = "stopped"  # a turn the person stopped (0.43.2)
+
+
+@dataclass
+class Begun:
+    """A question stored with Othor AI's placeholder, ready for the turn (`finish`)."""
+
+    text: str
+    message_id: Any  # the placeholder (kind "pending"), replaced by the turn when it is done
+    history: tuple[dict[str, Any], ...]
+    focus: dict[str, Any]
+    last_shape: str
+
+
+def begin(s: Session, t: ChatThread, text: str, *, now: dt.datetime | None = None) -> Begun | None:
+    """The owner's line, and Othor AI's placeholder whose progress lines the panel polls while
+    the turn runs ("Reading last night's results…"). None for an empty line."""
+    from othor.chat import service as chat
+
+    text = text.strip()[:500]
+    if not text:
+        return None
+    hist = chat._history(s, t)
+    last = _last_turn(s, t)
+    s.add(ChatMessage(thread_id=t.id, role="user", text=text))
+    s.flush()
+    started = (now or dt.datetime.now(dt.UTC)).isoformat()
+    ph = ChatMessage(
+        thread_id=t.id,
+        role="ai",
+        text="",
+        proposal={"kind": PENDING, "question": text, "progress": [], "started": started},
+    )
+    s.add(ph)
+    s.flush()
+    return Begun(text, ph.id, hist, dict(last.get("focus") or {}), str(last.get("shape") or ""))
+
+
+def progress_writer(sf: Any, company_id: Any, message_id: Any) -> Any:
+    """Each step's line onto the placeholder, in its own session (the poll reads it at once)."""
+    from othor.core.tenancy import tenant_scope
+
+    def say(doing: str, done: str) -> None:
+        with sf() as s2, tenant_scope(company_id):
+            m = Repo(s2).get(ChatMessage, message_id)
+            if m is None:
+                return
+            p = dict(m.proposal or {})
+            if p.get("kind") != PENDING:
+                return
+            p["progress"] = [*(p.get("progress") or []), [doing, done]]
+            m.proposal = p
+            s2.commit()
+
+    return say
+
+
+def stop(s: Session, message_id: Any) -> bool:
+    """Stop (0.43.2): a turn still running is set aside; `finish` leaves it as it is."""
+    m = Repo(s).get(ChatMessage, message_id)
+    if m is None or (m.proposal or {}).get("kind") != PENDING:
+        return False
+    m.proposal = {**(m.proposal or {}), "kind": STOPPED}
+    return True
+
+
+def lose(s: Session, message_id: Any) -> None:
+    """A turn that failed: its placeholder says so, with the question to ask again."""
+    m = Repo(s).get(ChatMessage, message_id)
+    if m is not None and (m.proposal or {}).get("kind") == PENDING:
+        m.proposal = {**(m.proposal or {}), "kind": LOST}
+
+
 def answer(
     s: Session,
     gateway: Any,
@@ -179,65 +271,94 @@ def answer(
     actor: str,
     about: str = "",
 ) -> ChatMessage | None:
-    from othor.chat import service as chat
-
-    text = text.strip()[:500]
-    if not text:
+    """Chat 2.0 (0.43): one guided turn (`othor.chat.turn`), start to finish in this request:
+    a guided answer, a draft, one clarifying question, or the honest limit with its step."""
+    b = begin(s, t, text)
+    if b is None:
         return None
-    hist = chat._history(s, t)
-    s.add(ChatMessage(thread_id=t.id, role="user", text=text))
-    s.commit()  # the gateway logs the call in its own session
-    # 0.29: asked from a page of its own (a Discover group): the model also sees what it is about,
-    # names only; the message stored is the owner's own words
-    asked = f"{text}\n\n(Asked on {about})" if about else text
-    name, args, change, reply, guard = _route(gateway, tctx.company.id, asked, hist)
-    card: tools.Card | None = None
-    drafted = None
+    s.commit()  # the gateway logs each call in its own session
+    return finish(s, gateway, tctx, t, b, actor=actor, about=about)
+
+
+def finish(
+    s: Session,
+    gateway: Any,
+    tctx: tools.Ctx,
+    t: ChatThread,
+    b: Begun,
+    *,
+    actor: str,
+    about: str = "",
+    progress: Any = None,
+    page: str = "",
+) -> ChatMessage | None:
+    """The turn for a begun question; its placeholder becomes the answer (same place in the
+    conversation). A change request with no draft tool for it is drafted in the Business Model
+    chat, as since 0.26. `page` (0.43.3): the address it was asked from; code decides whether
+    the question is about that page, another page (answered from it, linked "From <page> →")
+    or the whole of last night (`othor.chat.scope`)."""
+    from othor.chat import chips as chip_mod
+    from othor.chat import scope as scope_mod
+    from othor.chat import service as chat
+    from othor.chat import turn as turn_mod
+
+    sc = scope_mod.for_question(s, tctx.settings, tctx.today, b.text, page)
+
+    turn = turn_mod.run(
+        tctx,
+        gateway,
+        b.text,
+        actor=actor,
+        history=b.history,
+        focus=b.focus,
+        last_shape=b.last_shape,
+        about=about,
+        progress=progress,
+        note=sc.note,
+        page_tool=sc.tool,
+    )
+    turn.chips = chip_mod.not_asked(turn.chips, b.text)  # 0.43.3: never the question asked
+    link = sc.link()
+    if link is not None and not turn.short and turn.shape != "change":
+        turn.links.insert(0, link)
+    s.commit()  # the tools' audit events
+    change = turn.shape == "change"
     if change:
         # context-aware (owner, 18 Nov 2026): a change asked for in Ask is drafted straight
         # away in the Business Model chat, to review and apply there
         from othor.chat import changes
-        from othor.chat import service as chat_svc
 
-        othread = chat_svc.thread(s, "ontology")
+        othread = chat.thread(s, "ontology")
         drafted = changes.draft(
-            s, gateway, tctx.company, othread, text, actor=actor, today=tctx.today
+            s, gateway, tctx.company, othread, b.text, actor=actor, today=tctx.today
         )
         has_set = drafted is not None and bool((drafted.proposal or {}).get("items"))
-        said = (
+        turn.lead = (
             "I've drafted that as a change to your Business Model. Review it and apply."
             if has_set
             else CHANGE
         )
-    elif name is None:
-        said = reply or NONE
-    else:
-        try:
-            card = tools.call(tctx, name, args, actor=actor, via="chat")
-        except tools.Refused as e:
-            said = f"I couldn't look that up: {e}."
-        else:
-            s.commit()  # the audit event first; the wording call logs in its own session
-            tool = tools.REGISTRY.get(name)
-            if tool is not None and not tool.worded:  # 2.1: code's one line, then the card
-                said = card.empty or (card.lines.pop(0) if card.lines else "Here's what I found.")
-            else:
-                said = (
-                    card.empty
-                    or _words(gateway, tctx.company.id, asked, card)
-                    or "Here's what I found."
-                )
-    new = ChatMessage(
-        thread_id=t.id,
-        role="ai",
-        text=said,
-        proposal={
-            "kind": "answer",
-            **({"card": card.as_json()} if card is not None else {}),
-            **({"change": True} if change else {}),
-        },
-    )
-    s.add(new)
+    proposal = turn.proposal()
+    # 0.43.2: a card an earlier answer in this conversation showed is not shown again
+    earlier = [
+        dict(m.proposal or {})
+        for m in chat.messages(s, t)
+        if m.role == "ai" and m.id != b.message_id
+    ]
+    proposal = turn_mod.drop_seen(proposal, turn_mod.signatures(earlier))
+    if change:
+        proposal["change"] = True
+    new = Repo(s).get(ChatMessage, b.message_id)
+    if new is None:  # the placeholder went (the conversation was deleted meanwhile)
+        return None
+    s.refresh(new)
+    if (new.proposal or {}).get("kind") == STOPPED:  # stopped meanwhile: left as it is
+        return new
+    steps = [str(x[1]) for x in ((new.proposal or {}).get("progress") or []) if len(x) > 1]
+    if steps:
+        proposal["steps"] = steps
+    new.text = plain_dates(turn.text)
+    new.proposal = proposal
     s.flush()
     record_event(
         s,
@@ -245,6 +366,13 @@ def answer(
         action="othor_chat.asked",
         object_type="chat_thread",
         object_id=t.id,
-        after={"tool": name, "guard": guard, "change": change},
+        after={
+            "tools": [x.get("tool") for x in turn.trace],
+            "shape": turn.shape,
+            "guard": turn.guard,
+            "change": change,
+            "scope": sc.kind,
+            **({"page": sc.page} if sc.page else {}),
+        },
     )
     return new

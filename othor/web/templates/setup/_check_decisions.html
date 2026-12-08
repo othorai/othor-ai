@@ -6,7 +6,7 @@
 {% from "components/home.html" import qp_steps, qp_pick, qp_nav %}
 {% from "components/brief.html" import nb_busy %}
 {% from "components/ontology.html" import record_card %}
-{% from "components/othor_chat.html" import oc_ai, oc_user, oc_list, oc_one, oc_actions, oc_composer %}
+{% from "components/othor_chat.html" import oc_ai, oc_user, oc_list, oc_one, oc_actions, oc_composer, figures %}
 {# Check 2 of 3 · Decisions (#32): one decision per screen, in the questions panel's style
    (docs/plans/questions-panel.md): "Decision 2 of 6 · 1 decided" and its segments, Back · Next
    (Next only moves; Done on the last closes the panel). Each answer is saved as it's made, in
@@ -42,9 +42,8 @@
      Apply and Suggest edits as in the one chat. The values are computed; the owner's Apply is the
      decision (theirs, so no draft note). #}
   {% if x.kind == "conflict" %}
-  {% call el("div", layout="grid grid-cols-1 md:grid-cols-2 gap-8") %}
-    {% for o in x.options if o.value %}{% call el("div", "option") %}{% call el("p", "hint") %}{{ o.label }}{% endcall %}{% call el("p", "option-v") %}{{ o.value }}{% endcall %}{% call el("p", "hint") %}{{ o.sub }}{% endcall %}{% endcall %}{% endfor %}
-  {% endcall %}
+  {% set shown = x.options | selectattr("value") | list %}
+  {{ figures(shown | map(attribute="label") | list, shown | map(attribute="value") | list, shown | map(attribute="sub") | list) }}
   {% endif %}
   {% call oc_list() %}{% call oc_one(1, "", x.badge, "pick" if x.badge == "My suggestion" else "changed") %}
     {% call el("p", "strong") %}{{ x.pick.label }}{% if x.pick.value %} · {{ x.pick.value }}{% endif %}{% endcall %}

@@ -17,7 +17,6 @@ def test_other_companys_session_gets_404(env: Env) -> None:
         "/settings",
         "/setup/upload",
         "/home",
-        "/summary",
         "/sources",
         "/setup/sources",
         "/sources?panel=add",

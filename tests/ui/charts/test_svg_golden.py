@@ -19,7 +19,20 @@ SIZES = {
     "bars_contribution": (380, 110),
     "bars_share": (300, 90),
     "sparkline_marks": (1000, 76),
+    # 0.41: the Sweep charts' pieces at the sizes they are drawn
+    "columns_lead": (620, 150),
+    "columns_limit": (520, 160),
+    "columns_watch": (620, 150),
+    "line_two_scales": (620, 190),
+    "line_breach_good": (520, 160),
+    "sparkline_outside": (300, 56),
 }
+
+
+def _good(spec) -> bool:
+    roles = [s.role for s in spec.series] + [c.role for c in spec.categories]
+    roles += [a.role for a in spec.annotations] + ([spec.band.role] if spec.band else [])
+    return "good" in roles
 
 
 @pytest.mark.parametrize("name", sorted(SPECS))
@@ -37,5 +50,7 @@ def test_golden(name: str) -> None:
 def test_deterministic_no_green_and_alt_text(name: str) -> None:
     a, b = render_svg(SPECS[name]), render_svg(SPECS[name])
     assert a == b
-    assert "#1B8A4A" not in a.upper()  # green is for status dots only, never data
+    # green only for a move the number's good direction reads as good (role `good`, owner 26 Nov
+    # 2026); never otherwise
+    assert ("#1B8A4A" in a.upper()) == _good(SPECS[name])
     assert escape(SPECS[name].alt_text) in a

@@ -2,9 +2,10 @@
 {# Sweep (5a–5f, 10i) and the finding panel (5b, 5c, 4f–4f3, 10p). Every value is computed
    by the engine (othor.web.sweep_view); charts come from ChartSpec only. #}
 {% from "components/tags.html" import state_tag, change_tag %}
-{% from "components/blocks.html" import why_unseen %}
+{% from "components/blocks.html" import why_unseen, section_title %}
 {% from "components/buttons.html" import button %}
 {% from "components/buttons.html" import info %}
+{% from "components/icons.html" import with_icon %}
 
 {% macro stat(value, label, boxed=False, tip=None, tip_id="stat-tip") -%}
 <div class="sweep-stat{{ ' boxed' if boxed else '' }}"><span class="v">{{ value }}</span><span class="l">{{ label }}{% if tip %} {{ info(text=tip, id=tip_id) }}{% endif %}</span></div>
@@ -15,6 +16,9 @@
 {% macro kpi_stat(label, value, sub=None, tip=None, tip_id="stat-tip") -%}
 <div class="sweep-kpi"><span class="l">{{ label }}</span><span class="v">{{ value }}</span>{% if sub or tip %}<span class="s">{{ sub or "" }}{% if tip %} {{ info(text=tip, id=tip_id) }}{% endif %}</span>{% endif %}</div>
 {%- endmacro %}
+
+{# the exact terms behind the plain status words (Home review #13), for an (i) beside "Status" #}
+{% set TAG_TERMS = [("Fact", "Measured: a computed gap, no claim about why."), ("Very likely · Likely · Possible", "Assessed: a test passed every check, with high, medium or low confidence."), ("Check this", "Needs confirmation: two systems disagree; check the source before acting."), ("Unclear", "Not determinable: the gap is measured; why it happened can’t be told from the data."), ("Day 4", "Open since the first night it was found, 4 nights ago.")] %}
 
 {% macro tags(state, confidence, change) -%}
 <span class="panel-tags">{{ state_tag(state, confidence | capitalize if confidence else None) }}{% if change[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(change[0], change[1]) }}{% endif %}</span>
@@ -27,8 +31,8 @@
   <thead><tr>{% for h in rows.headers %}<th class="{{ 'num' if not loop.first and loop.index > 2 else '' }}">{{ h }}</th>{% endfor %}</tr></thead>
   <tbody>{% for r in rows.rows %}<tr>{% for c in r %}<td class="{{ 'num' if not loop.first and loop.index > 2 else '' }}{{ ' whitespace-nowrap' if (c | string)[:1] in ('₹', '$') or (c | string)[:2] in ('−₹', '+₹', '<₹', '−$', '+$', '<$') else '' }}">{% if loop.last %}<b>{{ c }}</b>{% else %}{{ c }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
-{% if rows.note %}<p class="footnote">{{ rows.note }}{% if rows.more and not all_href %} {{ fmt.num(rows.more) }} more in the finding.{% endif %}</p>{% endif %}
-{% if all_href and rows.total and rows.total > rows.rows | length %}<a class="link-u" href="{{ all_href }}">All {{ fmt.num(rows.total) }} {{ rows.noun or "rows" }}</a>{% endif %}
+{% if rows.note %}<p class="footnote">{{ rows.note }}{% if rows.more and not all_href %} {{ (N.count(rows.more) | show) }} more in the finding.{% endif %}</p>{% endif %}
+{% if all_href and rows.total and rows.total > rows.rows | length %}<a class="link-u" href="{{ all_href }}">All {{ (N.count(rows.total) | show) }} {{ rows.noun or "rows" }}</a>{% endif %}
 {% endif %}
 {%- endmacro %}
 
@@ -40,12 +44,21 @@
 
 {# 0.33 (owner, 22 Nov 2026): the finding panel's foot, one row: the run in plain words, the
    fingerprint, Business Model version and app behind its (i) (rule 5, one click) #}
+{# the finding panel review (owner, 7 Dec 2026): no run number in plain copy, "Last night’s run"
+   (or "The run of Sun 1 Nov"), the number behind the (i) and on the Run tab #}
 {% macro run_chip(p) -%}
-<span class="run-chip">Run #{{ "%04d" | format(p.run_number) }} · {{ p.run_word }}{{ info(text=p.run_detail, id="run-" ~ p.fp, label="About this run") }}</span>
+<span class="run-chip">{{ p.run_label or ("Run #" ~ ("%04d" | format(p.run_number))) }}{% if p.run_word %} · {{ p.run_word }}{% endif %}{{ info(text=p.run_detail, id="run-" ~ p.fp, label="About this run") }}</span>
 {%- endmacro %}
-{% macro hold_quiet(action, fp, run, label, tip, csrf_token, back=None) -%}
+{# `panel`: the finding panel it sits in, to come back to with the panel open (the finding panel
+   review, item 7: a snooze keeps the panel, which then says so) #}
+{% macro hold_quiet(action, fp, run, label, tip, csrf_token, back=None, panel=None) -%}
 {% from "components/icons.html" import icon %}
-<form method="post" action="/sweep/finding/{{ fp }}/{{ action }}?run={{ run }}{% if back %}&amp;back={{ back }}{% endif %}" class="inline" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="hold-btn" type="submit" title="{{ tip }}" aria-label="{{ label }}: {{ tip }}">{{ icon({"snooze": "clock", "mute": "eye-off"}[action]) }}<span>{{ label }}</span></button></form>
+<form method="post" action="/sweep/finding/{{ fp }}/{{ action }}?run={{ run }}{% if back %}&amp;back={{ back }}{% endif %}{% if panel %}&amp;panel={{ panel | urlencode }}{% endif %}" class="inline" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="hold-btn" type="submit" title="{{ tip }}" aria-label="{{ label }}: {{ tip }}">{{ icon({"snooze": "clock", "mute": "eye-off", "undo": "clock"}[action]) }}<span>{{ label }}</span></button></form>
+{%- endmacro %}
+{# Undo snooze / Undo mute in a held finding's panel (item 7): the panel stays open #}
+{% macro undo_hold(fp, run, label, csrf_token, panel) -%}
+{% from "components/buttons.html" import button %}
+<form method="post" action="/sweep/finding/{{ fp }}/undo?run={{ run }}&amp;panel={{ panel | urlencode }}" class="inline" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button(label, type="submit") }}</form>
 {%- endmacro %}
 {% macro watch_icon(href) -%}
 {% from "components/icons.html" import icon %}
@@ -92,8 +105,8 @@
 {% macro detectors_ring(st, text, when="today") -%}
 <div class="sweep-kpi det-kpi">
   <div class="det-ring-wrap" x-data="popover" data-pop-hover>
-    <button class="det-sq-btn" type="button" aria-controls="det-list" aria-expanded="false" aria-label="{{ fmt.num(st.active) }} of {{ fmt.num(st.total) }} checks ran {{ when }}">
-      {% for r in st.segments %}<span class="det-sq {{ r.kind }}{{ ' ext' if r.plugin else '' }}" title="{{ r.label }}: {{ r.status }}">{{ r.short[:3] }}</span>{% endfor %}
+    <button class="det-sq-btn" type="button" aria-controls="det-list" aria-expanded="false" aria-label="{{ (N.count(st.active) | show) }} of {{ (N.count(st.total) | show) }} checks ran {{ when }}">
+      {% for r in st.segments %}<span class="det-sq {{ r.kind }}{{ ' ext' if r.plugin else '' }}" title="{{ r.label }}: {{ r.status }}">{{ r.short }}</span>{% endfor %}
     </button>
     <div class="det-list-card" role="tooltip" id="det-list"><ul>{% for r in st.segments %}<li class="det-row {{ r.kind }}" id="det-{{ r.key }}" data-key="{{ r.key }}"><p class="det-card-head"><b><i class="det-dot {{ r.kind }}"></i>{{ r.label }}</b><span class="det-status {{ r.kind }}">{{ r.status }}</span></p>
       {% if r.kind == "on" %}<p class="det-card-line">{{ when | capitalize }}: {{ r.result }}</p>{% elif r.kind == "partly" %}<p class="det-card-line">{{ when | capitalize }}: {{ r.covers }}</p>{% endif %}
@@ -102,26 +115,52 @@
   </div>
   <div class="det-kpi-text">
     <span class="l">Checks {{ info(text=text, id="strip-info", label="What these are") }}</span>
-    <span class="v">{{ fmt.num(st.active) }} / {{ fmt.num(st.total) }}</span>
-    <span class="s">{% if st.inactive %}{{ fmt.num(st.inactive) }} couldn’t run{% else %}All ran{% endif %}</span>
-    {% if st.suppressed %}<span class="s">{{ fmt.num(st.suppressed) }} suppressed</span>{% endif %}
+    <span class="v">{{ (N.count(st.active) | show) }} / {{ (N.count(st.total) | show) }}</span>
+    <span class="s">{% if st.inactive %}{{ (N.count(st.inactive) | show) }} couldn’t run{% else %}All ran{% endif %}</span>
+    {% if st.suppressed %}<span class="s">{{ (N.count(st.suppressed) | show) }} suppressed</span>{% endif %}
   </div>
 </div>
+{%- endmacro %}
+
+{# 0.41 · a chart drawn as the page is drawn (docs/plans/sweep-charts.md): at its page size, and
+   at phone width (340 px, its own twin when it has one: a known week left unlabelled), so its
+   labels stay readable; `second` under it (the lead bars) #}
+{% macro sw_chart(spec, w=620, h=190, phone=None, ph=160) -%}
+<div class="sw-chart"><div class="sw-wide">{{ chart(spec, w, h) }}</div><div class="sw-phone">{{ chart(phone or spec, 340, ph) }}</div></div>
+{%- endmacro %}
+{% macro drawn_charts(main, phone=None, second=None) -%}
+<div class="sw-charts">{{ sw_chart(main, 620, 190, phone) }}{% if second %}{{ sw_chart(second, 620, 150, None, 140) }}{% endif %}</div>
+{%- endmacro %}
+
+{# 0.41 · "Also found" (owner decision 3, 26 Nov 2026): what the checks found that has no money,
+   quiet and collapsed under the findings; opened in place. items: sweep_view.also_found() #}
+{% macro also_found(items) -%}
+{% if items %}
+<details class="also-found" id="also-found">
+  <summary><span class="t">Also found · {{ (N.count(items | length) | show) }}</span><span class="s">Worth knowing, with no money at stake</span></summary>
+  <ul>{% for a in items %}<li id="also-{{ loop.index }}"><p class="t">{{ a.title }}</p><p class="s">{{ a.line }}</p>{% for c in a.charts %}{{ sw_chart(c, 620, 190 if c.kind == "line" else 160 if loop.first else 150, None, 160 if loop.first else 140) }}{% endfor %}</li>{% endfor %}</ul>
+</details>
+{% endif %}
 {%- endmacro %}
 
 {# M15.2 · one finding in Sweep's list: c = sweep_view.finding_rows()[i] #}
 {% macro finding_row(c, run) -%}
 <article class="finding-row" id="f-{{ c.fp }}">
   <div class="top"><span class="finding-kind">{{ c.label }}</span>{{ tags(c.state, c.confidence, c.change) }}{% if c.brief %}<span class="chip soft">In {{ c.brief }}</span>{% endif %}<span class="finding-money">{{ c.money }}</span></div>
-  <a class="finding-title" href="/sweep/finding/{{ c.fp }}?run={{ run }}">{{ c.title }}</a>
-  {% if c.line %}<p class="finding-line">{{ c.line }}</p>{% endif %}
-  <a class="link more" href="/sweep/finding/{{ c.fp }}?run={{ run }}">More info →</a>
+  {# style C (owner, 26 Nov 2026): an outside number's kind before its title #}
+  {% call with_icon(c.get("icon"), gap="gap-6") %}<a class="finding-title" href="/sweep/finding/{{ c.fp }}?run={{ run }}">{{ c.title }}</a>
+  {% if c.line %}<p class="finding-line">{{ c.line }}</p>{% endif %}{% endcall %}
+  {# 0.45: a plug-in's links (Data Spy's Why?), each opening its tab in place; the finding panel
+     review (item 18, owner 7 Dec 2026): the title and Why? only, no "More info →" #}
+  {# 0.47: a chip in place of a link when a plug-in has one for this finding (Data Spy's "Case open" for "Why?") #}
+  {% set ch = finding_chip(c.fp) %}
+  <div class="more-links">{% if ch %}<a class="case-chip" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links() if not (ch and k == ch[2]) %}<a class="link" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}</div>
 </article>
 {%- endmacro %}
 
 {# M15.2 · the detectors table: rows = sweep_view.detector_rows() #}
 {% macro detector_table(rows) -%}
-<div class="det-section"><p class="caps-title">Detectors · {{ fmt.num(rows | length) }}</p>
+<div class="det-section">{{ section_title("Detectors", rows | length) }}
 <div class="table-wrap det-table" id="detectors"><table class="table flush">
   <thead><tr><th>Detector</th><th>Status</th><th>Coverage</th><th>What it needs</th></tr></thead>
   <tbody>{% for r in rows %}<tr class="{{ r.kind }}"><td><span class="dot {{ {'on': 'accent', 'partly': 'warn', 'off': 'muted'}[r.kind] }}"></span>{{ r.label }}</td><td class="status {{ r.kind }}">{{ r.status }}</td><td class="cov">{{ r.covers }}</td><td class="wrap need">{{ r.missing }}{% if r.action %} · <a class="link" href="{{ r.action[1] }}">{{ r.action[0] }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
@@ -152,43 +191,62 @@
 
 {# Suppressed by your Ontology (5a): one item per known pattern, expanding to its metrics #}
 {% macro _pattern_group(h, open=False) -%}
-<details class="pattern-group"{{ " open" if open else "" }}><summary class="held-row"><span>{{ h.label }}</span><span class="how">{% if h.count is defined %}<b>{{ fmt.num(h.count) }} finding{{ "" if h.count == 1 else "s" }}</b>{% else %}{{ h.tail }}{% endif %}</span></summary><ul class="pattern-metrics">{% if h.rows is defined %}{% for name, when in h.rows %}<li><span>{{ name }}</span><span>{{ when }}</span></li>{% endfor %}{% if h.tail %}<li class="note">{{ h.tail[:1] | upper }}{{ h.tail[1:] }}</li>{% endif %}{% else %}{% for m in h.metrics %}<li>{{ m }}</li>{% endfor %}{% endif %}</ul></details>
+<details class="pattern-group"{{ " open" if open else "" }}><summary class="held-row"><span>{{ h.label }}</span><span class="how">{% if h.count is defined %}<b>{{ (N.count(h.count) | show) }} finding{{ "" if h.count == 1 else "s" }}</b>{% else %}{{ h.tail }}{% endif %}</span></summary><ul class="pattern-metrics">{% if h.rows is defined %}{% for name, when in h.rows %}<li><span>{{ name }}</span><span>{{ when }}</span></li>{% endfor %}{% if h.tail %}<li class="note">{{ h.tail[:1] | upper }}{{ h.tail[1:] }}</li>{% endif %}{% else %}{% for m in h.metrics %}<li>{{ m }}</li>{% endfor %}{% endif %}</ul></details>
 {%- endmacro %}
 {# Suppressed by your Business Model (5a; 0.33: "N findings", each number with its dates, the
    first group open, Show all after `first`) #}
 {% macro pattern_groups(items, first=None) -%}
 {% set n = first or items | length %}
 <div class="section lines">{% for h in items[:n] %}{{ _pattern_group(h, open=loop.first) }}{% endfor %}</div>
-{% if items | length > n %}<details class="show-all"><summary class="link">Show all {{ fmt.num(items | length) }}</summary><div class="section lines">{% for h in items[n:] %}{{ _pattern_group(h) }}{% endfor %}</div></details>{% endif %}
+{% if items | length > n %}<details class="show-all"><summary class="link">Show all {{ (N.count(items | length) | show) }}</summary><div class="section lines">{% for h in items[n:] %}{{ _pattern_group(h) }}{% endfor %}</div></details>{% endif %}
 {%- endmacro %}
 
 {# Snoozed and muted by you (0.33, the owner's preview of 22 Nov 2026): the icon of the hold, when,
    where it was done, Undo; Show all after `first` #}
 {% macro _hold_line(h, run, csrf_token) -%}
 {% from "components/icons.html" import icon %}
-<div class="held-row hold-line"><span>{{ h.title }}</span><span class="how">{{ icon("clock" if h.kind == "snooze" else "eye-off") }}<span>{{ h.how }}</span>{% if h.where %}<span class="from">· {{ h.where }}</span>{% endif %}<span>·</span>{{ hold_form("undo", h.fp, run, "Undo", csrf_token) }}</span></div>
+<div class="held-row hold-line"><span>{% if h.fp %}<a class="row-link" href="/sweep/finding/{{ h.fp }}?run={{ run }}">{{ h.title }}</a>{% else %}{{ h.title }}{% endif %}</span><span class="how">{{ icon("clock" if h.kind == "snooze" else "eye-off") }}<span>{{ h.how }}</span>{% if h.where %}<span class="from">· {{ h.where }}</span>{% endif %}<span>·</span>{{ hold_form("undo", h.fp, run, "Undo", csrf_token) }}</span></div>
 {%- endmacro %}
 {% macro hold_lines(items, run, csrf_token, first=5) -%}
 <div class="section lines">{% for h in items[:first] %}{{ _hold_line(h, run, csrf_token) }}{% endfor %}</div>
-{% if items | length > first %}<details class="show-all"><summary class="link">Show all {{ fmt.num(items | length) }}</summary><div class="section lines">{% for h in items[first:] %}{{ _hold_line(h, run, csrf_token) }}{% endfor %}</div></details>{% endif %}
+{% if items | length > first %}<details class="show-all"><summary class="link">Show all {{ (N.count(items | length) | show) }}</summary><div class="section lines">{% for h in items[first:] %}{{ _hold_line(h, run, csrf_token) }}{% endfor %}</div></details>{% endif %}
 {%- endmacro %}
 
 {# Proposed for your Business Model (0.33): each one to review on the Business Model page (23 Nov 2026) #}
 {% macro proposal_lines(items, first=5) -%}
 {% from "components/buttons.html" import link %}
 <div class="section lines">{% for p in items[:first] %}<div class="held-row"><span>{{ p.text }}</span>{{ link("Review →", p.href) }}</div>{% endfor %}</div>
-{% if items | length > first %}<details class="show-all"><summary class="link">Show all {{ fmt.num(items | length) }}</summary><div class="section lines">{% for p in items[first:] %}<div class="held-row"><span>{{ p.text }}</span>{{ link("Review →", p.href) }}</div>{% endfor %}</div></details>{% endif %}
+{% if items | length > first %}<details class="show-all"><summary class="link">Show all {{ (N.count(items | length) | show) }}</summary><div class="section lines">{% for p in items[first:] %}<div class="held-row"><span>{{ p.text }}</span>{{ link("Review →", p.href) }}</div>{% endfor %}</div></details>{% endif %}
 {%- endmacro %}
 
-{# The finding panel head (5b, 5c, 4f, 10p): tags, kind, title, money, context, tabs #}
+{# The finding panel head (5b, 5c, 4f, 10p): tags, kind, title, money, context, tabs.
+   The finding panel review (owner, 7 Dec 2026): six tabs at most, that fit: Finding, a plug-in's
+   tabs that explain (Data Spy: Why?, Explanations, What moved first, Is it the data?), then
+   Details, which holds How it’s calculated, The number, Query and Run as switches at its top
+   (`detail_switch`). A plug-in tab with chips (Data Spy's Case file) shows only once it has one for
+   this finding. A snoozed or muted finding says so in the head. On a phone the money joins the
+   tag row and the kind leaves the head. #}
 {% macro panel_head(p, run, close, fbase="/sweep/finding/", fq=None) -%}
 {% set fq = fq or "run=" ~ run %}
 {% from "components/panels.html" import pane_title %}
-{% call pane_title(p.title, p.context, close, aside=p.money) %}{{ state_tag(p.state, p.confidence | capitalize if p.confidence else None) }}{% if p.change[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(p.change[0], p.change[1]) }}{% endif %}<span class="kind-chip">{{ p.label }}</span>{% endcall %}
+{% set ch = finding_chip(p.fp) %}
+{% call pane_title(p.title, p.context, close, aside=p.money, icon=p.get("icon")) %}{{ state_tag(p.state, p.confidence | capitalize if p.confidence else None) }}{% if p.get("held") %}<span class="change held">{{ p.held.tag }}</span>{% elif p.change[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(p.change[0], p.change[1]) }}{% endif %}<span class="kind-chip">{{ p.label }}</span>{% if ch and not p.get("readonly") %}<a class="case-chip" href="{{ fbase ~ p.fp ~ "?" ~ fq ~ "&tab=" ~ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% if p.money %}<span class="tag-money">{{ p.money }}</span>{% endif %}{% endcall %}
 {% from "components/blocks.html" import tabs as tabs_bar %}
-{# 0.33 (owner, 22 Nov 2026): the tabs in plain words #}
-{% set names = {"finding": "Finding", "test": "How it’s calculated", "metric": "The number", "sql": "Query", "run": "Run"} %}
-<div class="pane-tabs">{{ tabs_bar([(names.finding, fbase ~ p.fp ~ "?" ~ fq), (names.test, fbase ~ p.fp ~ "?" ~ fq ~ "&tab=test"), (names.metric, fbase ~ p.fp ~ "?" ~ fq ~ "&tab=metric"), (names.sql, fbase ~ p.fp ~ "?" ~ fq ~ "&tab=sql"), (names.run, fbase ~ p.fp ~ "?" ~ fq ~ "&tab=run")], names[p.tab]) }}</div>
+{% set details = (p.get("detail_tabs") or []) | map(attribute=0) | list %}
+{% set extra = p.get("extra_tabs") or [] %}
+{% set ns = namespace(tabs=[("Finding", fbase ~ p.fp ~ "?" ~ fq)], active="Finding") %}
+{% for t in extra if t[2] == "finding" %}{% set ns.tabs = ns.tabs + [(t[1], fbase ~ p.fp ~ "?" ~ fq ~ "&tab=" ~ t[0])] %}{% endfor %}
+{% for t in extra if t[2] != "finding" and (not (t | length > 3 and t[3]) or (ch and ch[0] == t[0]) or p.tab == t[0]) %}{% set ns.tabs = ns.tabs + [(t[1], fbase ~ p.fp ~ "?" ~ fq ~ "&tab=" ~ t[0])] %}{% endfor %}
+{% if details %}{% set ns.tabs = ns.tabs + [("Details", fbase ~ p.fp ~ "?" ~ fq ~ "&tab=" ~ details[0])] %}{% endif %}
+{% for t in extra if t[0] == p.tab %}{% set ns.active = t[1] %}{% endfor %}
+{% if p.tab in details %}{% set ns.active = "Details" %}{% endif %}
+<div class="pane-tabs">{{ tabs_bar(ns.tabs, ns.active) }}</div>
+{%- endmacro %}
+
+{# Details' four switches (the finding panel review): How it’s calculated · The number · Query ·
+   Run, the one shown marked; each a link the panel swaps in place #}
+{% macro detail_switch(p, fbase, fq) -%}
+<nav class="detail-switch" aria-label="Details">{% for k, label in p.detail_tabs %}<a href="{{ fbase ~ p.fp ~ "?" ~ fq ~ "&tab=" ~ k }}"{% if k == p.tab %} class="is-on" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {%- endmacro %}
 
 {% macro code(text, id=None) -%}<pre class="code-block"{% if id %} id="{{ id }}"{% endif %}>{{ text }}</pre>{%- endmacro %}
@@ -199,9 +257,12 @@
 <details class="foot-more {{ layout }}" x-data="menu"><summary class="btn" aria-label="{{ label }}">⋯</summary><div class="menu" role="menu">{{ caller() }}</div></details>
 {%- endmacro %}
 
-{% macro overlay(label, close) -%}
+{# a modal dialog (the finding panel review, owner 7 Dec 2026): role="dialog" with aria-modal, named
+   by its title; `kind` a look of its own (finding: the phone head); `over`: the page it opened
+   over when that isn't its own (Home, Action plan, a forecast), where closing it returns #}
+{% macro overlay(label, close, kind="", over=None) -%}
 <a class="scrim" href="{{ close }}" aria-label="Close"></a>
-<aside class="panel wide" aria-label="{{ label }}">{{ caller() }}</aside>
+<aside class="panel wide{{ ' ' ~ kind if kind else '' }}" role="dialog" aria-modal="true" aria-label="{{ label }}"{% if over %} data-over="{{ over }}"{% endif %}>{{ caller() }}</aside>
 {%- endmacro %}
 
 
@@ -209,4 +270,40 @@
    Detectors, Forecasts, Brief; each a status dot and a line. The raw steps are in the run log. #}
 {% macro run_phases(cols) -%}
 <div class="table-wrap"><table class="table"><tbody>{% for c in cols %}<tr><td><span class="flex items-center gap-6"><span class="dot {{ c.dot }}"></span>{{ c.name }}</span></td><td>{{ c.line }}</td></tr>{% endfor %}</tbody></table></div>
+{%- endmacro %}
+
+{# 0.42 · Sweep › Smaller changes (owner, 25 Nov 2026; the approved preview): the counts above the
+   list, one figure and its label each. items: [(figure, label)] #}
+{% macro smaller_counts(items) -%}
+<div class="smaller-counts">{% for v, l in items %}<div class="smaller-count"><span class="v">{{ v }}</span><span class="l">{{ l }}</span></div>{% endfor %}</div>
+{%- endmacro %}
+
+{# One smaller change: r = a smaller_view row (tags, title, line, sub, hint, link, linked, chart,
+   watch, prov, outside). Its kind's tags, the plain lines, Othor AI's money link (one click,
+   applied as a Business Model version), the small chart from its ChartSpec, Watch, and Mute in
+   the ⋯; the provenance behind the (i). Actions post in place and come back here. #}
+{% macro smaller_row(r, run, csrf_token, show="all") -%}
+{% from "components/icons.html" import logo, icon %}
+<li class="smaller-row" data-row="{{ r.fp }}" id="s-{{ r.fp }}">
+  <div class="smaller-main">
+    <div class="smaller-tags">{% if r.outside %}<span class="tag sc-outside">Outside</span>{% endif %}{% for t in r.tags %}<span class="tag sc-{{ t.kind }}">{{ t.text }}</span>{% endfor %}{{ info(text=r.prov, id="prov-" ~ r.fp, label="How this was worked out") }}</div>
+    {% call with_icon(r.get("icon"), gap="gap-4") %}<p class="smaller-title">{{ r.title }}</p>{% if r.line %}<p class="finding-line">{{ r.line }}</p>{% endif %}{% endcall %}
+    <p class="smaller-sub">{{ r.sub }}</p>
+    {% if r.linked %}<p class="smaller-hint is-done">Linked to {{ r.linked }} · sized from the next night’s run</p>
+    {% elif r.hint %}<p class="smaller-hint"><span class="mark">{{ logo() }}</span><span>{{ r.hint }}</span></p>{% endif %}
+  </div>
+  <div class="smaller-side">
+    {% if r.chart %}<div class="smaller-spark" role="img" aria-label="{{ r.chart.alt_text }}">{{ chart(r.chart, 140, 36) }}</div>{% endif %}
+    <div class="smaller-acts">
+      {% if r.link and not r.linked %}<form method="post" action="/sweep/smaller/link?run={{ run }}&amp;show={{ show }}" class="inline" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="metric" value="{{ r.link.metric }}"><input type="hidden" name="to" value="{{ r.link.to }}">{{ button("Link to money", "soft", size="sm", type="submit") }}</form>
+      {% elif r.watch %}{{ button("Watch", "quiet", size="sm", href="/sweep/smaller?run=" ~ run ~ ("&show=" ~ show if show != "all" else "") ~ "&panel=watch&fp=" ~ r.fp, attrs={"data-panel": true}) }}{% endif %}
+<details class="use smaller-more" x-data="menu"><summary class="btn sm quiet" aria-label="More for this change">{{ icon("more") }}</summary><div class="use-menu" role="menu"><form method="post" action="/sweep/finding/{{ r.fp }}/mute?run={{ run }}&amp;back=smaller" class="contents" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="opt" role="menuitem" type="submit">Mute<span class="sub">Leave it out until you undo it</span></button></form></div></details>
+    </div>
+  </div>
+</li>
+{%- endmacro %}
+
+{# The smaller changes muted here, each with Undo (in place). items: [{fp, title}] #}
+{% macro smaller_held(items, run, csrf_token) -%}
+<div class="smaller-held"><p class="label-caps">Muted · {{ (N.count(items | length) | show) }}</p><ul class="smaller-held-list">{% for h in items %}<li data-row="{{ h.fp }}"><span>{{ h.title }}</span><form method="post" action="/sweep/finding/{{ h.fp }}/undo?run={{ run }}&amp;back=smaller" class="inline" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="link-u" type="submit">Undo</button></form></li>{% endfor %}</ul></div>
 {%- endmacro %}

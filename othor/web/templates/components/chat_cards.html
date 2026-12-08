@@ -1,0 +1,98 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Chat 2.0 (0.43): one Othor AI turn, as cards (previews 05, 11, 12 in chat-2-plan). The view
+   model is othor.web.chat_cards_view.turn(...): every figure is code's; charts arrive as SVG drawn
+   by render_svg; provenance sits behind "How this was worked out".
+
+   The page or panel (part 3) includes `chat_turn(t, csrf, ask)` inside its Othor AI message.
+   ask = {"url": "/othor/reply", "hidden": [(name, value), …]}: where a chip's question is posted
+   (as the owner's next line) and the fields that go with it (subject, back).
+   apply_url: where the draft card's Apply posts (the message id goes as `message`); "" hides it.
+   edit_url: where Edit opens the draft's fields in place; "" hides it. #}
+{% from "components/forms.html" import action_form %}
+{% from "components/buttons.html" import button %}
+
+{% macro provenance(w) -%}
+{% if w %}<details class="oc-where"><summary><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#info"></use></svg>How this was worked out{% if w.head %} · {{ w.head }}{% endif %}</summary>
+  <dl class="oc-facts">{% for k, v in w.lines %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+  {% if w.sql %}<pre>{{ w.sql }}</pre>{% endif %}
+</details>{% endif %}
+{%- endmacro %}
+
+{% macro evidence(c, where=True) -%}
+<div class="oc-evidence">
+  <p class="oc-card-title">{{ c.title }}</p>
+  {% if c.empty %}<p class="oc-note">{{ c.empty }}</p>{% endif %}
+  {% if c.svg %}<figure class="oc-chart" aria-label="{{ c.alt }}">{{ c.svg }}</figure>{% endif %}
+  {% if c.table %}<table class="oc-table">
+    <thead><tr>{% for h in c.table.columns %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in c.table.lines %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
+    {% if c.table.total %}<tr class="oc-total">{% for v in c.table.total %}<td>{{ v }}</td>{% endfor %}</tr>{% endif %}</tbody>
+  </table>{% endif %}
+  {% if c.facts %}<table class="oc-table"><tbody>{% for k, v in c.facts %}{% set vv = v.split(" · ", 1) %}<tr><td>{{ k }}</td><td>{{ vv[0] }}{% if vv | length > 1 %}<span class="oc-sub">{{ vv[1] }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% for l in c.lines %}<p class="oc-note">{{ l }}</p>{% endfor %}
+  {% if where %}{{ provenance(c.where) }}{% endif %}
+</div>
+{%- endmacro %}
+
+{# chips: [{"kind": "ask"|"open"|"here", "text", "url"?}] built by code; an ask chip posts its
+   words; a here chip posts by htmx and its result shows below (0.47) #}
+{% macro next_chips(chips, csrf, ask, label="Next") -%}
+{% if chips %}<div class="oc-next">
+  <p class="oc-next-label">{{ label }}</p>
+  <div class="oc-chips">{% for ch in chips %}
+    {% if ch.kind == "open" %}<a class="oc-chip quiet" href="{{ ch.url }}">{{ ch.text }}</a>
+    {% elif ch.kind == "here" %}<button class="oc-chip quiet" type="button" hx-post="{{ ch.url }}" hx-target="next .ans-here" hx-swap="innerHTML" hx-disabled-elt="this">{{ ch.text }}</button>
+    {% else %}{% call action_form(ask.url, csrf, kind="contents") %}{% for k, v in ask.hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="text" value="{{ ch.text }}"><button class="oc-chip" type="submit" data-busy="Thinking…">{{ ch.text }}</button>{% endcall %}{% endif %}
+  {% endfor %}</div>
+</div>{% if chips | selectattr("kind", "equalto", "here") | list %}<div class="ans-here" aria-live="polite"></div>{% endif %}{% endif %}
+{%- endmacro %}
+
+{# one clarifying question: its choices, then "Something else" (the reply box) #}
+{% macro clarify(t, csrf, ask) -%}
+<div class="oc-chips">{% for ch in t.chips %}{% call action_form(ask.url, csrf, kind="contents") %}{% for k, v in ask.hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="text" value="{{ ch.text }}"><button class="oc-chip" type="submit" data-busy="Thinking…">{{ ch.text }}</button>{% endcall %}{% endfor %}
+  <label class="oc-chip quiet" for="oc-reply">Something else</label></div>
+{%- endmacro %}
+
+{# a draft change (any draft tool's Draft.as_json(), through chat_cards_view.draft) #}
+{% macro draft_card(d, csrf, message_id="", apply_url="", edit_url="", back="", c="") -%}
+<div class="oc-draft{% if d.applied %} is-applied{% endif %}" id="oc-draft-{{ message_id }}">
+  <p class="oc-draft-head"><span class="oc-badge {{ 'done' if d.applied or d.sent else 'pick' }}">{{ "Applied" if d.applied else ("Sent" if d.sent else "Draft") }}</span><b>{{ d.title }}</b></p>
+  <dl class="oc-facts oc-draft-rows">{% for r in d.rows %}<dt>{{ r.label }}</dt><dd>{% if r.added %}{{ r.after }} + <b>{{ r.added }}</b>{% elif r.before and r.after and r.before != r.after %}<s>{{ r.before }}</s> → <b>{{ r.after }}</b>{% else %}{{ r.after or r.before }}{% endif %}</dd>{% endfor %}</dl>
+  {% for l in d.touches %}<p class="oc-note">{{ l }}</p>{% endfor %}
+  {% if not d.ok and d.why %}<p class="oc-note">{{ d.why | capitalize }}.</p>{% endif %}
+  {% if d.sent %}<p class="oc-note">Sent to the admins’ To review. It changes nothing until an admin applies it.</p>{% elif not d.applied and d.ok and (apply_url or edit_url) %}<div class="oc-actions">
+    {% if apply_url %}{% call action_form(apply_url, csrf, kind="contents") %}<input type="hidden" name="message" value="{{ message_id }}"><input type="hidden" name="back" value="{{ back }}">{% if c %}<input type="hidden" name="c" value="{{ c }}">{% endif %}{% if d.send %}{{ button("Send to an admin", "primary", type="submit", attrs={"data-busy": "Sending…"}) }}{% else %}{{ button("Apply", "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endif %}{% endcall %}{% endif %}
+    {% if edit_url and not d.send %}{{ button("Edit", "soft", href=edit_url, attrs={"data-panel": true}) }}{% endif %}
+  </div>{% endif %}
+</div>
+{% if d.applied %}<p class="oc-applied-line"><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#check"></use></svg><span>Applied as Business Model version {{ d.applied.version }}{% if d.applied.by %}, by {{ d.applied.by }}{% endif %}. <a class="link" href="/ontology#history">See the change</a></span></p>{% endif %}
+{%- endmacro %}
+
+{# one turn. ask: {"url", "hidden"}; apply_url/edit_url as above; back: the page to land on #}
+{% macro chat_turn(t, csrf, ask, apply_url="/othor/turn/apply", edit_url="", back="", c="") -%}
+<div class="oc-turn" data-shape="{{ t.shape }}">
+  {% if t.lead %}<div class="oc-prose">{{ t.lead | prose }}</div>{% endif %}
+  {% if t.story %}<div class="oc-prose">{{ t.story | prose }}</div>{% endif %}
+  {% if t.shape == "clarify" %}{{ clarify(t, csrf, ask) }}
+  {% else %}
+    {% if t.pair %}<div class="oc-pair">{% for c in t.cards %}{{ evidence(c, where=False) }}{% endfor %}</div>
+      {% for c in t.cards[:1] %}{{ provenance(c.where) }}{% endfor %}
+    {% else %}{% for c in t.cards if t.shape != "draft" %}{{ evidence(c) }}{% endfor %}{% endif %}
+    {% if t.why %}<blockquote class="oc-why">Why the rest isn't here yet: {{ t.why }}</blockquote>{% endif %}
+    {% if t.lead_draft and t.draft and not t.draft.applied %}<p>{{ t.lead_draft }}</p>{% endif %}
+    {% if t.draft %}{{ draft_card(t.draft, csrf, t.id, apply_url, edit_url or t.draft.edit_url, back, c) }}{% endif %}
+    {% if t.ready %}<p>{{ t.ready }}</p>{% endif %}
+    {% for l in t.links %}<p class="oc-note"><a href="{{ l.url }}">{{ l.text }} →</a></p>{% endfor %}
+    {{ next_chips(t.chips, csrf, ask) }}
+  {% endif %}
+</div>
+{%- endmacro %}
+
+
+{# part 3's include point (components/ask_answer.html, answer_body): one line,
+     {% if m.kind == "turn" %}{{ turn_answer(m, p, csrf) }}{% endif %}
+   m: othor_chat_view.ask_message(...); p: subject, c, here, page #}
+{% macro turn_answer(m, p, csrf) -%}
+{% set t = chat_turn_view(m.proposal, m.id) %}
+{% if t %}{{ chat_turn(t, csrf, {"url": "/othor/reply", "hidden": [("subject", p.subject), ("back", p.here)] + ([("c", p.c)] if p.c else [])}, back=p.here, c=p.c or "") }}{% endif %}
+{%- endmacro %}

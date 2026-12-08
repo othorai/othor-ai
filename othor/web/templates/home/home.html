@@ -1,10 +1,10 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% extends "shells/app.html" %}
 {% from "components/ui.html" import el %}
-{% from "components/buttons.html" import button, link, run_again, ai_button, top_menu, menu_link %}
+{% from "components/buttons.html" import button, link, run_again, ai_button, top_menu, menu_link, section_link %}
 {% from "components/blocks.html" import banner, toast, empty_state, page_title %}
 {% from "components/forms.html" import action_form, text_area %}
-{% from "components/home.html" import home_card, question_row, qp_steps, qp_why, qp_pick, qp_nav, qp_found, qp_decided, confidence_pill, checks_strip, section_label, suggested_section, brief_more, sweep_box, sweep_card, sources_table, health_button, lights_panel, trial_chip, intel_button %}
+{% from "components/home.html" import home_card, question_row, qp_steps, qp_why, qp_pick, qp_nav, qp_found, qp_decided, confidence_pill, checks_strip, section_label, suggested_section, brief_more, sweep_box, sweep_card, health_button, lights_panel, trial_chip, intel_button %}
 {% from "components/brief.html" import nb_head, nb_ai_tag, nb_busy %}
 {% from "components/ontology.html" import record_card %}
 {% from "components/weather.html" import weather_banner, weather_outlook, forecast_panel, picked_panel %}
@@ -13,38 +13,37 @@
 {% block title %}Home · {{ company.name }}{% endblock %}
 {% block crumb %}Home{% endblock %}
 {# the top bar (owner, 17 Nov 2026): Intelligence, then System Health, left of the ⋯ menu #}
-{% block actions %}{% call el("div", layout="flex items-center justify-end gap-8 md:gap-12 flex-wrap") %}{% if updated %}{% call el("p", "hint", layout="hidden md:block") %}{{ updated }}{% endcall %}{% endif %}{% if checks %}{{ intel_button(checks) }}{% endif %}{% if lights %}{{ health_button(lights) }}{% endif %}{% call top_menu() %}{{ menu_link("History", "/ontology?panel=history") }}{{ run_again(again, csrf_token, kind="opt") }}{% endcall %}{% endcall %}{% endblock %}
+{% block actions %}{% call el("div", layout="flex items-center justify-end gap-8 md:gap-12 flex-wrap") %}{% if updated %}{% call el("p", "hint", layout="hidden md:block") %}{{ updated }}{% endcall %}{% endif %}{% if not member %}{% if checks %}{{ intel_button(checks) }}{% endif %}{% if lights %}{{ health_button(lights) }}{% endif %}{# Home review #18 (owner, 7 Dec 2026): Refresh everything only; History is the Business Model's own #}{% if again and again.shown %}{% call top_menu() %}{{ run_again(again, csrf_token, kind="opt") }}{% endcall %}{% endif %}{% endif %}{% endcall %}{% endblock %}
 {% block main %}
 {% if run %}<span data-run="{{ run.number }}" hidden></span>{% endif %}
-<div class="flex flex-col gap-56">
+<div class="flex flex-col gap-56 max-md:gap-28">
+  {# the banners as one group, 12 px apart; a notice's Dismiss inside it (Home review #17) #}
+  {% if banners or notices %}{% call el("div", layout="flex flex-col gap-12") %}
   {% for b in banners %}{{ banner("warn", ("<b>%s</b> · %s" | safe) | format(b.lead, b.text), b.action, b.href) }}{% endfor %}
-  {% for n in notices %}
-  {% call el("div", layout="flex items-center gap-8 flex-wrap") %}
-    {% call el("div", layout="flex-1 min-w-0") %}{{ banner("note", n.text | e, "Delivery →", n.href) }}{% endcall %}
-    {% call action_form("/home/notices/" ~ n.id ~ "/dismiss", csrf_token) %}{{ button("Dismiss", kind="quiet", type="submit") }}{% endcall %}
-  {% endcall %}
-  {% endfor %}
+  {% for n in notices %}{% call banner("note", n.text | e, "Recipients →", n.href) %}{% call action_form("/home/notices/" ~ n.id ~ "/dismiss", csrf_token) %}{{ button("Dismiss", kind="quiet", size="sm", type="submit") }}{% endcall %}{% endcall %}{% endfor %}
+  {% endcall %}{% endif %}
 
   {# #61 (owner, 14 Nov 2026): the company's name as the title; the crumb still says Home #}
   {# v0.19 (M19.5): Big Picture where "Updated" was; the time moved to the top bar (owner, 15 Nov 2026) #}
-  {% call page_title(company.name, lede=page_ledes.home) %}{% call el("div", layout="flex items-center gap-12 flex-wrap") %}{{ slot("home.title_actions") }}{% if trial %}{{ trial_chip(trial) }}{% endif %}{# #86 (owner, 18 Nov 2026): Ask Othor AI sits left of Big Picture on Home (not in the top bar
-   here); Big Picture has its own icon #}{{ ai_button("Ask Othor AI", state="quiet", href="/home?panel=othor&subject=ask", attrs={"data-panel": true}) }}{% if big_picture is defined %}{{ ai_button("Big Picture Report" if big_picture else "Big Picture · not available right now", href="/home?panel=big-picture", disabled=not big_picture, ic="summary") }}{% endif %}{# a plug-in's buttons after Big Picture (0.30) #}{{ slot("home.title_end") }}{% endcall %}{% endcall %}
+  {% call page_title(company.name, lede=("What needs you today in " ~ member.covers ~ ".") if member else page_ledes.home) %}{% call el("div", layout="flex items-center gap-12 flex-wrap") %}{% if not member %}{{ slot("home.title_actions") }}{% endif %}{% if trial %}{{ trial_chip(trial) }}{% endif %}{# #86 (owner, 18 Nov 2026): Ask Othor AI sits left of Big Picture on Home (not in the top bar
+   here); Big Picture has its own icon #}{{ ai_button("Ask Othor AI", state="quiet", href="/home?panel=othor&subject=ask", attrs={"data-panel": true}) }}{# Home review #8 (owner, 7 Dec 2026; a principle): an action that can't run is hidden. Big Picture shows while it can be written or tonight's report is stored #}{% if big_picture and not member %}{{ ai_button("Big Picture Report", href="/home?panel=big-picture", ic="summary") }}{% endif %}{# a plug-in's buttons after Big Picture (0.30) #}{% if not member %}{{ slot("home.title_end") }}{% endif %}{% endcall %}{% endcall %}
 
-  {% include "partials/run_again.html" %}
+  {% if not member %}{% include "partials/run_again.html" %}{% endif %}
 
   {# #81 (owner, 18 Nov 2026): today's state stays at the top; the four week cards go under the
      briefs, titled Next 4 weeks #}
-  {% if weather %}{{ weather_banner(weather, lead=briefs.cards[0] if briefs.cards else None) }}{% endif %}
+  {# Members 2.0 (0.49): a member's band is cyan and names whose view it is #}
+  {% if weather %}{{ weather_banner(weather, lead=briefs.cards[0] if briefs.cards else None, member=member, said_above=banners | length > 0) }}{% endif %}
 
-  {{ slot("home.before_briefs") }}
+  {% if not member %}{{ slot("home.before_briefs") }}{% endif %}
   {# design B2 (owner, 11 Nov 2026): briefs as cards, at most two rows; Sweep as one box below #}
   {% if briefs.cards %}
   {% call el("section", attrs={"aria-label": "Briefs"}) %}
     {{ section_label("This morning") }}
     {% call el("div", "brief-cards") %}
-      {% for c in briefs.cards %}{{ home_card(c.name ~ " brief" if not c.name.lower().endswith("brief") else c.name, c.title, c.meta, "/brief/" ~ c.id, c.flag, chart_spec=c.chart, visual=True, count=c.count, quiet=("Quiet day" if c.quiet else "Building history to chart")) }}{% endfor %}
+      {% for c in briefs.cards %}{{ home_card(c.name ~ " brief" if not c.name.lower().endswith("brief") else c.name, c.title, c.meta, "/brief/" ~ c.id, c.flag, chart_spec=c.chart, visual=True, count=c.count, quiet=("Quiet day" if c.quiet else "Building history to chart"), chart_svg=c.chart_svg) }}{% endfor %}
       {% if briefs.more %}{{ brief_more(briefs.more) }}{% endif %}
-      {% if swept %}{{ sweep_card(swept) }}{% endif %}
+      {# Home review #2 (owner, 7 Dec 2026): Sweep once, as its table at the end #}
     {% endcall %}
   {% endcall %}
   {% endif %}
@@ -55,14 +54,14 @@
 
   {# Suggested by Othor AI (owner, 20 Nov 2026): cards the plug-ins offer (Discover's groups,
      Look back's reports), after the briefs; hidden when none is offered #}
-  {% set sg = slot_cards("home.suggested", lead=size_lead) %}
+  {% set sg = slot_cards("home.suggested", lead=size_lead) if not member else [] %}
   {% if sg %}{{ suggested_section(sg, csrf_token) }}{% endif %}
 
   {% if weather and outlook %}
   {% call el("section", attrs={"aria-label": "Next 4 weeks"}) %}
     {# #109 (owner, 25 Nov 2026): with Forecasts installed, the heading opens it; each card keeps
        its quick panel here, which opens that week there #}
-    {% if outlook.forecasts %}{% call el("div", layout="flex items-baseline justify-between gap-12") %}{{ section_label("Next 4 weeks") }}{{ link("Open Forecasts →", outlook.forecasts) }}{% endcall %}
+    {% if outlook.forecasts %}{% call el("div", layout="flex items-baseline justify-between gap-12") %}{{ section_label("Next 4 weeks") }}{{ section_link("Open Forecasts", outlook.forecasts) }}{% endcall %}
     {% else %}{{ section_label("Next 4 weeks") }}{% endif %}
     {{ weather_outlook(outlook) }}
   {% endcall %}
@@ -70,17 +69,17 @@
 
   {% if swept %}{{ sweep_box(swept) }}{% endif %}
 
-  {% if sources %}{{ sources_table(sources) }}{% endif %}
+  {# Data sources left Home (owner, 4 Dec 2026): the Data sources page and System Health show them #}
 
   {# the proposals moved to the Business Model page (owner, 23 Nov 2026) #}
 
   {# #85 (owner, 18 Nov 2026): the questions live in the Othor AI chat (Intelligence in the top
      bar opens them); Home no longer lists them #}
-  {% if not question_count %}
+  {% if not question_count and not member %}
   {% call el("div", "card board") %}{{ empty_state(None, "All caught up", "New questions arrive after the nightly run.", "Open the Business Model", "/ontology") }}{% endcall %}
   {# #92 (owner, 19 Nov 2026): no "Recently accepted" on Home; the Business Model's history keeps them #}
   {% endif %}
-  {{ slot("home.end") }}
+  {% if not member %}{{ slot("home.end") }}{% endif %}
 </div>
 {% endblock %}
 

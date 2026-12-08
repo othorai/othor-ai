@@ -99,7 +99,7 @@ def plugin(settings: Any) -> Plugin:
                 "/plugin-demo",
                 "dna",
                 group="company",
-                after="summary",
+                after="sweep",
                 badge=lambda s, company: 3,
             ),
         ),
@@ -127,7 +127,27 @@ def plugin(settings: Any) -> Plugin:
         models=("tests.plugins.demo_plugin.models",),
         migrations=HERE / "migrations",
         on_load=_on_load,
+        middleware=(_Seen,),
     )
+
+
+class _Seen:
+    """A plug-in's middleware (0.42): it marks every response it saw."""
+
+    def __init__(self, app: Any, *, settings: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def mark(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message["headers"], (b"x-demo-seen", b"1")]}
+            await send(message)
+
+        await self.app(scope, receive, mark)
 
 
 def clashing(settings: Any) -> Plugin:

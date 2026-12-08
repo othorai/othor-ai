@@ -101,6 +101,16 @@ def test_daemon_not_answering(doctor: ModuleType, monkeypatch: pytest.MonkeyPatc
     assert doctor.main() == 1
 
 
+def test_daemon_fix_on_linux_works_without_systemd(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#213: not every Linux runs systemd, so the fix names the service command too."""
+    monkeypatch.setattr(doctor, "OS", "linux")
+    fake_run(monkeypatch, doctor, {**VERSIONS, ("docker", "version"): (1, DOCKER_NO_DAEMON)})
+    text = "\n".join(lines(doctor))
+    assert "sudo systemctl start docker" in text and "sudo service docker start" in text
+
+
 def test_docker_missing_is_one_problem_with_an_install_link(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:

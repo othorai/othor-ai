@@ -23,15 +23,54 @@ from othor.engine.store import Point
 # Detectors whose earlier versions are kept in the code, so a run replays with the rules it was
 # made with (#138, 25 Nov 2026): changepoint 1 (a non-₹ step has no money), 2 (its linked ₹ in
 # full), 3 (the share of it the step's size says, capped); rising variance 1 (the start is the
-# first wide week), 2 (the week that best splits narrow from wide).
-VERSIONED = ("changepoint", "rising_variance")
+# first wide week), 2 (the week that best splits narrow from wide), 3 (as 2; its words say
+# tonight's start, the one its window and money run from, #155); forecast breach 1 (outside its
+# band either way is at risk), 2 (read by the number's good direction, 0.40); broken relationship
+# 1 (the mean of weekly ratios), 2 (total over total, #168, 0.41); missing records 1 (a gap ends
+# the day before the run), 2 (on the newest day the number has data for, 0.42.1).
+VERSIONED = (
+    "changepoint",
+    "rising_variance",
+    "forecast_breach",
+    "broken_relationship",
+    "missing_records",
+)
+# a detector kept in VERSIONED later than the others: a context that named its versions before
+# it was kept was made by its first version
+FIRST_KEPT = {"forecast_breach": "1", "broken_relationship": "1", "missing_records": "1"}
+
+
+def sealed_versions(context: dict[str, Any]) -> dict[str, str]:
+    """The detector versions a run's context names; one that named its versions before a
+    detector was kept ran that detector's first version. A context naming none: the current
+    ones (or, on replay, the ones its stored results recorded)."""
+    named = dict(context.get("detector_versions") or {})
+    if "detector_versions" in context:
+        for k, v in FIRST_KEPT.items():
+            named.setdefault(k, v)
+    return named
+
+
+# a plug-in's detectors that keep earlier versions (External Signals 2.0 step 2, 26 Nov 2026):
+# named in a new run's context like the core's; a run whose context doesn't name one runs the
+# version the plug-in gives for "not named" (its first, or nothing for a new test)
+_PLUGIN_VERSIONED: list[str] = []
+
+
+def register_versioned(name: str) -> None:
+    if name not in _PLUGIN_VERSIONED and name not in VERSIONED:
+        _PLUGIN_VERSIONED.append(name)
+
+
+def versioned() -> tuple[str, ...]:
+    return (*VERSIONED, *sorted(_PLUGIN_VERSIONED))
 
 
 def current_versions() -> dict[str, str]:
     """What a new run writes into its context (`detector_versions`), sealed with its inputs."""
     from othor.engine.detectors import REGISTRY
 
-    return {name: REGISTRY[name].version for name in VERSIONED}
+    return {name: REGISTRY[name].version for name in versioned() if name in REGISTRY}
 
 
 def stored_versions(results: list[dict[str, Any]]) -> dict[str, str]:
@@ -40,7 +79,7 @@ def stored_versions(results: list[dict[str, Any]]) -> dict[str, str]:
     no stored result runs its current version: it has nothing to reproduce."""
     out: dict[str, str] = {}
     for r in results:
-        if r.get("detector") in VERSIONED and r.get("version"):
+        if r.get("detector") in versioned() and r.get("version"):
             out.setdefault(str(r["detector"]), str(r["version"]))
     return out
 
@@ -80,9 +119,17 @@ def run_sweep(
         {**record, "goals": context.get("goals") or []},
         context.get("run_inputs") or {},
         # the detector versions the run was made with (#138); none named: the current ones
-        versions=dict(context.get("detector_versions") or {}),
+        versions=sealed_versions(context),
     )
     previous = context.get("previous_findings", [])
+    watch_status = context.get("watch_status", [])
+    if "previous" in context:  # #153: a night made from 0.39.1 never carries a later night's state
+        previous, watch_status = findings.not_later(
+            previous, watch_status, (context["previous"] or {}).get("detecting"), run_date
+        )
+    # broken relationship 6 (#240): the date each carried item opened with, where its words'
+    # numbers are measured (a sealed run input: the previous findings are in the context)
+    ctx.opened = findings.opened_dates(previous)
     # #142: a finding open last night stays open while q ≤ the keep bar; a run input, so a
     # run sealed before it (no `fdr_keep` in its context) replays unchanged
     keep = context.get("fdr_keep")
@@ -100,17 +147,20 @@ def run_sweep(
             f["decided_by_ai"] = True
             if f.get("confidence") == "high":
                 f["confidence"] = "medium"
-    from othor.engine import finding_charts, sweep_text
+    from othor.engine import finding_charts, sweep_charts, sweep_text
 
-    for f in fnd:  # words and chart from computed values only; replay covers both
-        f["text"] = sweep_text.words(f, spec)
-        if f["status"] in ("open", *findings.HELD):
-            f["chart"] = finding_charts.build(f, ctx.series, spec, ctx.probes)
+    # figure style 13: a forecast breach's words take its chart's figures into their group
+    tops = sweep_charts.breach_tops(r.as_json() for r in det.results)
+    with sweep_text.chart_tops(tops):
+        for f in fnd:  # words and chart from computed values only; replay covers both
+            f["text"] = sweep_text.words(f, spec)
+            if f["status"] in ("open", *findings.HELD):
+                f["chart"] = finding_charts.build(f, ctx.series, spec, ctx.probes)
     ws = watches.evaluate(
         context.get("watches", []),
         ctx.series,
         det.results,
-        {w["id"]: w for w in context.get("watch_status", [])},
+        {w["id"]: w for w in watch_status},
         run_date,
     )
     counts = findings.counts(fnd, ws, det.counts()["suppressed"])

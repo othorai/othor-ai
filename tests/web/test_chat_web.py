@@ -416,7 +416,8 @@ def test_sources_suggested_from_waiting_metrics(env: Env, sample, need_sources, 
         s.scalars(sa.select(SetupState)).one().current_step = "done"
         s.commit()
     page = env.client.get(h + "/sources").text
-    assert "Suggested · 1" in page and "Order book value is waiting for it" in page
+    assert 'Suggested <span class="hint count">· 1</span>' in page
+    assert "Order book value is waiting for it" in page
     page = env.client.get(h + "/sources?tab=suggested").text
     assert "1 metric waiting" in page and 'href="/sources?panel=sheets"' in page
     page = env.client.get(h + "/sources?panel=add").text

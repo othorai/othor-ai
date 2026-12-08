@@ -132,15 +132,94 @@ def test_within_ten_percent_measured_comes_first_then_the_earlier_date_then_mone
 
 
 def test_an_item_in_yesterdays_brief_keeps_its_place_unless_its_score_moved():
-    a, b, c = _f("a", 20_000_000), _f("b", 10_000_000), _f("c", 9_000_000)
-    yesterday = [{"fingerprint": "c", "rank": 1, "score": "9000000.00"}]
-    # c led yesterday and its score hasn't moved: it keeps rank 1
+    a, b = _f("a", 10_000_000, first="2026-10-20"), _f("b", 9_600_000, first="2026-10-20")
+    c = _f("c", 8_000_000, first="2026-10-20")
+    yesterday = [
+        {"fingerprint": "b", "rank": 1, "score": "9600000.00"},
+        {"fingerprint": "a", "rank": 2, "score": "9800000.00"},
+    ]
+    # b led yesterday and a was 2nd; neither score moved by more than 10%: both keep their place
     got = rank.rank([a, b, c], SPEC, RUN, previous=yesterday)
-    assert [x["fingerprint"] for x in got] == ["c", "a", "b"]
-    # its score moved by more than 10%: it is ranked afresh
-    moved = [{"fingerprint": "c", "rank": 1, "score": "7000000.00"}]
+    assert [x["fingerprint"] for x in got] == ["b", "a", "c"]
+    # a's score moved by more than 10%: it is ranked afresh, above b
+    moved = [yesterday[0], {"fingerprint": "a", "rank": 2, "score": "7000000.00"}]
     got = rank.rank([a, b, c], SPEC, RUN, previous=moved)
     assert [x["fingerprint"] for x in got] == ["a", "b", "c"]
+
+
+def test_yesterdays_place_never_beats_more_money_or_a_new_finding():
+    """#162 (the 100-night test, 26 Nov 2026): on 1 Nov the 46-day Coimbatore spread kept item 1
+    over the new ₹1.4 Cr South fall, and Ask today went to its owner. Yesterday's items hold
+    their places among themselves; never over a finding with more at stake, or a new one."""
+    a, b = _f("a", 20_000_000, first="2026-10-01"), _f("b", 10_000_000, first="2026-10-01")
+    c = _f("c", 9_000_000, first="2026-09-15")
+    yesterday = [{"fingerprint": "c", "rank": 1, "score": "9000000.00"}]
+    got = rank.rank([a, b, c], SPEC, RUN, previous=yesterday)
+    assert [x["fingerprint"] for x in got] == ["a", "b", "c"]
+    # a finding new tonight isn't pushed below yesterday's 2nd, even with less at stake
+    big = _f("big", 30_000_000, first="2026-10-01")
+    new = _f("new", 4_500_000, state="measured")  # first seen tonight
+    old = _f("old", 4_600_000, first="2026-09-15")
+    was = [{"fingerprint": "old", "rank": 2, "score": "4600000.00"}]
+    got = rank.rank([big, new, old], SPEC, RUN, previous=was)
+    assert [x["fingerprint"] for x in got] == ["big", "new", "old"]
+    # an older finding with no more at stake doesn't move it (Measured first only breaks a tie)
+    older = _f("older", 4_500_000, state="measured", first="2026-09-01")
+    got = rank.rank([big, older, old], SPEC, RUN, previous=was)
+    assert [x["fingerprint"] for x in got] == ["big", "old", "older"]
+
+
+def test_a_promoted_lead_gives_its_place_back_to_a_bigger_kept_item():
+    """#332 (quality check, 7 Dec 2026): a sample on 22 Nov. On 21 Nov the West on-time spread
+    (₹58.8 L) led as Worse, so it was stored as item 1 above Rework hours (₹1.93 Cr, item 2).
+    On 22 Nov both scores held within 10%, so both kept their places, and #162 let only an item
+    not itself kept take a place back: the spread stayed first. From brief rules 14 a kept item
+    gives its place to another kept item that ranks before it with clearly more at stake (past
+    the 10% tie); near ties among yesterday's items still hold."""
+    from othor.briefs import rules
+
+    spread = _f("spread", 5_880_000, first="2026-10-01")
+    rework = _f("rework", 19_300_000, first="2026-10-01")
+    yesterday = [
+        {"fingerprint": "spread", "rank": 1, "score": "5880000.00"},
+        {"fingerprint": "rework", "rank": 2, "score": "19300000.00"},
+    ]
+    got = rank.rank([spread, rework], SPEC, RUN, previous=yesterday)
+    assert [x["fingerprint"] for x in got] == ["rework", "spread"]
+    # rules 13 (0.51, 0.52) kept the spread first: a night made then replays so
+    with rules.brief_rules("13"):
+        got = rank.rank([spread, rework], SPEC, RUN, previous=yesterday)
+    assert [x["fingerprint"] for x in got] == ["spread", "rework"]
+    # within the tie, yesterday's order holds
+    a, b = _f("a", 10_000_000, first="2026-10-01"), _f("b", 10_500_000, first="2026-10-01")
+    was = [
+        {"fingerprint": "a", "rank": 1, "score": "10000000.00"},
+        {"fingerprint": "b", "rank": 2, "score": "10500000.00"},
+    ]
+    assert [x["fingerprint"] for x in rank.rank([a, b], SPEC, RUN, previous=was)] == ["a", "b"]
+
+
+def test_a_brief_made_by_the_rules_before_162_ranks_as_it_did():
+    """Replay (rule 2): a run sealed before 0.39.2 names no brief rules and replays with rules 1,
+    where yesterday's item 1 kept its place over a larger finding."""
+    from othor.briefs import rules
+
+    a, b, c = _f("a", 20_000_000), _f("b", 10_000_000), _f("c", 9_000_000)
+    yesterday = [{"fingerprint": "c", "rank": 1, "score": "9000000.00"}]
+    with rules.brief_rules("1"):
+        got = rank.rank([a, b, c], SPEC, RUN, previous=yesterday)
+    assert [x["fingerprint"] for x in got] == ["c", "a", "b"]
+    moved = [{"fingerprint": "c", "rank": 1, "score": "7000000.00"}]
+    with rules.brief_rules("1"):
+        got = rank.rank([a, b, c], SPEC, RUN, previous=moved)
+    assert [x["fingerprint"] for x in got] == ["a", "b", "c"]
+    # the rules a run's context sealed: none named (sealed before 0.39.2) is 1; no context at
+    # all is tonight's; and a new run seals tonight's
+    assert rules.sealed_in({}, "brief_rules") == "1"
+    assert rules.sealed_in({"brief_rules": "2"}, "brief_rules") == "2"
+    assert rules.sealed_in(None, "brief_rules") is None
+    with rules.brief_rules(None):
+        assert rules.at_least(2) and rules.BRIEF_RULES == "15"
 
 
 def test_yesterdays_place_past_todays_shorter_list_is_ranked_afresh():
@@ -158,11 +237,12 @@ def test_yesterdays_place_past_todays_shorter_list_is_ranked_afresh():
             [c], SPEC, RUN, previous=[{"fingerprint": "c", "rank": 2, "score": "9000000.00"}]
         )
     ] == ["c"]
-    # a place that does exist tonight is still kept
-    yesterday = [{"fingerprint": "c", "rank": 1, "score": "9000000.00"}]
-    assert [x["fingerprint"] for x in rank.rank([a, c], SPEC, RUN, previous=yesterday)] == [
+    # a place that does exist tonight is still kept (#162: over a finding with less at stake)
+    small = _f("s", 8_000_000, first="2026-10-01")
+    yesterday = [{"fingerprint": "c", "rank": 2, "score": "9000000.00"}]
+    assert [x["fingerprint"] for x in rank.rank([small, c], SPEC, RUN, previous=yesterday)] == [
+        "s",
         "c",
-        "a",
     ]
 
 

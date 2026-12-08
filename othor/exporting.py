@@ -27,6 +27,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor.core import csvsafe
 from othor.core.config import Settings
 from othor.core.models import AppUser, Base, Company, Event, Membership
 
@@ -52,8 +53,10 @@ TABLES: dict[str, Rule] = {
     "membership": Rule(),
     # invitations to join (Enterprise, 0.34): who was invited, by whom and when; not the link
     "member_invitation": Rule(drop={"token_hash": HIDDEN + " (the invitation link)"}),
+    # Another system (API), Enterprise: a key held 15 minutes while a draft is tried
+    "api_key_draft": Rule(skip=HIDDEN + " (a key held while a connector draft is tried)"),
     "setup_state": Rule(),
-    "summary_layout": Rule(),
+    "summary_layout": Rule(),  # the retired Summary page's layout (unused from 3 Dec 2026)
     "business_message": Rule(),
     # the Ontology and the specs compiled from it
     "ontology_record": Rule(),
@@ -70,6 +73,10 @@ TABLES: dict[str, Rule] = {
     ),
     "proposal": Rule(),
     "question": Rule(),
+    # the Business Model as a document (0.42): entry numbers, downloads, uploaded change lists
+    "bm_ref": Rule(),
+    "bm_export": Rule(),
+    "bm_import": Rule(drop={"storage_path": "where the encrypted file sits on the server"}),
     "chat_thread": Rule(),
     "chat_message": Rule(),
     # what the nightly runs computed
@@ -103,6 +110,10 @@ TABLES: dict[str, Rule] = {
     "discover_group": Rule(),
     # Discover's write-ups (0.29): the words Othor AI wrote around the board's computed figures
     "discover_summary": Rule(drop={"board_hash": "an internal replay check"}),
+    # Dashboards (0.50, Enterprise Edition, named here only): each person's layouts of names,
+    # who they are shared with and their email days, and each version kept for Undo
+    "dashboard": Rule(),
+    "dashboard_version": Rule(),
     "look_back_report": Rule(
         drop={
             "upload_id": "an internal file reference; the file itself is not exported",
@@ -113,6 +124,38 @@ TABLES: dict[str, Rule] = {
     ),
     # Look back's suggestions (Enterprise Edition, v2): the questions offered and what was decided
     "look_back_suggestion": Rule(drop={"fingerprint": "an internal repeat check"}),
+    # Data Spy's traces (Enterprise Edition, 0.45, named here only): each finding's "Why?" and
+    # "Is it the data?", the steps with their figures and what was applied
+    "spy_trace": Rule(
+        drop={
+            "inputs": "what the trace was made from, kept for replay (computed results, no rows)",
+            "digest": "an internal replay check",
+            "body_hash": "an internal replay check",
+            "spec_hash": "an internal replay check",
+        }
+    ),
+    # Data Spy's line-ups (Enterprise Edition, 0.46, named here only): what moved first and the
+    # explanations tested, each with its verdict and what decided it
+    "spy_lineup": Rule(
+        drop={
+            "inputs": "what the line-up was made from, kept for replay (computed results, no rows)",
+            "digest": "an internal replay check",
+            "body_hash": "an internal replay check",
+        }
+    ),
+    "spy_explanation": Rule(drop={"body_hash": "an internal replay check"}),
+    # Data Spy's cases (Enterprise Edition, 0.47, named here only): each open question, what
+    # closes it, the nightly look-again's log, the questions to people and their own answers
+    "spy_case": Rule(drop={"frozen_hash": "an internal replay check"}),
+    "spy_case_log": Rule(
+        drop={
+            "inputs": "what the look-again was made from, for replay (computed results, no rows)",
+            "digest": "an internal replay check",
+            "body_hash": "an internal replay check",
+        }
+    ),
+    "spy_question": Rule(),
+    "spy_setting": Rule(),
     # Othor MCP (Enterprise Edition, 0.27, named here only): which AI clients were connected
     # and when, never a key or token (only their hashes are stored, and those stay behind)
     "mcp_key": Rule(
@@ -168,6 +211,11 @@ TABLES: dict[str, Rule] = {
     "outside_suggestion": Rule(),
     "access_request": Rule(skip="website requests for access, not company data"),
     "purge_lock": Rule(skip="the purge's own lock (M18.3), never company data"),
+    # othor.ai's own visit count (the website plug-in, 0.42, named here only): not company data
+    "site_visit": Rule(skip="othor.ai's page visits, not company data"),
+    "site_day": Rule(skip="othor.ai's daily visit totals, not company data"),
+    "site_salt": Rule(skip="othor.ai's daily salt for visitor codes, not company data"),
+    "site_signup": Rule(skip="othor.ai's sign-up counts by day, not company data"),
 }
 
 
@@ -212,7 +260,7 @@ def _csv(header: list[str], rows: list[list[Any]]) -> bytes:
     w = csv.writer(out, lineterminator="\n")
     w.writerow(header)
     for r in rows:
-        w.writerow([_cell(v) for v in r])
+        w.writerow([csvsafe.cell(_cell(v)) for v in r])  # no formulas into a spreadsheet (VAPT L1)
     return out.getvalue().encode()
 
 

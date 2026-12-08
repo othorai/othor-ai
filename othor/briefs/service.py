@@ -121,13 +121,32 @@ def current(s: Session, brief: Brief) -> BriefVersion | None:
     ).one_or_none()
 
 
-def active(s: Session) -> list[Brief]:
-    return list(
-        s.scalars(
-            sa.select(Brief)
-            .where(Brief.status == "active", Brief.deleted_at.is_(None))
-            .order_by(Brief.position, Brief.created_at)
+def current_many(s: Session, bs: list[Brief]) -> dict[Any, BriefVersion]:
+    """Each brief's current version, in one query (Home review #10)."""
+    if not bs:
+        return {}
+    rows = s.scalars(
+        sa.select(BriefVersion)
+        .join(Brief, Brief.id == BriefVersion.brief_id)
+        .where(
+            BriefVersion.brief_id.in_([b.id for b in bs]),
+            BriefVersion.number == Brief.current_version,
         )
+    )
+    return {v.brief_id: v for v in rows}
+
+
+def active(s: Session) -> list[Brief]:
+    """The active briefs; in a member's request, theirs only (`in_view`)."""
+    return in_view(
+        s,
+        list(
+            s.scalars(
+                sa.select(Brief)
+                .where(Brief.status == "active", Brief.deleted_at.is_(None))
+                .order_by(Brief.position, Brief.created_at)
+            )
+        ),
     )
 
 
@@ -212,3 +231,27 @@ def _open_at(s: Session, issue: BriefIssue | None) -> dict[str, dict[str, Any]]:
 
 def get(s: Session, brief_id: uuid.UUID) -> Brief | None:
     return s.scalars(sa.select(Brief).where(Brief.id == brief_id)).one_or_none()
+
+
+def in_view(s: Session, briefs: list[Brief]) -> list[Brief]:
+    """The briefs this request's viewer may open (Members 2.0, 0.49): every one for the super
+    admin and admins; for a member, the briefs whose scope fits inside theirs (their own, and any
+    company brief about only their part). A brief that lists them as a recipient but covers more
+    is not one of them (`othor.briefs.scope.fits_inside`)."""
+    from othor.briefs.scope import fits_inside
+    from othor.core import viewing
+
+    view = viewing.scope()
+    if view is None:
+        return list(briefs)
+    out = []
+    for b in briefs:
+        v = current(s, b)
+        if v is not None and fits_inside(dict((v.body or {}).get("scope") or {}), view):
+            out.append(b)
+    return out
+
+
+def brief_in_view(s: Session, brief_id: Any) -> bool:
+    b = get(s, brief_id) if not isinstance(brief_id, Brief) else brief_id
+    return b is not None and bool(in_view(s, [b]))

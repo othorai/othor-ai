@@ -103,12 +103,24 @@ def home(
     size: str | None = None,
     o: Owner = Depends(signed_in),
 ) -> Response:
+    from othor.core import memo
+
     svc = services(request)
     today = _today(request, o)
-    with svc.sf() as s, tenant_scope(o.company.id):
+    # Home review #10 (owner, 7 Dec 2026): a read-only page; what several parts read alike is
+    # read once (`othor.core.memo`)
+    with svc.sf() as s, tenant_scope(o.company.id), memo.reading(s):
         if hv.latest_run(s) is None:
             s.expunge_all()
             return _empty(request, o)
+        if o.viewer.is_member:  # Members 2.0 (0.49): their part, under their band
+            ctx = {
+                **shell_ctx(o, "home"),
+                **hv.member_page(s, svc.settings, o.company, today, o.viewer),
+                "ask_in_title": True,
+            }
+            s.expunge_all()
+            return page(request, "home/home.html", ctx)
         ctx: dict[str, Any] = {
             **shell_ctx(o, "home"),
             **hv.page(s, svc.settings, o.company, today, svc.clock()),
@@ -223,6 +235,8 @@ def _empty(request: Request, o: Owner) -> Response:
         {
             **shell_ctx(o, "home"),
             "title": title,
+            # #14 (Home review, 7 Dec 2026): titled with the company's name, as every other state
+            "heading": o.company.name,
             "empty": empty,
             "text": text,
             "resume": resume,
@@ -266,7 +280,12 @@ def decide(request: Request, pid: str, decision: str, o: Owner = Depends(signed_
     # External signals reviews its links in place too (owner, 20 Nov 2026): back to that page
     back = request.query_params.get("back")
     if back == "ontology":  # the Business Model page lists them since 23 Nov 2026
-        url = "/ontology#proposals" if decision == "undo" else f"/ontology?decided={pid}#proposals"
+        # in its To review tab (0.40): the decided row stays there with its Undo
+        url = (
+            "/ontology?tab=review#proposals"
+            if decision == "undo"
+            else f"/ontology?decided={pid}&tab=review#proposals"
+        )
         return RedirectResponse(url, 303)
     page_ = "/signals" if back == "signals" else "/home"
     return RedirectResponse(page_ if decision == "undo" else f"{page_}?done={pid}", 303)

@@ -1,0 +1,41 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Sweep › Smaller changes (0.42, owner 25 Nov 2026; the approved preview
+   ~/Desktop/othor-preview/next-items/smaller-changes/): real changes the night found that aren't in
+   the briefs: under the floor, with no money linked, or good news; and External Signals' moves
+   through a tested link (Outside). From Sweep's ⋯ menu. Read from the night's stored results
+   (othor.web.smaller_view); chips, Link to money, Watch and Mute all happen in place. #}
+{% extends "shells/app.html" %}
+{% from "components/ui.html" import el %}
+{% from "components/blocks.html" import empty_state, page_title %}
+{% from "components/buttons.html" import button, link %}
+{% from "components/dashboard.html" import db_chips %}
+{% from "components/sweep.html" import smaller_counts, smaller_row, smaller_held %}
+{% block title %}Smaller changes · Sweep · {{ company.name }}{% endblock %}
+{% block crumb %}Sweep{% endblock %}
+{% block crumb_after %}{% call el("p", "crumbs", layout="hidden md:flex") %}{% call el("span", "crumb-sep") %}/{% endcall %}<span>Smaller changes</span>{% endcall %}{% endblock %}
+{% block actions %}{{ button("Back to Sweep", href="/sweep" ~ (("?run=" ~ run) if run and request.query_params.get("run") else "")) }}{% endblock %}
+{% block main %}
+{% set lede %}Real changes the night found, in your numbers{% if outside_on %} or from outside through a tested link{% endif %}, that are under your {{ floor or "money" }} floor, have no money linked or went your way. They aren’t in your briefs, so the briefs stay short, but nothing real is hidden.{% endset %}
+{{ page_title("Smaller changes", lede=lede) }}
+{% if run is none %}
+  {% call el("div", "card board") %}{{ empty_state(None, "Nothing yet", "Smaller changes show here after the first nightly run.") }}{% endcall %}
+{% elif not counts.all and not on_hold %}
+  {% call el("div", "card board") %}{{ empty_state(None, "No smaller changes " ~ when, "Everything real the night found is in Sweep and your briefs.", "Open Sweep", "/sweep?run=" ~ run) }}{% endcall %}
+{% else %}
+{% call el("section", "smaller", attrs={"aria-label": "Smaller changes"}) %}
+  {{ smaller_counts(count_items) }}
+  {% if chips | length > 2 %}{% call el("div", "smaller-chips") %}{{ db_chips(chips, "/sweep/smaller/show?run=" ~ run, csrf_token, push=True) }}{% endcall %}{% endif %}
+  {% if rows %}
+  {% call el("ul", "smaller-list", attrs={"data-rows": true, "aria-label": "Smaller changes list"}) %}{% for r in rows %}{{ smaller_row(r, run, csrf_token, show) }}{% endfor %}{% endcall %}
+  {% else %}
+  {% call el("div", "smaller-held") %}{% call el("p", "hint") %}None of this kind {{ when }}.{% endcall %}{% endcall %}
+  {% endif %}
+  {% if on_hold %}{{ smaller_held(on_hold, run, csrf_token) }}{% endif %}
+  {% call el("p", "smaller-foot") %}Night of {{ fmt.day_month(night) }} · run #{{ "%04d" | format(run) }} · Problems worth reporting: over {{ floor }} ({{ link("change it on the Business Model", "/ontology#floor-row") }}){% endcall %}
+{% endcall %}
+{% endif %}
+{% endblock %}
+
+{% block overlay %}
+{% if watch is defined %}{% include "sweep/_watch.html" %}{% endif %}
+{% endblock %}

@@ -231,7 +231,7 @@ def _redraft(
     uploaded column it was drafted from when the source has it, else a table and amount column
     found by name. A rate, ratio or duration needs more than one column: it stays waiting for the
     owner's chat."""
-    if row.body.get("unit") in ("percent", "ratio", "days") or _NOT_A_SUM.search(
+    if row.body.get("unit") in ("percent", "ratio", "days", "hours") or _NOT_A_SUM.search(
         str(row.body.get("name") or row.key)
     ):
         return None
@@ -317,7 +317,9 @@ class Waiting:
 
     @property
     def tile(self) -> str:
-        return {"postgres": "PG", "mysql": "MY", "gsheets": "GS"}[self.suggestion.kind]
+        from othor.connectors import kinds
+
+        return kinds.short(self.suggestion.kind)
 
     @property
     def href(self) -> str:

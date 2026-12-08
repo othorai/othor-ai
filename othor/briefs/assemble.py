@@ -12,12 +12,26 @@ a rewrite of the prose happens after the run, outside it, behind the numbers gua
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
-from othor.briefs import actions, ahead, consequence, ordinary, rank, scope, tiles, title, values
+from othor import figures
+from othor.briefs import (
+    actions,
+    ahead,
+    consequence,
+    ordinary,
+    rank,
+    rules,
+    scope,
+    tiles,
+    title,
+    values,
+)
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.store import Point
 from othor.engine.sweep_text import money, money_tag
 
@@ -103,7 +117,11 @@ def _item(
 ) -> dict[str, Any]:
     w = f.get("text") or {}
     c = consequence.of(f, spec, run_date)
+    sl = f.get("slots") or {}
+    # 0.40: a move its good direction reads as good news, or a number to just watch (no money)
+    reads = "good_news" if sl.get("good_news") else "watch" if sl.get("watch") else None
     return {
+        **({"reads": reads} if reads else {}),
         "rank": n,
         "fingerprint": f["fingerprint"],
         "detector": f["detector"],
@@ -122,6 +140,25 @@ def _item(
         "stale": f["metric"] in stale,
         "score": str(rank.score(f, spec, run_date).quantize(Decimal("0.01"))),
     }
+
+
+def breach_chart(
+    f: dict[str, Any], spec: dict[str, Any], record: list[dict[str, Any]], points: list[Point]
+) -> str | None:
+    """A forecast breach item's chart (brief rules 4, 0.41): the periods up to the one outside
+    its range, each with the range stated before it (the run's forecasts of record), stored in
+    the issue as canonical JSON. None when the run can't draw it (the item keeps its rows)."""
+    from othor.engine import sweep_charts
+    from othor.engine.finding_charts import dump
+
+    sl = f.get("slots") or {}
+    rows = sweep_charts.breach_rows_from_record(record, points, f["metric"], sl.get("grain") or "")
+    chart = sweep_charts.forecast_breach(f, rows, spec, card=True)
+    if chart is None and rules.at_least(9):
+        # rules 9 (0.43.3, indigodemo's Leadership brief of 1 Dec): fewer than three periods
+        # with a forecast of record drew nothing; the period's own range, expected and actual
+        chart = sweep_charts.breach_range(f, spec)
+    return dump(chart) if chart else None
 
 
 def _rows(r: dict[str, Any] | None, n: int = 3) -> dict[str, Any] | None:
@@ -157,8 +194,9 @@ def _watching(
         if w.get("status") != "breached" or not scope.watch_in(spec, sc, w):
             continue
         kind = (w.get("indicator") or {}).get("kind")
-        value = values.indicator_text(w["value"], kind) if w.get("value") is not None else "—"
-        thr = values.indicator_text(w["threshold"], kind)
+        unit = values.watch_unit(spec, w.get("indicator"))
+        value = values.watch_text(w["value"], kind, unit) if w.get("value") is not None else "—"
+        thr = values.watch_text(w["threshold"], kind, unit)
         out.append(
             {
                 "id": w["id"],
@@ -172,14 +210,31 @@ def _watching(
     return out
 
 
+WIDE = values.word("goal.wide")  # #197 (0.42.3): heading for the target, its range crosses it
+
+
+def wide_range(g: dict[str, Any]) -> bool:
+    """A goal with a range and no likelihood whose forecast meets the target while the range
+    crosses it: amber like At risk, but On course, wide range (#197, owner 29 Nov 2026: an
+    insurer's 'at most 3.5 days' heading for 3.1 d with a 1.0–5.1 d range read as a mistake)."""
+    if g.get("probability") is not None or g.get("projection") is None:
+        return False
+    if g.get("lower") is None or g.get("upper") is None:
+        return False
+    lo, hi, t, p = (Decimal(str(g[k])) for k in ("lower", "upper", "target", "projection"))
+    meets = p >= t if g.get("direction", "at_least") == "at_least" else p <= t
+    return meets and lo <= t <= hi
+
+
 def goal_lines(
     spec: dict[str, Any],
     keys: list[str],
     goals: list[dict[str, Any]],
     sc: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """The goals a brief watches (decided 6 Nov 2026): "Net revenue FY27 · ₹60 Cr target ·
-    tracking ₹57.2 Cr (80% band ₹55.9–58.5 Cr)". Tone: `off` (red) when the whole band misses
+    """The goals a brief watches (decided 6 Nov 2026): "Net revenue FY27 · at today’s pace ₹57.2
+    Cr against the ₹60 Cr goal (80% band ₹55.9–58.5 Cr)" (figure style 9; before, "Net revenue
+    FY27 · ₹60 Cr target · tracking ₹57.2 Cr"). Tone: `off` (red) when the whole band misses
     the target, `risk` (amber) when the target is inside the band, `ok` otherwise."""
     metrics = spec.get("metrics", {})
     out = []
@@ -192,14 +247,29 @@ def goal_lines(
         by = dt.date.fromisoformat(str(g["by"]))
         target = values.goal_target(unit, g["target"])
         tracking = values.rounded(unit, g["projection"], like=g["target"])
-        if g.get("aggregate") == "fiscal_year_total":
+        if g.get("period") in ("month", "quarter"):  # 0.43 (#206): tested on this one
+            head = f"{name} · {target} target this {g['period']}"
+        elif g.get("aggregate") == "fiscal_year_total":
             head = f"{name} FY{by.year % 100:02d} · {target} target"
         else:
             head = f"{name} · {target} target by {fmt.day_month(by)}"
-        text = f"{head} · tracking {tracking}"
+        # rules 11 (0.47.2): a goal the forecast can't call keeps the forecast of record's
+        # projection, the current trend carried on; said so, as the action plan says it
+        pace = rules.at_least(11) and g.get("probability") is None
+        text = f"{head} · {'at today’s pace' if pace else 'tracking'} {tracking}"
+        if values.style_at_least(9):  # the one goal wording (0.48, owner 4 Dec 2026)
+            if g.get("period") in ("month", "quarter"):
+                head = f"{name} this {g['period']}"
+            elif g.get("aggregate") == "fiscal_year_total":
+                head = f"{name} FY{by.year % 100:02d}"
+            else:
+                head = f"{name} by {fmt.day_month(by)}"
+            text = f"{head} · {values.goal_words(unit, g['projection'], g['target'])}"
         tone = "ok"
         if g.get("lower") is not None and g.get("upper") is not None:
-            text += f" (80% band {values.band(unit, g['lower'], g['upper'], like=g['target'])})"
+            # figure style 11 (0.50): "(likely range ₹54.1–59.2 Cr)", never "(80% band …)"
+            rng = values.band(unit, g["lower"], g["upper"], like=g["target"])
+            text += f" ({values.likely_range(rng)})"
             lo, hi, t = (Decimal(str(g[k])) for k in ("lower", "upper", "target"))
             miss = hi < t if g.get("direction", "at_least") == "at_least" else lo > t
             tone = "off" if miss else ("risk" if lo <= t <= hi else "ok")
@@ -211,9 +281,10 @@ def goal_lines(
             p = int(g["probability"])
             text += f" · {p}% likely"
             tone = "ok" if p >= ON_TRACK else ("off" if p <= OFF_TRACK else "risk")
-        out.append(
-            {"key": g["key"], "text": text, "tone": tone, "on_track": bool(g.get("on_track"))}
-        )
+        line = {"key": g["key"], "text": text, "tone": tone, "on_track": bool(g.get("on_track"))}
+        if tone == "risk" and rules.at_least(7) and wide_range(g):
+            line["wide"] = True  # only when so: stored issues and goldens keep their shape
+        out.append(line)
     return out
 
 
@@ -247,8 +318,49 @@ def _known(
     return out
 
 
+def _good(f: dict[str, Any]) -> bool:
+    return bool((f.get("slots") or {}).get("good_news"))
+
+
 def _since(found: list[dict[str, Any]], run_date: dt.date) -> dict[str, int]:
     open_ = [f for f in found if f["status"] == "open"]
+    good = 0
+    if rules.at_least(6):  # good news apart, never new or open (rules 6, fixes 0.42.1)
+        good = sum(1 for f in open_ if _good(f))
+        open_ = [f for f in open_ if not _good(f)]
+    out = _since_counts(open_, found, run_date)
+    if good:  # only then, so an issue without good news keeps its bytes
+        out["good news"] = good
+    return out
+
+
+def more_tags(findings: list[dict[str, Any]], shown: set[str]) -> dict[str, int]:
+    """Rules 14 (owner, 7 Dec 2026): of the open findings Sweep has and the brief doesn't show,
+    how many got worse tonight and how many are good news, for "5 more in Sweep · 1 worse ·
+    1 good news". "Since yesterday" still counts only what the brief shows (rules 13)."""
+    left = [f for f in findings if f.get("status") == "open" and f["fingerprint"] not in shown]
+    good = [f for f in left if _good(f)]
+    return {
+        "worse": sum(1 for f in left if f.get("change") == "Worse" and not _good(f)),
+        "good news": len(good),
+    }
+
+
+def _on_page(
+    found: list[dict[str, Any]], items: list[dict[str, Any]], still_open: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Rules 13 (#317 c): "Since yesterday" counts the open findings the issue shows (its items
+    and its "Still open" line) and every finding closed tonight in its scope; before, every open
+    finding in its scope, so "1 new" could sit over a page with no New item."""
+    if not rules.at_least(13):
+        return found
+    on = {str(i["fingerprint"]) for i in items} | {str(r["fingerprint"]) for r in still_open}
+    return [f for f in found if f["status"] != "open" or str(f["fingerprint"]) in on]
+
+
+def _since_counts(
+    open_: list[dict[str, Any]], found: list[dict[str, Any]], run_date: dt.date
+) -> dict[str, int]:
     return {
         "new": sum(1 for f in open_ if f.get("change") == "New"),
         "worse": sum(1 for f in open_ if f.get("change") == "Worse"),
@@ -276,7 +388,7 @@ def _period_tag(f: dict[str, Any], was: dict[str, Any] | None) -> str:
         return "Worse"
     if a and b < a * (1 - MOVED):
         return "Better"
-    return f"Open · day {fmt.num(int(f.get('days_open') or 1))}"
+    return f"Open · day {N.count(int(f.get('days_open') or 1))}"
 
 
 def _since_period(
@@ -314,9 +426,9 @@ def tile_metrics(spec: dict[str, Any], version: dict[str, Any], points: list[Poi
     out: list[str] = []
     for key in spec.get("order") or sorted(metrics):
         m = metrics.get(key) or {}
-        if m.get("status") != "active" or m.get("listed") is False:
+        if m.get("status") != "active" or not figures.is_listed(m):
             continue
-        if not scope.metric_in(spec, sc, key) or key not in have:
+        if not scope.tile_in(spec, sc, key) or key not in have:
             continue
         out.append(key)
         if len(out) == FIRST_METRICS:
@@ -339,9 +451,9 @@ def _first_metrics(
     out: list[dict[str, Any]] = []
     for key in spec.get("order") or sorted(metrics):
         m = metrics.get(key) or {}
-        if m.get("status") != "active" or m.get("listed") is False:
+        if m.get("status") != "active" or not figures.is_listed(m):
             continue
-        if not scope.metric_in(spec, sc, key):
+        if not scope.tile_in(spec, sc, key):
             continue
         t = tiles.tile(
             spec,
@@ -397,7 +509,19 @@ def situation_text(
     (4d1, M12b), and the top item is said once: in its headline or by its title, never both (the
     100-night test, 24 Nov 2026)."""
     top = title.headline(ranked) if ranked else ""
-    lead = top if top and top != head else ""
+    said = head
+    titled: str | None = None
+    if rules.at_least(2):
+        # #164 (rules 2): the title with its "Still open, day N: " taken off, and the finding
+        # whose headline it is, whose own title would tell it again in other words (1 Nov:
+        # "South fell ₹1.4 Cr; West’s rise hid it." under the South fall's title)
+        said = title.STILL_OPEN.sub("", head)
+        titled = next(
+            (str(f.get("fingerprint")) for f in ranked if title.headline([f]) == said), None
+        )
+    lead = top if top and top != said else ""
+    if rules.at_least(3) and first and "known pause" in lead:
+        first = ""  # the lead's own words name the pause: say it once (rules 3, 0.40)
     top_fp = ranked[0].get("fingerprint") if lead else None
     rest = [
         str(i["title"]).rstrip(".") + "."
@@ -405,8 +529,22 @@ def situation_text(
         if i.get("title")
         and str(i["title"]) not in head
         and (top_fp is None or i.get("fingerprint") != top_fp)
+        and (titled is None or i.get("fingerprint") != titled)
     ]
-    return " ".join(x for x in [first, lead, *rest] if x)
+    out = " ".join(x for x in [first, lead, *rest] if x)
+    return once(out) if rules.at_least(6) else out
+
+
+def once(text: str) -> str:
+    """Each sentence once (rules 6, fixes 0.42.1): two items with the same words never make the
+    Situation say a sentence twice."""
+    seen: set[str] = set()
+    kept: list[str] = []
+    for s in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if s and s not in seen:
+            seen.add(s)
+            kept.append(s)
+    return " ".join(kept)
 
 
 def assemble(
@@ -451,10 +589,14 @@ def assemble(
     since = _changed_on(found, version.get("previous") or [], run_date)
     pinned = set(version.get("pinned") or [])
     # a daily brief only: a Weekly or Monthly one sees an item once a period
+    if rules.at_least(12):  # 0.50.1 (#322): a finding added to the brief never settles
+        kept = {f["fingerprint"] for f in found if pinned and pattern_of(f) in pinned}
+    else:  # rules 1–11 compared a fingerprint with the pinned patterns: it settled (replay)
+        kept = pinned
     settled = {
         fp
         for fp, d in since.items()
-        if not period and (run_date - d).days >= SETTLED_DAYS and fp not in pinned
+        if not period and (run_date - d).days >= SETTLED_DAYS and fp not in kept
     }
     live = [f for f in found if f["fingerprint"] not in settled]
     ranked = rank.rank(live, spec, run_date, previous=version.get("previous") or [])
@@ -466,15 +608,32 @@ def assemble(
         own = [f for f in full if f.get("metric") in picked]
         ranked = (own + [f for f in full if f.get("metric") not in picked])[: rank.ITEMS]
     ranked = with_pinned(ranked, live, spec, run_date, version.get("pinned") or [])
+    lead_fp: str | None = None
+    if rules.at_least(13) and ranked:
+        # 0.51 (#315, #308): one lead rule, and the lead is item 1, so the headline, the first
+        # item's tag, Ask today and every page that shows the brief's lead name one item
+        from othor.night_facts import choose_lead
+
+        top, _changed = choose_lead(ranked)
+        if top is not None:
+            ranked = [top, *(f for f in ranked if f is not top)]
+            lead_fp = str(top["fingerprint"])
     items = [
         {**_item(f, i + 1, spec, run_date, stale), "since": since[f["fingerprint"]].isoformat()}
         for i, f in enumerate(ranked)
     ]
+    if rules.at_least(4):  # 0.41: a forecast breach item carries its own chart
+        for it, f in zip(items, ranked, strict=True):
+            if f["detector"] == "forecast_breach" and not it.get("chart"):
+                it["chart"] = breach_chart(f, spec, record, points)
     still_open = [
         {
             "fingerprint": f["fingerprint"],
             "title": (f.get("text") or {}).get("title", ""),
-            "days": (run_date - since[f["fingerprint"]]).days,
+            # rules 13 (#317 e): its nights open, as the headline's "for N days" counts them
+            "days": int(f.get("days_open") or 1)
+            if rules.at_least(13)
+            else (run_date - since[f["fingerprint"]]).days,
         }
         for f in sorted(
             (f for f in found if f["fingerprint"] in settled and rank.eligible(f)),
@@ -511,14 +670,16 @@ def assemble(
         floor = money(spec.get("detectors", {}).get("materiality_inr", "500000"))
         on_plan = bool(ts) and all(t["comparison"]["text"].startswith(title.ON_PLAN) for t in ts)
         lead = ""
-        if on_plan:
+        if on_plan and rules.at_least(10):
+            lead = title.steady_lead(ts)
+        elif on_plan:
             lead = (
                 "The headline number is on plan. "
                 if len(ts) == 1
-                else f"All {fmt.num(len(ts))} headline numbers are on plan. "
+                else f"All {N.count(len(ts))} headline numbers are on plan. "
             )
         sub = lead + (
-            f"{fmt.num(tests)} tests found nothing above the {floor} floor in this brief’s scope."
+            f"{N.count(tests)} tests found nothing above the {floor} floor in this brief’s scope."
         )
         # Morning Brief 2.4 (owner, 20 Nov 2026): the ordinary picture of the brief's own numbers,
         # picked and computed by code from the run's points; updates, never findings
@@ -580,7 +741,7 @@ def assemble(
         "more_in_sweep": max(in_sweep - len(shown & {f["fingerprint"] for f in findings}), 0),
         "since": _since_period(mine, found, period.get("open") or {})
         if period
-        else _since(found, run_date),
+        else _since(_on_page(found, items, still_open), run_date),
         "watching": _watching(spec, sc, watches),
         "ask": ask,
         "still_open": still_open,
@@ -599,6 +760,10 @@ def assemble(
     }
     if todo:
         issue["actions"] = todo
+    if lead_fp is not None:  # rules 13: the item that leads (only then: older issues keep bytes)
+        issue["lead"] = lead_fp
+    if rules.at_least(14):  # only then, so an issue made before keeps its bytes
+        issue["more"] = more_tags(findings, shown)
     if quiet and pic["lines"]:  # only then, so every other issue keeps its bytes
         issue["ordinary"] = {"intro": ordinary.INTRO, "lines": pic["lines"]}
     if period:  # only then, so a daily issue keeps its bytes

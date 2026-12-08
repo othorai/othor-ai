@@ -1,0 +1,331 @@
+{
+ "measured": "2026-12-06",
+ "version": "0.50",
+ "platform": {
+  "os": "macOS 26.7.3 (arm64)",
+  "python": "3.12.8"
+ },
+ "night": "2026-11-01",
+ "fingerprint": "f0da86dd0ffafa728882470bfdb10deb94f100d8757bfe55543a901dd21ccbfc",
+ "files": [
+  {
+   "path": "inputs/archive_erp_db.parquet",
+   "hash": "1d667c10f135cf3035c31e724daf026b24864e2d192c90a26774fc0fdea4275b",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/archive_sales_dw.parquet",
+   "hash": "1d667c10f135cf3035c31e724daf026b24864e2d192c90a26774fc0fdea4275b",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/backfill_erp_db.parquet",
+   "hash": "1d667c10f135cf3035c31e724daf026b24864e2d192c90a26774fc0fdea4275b",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/backfill_sales_dw.parquet",
+   "hash": "1d667c10f135cf3035c31e724daf026b24864e2d192c90a26774fc0fdea4275b",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/context.json",
+   "hash": "10ba97034ec96875fc12b56a0b4d8c703c40b9a3b260b90369ed1fe2298fc47c",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/manifest.json",
+   "hash": "23f18002717597ef1057d84d71383c11f860d71f143ad1b401a4fce982d14454",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/probes_erp_db.json",
+   "hash": "3549787b8064202aca43cfcce219d227718ab929ff0b8f7211c2fb3da42c32f2",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/probes_sales_dw.json",
+   "hash": "d53bf1641eb66961dd0d0dccd62b28773b6b6797712bf9a286e7c2a0cb1d4b65",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/series_erp_db.parquet",
+   "hash": "c368d71e06817b7d93f4473e374ca7e8dd676e0f041feda27f2f887182e87100",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/series_sales_dw.parquet",
+   "hash": "04ed66a25403622c8cb7fd048250cd9d46c671a8179a355aaf4410d56d1efd13",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/source_erp_db.json",
+   "hash": "e38d687281d2e6a8d6413ea02bdfdfde60252374ad8e61cc89cf779925292071",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "inputs/source_sales_dw.json",
+   "hash": "08cb5aa3b9858746c90c852c9c21f4c611f1c303b57c2a81715810fa1315881a",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/baselines.json",
+   "hash": "709d0d2cf528b68dd9f932135bf11047e2440c1a68707d4e9121ed7eb9edd0bd",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/briefs.json",
+   "hash": "0c213344d681894afa6fb7b5e04e475dc2f48b77b8606c4455eb1fe8e8ea4768",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/detection.json",
+   "hash": "92df5c5912b43eb5f7f068d6838483600e90ae7a392c754a96ad3e3908ca516d",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/findings.json",
+   "hash": "c2966193aaee8d25fc22be1d69ee4c5b12818bbd5b08325145fdbe647b2e95d5",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/forecasts.json",
+   "hash": "d689d9628d3e2e9e72a78fffc79dd1ce216537db60cd46688392eec4c6971cf5",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/forecasts_ahead.json",
+   "hash": "b2b51ddc5f1fda8979cb16767558de58aa5fabd1c804cddc495d4b55ae55a6d2",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/outputs.json",
+   "hash": "f2fa3370b71b11a1b3b3fcdc0000227ed427551d745bd7de006bd1ad2a716106",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/questions.json",
+   "hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/series.parquet",
+   "hash": "de3e3df1d754c569f4659226e390e8ac3af643375e1a7a8e3ca3df9e464861c2",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/watches.json",
+   "hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/weather.json",
+   "hash": "8f87acb38e9d1242b73856339e5bd92091899ce8dd535fd4d53f9976bebc793d",
+   "same_b": true,
+   "same_c": true
+  },
+  {
+   "path": "outputs/weather_briefs.json",
+   "hash": "fe43209fb000fdacb32b3688aaed76cb5e3f60f741695894bd624333aaf34a19",
+   "same_b": true,
+   "same_c": true
+  }
+ ],
+ "replay": {
+  "line": "#0002 replayed: identical · f2fa3370b71b11a1b3b3fcdc0000227ed427551d745bd7de006bd1ad2a716106",
+  "seconds": "6.5"
+ },
+ "seconds": {
+  "run_a": "8.9",
+  "run_b": "8.8",
+  "crash_resume": "9",
+  "replay": "6.5"
+ },
+ "steps_before_kill": 4,
+ "findings": [
+  {
+   "check": "Records went missing",
+   "headline": "14 customers still marked active haven’t invoiced in 90+ days",
+   "figure": "₹3.6 Cr",
+   "grade": "Measured",
+   "same_b": true
+  },
+  {
+   "check": "Two sources disagree",
+   "headline": "37 orders in Sales database have no matching invoice in ERP after 30 days",
+   "figure": "₹1.9 Cr",
+   "grade": "Needs confirmation",
+   "same_b": true
+  },
+  {
+   "check": "One part hid another",
+   "headline": "South fell ₹1.4 Cr; West’s rise hid it",
+   "figure": "₹1.4 Cr",
+   "grade": "Assessed · High",
+   "same_b": true
+  },
+  {
+   "check": "Widening spread",
+   "headline": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+   "figure": "₹91.3 L at risk",
+   "grade": "Assessed · High",
+   "same_b": true
+  },
+  {
+   "check": "Records went missing",
+   "headline": "Ravira Exports stopped invoicing on 9 Oct",
+   "figure": "₹36.2 L",
+   "grade": "Not determinable",
+   "same_b": true
+  },
+  {
+   "check": "Step change",
+   "headline": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+   "figure": "₹32.2 L",
+   "grade": "Assessed · High",
+   "same_b": true
+  }
+ ],
+ "brief": {
+  "tiles": [
+   {
+    "label": "Net revenue · Oct",
+    "value": "₹4.62 Cr",
+    "comparison": "−4% vs Sep"
+   },
+   {
+    "label": "DSO · Oct",
+    "value": "51 d",
+    "comparison": "target 45 d · vs target"
+   },
+   {
+    "label": "Gross margin per metre · week of 26 Oct",
+    "value": "₹45.2",
+    "comparison": "−15% vs week of 19 Oct"
+   },
+   {
+    "label": "Metres dispatched · week of 26 Oct",
+    "value": "85,506 m",
+    "comparison": "−51% vs week of 19 Oct"
+   },
+   {
+    "label": "Receivables over 60 days",
+    "value": "₹79.8 L",
+    "comparison": "+4% vs 25 Oct"
+   }
+  ],
+  "items": 4,
+  "actions": 3,
+  "goal": {
+   "expected": "₹56.7 Cr",
+   "target": "₹60 Cr"
+  }
+ },
+ "prose": {
+  "model": {
+   "provider": "anthropic",
+   "model_id": "claude-opus-5-5",
+   "prompt": "brief_rewrite@v3"
+  },
+  "slots": {
+   "{n1}": "₹60 Cr",
+   "{n2}": "₹1.4 Cr",
+   "{n3}": "72%",
+   "{n4}": "9 Oct",
+   "{n5}": "1 Dec",
+   "{n6}": "14",
+   "{n7}": "90+",
+   "{n8}": "14 Sep",
+   "{n9}": "4.3",
+   "{n10}": "60",
+   "{n11}": "10 Aug",
+   "{n12}": "28",
+   "{n13}": "45",
+   "{n14}": "31 Mar",
+   "{n15}": "₹3.3 Cr",
+   "{n16}": "₹56.7 Cr"
+  },
+  "drafts": [
+   {
+    "seconds": 10.59,
+    "guard": "passed",
+    "line": "",
+    "situation": "14 customers are still marked active but haven’t invoiced in 90+ days. At Coimbatore, the spread in dispatch times has tripled since 14 Sep, even though the average held at 4.3 days. The share of receivables over 60 days stepped up in the week of 10 Aug.",
+    "actions": [
+     "Find ₹3.3 Cr more net revenue by 31 Mar: today’s pace gets us to ₹56.7 Cr against the ₹60 Cr goal.",
+     "Call Tessora EU and Ravira Exports: they carry most of South’s ₹1.4 Cr fall, which West’s rise hid (Skarfab is on a known pause).",
+     "Have someone call the 14 customers still marked active but with no invoice in 90+ days."
+    ],
+    "figures": [
+     "₹60 Cr",
+     "₹1.4 Cr",
+     "72%",
+     "9 Oct",
+     "1 Dec",
+     "14",
+     "90+",
+     "14 Sep",
+     "4.3",
+     "60",
+     "10 Aug",
+     "31 Mar",
+     "₹3.3 Cr",
+     "₹56.7 Cr"
+    ],
+    "all_computed": true
+   },
+   {
+    "seconds": 13.5,
+    "guard": "passed",
+    "line": "At today’s pace we land at ₹56.7 Cr, short of the ₹60 Cr goal.",
+    "situation": "14 customers are still marked active but haven’t invoiced in 90+ days. At Coimbatore, the spread of dispatch times has tripled since 14 Sep, even as the average held at 4.3 days. The share of receivables over 60 days stepped up in the week of 10 Aug.",
+    "actions": [
+     "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace we reach ₹56.7 Cr against the ₹60 Cr goal.",
+     "Call Tessora EU and Ravira Exports: they carry most of South’s ₹1.4 Cr fall, which West’s rise masked (Skarfab is on a known pause).",
+     "Have someone call the 14 customers still marked active who haven’t invoiced in 90+ days."
+    ],
+    "figures": [
+     "₹60 Cr",
+     "₹1.4 Cr",
+     "72%",
+     "9 Oct",
+     "1 Dec",
+     "14",
+     "90+",
+     "14 Sep",
+     "4.3",
+     "60",
+     "10 Aug",
+     "31 Mar",
+     "₹3.3 Cr",
+     "₹56.7 Cr"
+    ],
+    "all_computed": true
+   }
+  ],
+  "wording_differs": true
+ },
+ "ci": "test_same_inputs_same_bytes_replay_and_ledger"
+}

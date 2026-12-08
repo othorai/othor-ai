@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """`make demo`: the Indigo Thread sample company set up in a running app, as an owner would leave it
 after onboarding: the company, its owner, the two sample databases connected read-only, the hand-built
-Business Model confirmed (with the Surat shutdown answered), setup done. `othor demo` then runs one
-night. Runs inside the app container (it holds the instance key and the data folder), after
+Business Model confirmed (with the Surat shutdown answered), setup done, nightly runs paused (#212:
+the sample's data ends 4 Nov, so a night the worker queued for today would become the newest brief).
+`othor demo` then runs one night, 1 Nov, and prints its brief's link. Runs inside the app container (it holds the instance key and the data folder), after
 `make dev && make seed`. Dev and demo only: not in the image, like `othor seed`.
 """
 
@@ -46,6 +47,7 @@ PASSWORD = "othor_ro_dev"  # the read-only login `make seed` creates in both sam
 # the public demo in US dollars by default, rupees on request (owner, 25 Nov 2026); the time zone
 # follows, as in the README's pictures. Number grouping follows the currency (othor/core/fmt.py).
 TIMEZONE = {"USD": "America/New_York", "INR": "Asia/Kolkata"}
+AS_OF = dt.date(2026, 11, 4)  # the sample's last day of data (`make seed`)
 
 
 @dataclass(frozen=True)
@@ -56,9 +58,7 @@ class Installed:
     currency: str = "USD"
 
 
-def install(
-    ctx: EngineContext, *, as_of: dt.date = dt.date(2026, 11, 4), currency: str = "USD"
-) -> Installed:
+def install(ctx: EngineContext, *, as_of: dt.date = AS_OF, currency: str = "USD") -> Installed:
     """Idempotent: an existing indigothread is left as it is (created=False), its currency too."""
     if currency not in TIMEZONE:
         raise ValueError(f"currency is one of {', '.join(sorted(TIMEZONE))}")
@@ -79,6 +79,7 @@ def install(
             fiscal_year_start_month=4,
             currency=currency,
             timezone=TIMEZONE[currency],
+            paused=True,  # #212: no night of the worker's own; `othor demo` runs 1 Nov
         )
         s.add(company)
         s.flush()
@@ -110,7 +111,43 @@ def install(
                 "sources": sorted(ids),
                 "as_of": as_of.isoformat(),
                 "currency": currency,
+                "paused": True,
             },
         )
         s.commit()
     return Installed(cid, created=True, user_id=uid, currency=currency)
+
+
+def hold(ctx: EngineContext, company_id: uuid.UUID) -> bool:
+    """Pause the demo company's nightly runs (#212), for a demo installed before they were paused
+    at install. True when it changed it."""
+    with ctx.sf() as s, tenant_scope(company_id):
+        c = s.scalars(sa.select(Company).where(Company.id == company_id)).one()
+        if c.paused:
+            return False
+        c.paused = True
+        record_event(
+            s,
+            actor="demo",
+            action="demo.paused",
+            object_type="company",
+            object_id=company_id,
+            before={"paused": False},
+            after={"paused": True},
+        )
+        s.commit()
+    return True
+
+
+def brief_path(ctx: EngineContext, company_id: uuid.UUID, date: str) -> str:
+    """The night's issue of the default brief (else the first one): `/brief/<id>?date=<date>`;
+    `/brief` before any brief exists."""
+    from othor.briefs.models import Brief
+
+    with ctx.sf() as s, tenant_scope(company_id):
+        b = s.scalars(
+            sa.select(Brief)
+            .where(Brief.status == "active", Brief.deleted_at.is_(None))
+            .order_by(Brief.is_default.desc(), Brief.position, Brief.id)
+        ).first()
+    return f"/brief/{b.id}?date={date}" if b is not None else "/brief"

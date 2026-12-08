@@ -16,6 +16,8 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
+from othor.connectors import kinds as kinds_
 from othor.connectors.classify import PERSONAL_LABEL, personal_label
 from othor.connectors.models import (
     Scan,
@@ -29,14 +31,22 @@ from othor.connectors.service import USE_LABEL, MenuState, menu_state, reason_la
 from othor.connectors.sheets.detect import date_format
 from othor.core import fmt
 from othor.core.config import Settings
+from othor.core.numbers import N
 
 PAGE_SIZE = 50
-KIND_TILE = {"postgres": "PG", "mysql": "MY", "gsheets": "GS"}
-KIND_NAME = {"postgres": "PostgreSQL", "mysql": "MySQL", "gsheets": "Google Sheets"}
+KIND_TILE = kinds_.ByKind("short")
+KIND_NAME = kinds_.ByKind("label")
+# Add source's list (C1, 1 Dec 2026: nine): the first three as before, then the six databases
 CONNECTORS = [
     ("postgres", "PostgreSQL", "Database · read in place"),
     ("mysql", "MySQL", "Database · read in place"),
     ("gsheets", "Google Sheets", "Sheets you pick · read-only"),
+    ("sqlserver", "SQL Server", "Database · read in place"),
+    ("oracle", "Oracle", "Database · read in place"),
+    ("snowflake", "Snowflake", "Warehouse · read in place"),
+    ("bigquery", "BigQuery", "Warehouse · read in place"),
+    ("redshift", "Redshift", "Warehouse · read in place"),
+    ("clickhouse", "ClickHouse", "Database · read in place"),
 ]
 TABS = ("candidates", "ignored", "excluded")
 TAB_LABEL = {
@@ -78,7 +88,7 @@ IGNORE_PLURAL = {
 def rows_text(n: int | None, estimated: bool = False) -> str:
     if n is None:
         return "–"
-    return ("~" if estimated else "") + fmt.num(n)
+    return ("~" if estimated else "") + N.show(N.count(n))
 
 
 def short_rows(n: int | None) -> str:
@@ -86,10 +96,10 @@ def short_rows(n: int | None) -> str:
     if n is None:
         return "–"
     if n >= 1_000_000:
-        return f"{fmt.num(n / 1_000_000, decimals=1)} M"
+        return f"{N.number(n / 1_000_000):.1} M"
     if n >= 100_000:
-        return f"{fmt.num(n / 1_000)} k"
-    return fmt.num(n)
+        return f"{N.count(n / 1_000)} k"
+    return N.show(N.count(n))
 
 
 def eta_text(seconds: int) -> str:
@@ -320,7 +330,7 @@ def scan_view(s: Session, src: Source) -> ScanView:
     for t in by_use["ignored"]:
         reasons[t.use_reason or "not_needed"] = reasons.get(t.use_reason or "not_needed", 0) + 1
     ign_text = " · ".join(
-        f"{fmt.num(n)} {(IGNORE_ONE if n == 1 else IGNORE_PLURAL).get(r, r)}"
+        f"{N.count(n)} {(IGNORE_ONE if n == 1 else IGNORE_PLURAL).get(r, r)}"
         for r, n in sorted(reasons.items(), key=lambda x: -x[1])
     )
     kinds: list[str] = []
@@ -363,8 +373,8 @@ def scan_view(s: Session, src: Source) -> ScanView:
     n_sch = len(sch)
     sch_done = sum(1 for x in sch if x["status"] in ("Done", "Skipped"))
     line = (
-        f"{fmt.num(min(scanned, total))} of {fmt.num(total)} tables · "
-        f"{fmt.num(sch_done)} of {fmt.num(n_sch)} schema{'s' if n_sch != 1 else ''} done"
+        f"{N.count(min(scanned, total))} of {N.count(total)} tables · "
+        f"{N.count(sch_done)} of {N.count(n_sch)} schema{'s' if n_sch != 1 else ''} done"
         + (" · " + eta_text(int(p.get("eta_s") or 0)) if running else "")
     )
     return ScanView(src, sc, running, total, scanned, sch, sorted_rows, line)
@@ -405,11 +415,15 @@ def scan_steps(s: Session, src: Source, view: ScanView) -> list[dict[str, str]]:
     Each has a state (done · now · next) and a computed note on the right."""
     test = src.last_test or {}
     sheets = src.kind == "gsheets"
+    # a plug-in's local kind (an API, Enterprise Edition): its config names what it reads
+    reads = [
+        str(r.get("name") or "") for r in ((src.config or {}).get("api") or {}).get("resources", [])
+    ]
     lat = test.get("latency_ms")
     steps = [
         {
-            "label": "Connected · " + ("read-only access" if sheets else "read-only role"),
-            "note": f"{fmt.num(lat)} ms" if lat is not None else "",
+            "label": "Connected · " + ("read-only access" if sheets or reads else "read-only role"),
+            "note": f"{N.count(lat)} ms" if lat is not None else "",
             "state": "done",
         }
     ]
@@ -422,15 +436,17 @@ def scan_steps(s: Session, src: Source, view: ScanView) -> list[dict[str, str]]:
                 "state": "done",
             }
         )
+    elif reads:
+        steps.append({"label": "Endpoints: " + ", ".join(reads), "note": "", "state": "done"})
     else:
         names = [x["name"] for x in view.schemas]
         read = [x["name"] for x in view.schemas if x["status"] != "Skipped"]
-        if src.kind == "mysql":
+        if src.kind in kinds_.ONE_DATABASE:
             found = {"label": f"Database: {(src.config or {}).get('database', '')}", "note": ""}
         else:
             found = {
                 "label": "Schemas found: " + ", ".join(read),
-                "note": f"{fmt.num(len(read))} of {fmt.num(len(names))} the role can see",
+                "note": f"{N.count(len(read))} of {N.count(len(names))} the role can see",
             }
         steps.append({**found, "state": "done" if names else "now"})
         if not names:
@@ -440,7 +456,7 @@ def scan_steps(s: Session, src: Source, view: ScanView) -> list[dict[str, str]]:
     steps.append(
         {
             "label": f"Reading {unit} and columns",
-            "note": f"{fmt.num(min(view.scanned, view.total))} of {fmt.num(view.total)}"
+            "note": f"{N.count(min(view.scanned, view.total))} of {N.count(view.total)}"
             if view.total
             else "",
             "state": "done" if reading_done else ("now" if view.schemas or sheets else "next"),
@@ -452,8 +468,8 @@ def scan_steps(s: Session, src: Source, view: ScanView) -> list[dict[str, str]]:
         {
             "label": f"Sorting {unit}: used, ignored, excluded",
             "note": (
-                f"{fmt.num(used)} used · {fmt.num(by.get('Ignore', 0))} ignored · "
-                f"{fmt.num(by.get('Excluded · personal data', 0))} excluded"
+                f"{N.count(used)} used · {N.count(by.get('Ignore', 0))} ignored · "
+                f"{N.count(by.get('Excluded · personal data', 0))} excluded"
             )
             if reading_done
             else "",
@@ -495,6 +511,12 @@ class SourceCard:
 def status_of(src: Source) -> tuple[str, str]:
     if src.status == "connected" and src.last_read_at is None:
         return ("First read tonight", "muted")
+    if src.kind == "gsheets" and src.status == "scanning" and not (src.config or {}).get("files"):
+        # signed in to Google, but the picker was closed: nothing is being read (#195)
+        return ("No spreadsheets chosen", "warn")
+    problem = (src.health or {}).get("problem") if src.status == "connected" else None
+    if problem:  # never Healthy when the last read failed or left something out (#202)
+        return ("Not read", "neg") if problem.get("kind") == "failed" else ("Partly read", "warn")
     return {
         "connected": ("Healthy", "ok"),
         "scanning": ("Scanning", "warn"),
@@ -505,8 +527,15 @@ def status_of(src: Source) -> tuple[str, str]:
 
 
 def source_card(
-    s: Session, src: Source, settings: Settings | None = None, names: dict[str, str] | None = None
+    s: Session,
+    src: Source,
+    settings: Settings | None = None,
+    names: dict[str, str] | None = None,
+    *,
+    briefs_by: dict[str, list[str]] | None = None,
 ) -> SourceCard:
+    """One source's card. `briefs_by` (the briefs per metric, `in_briefs`) when the caller lists
+    several sources (Home), so it is read once."""
     from othor.ontology.compiler.catalog import unchosen_tabs
 
     q = sa.select(SourceTable.use, sa.func.count(), sa.func.sum(SourceTable.row_count)).where(
@@ -547,8 +576,10 @@ def source_card(
             else [x for x in schemas if x and x != c.get("database")]
         )
         sub = " · ".join(
-            p for p in (c.get("database", ""), ", ".join(extra), f"{fmt.num(total)} tables") if p
+            p for p in (c.get("database", ""), ", ".join(extra), f"{N.count(total)} tables") if p
         )
+    if src.display_name:  # #217: the owner's own name for it; the subtitle keeps the database
+        title = str(src.display_name)
     last = "–"
     if src.last_read_at:
         # stored in UTC; shown in the company's zone (it showed UTC: 18:01 for 23:31 IST, 11 Nov)
@@ -556,7 +587,7 @@ def source_card(
     who = (names or {}).get(src.connected_by or "", "")
     return SourceCard(
         src,
-        KIND_TILE.get(src.kind, "?"),
+        kinds_.short(src.kind),
         title,
         sub,
         status_of(src),
@@ -568,8 +599,8 @@ def source_card(
         schemas,
         last,
         who,
-        feeds(s, src),
-        briefs_using(s, src),
+        feeds(s, src, doc=(doc := current_spec(s))),
+        briefs_using(s, src, used=briefs_by, doc=doc),
     )
 
 
@@ -612,7 +643,7 @@ def tab_rows(s: Session, src: Source) -> list[TabRow]:
         shape = tab.shape or {}
         kind = shape.get("kind")
         if kind == "table":
-            n_rows = fmt.num(shape.get("row_count", 0))
+            n_rows = N.show(N.count(shape.get("row_count", 0)))
             found = f"{n_rows} rows · header on row {shape.get('header_row')}"
             if shape.get("total_rows"):
                 found += " · total row at the end"
@@ -711,7 +742,7 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
     if first and last:
         n_rows = last - first + 1 - len([t for t in totals if first <= t <= last])
         sub = ", ".join(f"Row {t} is a total, left out" for t in sorted(totals)) if totals else ""
-        read.append(("Range", f"{shape.get('range')} · {fmt.num(n_rows)} rows", sub))
+        read.append(("Range", f"{shape.get('range')} · {N.count(n_rows)} rows", sub))
     for letter in shape.get("blank_cols", []):
         read.append((f"Column {letter}", "Blank, left out", ""))
     for letter in shape.get("notes_cols", []):
@@ -724,8 +755,8 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
         read.append(
             (
                 head,
-                f"{fmt.num(len(rws))} merged cell{'s' if len(rws) != 1 else ''}, filled down",
-                "Rows " + " and ".join(fmt.num(r) for r in sorted(rws)),
+                f"{N.count(len(rws))} merged cell{'s' if len(rws) != 1 else ''}, filled down",
+                "Rows " + " and ".join(N.show(N.count(r)) for r in sorted(rws)),
             )
         )
     for c in cols:
@@ -747,17 +778,17 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
             sub = ""
             if c["header"] in totals_by:
                 unit = "l" if c["unit"] == "lakh" else "cr"
-                sub = f"{fmt.inr(Decimal(totals_by[c['header']]), unit=unit)} in total"
+                sub = f"{N.show(N.money(Decimal(totals_by[c['header']])), scale=unit)} in total"
             read.append((c["header"], f"Read as {fmt.currency_symbol()} {c['unit']}", sub))
     for c in cols:
         if c["kind"] == "text" and 1 < c.get("distinct", 0) <= 8 and c["header"]:
-            read.append((c["header"], f"{fmt.num(c['distinct'])} values", ""))
+            read.append((c["header"], f"{N.count(c['distinct'])} values", ""))
     last_label = "Before the total" if totals else (f"Row {last}" if last else "")
     return CheckView(tab, cols, grid, read, last_label)
 
 
 def _number_word(n: int) -> str:
-    return {1: "One", 2: "Two", 3: "Three", 4: "Four"}.get(n, fmt.num(n))
+    return {1: "One", 2: "Two", 3: "Three", 4: "Four"}.get(n, N.show(N.count(n)))
 
 
 def today_utc() -> dt.date:
@@ -785,46 +816,74 @@ def affects(s: Session, settings: Settings, src: Source) -> list[dict[str, str]]
     return out
 
 
-def briefs_using(s: Session, src: Source) -> list[str]:
-    """The briefs that show a number this source feeds (6d impact, 10r, M12b)."""
+def briefs_using(
+    s: Session,
+    src: Source,
+    *,
+    used: dict[str, list[str]] | None = None,
+    doc: Any = ...,
+) -> list[str]:
+    """The briefs that show a number this source feeds (6d impact, 10r, M12b). `used` (the
+    briefs per metric) and `doc` (the current spec) when the caller has them already."""
     from othor.web.ontology_view import in_briefs
 
-    used = in_briefs(s)
-    keys = [k for k, _n in feed_keys(s, src, unlisted=True)]
+    used = in_briefs(s) if used is None else used
+    keys = [k for k, _n in feed_keys(s, src, unlisted=True, doc=doc)]
     return sorted({b for k in keys for b in used.get(k, [])})
 
 
-def feeds(s: Session, src: Source) -> list[str]:
+def feeds(s: Session, src: Source, *, doc: Any = ...) -> list[str]:
     """Confirmed metrics this source feeds (names); see feed_keys."""
-    return [name for _key, name in feed_keys(s, src)]
+    return [name for _key, name in feed_keys(s, src, doc=doc)]
 
 
-def feed_keys(s: Session, src: Source, unlisted: bool = False) -> list[tuple[str, str]]:
-    """Confirmed metrics this source feeds, from the spec of the current Ontology version: its
-    own metrics and those derived from them (listed ones; components stay hidden as on 6a)."""
+def current_spec(s: Session) -> dict[str, Any] | None:
+    """The compiled spec of the current Ontology version; until the next run compiles it, the
+    latest compiled one, so Feeds and the detail pane are never empty between versions (owner,
+    11 Nov 2026). None before any version is confirmed."""
+    from othor.core import memo
+
+    return memo.get(s, ("current_spec",), lambda: _current_spec(s))
+
+
+def _current_spec(s: Session) -> dict[str, Any] | None:
     from othor.ontology import service as ontology
     from othor.ontology.models import Spec
 
     v = ontology.current_number(s)
     if not v:
-        return []
-    # the current version's spec; until the next run compiles it, the latest compiled one, so
-    # Feeds and the detail pane are never empty between versions (owner, 11 Nov 2026)
+        return None
     spec = s.scalars(
         sa.select(Spec)
         .where(Spec.ontology_version <= v)
         .order_by(Spec.ontology_version.desc(), Spec.created_at.desc())
+        # Home speed (8 Dec 2026): one row read; without it every spec the company ever had was
+        # read and decoded (23 specs, 10 MB on a company a year old) for each source's card
+        .limit(1)
     ).first()
-    if spec is None:
+    return None if spec is None else spec.compiled
+
+
+def feed_keys(
+    s: Session,
+    src: Source,
+    unlisted: bool = False,
+    *,
+    doc: Any = ...,
+) -> list[tuple[str, str]]:
+    """Confirmed metrics this source feeds, from the spec of the current Ontology version: its
+    own metrics and those derived from them (listed ones; components stay hidden as on 6a).
+    `doc`: that spec (`current_spec`) when the caller read it already (0.50.1: once per card)."""
+    got = current_spec(s) if doc is ... else doc
+    if not isinstance(got, dict):
         return []
-    doc = spec.compiled
-    name = next((n for n, m in doc.get("sources", {}).items() if m.get("id") == str(src.id)), None)
+    name = next((n for n, m in got.get("sources", {}).items() if m.get("id") == str(src.id)), None)
     if name is None:
         return []
     out = []
-    for key in doc.get("order", []):
-        m = doc["metrics"].get(key, {})
-        if m.get("status") != "active" or (m.get("listed") is False and not unlisted):
+    for key in got.get("order", []):
+        m = got["metrics"].get(key, {})
+        if m.get("status") != "active" or (not figures.is_listed(m) and not unlisted):
             continue
         if name in (m.get("sources") or []):
             out.append((key, m.get("name") or key))
@@ -859,9 +918,9 @@ def matches(s: Session, settings: Settings, src: Source) -> dict[str, Any]:
         items.append(
             {
                 "text": (
-                    f"{m['table']}: {fmt.pct(m['share'])} of {m['source']} {m['entity']}s match "
+                    f"{m['table']}: {N.percent(m['share'])} of {m['source']} {m['entity']}s match "
                     f"{m['to_source']} {m['entity']}s by {by} "
-                    f"({fmt.num(m['matched'])} of {fmt.num(m['total'])})."
+                    f"({N.count(m['matched'])} of {N.count(m['total'])})."
                 ),
                 "unmatched": m["unmatched"],
                 "examples": m["examples"],

@@ -29,7 +29,6 @@ from othor.core import fmt
 from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.events import SYSTEM_ACTOR, record_event
-from othor.core.localtime import local_now
 from othor.core.models import AppUser, Company, Membership
 from othor.engine.models import Run, RunStep
 from othor.mail import links
@@ -73,19 +72,55 @@ def night_run(s: Session, run_date: dt.date) -> Run | None:
     ).first()
 
 
+def source_reads(s: Session, run: Run) -> list[dict[str, Any]]:
+    """Each source the run read (8b1): its own name (Data sources' plain name, never its key),
+    whether it was read, and the day its data runs to: the day before the run's date, as every
+    run sees it. Never the clock time of the read: a night re-run in the evening would print
+    "9:15 PM" under a brief dated 6:00 AM (fixes 0.42.1, a partner's brief of 27 Nov 2026)."""
+    from othor.connectors.models import Source
+
+    rows = s.scalars(sa.select(Source).where(Source.company_id == run.company_id))
+    names = {src.name: src.display_name for src in rows if src.display_name}
+    to = run.run_date - dt.timedelta(days=1)
+    keys = [
+        (st.name.split(":", 1)[1], st.status == "done" and st.ended_at is not None)
+        for st in s.scalars(
+            sa.select(RunStep).where(RunStep.run_id == run.id).order_by(RunStep.ordinal)
+        )
+        if st.name.startswith("read:")
+    ]
+    one = len(keys) == 1
+    return [
+        {
+            "name": names.get(key) or ("Your data" if one else _words(key)),
+            "named": key in names,
+            "ok": ok,
+            "to": to,
+        }
+        for key, ok in keys
+    ]
+
+
+def _words(key: str) -> str:
+    """A source with no plain name, among several, in words: "sales_dw" → "Sales dw"."""
+    text = " ".join(key.replace("_", " ").replace("-", " ").split())
+    return text[:1].upper() + text[1:]
+
+
 def sources_line(s: Session, company: Company, run: Run) -> list[str]:
-    """'erp_db 02:03' for each source the run read, 'sales_dw not read' for a stale one (8b1)."""
-    out = []
-    for st in s.scalars(
-        sa.select(RunStep).where(RunStep.run_id == run.id).order_by(RunStep.ordinal)
-    ):
-        if not st.name.startswith("read:"):
-            continue
-        name = st.name.split(":", 1)[1]
-        if st.status == "done" and st.ended_at:
-            out.append(f"{name} {fmt.time_hm(local_now(company, st.ended_at).time())}")
-        else:
-            out.append(f"{name} not read")
+    """The brief's sources line (8b1): each source read that has a plain name, each one not read,
+    then the day the data runs to, once: 'Sales records · Sales dw not read · Data to 31 Oct'.
+    Fixes 0.42.1 (a partner's brief of 27 Nov 2026): never a source's key or the read's clock
+    time ("policy_db 9:15 PM" under a brief dated 6:00 AM, after a night re-run)."""
+    del company  # the line no longer reads a local clock time
+    reads = source_reads(s, run)
+    out = [
+        x["name"] if x["ok"] else f"{x['name']} not read"
+        for x in reads
+        if x["named"] or not x["ok"]
+    ]
+    if any(x["ok"] for x in reads):
+        out.append(f"Data to {fmt.day_month(reads[0]['to'])}")
     return out
 
 
@@ -118,22 +153,29 @@ def brief_mail(
         )
     ).one_or_none()
     who = owner(s)
+    # fixes 0.42.1: as shown today (a finding's words in text version 2, good news apart)
+    from othor.briefs import shown_issue
+
+    body = shown_issue.load(s, settings, issue)
+    prose = shown_issue.prose(s, issue)  # #217: the sources by their own names
     return BriefMail(
         company_name=company.name,
         slug=company.slug,
         timezone=company.timezone,
         brief_name=brief.name,
         date=issue.date,
-        body=dict(issue.body),
-        words=shown(issue.body, issue.prose),
-        actions=issue_actions(issue.body, issue.prose),
+        body=body,
+        words=shown(body, prose),
+        actions=issue_actions(body, prose),
         email_format=str((version.body if version else {}).get("email_format") or "simple"),
         run_number=run.number,
         spec_version=int(spec.compiled.get("ontology_version") or 0) or None,
         sources=sources_line(s, company, run),
         owner_email=who[0] if who else None,
         weather=brief_weather(settings, run, brief.id),
-        currency=str((spec.compiled.get("company") or {}).get("currency") or "INR"),
+        # 0.52 (owner, 7 Dec 2026): the company's currency now, the one its words are shown in
+        # (`shown_issue.load`), not the run's: a brief sent again after a switch reads in it
+        currency=str(company.currency or "INR"),
         logo=company_logo(settings, company),
     )
 
@@ -277,9 +319,12 @@ def deliver_update(
     company: Company,
     issue_id: uuid.UUID,
     now: dt.datetime,
+    *,
+    only: list[uuid.UUID] | None = None,
 ) -> Outcome:
     """Run again now's "Send the updated brief" (v0.11): the issue a rerun made, to the brief's
-    recipients, only when the owner asks. The same email and links as the 06:00 one."""
+    recipients, only when the owner asks. The same email and links as the 06:00 one. Share's
+    Send now and Send today's only (0.42) name the people (`only`)."""
     if not company.email_delivery:
         return Outcome("off")
     issue = s.scalars(sa.select(BriefIssue).where(BriefIssue.id == issue_id)).one_or_none()
@@ -289,7 +334,7 @@ def deliver_update(
     if brief is None or brief.status != "active" or brief.deleted_at is not None:
         return Outcome("no_brief")
     run = s.scalars(sa.select(Run).where(Run.id == issue.run_id)).one()
-    return send_to_recipients(s, settings, key, relay, company, brief, issue, run, now)
+    return send_to_recipients(s, settings, key, relay, company, brief, issue, run, now, only=only)
 
 
 def send_to_recipients(
@@ -302,15 +347,20 @@ def send_to_recipients(
     issue: BriefIssue,
     run: Run,
     now: dt.datetime,
+    *,
+    only: list[uuid.UUID] | None = None,
 ) -> Outcome:
-    """One issue to every active recipient of its brief; one already sent to is skipped."""
+    """One issue to every active recipient of its brief; one already sent to is skipped. With
+    `only` (Share, 0.42), to those people alone: active, or a one-off (`once`) for Send today's
+    only; never someone removed, unsubscribed or bounced."""
     out = Outcome("sent", issue_id=issue.id, run=run)
     mail = brief_mail(s, company, brief, issue, settings)
-    recipients = s.scalars(
-        sa.select(Recipient)
-        .where(Recipient.brief_id == brief.id, Recipient.status == "active")
-        .order_by(Recipient.created_at, Recipient.email)
-    ).all()
+    q = sa.select(Recipient).where(Recipient.brief_id == brief.id)
+    if only is None:
+        q = q.where(Recipient.status == "active")
+    else:
+        q = q.where(Recipient.id.in_(only), Recipient.status.in_(("active", "once")))
+    recipients = s.scalars(q.order_by(Recipient.created_at, Recipient.email)).all()
     for r in recipients:
         ref = f"brief:{issue.id}:{r.id}"
         done = s.scalars(sa.select(Delivery.status).where(Delivery.ref == ref)).first()

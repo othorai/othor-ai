@@ -67,7 +67,6 @@ def _pages(bid: str, fp: str) -> list[str]:
         "/sweep?tab=watching",
         "/sweep?tab=suppressed",
         f"/sweep/finding/{fp}",
-        "/summary",
         "/ontology",
         "/ontology?metric=net_revenue",
         "/sources",

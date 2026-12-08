@@ -1,0 +1,19 @@
+{
+  "route": "change",
+  "subject": "ontology:metric:cogs_margin",
+  "outputs": [],
+  "expect": {
+    "items": [
+      {
+        "type": "rule",
+        "key": "join_order_items_orders"
+      },
+      {
+        "type": "metric",
+        "key": "cogs_margin",
+        "date": "orders.order_date"
+      }
+    ],
+    "apply_active": "cogs_margin"
+  }
+}

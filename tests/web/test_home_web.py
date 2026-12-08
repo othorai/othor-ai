@@ -55,9 +55,12 @@ def test_the_page_reads_the_last_run_and_counts_agree_with_sweep(night):  # noqa
     assert open_q and 'aria-label="Questions for you"' not in page  # #85: in the chat now
     assert "Leadership brief" in page and "Open brief →" in page
     box = page.split('aria-label="Sweep"', 1)[1]
-    assert f"Sweep · {sw['findings']} found" in box and "Open Sweep →" in box
+    assert f'Sweep <span class="hint count">· {sw["findings"]} found</span>' in box
+    # Home review #5: the link says how many more are on Sweep ("Open Sweep · 4 more →")
+    assert re.search(r"Open Sweep( · \d+ more)? →", box)
     # #85: a table with the Data sources table's structure
-    assert "<th>Finding</th><th>Status</th><th>Used in</th>" in box
+    assert "<th>Finding</th>" in box and "Status" in box and "<th>Used in</th>" in box
+    assert 'id="home-tag-terms"' in box  # #13: the exact terms behind the (i)
 
 
 def test_a_goal_proposal_is_accepted_and_undone(night):  # noqa: F811
@@ -66,12 +69,15 @@ def test_a_goal_proposal_is_accepted_and_undone(night):  # noqa: F811
         p = s.scalars(sa.select(Proposal).where(Proposal.kind == "goal")).one()
         pid, n = str(p.id), service.current_number(s)
     # owner, 23 Nov 2026: the proposals moved from Home to the top of the Business Model page
-    assert ">Proposals for the Business Model<" not in env.client.get(h + "/home").text
+    assert 'aria-label="Proposals"' not in env.client.get(h + "/home").text
     page = env.client.get(h + "/ontology").text
-    assert ">Proposals for the Business Model<" in page
-    assert page.index(">Proposals for the Business Model<") < page.index("The business")
+    assert 'aria-label="Proposals"' in page
+    assert page.index('aria-label="Proposals"') < page.index("The business")
     assert "to review on Home" not in page
-    assert "Net revenue FY27 target ₹60 Cr → tracking ₹57.2 Cr" in page
+    # the one goal wording (0.48), in tonight's figures as every goal row shows them (the
+    # proposal was made from the forecast of record: ₹57.2 Cr)
+    assert "Net revenue FY27 · at today’s pace ₹56.7 Cr against the ₹60 Cr goal" in page
+    assert "₹57.2 Cr" not in page.split('aria-label="Proposals"', 1)[1].split("</section>", 1)[0]
     assert "Morning Brief · forecast" in page
     assert f'action="/home/proposals/{pid}/accept?back=ontology"' in page
     # Accept and Suggest edits (owner, 23 Nov 2026): the chat opens on it; Decline went into it
@@ -82,7 +88,7 @@ def test_a_goal_proposal_is_accepted_and_undone(night):  # noqa: F811
     assert 'class="btn soft sm"' in card and 'class="btn sm" href="/ontology?panel=othor' in card
     r = _post(env, h, f"/home/proposals/{pid}/accept?back=ontology")
     assert r.status_code == 303
-    assert r.headers["location"] == f"/ontology?decided={pid}#proposals"
+    assert r.headers["location"] == f"/ontology?decided={pid}&tab=review#proposals"
     page = env.client.get(h + r.headers["location"]).text
     assert (
         "Accepted · applies from tonight’s run" in page or "Accepted · applies from tonight" in page
@@ -111,7 +117,7 @@ def test_the_same_goal_twice_is_one_proposal_decided_together(night):  # noqa: F
             company_id=cid,
             workspace_id=cid,
             kind="goal",
-            text=p.text.split(" → ", 1)[0] + " → tracking ₹57.1 Cr",
+            text=p.text.split(" · ", 1)[0] + " · at today’s pace ₹57.1 Cr against the ₹60 Cr goal",
             evidence={**p.evidence},
             origin={**p.origin, "goal": "fy27_net_revenue_2"},
             fingerprint=p.fingerprint + ":twin",
@@ -123,7 +129,9 @@ def test_the_same_goal_twice_is_one_proposal_decided_together(night):  # noqa: F
         pid, tid = str(p.id), str(twin.id)
     page = env.client.get(h + "/ontology").text
     card = page.split('aria-label="Proposals"', 1)[1]
-    assert card.count(p.text.split(" → ", 1)[0]) == 1 and "tracking ₹57.1 Cr" in card
+    # one row for both, in tonight's figures (0.48: the stored ₹57.1 Cr isn't shown)
+    assert card.count(p.text.split(" · ", 1)[0] + " · at today’s pace") == 1
+    assert "pace ₹56.7 Cr" in card and "₹57.1 Cr" not in card
     r = _post(env, h, f"/home/proposals/{tid}/decline?back=ontology")
     assert r.status_code == 303
     with svc.sf() as s, tenant_scope(cid):
@@ -154,10 +162,12 @@ def test_a_stale_source_and_an_unsubscribe_show_first(night):  # noqa: F811
         )
         s.commit()
     page = env.client.get(h + "/home").text
-    assert "erp_db wasn’t read last night" in page and "Reconnect →" in page
+    # Home review #6 (owner, 7 Dec 2026): a source in plain words, never its key
+    assert "ERP (MySQL) wasn’t read last night" in page and "Reconnect →" in page
+    assert "erp_db" not in page.split("<h1>", 1)[0]
     assert "Net revenue" in page and "from Fri 30 Oct" in page
     assert page.index("wasn’t read last night") < page.index("<h1>Indigo Thread Co.</h1>")
-    assert "unsubscribed from" in page and "Delivery →" in page
+    assert "unsubscribed from" in page and "Recipients →" in page
     (ev,) = _events(svc, cid, "recipient.unsubscribed")
     _post(env, h, f"/home/notices/{ev.id}/dismiss")
     assert "unsubscribed from" not in env.client.get(h + "/home").text
@@ -218,10 +228,45 @@ def test_the_top_bar_and_the_title_row(night):  # noqa: F811
     env, h, *_ = night
     page = env.client.get(h + "/home").text
     row = page[page.index('<div class="page-title">') :][:1200]
-    assert "<h1>Indigo Thread Co.</h1>" in row and 'class="btn ai"' in row, row
+    # Home review #8/#19 (owner, 7 Dec 2026): Ask by the title keeps its label; Big Picture shows
+    # only when it can run (no model here)
+    assert "<h1>Indigo Thread Co.</h1>" in row and "<span>Ask Othor AI</span>" in row, row
+    assert "Big Picture" not in row
     # System Health moved to the top bar (owner, 17 Nov 2026)
     assert 'class="btn health' not in row
     assert "Updated " not in row
-    bar = page[page.index(">Updated ") :][:2000]
-    assert 'class="use top-more"' in bar and ">History</a>" in bar and "Refresh everything" in bar
+    # Home review #18 (owner, 7 Dec 2026): the ⋯ holds Refresh everything only (the Business
+    # Model's history lives on its page), and shows only when a refresh can run
+    if "Refresh everything" in page:
+        bar = page[page.index(">Updated ") :][:2000]
+        assert 'class="use top-more"' in bar and "Refresh everything" in bar
+    assert ">History</a>" not in page
     assert "<h1>Home</h1>" not in page
+
+
+def test_system_health_counts_are_sweep_s_and_the_business_model_s(night):  # noqa: F811
+    """0.47.2 (ABG, 4 Dec): System Health said "53 numbers" beside 31 in the Business Model
+    (it counted the helper numbers that are never listed) and "10 of 11 checks" beside Sweep's
+    "10 / 12" (it left out the outside-numbers check). One count for each, from one place."""
+    from othor.web import sweep_view as sv
+
+    env, h, cid, _rid, svc = night
+    lights = env.client.get(h + "/home?panel=lights").text
+    sweep = env.client.get(h + "/sweep").text
+    with svc.sf() as s, tenant_scope(cid):
+        runs = sv.detecting_runs(s)
+        rv = sv.load(s, svc.settings, runs[0], dt.date(2026, 11, 1))
+        listed = [
+            k
+            for k, m in rv.compiled["metrics"].items()
+            if m.get("status") == "active" and m.get("listed") is not False
+        ]
+    assert len(listed) < sum(
+        1 for m in rv.compiled["metrics"].values() if m.get("status") == "active"
+    )  # the sample has helper numbers: the case that showed it
+    n = len(listed)
+    assert f"All {n} numbers computed" in lights or f" of {n} numbers have data" in lights, n
+    kpi = sweep.split('class="det-kpi-text"', 1)[1].split('<span class="v">', 1)[1]
+    ran, total = (int(x) for x in kpi.split("</span>", 1)[0].split(" / "))
+    want = "All checks ran" if ran == total else f"{ran} of {total} checks ran"
+    assert want in lights or f"{ran} of {total} checks ran" in lights, (ran, total)

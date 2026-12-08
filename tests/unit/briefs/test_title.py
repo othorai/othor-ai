@@ -4,7 +4,7 @@ data makes it true; the title and Ask today checks run as code before the brief 
 
 from __future__ import annotations
 
-from othor.briefs import title
+from othor.briefs import rules, title
 
 
 def _p1(drill=None):
@@ -135,10 +135,36 @@ def test_the_line_names_what_is_on_plan():
         "dso": "DSO",
         "net_revenue": "Net revenue",
     }
-    assert title.line(tiles, names) == "Gross margin per metre and DSO are on plan."
-    assert title.quiet_title(tiles[1:], names) == (
-        "Gross margin per metre and DSO are on plan; nothing significant came up."
+    # brief rules 10 (0.47.1): said by what each did, never "on plan" (read as a goal)
+    assert title.line(tiles, names) == (
+        "Gross margin per metre is within its usual range; DSO is on track for its goal."
     )
+    assert title.quiet_title(tiles[1:], names) == (
+        "Gross margin per metre is within its usual range; DSO is on track for its goal; "
+        "nothing significant came up."
+    )
+    from othor.briefs import rules
+
+    with rules.brief_rules("9"):  # an issue made by rules 9 replays as it was
+        assert title.line(tiles, names) == "Gross margin per metre and DSO are on plan."
+        assert title.quiet_title(tiles[1:], names) == (
+            "Gross margin per metre and DSO are on plan; nothing significant came up."
+        )
+
+
+def test_headline_numbers_in_their_usual_range_are_said_so():
+    """0.47.1 (ABG run #0329): "on-time delivery … all on plan" sat above goals saying Off track."""
+    band = {"kind": "band", "text": "in band"}
+    tiles = [
+        {"label": "On-time delivery", "metric": "otd", "comparison": band},
+        {"label": "Freight per litre", "metric": "freight", "comparison": band},
+    ]
+    names = {"otd": "On-time delivery", "freight": "Freight per litre"}
+    assert title.line(tiles, names) == (
+        "On-time delivery and freight per litre are within their usual range."
+    )
+    assert title.steady_lead(tiles) == "All 2 headline numbers are within their usual range. "
+    assert "on plan" not in title.line(tiles, names)
 
 
 def test_a_known_pause_is_named_next_to_the_split_and_left_out_of_ask_today():
@@ -193,6 +219,9 @@ def test_the_title_leads_with_what_changed_tonight():
     )
     # the first brief: everything is new, so the top item leads as before
     assert title.lead_headline([{**_p1(), "change": "New"}]) == title.headline([_p1()])
-    # Better is not news for the title (it goes down the list)
-    assert title.lead_headline([top, _aov("Better")]).startswith("Still open, day 5")
+    # rules 13 (owner, 6 Dec 2026, #315): Better leads when it is the night's biggest change; by
+    # rules 12 it was not news for the title (it went down the list)
+    assert title.lead_headline([top, _aov("Better")]).startswith("Average order value")
+    with rules.brief_rules("12"):
+        assert title.lead_headline([top, _aov("Better")]).startswith("Still open, day 5")
     assert title.lead_headline([]) == ""

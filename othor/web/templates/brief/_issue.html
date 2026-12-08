@@ -5,12 +5,13 @@
    footer replaces the run line), wx and wx_outlook (the brief's own weather, v0.12 part 1c; no
    panel links when read-only). #}
 {% from "components/ui.html" import el %}
-{% from "components/blocks.html" import banner, empty_state, watching, ask_today, goal_line %}
-{% from "components/buttons.html" import button, link, info_list %}
+{% from "components/blocks.html" import banner, empty_state, watching, ask_today, goal_line, section_title %}
+{% from "components/buttons.html" import button, link, section_link %}
 {% from "components/tags.html" import state_tag, change_tag %}
 {% from "components/brief.html" import brief_tile, brief_item, brief_extra, still_open, since_week, quiet_updates %}
 {% from "components/weather.html" import weather_banner %}
 {% from "components/ahead.html" import whats_ahead %}
+{% from "components/brief_when.html" import brief_when with context %}
 {# M15.7c: a Weekly or Monthly issue speaks for its period ("Since last week") #}
 {% set since_word = ((b.period or {}).word if b else none) or "yesterday" %}
 {% if not bv.issue %}
@@ -22,28 +23,14 @@
 {% else %}
   {# business weather (v0.12 part 1c): this brief's own scene, line and outlook, at its head #}
   {% if wx %}{{ weather_banner(wx, wx_outlook) }}{% endif %}
-  {# 0.28.4 (owner, 19 Nov 2026): the brief's name with an (i) that opens what the page used to
-     spell out (run, sources, how it's ranked, since yesterday), and the date and time under it #}
-  {% set sent_at, sent_n = sent if sent is defined else (None, 0) %}
-  {% set about = [] %}
-  {% if bv.run %}{% set _ = about.append(("Run", "#" ~ ("%04d" | format(bv.run.number)) ~ ((" · Business Model v" ~ bv.spec_version) if bv.spec_version else ""))) %}{% endif %}
-  {% if updated %}{% set _ = about.append(("Updated", updated)) %}{% endif %}
-  {% for x in sources or [] %}{% set _ = about.append((x.name, ("read " ~ fmt.clock(x.at)) if x.ok and x.at else "not read")) %}{% endfor %}
-  {% if not b.quiet %}{% set _ = about.append(("Order", "by money, how soon, and how sure")) %}{% endif %}
-  {% if since_line %}{% set _ = about.append(("Since " ~ since_word, since_line | striptags)) %}{% endif %}
-  {% if b.stale %}{% set _ = about.append(("Stale", fmt.num(b.stale | length) ~ " number" ~ ("s" if b.stale | length != 1 else "") ~ " from a source not updated")) %}{% endif %}
-  {% if early %}{% set _ = about.append(("Building history", fmt.num(early | length) ~ " number" ~ ("s" if early | length != 1 else ""))) %}{% endif %}
-  {% set _ = about.append(("Words", bv.words_note)) %}
-  {% call el("div", "brief-kicker") %}
-    {% call el("div", "name") %}{{ bv.brief.name }}{{ info_list(about, id="brief-about", label="About this brief") }}{% endcall %}
-    {% call el("p", "when") %}{{ fmt.date_short(bv.issue.date) }} · {{ ("sent " ~ fmt.clock(sent_at) ~ " to " ~ fmt.num(sent_n)) if sent_at else fmt.clock(b.time) }}{% if b.stale %}{% call el("span", "fresh") %}{% call el("span", "dot warn") %}{% endcall %}{{ fmt.num(b.stale | length) }} number{{ "s" if b.stale | length != 1 else "" }} from a stale source{% endcall %}{% endif %}{% endcall %}
-  {% endcall %}
-
   {% if stale_banner %}{% set msg %}<b>{{ stale_banner.lead }}</b>{% if stale_banner.source %} · {{ stale_banner.source }} couldn’t be read last night{% endif %} · Numbers using it say so; nothing else changed.{% endset %}{{ banner("warn", msg, None if readonly else "Reconnect →", stale_banner.href) }}{% endif %}
 
+  {# owner, 6 Dec 2026: no eyebrow and no date line over the headline; the date and the (i) end
+     the tab row (brief/brief.html), and on a phone, or on the read-only page with no tab row,
+     the headline's own line #}
   <div class="flex flex-col gap-8">
     {% call el("h1", "brief-title") %}{{ words.title }}{% endcall %}
-    {% if words.line %}{% call el("p", "brief-line") %}{{ words.line }}{% endcall %}{% endif %}
+    {% call el("div", "brief-line") %}{{ words.line or "" }}{{ brief_when(id="brief-about" if readonly else "brief-about-m", layout="" if readonly else "md:hidden", lead=(" · " if words.line else "")) }}{% endcall %}
   </div>
   {# 0.28.4 (owner, 19 Nov 2026): Ask today only at the foot, not under the title #}
 
@@ -51,37 +38,42 @@
   <div class="flex flex-col gap-8">
     {% call el("p", "label-caps") %}Situation{% endcall %}
     {% call el("p", "brief-situation") %}{{ words.situation }}{% endcall %}
-    {% if sources %}{% call el("p", "brief-sources") %}{% for x in sources %}<span>{{ x.name }} · {{ ("read " ~ fmt.clock(x.at)) if x.ok and x.at else "not read" }}</span>{% endfor %}{% endcall %}{% endif %}
+    {% if sources %}{% call el("p", "brief-sources") %}{% for x in sources %}<span>{{ x.name }} · {{ ("data to " ~ fmt.day_month(x.to)) if x.ok else "not read" }}</span>{% endfor %}{% endcall %}{% endif %}
   </div>
   {% endif %}
 
-  {% if tiles or b.goals %}{% call el("section", layout="flex flex-col gap-12 mt-16") %}
-  {% if tiles %}{% call el("p", "caps-title") %}Headline numbers{% endcall %}{% endif %}
+  {% if tiles or b.goals %}{% call el("section", layout="flex flex-col gap-8 mt-32") %}
+  {% if tiles %}{{ section_title("Headline numbers") }}{% endif %}
   {% if tiles %}{% call el("div", "brief-tiles") %}{% for t in tiles %}{{ brief_tile(t, (tile_href ~ t.metric) if tile_href and t.metric else None) }}{% endfor %}{% endcall %}{% endif %}
   {% if tiles and b.tiles_note %}{% call el("p", "brief-sources") %}{{ b.tiles_note }}{% endcall %}{% endif %}
-  {% for g in b.goals or [] %}{{ goal_line(g.text, g.tone) }}{% endfor %}
+  {% for g in b.goals or [] %}{{ goal_line(g.text, g.tone, g.wide) }}{% endfor %}
   {% endcall %}{% endif %}
 
   {% if b.quiet %}
     {% call el("div", "quiet-card") %}
       {% if b.get("ordinary") %}{{ quiet_updates(b["ordinary"]) }}{% else %}{% call el("p", "t") %}Nothing significant came up.{% endcall %}{% endif %}
-      <p>{{ fmt.num(b.tests) }} tests{% if detectors %} · {{ fmt.num(detectors) }} detectors{% endif %} · nothing new in this brief’s scope.{% if bv.more_in_sweep %} Sweep has {% if readonly %}{{ fmt.num(bv.more_in_sweep) }} finding{{ "s" if bv.more_in_sweep != 1 else "" }}{% else %}{% call el("a", "link-u", attrs={"href": "/sweep"}) %}{{ fmt.num(bv.more_in_sweep) }} finding{{ "s" if bv.more_in_sweep != 1 else "" }}{% endcall %}{% endif %} outside this brief.{% endif %}</p>
+      <p>{{ (N.count(b.tests) | show) }} tests{% if detectors %} · {{ (N.count(detectors) | show) }} detectors{% endif %} · nothing new in this brief’s scope.{% if bv.more_in_sweep %} Sweep has {% if readonly %}{{ (N.count(bv.more_in_sweep) | show) }} finding{{ "s" if bv.more_in_sweep != 1 else "" }}{% else %}{% call el("a", "link-u", attrs={"href": "/sweep"}) %}{{ (N.count(bv.more_in_sweep) | show) }} finding{{ "s" if bv.more_in_sweep != 1 else "" }}{% endcall %}{% endif %} outside this brief.{% endif %}</p>
       {# a brief with picked numbers, nothing new on them tonight (Option A, owner 20 Nov 2026) #}
       {% if b.focus_note %}<p>{{ b.focus_note }}</p>{% endif %}
     {% endcall %}
   {% else %}
-    {% call el("section", layout="flex flex-col gap-12 mt-16") %}
+    {% call el("section", layout="flex flex-col gap-8 mt-32") %}
     {# 0.28.4 (owner, 19 Nov 2026): the same heading style as Headline numbers and What's ahead #}
-    {% call el("p", "caps-title") %}{{ "What needs you" if view == "simple" else "Needs attention" }} · {{ fmt.num(items | length) }}{% endcall %}
+    {# fixes 0.42.1: good news isn't something that needs you; its own group follows #}
+    {% for head, rows in [("What needs you" if view == "simple" else "Needs attention", attention), ("Good news", good_news)] if rows %}
+    {{ section_title(head, rows | length, layout="" if loop.first else "mt-24") }}
     {% if view == "full" %}
-      {% call el("div", "table-wrap") %}{% call el("table", "table") %}<thead><tr><th>#</th><th>Item</th><th>State</th><th>Since {{ since_word }}</th><th>Consequence</th>{% call el("th", "num") %}Money{% endcall %}</tr></thead><tbody>
-      {% for i in items %}<tr><td>{{ i.rank }}</td>{% call el("td", "wrap") %}{% call el("a", "link", attrs={"href": base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q}) %}{{ i.title }}{% endcall %}{% call el("p", "footnote") %}{{ i.label }}{% endcall %}{% endcall %}<td>{{ state_tag(i.state, i.confidence | capitalize if i.confidence else None) }}</td><td>{% if i.change_tag[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(i.change_tag[0], i.change_tag[1]) }}{% endif %}</td>{% call el("td", "wrap") %}{{ i.consequence.text }}{% endcall %}{% call el("td", "num") %}{{ i.money }}{% endcall %}</tr>{% endfor %}
+      {% call el("div", "table-wrap") %}{% call el("table", "table") %}<thead><tr><th>#</th><th>Item</th><th>State</th><th>Since {{ since_word }}</th><th>Why it matters</th>{% call el("th", "num") %}Money{% endcall %}</tr></thead><tbody>
+      {% for i in rows %}<tr><td>{{ i.rank }}</td>{% call el("td", "wrap") %}{% call el("a", "link", attrs={"href": base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q}) %}{{ i.title }}{% endcall %}{% call el("p", "footnote") %}{{ i.label }}{% endcall %}{% endcall %}<td>{{ state_tag(i.state, i.confidence | capitalize if i.confidence else None) }}</td><td>{% if i.change_tag[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(i.change_tag[0], i.change_tag[1]) }}{% endif %}</td>{% call el("td", "wrap") %}{{ i.consequence.text }}{% endcall %}{% call el("td", "num") %}{{ i.money }}{% endcall %}</tr>{% endfor %}
       </tbody>{% endcall %}{% endcall %}
-      {% call el("p", "label-caps") %}Since {{ since_word }}’s brief{% endcall %}
-      {% call el("p", "hint") %}Every finding this brief covers: the items above and the rest in Sweep{% endcall %}
-      {% call el("div", "brief-since") %}{% for k, v in [("New", b.since.new), ("Worse", b.since.worse), ("Open", b.since.open), ("Resolved", b.since.resolved)] %}<div>{% call el("p", "k") %}{{ k }}{% endcall %}{% call el("p", "v") %}{{ fmt.num(v) }}{% endcall %}</div>{% endfor %}{% endcall %}
     {% else %}
-      {% call el("div", "brief-items") %}{% for i in items %}{{ brief_item(i, base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q, base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q ~ ("" if i.link == "reasons" else "&tab=test"), None if readonly or not bv.run else (bv.run.number, bv.brief.id, csrf_token), (held or {}).get(i.fingerprint) if held is defined else None, (card_watch or {}).get(i.fingerprint) if card_watch is defined else None) }}{% endfor %}{% endcall %}
+      {% call el("div", "brief-items") %}{% for i in rows %}{{ brief_item(i, base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q, base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q ~ ("" if i.link == "reasons" else "&tab=test"), None if readonly or not bv.run else (bv.run.number, bv.brief.id, csrf_token), (held or {}).get(i.fingerprint) if held is defined else None, (card_watch or {}).get(i.fingerprint) if card_watch is defined else None) }}{% endfor %}{% endcall %}
+    {% endif %}
+    {% endfor %}
+    {% if view == "full" %}
+      {% call el("p", "label-caps") %}Since {{ since_word }}’s brief{% endcall %}
+      {% call el("p", "hint") %}{% if b.get("lead") %}The items above and those still open; the rest are in Sweep{% else %}Every finding this brief covers: the items above and the rest in Sweep{% endif %}{% endcall %}
+      {% call el("div", "brief-since") %}{% for k, v in [("New", since.new), ("Worse", since.worse)] + ([("Better", since.better)] if since.get("better") else []) + [("Open", since.open), ("Resolved", since.resolved)] + ([("Good news", since["good news"])] if since.get("good news") else []) %}<div>{% call el("p", "k") %}{{ k }}{% endcall %}{% call el("p", "v") %}{{ (N.count(v) | show) }}{% endcall %}</div>{% endfor %}{% endcall %}
     {% endif %}
     {% endcall %}
   {% endif %}
@@ -91,21 +83,23 @@
 
   {# plug-in sections (Advanced Intelligence Phase 0 §6): after the ranked items, never in them #}
   {% for sec in b.get("sections") or [] %}{{ brief_extra(sec) }}{% endfor %}
+  {# 0.47: a plug-in's part after the sections, from its own stored results (Data Spy's Open cases) #}
+  {{ slot("brief.after_sections") }}
 
   {# v0.19 (M19.4): where the headline numbers are heading, after the findings (owner) #}
-  {% if b.ahead %}{% call el("div", layout="mt-16") %}{{ whats_ahead(b.ahead, b.ahead_note, fc=(ahead_fc is defined and ahead_fc and not readonly)) }}{% endcall %}{% endif %}
+  {% if b.ahead %}{% call el("div", layout="mt-32") %}{{ whats_ahead(b.ahead, b.ahead_note, fc=(ahead_fc is defined and ahead_fc and not readonly), panel=(None if readonly else ahead_here)) }}{% endcall %}{% endif %}
 
-  {% if b.watching %}{% set w0 = b.watching[0] %}{% set since = (watch_since or {}).get(w0.id | string) if watch_since is defined else None %}{{ watching("Watching · " ~ fmt.num(b.watching | length) ~ " breached", w0.text ~ (" · since " ~ fmt.day_month(since) if since else "") ~ (" · " ~ fmt.num(b.watching | length - 1) ~ " more" if b.watching | length > 1 else ""), href="/sweep?tab=watching", action=("" if readonly else "Open →")) }}{% endif %}
+  {% if b.watching %}{% set w0 = b.watching[0] %}{% set since = (watch_since or {}).get(w0.id | string) if watch_since is defined else None %}{{ watching("Watching · " ~ (N.count(b.watching | length) | show) ~ " breached", w0.text ~ (" · since " ~ fmt.day_month(since) if since else "") ~ (" · " ~ (N.count(b.watching | length - 1) | show) ~ " more" if b.watching | length > 1 else ""), href="/sweep?tab=watching", action=("" if readonly else "Open →")) }}{% endif %}
 
   {% if b.ask %}{{ ask_today([b.ask.to, b.ask.role] | select | join(" · "), b.ask.text, ("Settles item 01. " ~ items[0].line) if items and items[0].line and not b.quiet else None) }}{% endif %}
 
-  {% if bv.more_in_sweep and not b.quiet %}{% call el("div", "more-line") %}<span>{{ fmt.num(bv.more_in_sweep) }} more found last night, not in this brief</span>{% if not readonly %}{% call el("a", "link", attrs={"href": "/sweep"}) %}See them in Sweep →{% endcall %}{% endif %}{% endcall %}{% endif %}
+  {% if bv.more_in_sweep and not b.quiet %}{% call el("div", "more-line") %}<span>{% if bv.more_line %}{% if readonly %}{{ bv.more_line }}{% else %}{% call el("a", "link-u", attrs={"href": "/sweep"}) %}{{ bv.more_line }}{% endcall %}{% endif %}{% else %}{{ (N.count(bv.more_in_sweep) | show) }} more found last night, not in this brief{% endif %}</span>{% if not readonly %}{{ section_link("See them in Sweep", "/sweep", foot=True) }}{% endif %}{% endcall %}{% endif %}
 
   {# Action plan (Morning Brief 2.5, #110; owner, 22 Nov 2026): last, just above Since last week #}
   {% if todo is defined and todo %}{% from "components/todo.html" import todo_section %}{{ todo_section(todo, None if readonly else csrf_token) }}{% endif %}
 
   {# 0.28.5 (owner, 20 Nov 2026): "Since last week" last, after everything else in the issue #}
-  {% if b.get("week") %}{% call el("div", layout="mt-16") %}{{ since_week(b["week"], None if readonly or not bv.run else (bv.run.number, bv.brief.id, csrf_token), held if held is defined else None, None if readonly else "/sweep") }}{% endcall %}{% endif %}
+  {% if b.get("week") %}{% call el("div", layout="mt-32") %}{{ since_week(b["week"], None if readonly or not bv.run else (bv.run.number, bv.brief.id, csrf_token), held if held is defined else None, None if readonly else "/sweep") }}{% endcall %}{% endif %}
 
   {% set run_tab = (base ~ "/finding/" ~ items[0].fingerprint ~ "?" ~ q ~ "&tab=run") if items else ("/sweep?run=" ~ bv.run.number if bv.run else "") %}
   {% if not recipient_link and view == "full" %}{% call el("p", "brief-footer") %}Every number is computed{% if bv.run %} · {% call el("a", "link-u", attrs={"href": run_tab}) %}Run #{{ "%04d" | format(bv.run.number) }}{% if bv.spec_version %} · spec v{{ bv.spec_version }}{% endif %} · replayable{% endcall %}{% endif %} · {% set rw, rw_of = bv.reworded %}{{ "template prose" if not rw else ("prose rewritten, numbers checked" if rw == rw_of else "prose partly rewritten, numbers checked") }}{% endcall %}{% endif %}

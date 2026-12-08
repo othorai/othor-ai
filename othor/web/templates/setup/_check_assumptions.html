@@ -19,7 +19,7 @@
   {% endcall %}
   {% call el('p', 'hint') %}You can change it in the Business Model later.{% endcall %}
 {% else %}
-  {% call el('span', 'hint') %}{{ (a.rows | map(attribute="key") | list).index(one.key) + 1 }} of {{ fmt.num(a.n) }} assumptions{% endcall %}
+  {% call el('span', 'hint') %}{{ (a.rows | map(attribute="key") | list).index(one.key) + 1 }} of {{ (N.count(a.n) | show) }} assumptions{% endcall %}
   <span class="flex items-center gap-8">{{ button("Back", href="/setup/metrics?panel=assumptions") }}{{ button("Save", "primary", type="submit", attrs={"form": "assume-form"}) }}</span>
 {% endif %}
 {% endcall %}
@@ -37,7 +37,7 @@
   {% endcall %}
   {% else %}{% call el('p', 'hint') %}Nothing was assumed from your data.{% endcall %}{% endif %}
 {% else %}
-  {% call el('span', 'hint') %}{{ fmt.num(a.n) }} assumption{{ "s" if a.n != 1 else "" }}{% endcall %}
+  {% call el('span', 'hint') %}{{ (N.count(a.n) | show) }} assumption{{ "s" if a.n != 1 else "" }}{% endcall %}
   <span class="flex items-center gap-8">{{ button("Close", href="/setup/metrics") }}{{ button("Looks right", "primary", href="/setup/metrics") }}</span>
 {% endif %}
 {% endcall %}

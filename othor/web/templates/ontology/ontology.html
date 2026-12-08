@@ -3,13 +3,16 @@
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button, link %}
 {% from "components/blocks.html" import toast, callout, page_title, pane_tabs, tab_pane %}
-{% from "components/ontology.html" import ont_floor, ont_section, ont_cols, ont_row, ont_sub, ont_term, ont_act, ont_waiting, tell_line, metric_link, ont_decided, level_card, proposals_card %}
+{% from "components/ontology.html" import ont_floor, ont_section, ont_cols, ont_row, ont_sub, ont_term, ont_act, ont_waiting, tell_line, metric_link, ont_decided, level_card, proposals_card, direction_cell, version_chip %}
 {% from "components/buttons.html" import top_menu, menu_link %}
 {% block title %}Business Model · {{ company.name }}{% endblock %}
 {% block crumb %}Business Model{% endblock %}
-{% block crumb_after %}{% if version %}{% call el("span", "chip soft") %}v{{ version }}{% if changed %} · {{ fmt.day_month(changed) }}{% endif %}{% endcall %}{% endif %}{% endblock %}
+{% block crumb_after %}{{ version_chip(version, changed) }}{% endblock %}
 {# M25.2 (owner, 15 Nov 2026): secondary actions in one ⋯ menu, as Home #}
-{% block actions %}{% call top_menu() %}{{ menu_link("History", "/ontology?panel=history") }}{% endcall %}{% endblock %}
+{# 0.42 (owner, 27 Nov 2026): the Business Model as a document, out and back in; the super admin
+   and admins only #}
+{% from "components/buttons.html" import menu_group, menu_item %}
+{% block actions %}{% call top_menu() %}{{ menu_link("History", "/ontology?panel=history") }}{% if user.is_admin %}{{ menu_group("As a document") }}{{ menu_item("Download as PDF", "To read, print or share", "/ontology/document.pdf", download=True) }}{{ menu_item("Download to edit · Word", "Change it, then upload it back", "/ontology/document.docx", download=True) }}{{ menu_item("Download to edit · text", "Markdown, for any editor", "/ontology/document.md", download=True) }}{{ menu_item("Words Othor AI uses", "Each status word and the ways it can be said, as one PDF", "/ontology/words.pdf", download=True) }}{{ menu_item("Update from a document", "Your edited copy, or one of your own", "/ontology?panel=document", panel=True) }}{% endif %}{% endcall %}{% endblock %}
 {% block main %}
 {% set q = "&numbers=" ~ filter if filter else "" %}
 {% set page_chat = "/ontology?panel=othor&subject=ontology" %}
@@ -19,30 +22,34 @@
 {% call page_title("Business Model", lede=page_ledes.ontology, info="What Othor AI knows about " ~ company.name ~ ("" if company.name.endswith(".") else ".") ~ " Every brief and every Sweep reads from it. Changes apply from the next run. Every version is kept; any brief can be replayed on the version it used. In data terms, this is the Ontology.") %}{% call el("div", layout="flex items-center gap-8 flex-wrap") %}{{ button("Chat to update", "primary", href="/ontology?panel=othor&subject=ontology", attrs={"data-panel": true}) }}{% endcall %}{% endcall %}
 <div class="flex flex-col gap-56">
   {% if note %}{{ callout(note | e) }}{% endif %}
+  {% if doc_done %}
+  {% call toast("Business Model v" ~ doc_done.version ~ " · " ~ doc_done.changes ~ " from your document · applies from tonight’s run", sub=doc_done.file) %}{% call el("form", attrs={"data-inplace": true, "method": "post", "action": "/ontology/document/" ~ doc_done.id ~ "/undo"}) %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Undo", type="submit") }}{% endcall %}{% endcall %}
+  {% endif %}
   {% if done and not chat %}
   {% call toast("Business Model v" ~ done.number ~ " · applies from tonight’s run", sub=done.reason) %}{% call el("form", attrs={"data-inplace": true, "method": "post", "action": "/ontology/versions/" ~ done.number ~ "/undo"}) %}<input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="back" value="/ontology">{{ button("Undo", type="submit") }}{% endcall %}{% endcall %}
   {% endif %}
 
-  {# owner, 23 Nov 2026: To review always on top (proposals and Othor AI's decisions), then the
-     page in tabs: Business & Goals · Numbers · Names & Patterns · the level (open), last #}
-  {% call el("section", layout="flex flex-col gap-24", attrs={"aria-label": "To review", "id": "review"}) %}
-    {% if proposals %}{{ proposals_card(proposals, csrf_token, lead=size_lead) }}{% endif %}
+  {# preview (owner's version B, 26 Nov 2026): To review is the first tab (proposals, good
+     directions and Othor AI's decisions); the page opens on it while something waits, else on
+     Business & Goals. Nothing above the tabs. #}
+  {% set tabs = [("review", ("To review · " ~ (N.count(review_n) | show)) if review_n else "To review"), ("business", "Business & Goals"), ("numbers", "Numbers"), ("patterns", "Names & Patterns")] + ([("level", levels.title)] if levels else []) %}
+  {% call el("div", layout="flex flex-col gap-32") %}
+  {{ pane_tabs(tabs, tab, "Business Model") }}
+
+  {% call tab_pane("review", tab, layout="flex flex-col gap-24") %}
+    {% if proposals or directions %}{{ proposals_card(proposals, csrf_token, lead=size_lead, directions=directions, note=directions_note, accept_n=accept_n, review_n=accept_of) }}{% endif %}
     {# Let Othor AI decide (v0.12): its decisions, listed to confirm or fix #}
     {% if decided %}
     {% call el("div", attrs={"id": "decided"}) %}
-    {% call ont_section("check", "Decided by Othor AI", fmt.num(decided | length) ~ " to check", sub="check when you can") %}
+    {% call ont_section("check", "Decided by Othor AI", (N.count(decided | length) | show) ~ " to check", sub="check when you can") %}
       {% for d in decided %}{{ ont_decided(d, csrf_token) }}{% endfor %}
     {% endcall %}
     {% endcall %}
     {% endif %}
-    {% if not proposals and not decided %}
+    {% if not proposals and not decided and not directions %}
     {% call el("div", "card lines") %}{% call el("div", "section-head") %}{% call el("p", "card-title") %}To review{% endcall %}{% call el("p", "hint") %}Nothing waiting. New proposals arrive after the nightly run.{% endcall %}{% endcall %}{% endcall %}
     {% endif %}
   {% endcall %}
-
-  {% set tabs = [("business", "Business & Goals"), ("numbers", "Numbers"), ("patterns", "Names & Patterns")] + ([("level", levels.title)] if levels else []) %}
-  {% call el("div", layout="flex flex-col gap-32") %}
-  {{ pane_tabs(tabs, tab, "Business Model") }}
 
   {% call tab_pane("business", tab) %}
   {% call ont_section("company", "The business", None) %}
@@ -51,7 +58,7 @@
     {{ ont_floor(floor, csrf_token) }}
   {% endcall %}
   {# 0.28 (M28.1): goals as their own section; each opens in the side panel #}
-  {% call ont_section("forecast", "Goals", (fmt.num(goals | length) ~ (" goal" if goals | length == 1 else " goals")) if goals else None, more="Add a goal" if goals else None, more_href="/ontology?panel=othor&subject=ontology:goal" if goals else None) %}
+  {% call ont_section("forecast", "Goals", ((N.count(goals | length) | show) ~ (" goal" if goals | length == 1 else " goals")) if goals else None, more="Add a goal" if goals else None, more_href="/ontology?panel=othor&subject=ontology:goal" if goals else None) %}
     {% if goals %}
     {{ ont_cols(["Goal", "Source"]) }}
     {% for g in goals %}{{ ont_row(g.text, (g.source ~ " · watched by " ~ g.briefs) if g.briefs else g.source, track=g.track, tone=g.tone, href=g.href, action="Open") }}{% endfor %}
@@ -63,18 +70,20 @@
   {% endcall %}
 
   {% call tab_pane("numbers", tab) %}
-  {% set needs_text = (" · " ~ fmt.num(numbers_needs) ~ (" needs" if numbers_needs == 1 else " need") ~ " a source") if numbers_needs else "" %}
-  {% call ont_section("table", "Numbers", fmt.num(numbers_all) ~ " number" ~ ("s" if numbers_all != 1 else "") ~ needs_text, more=(None if expanded else "See all →"), more_href="/ontology?tab=numbers&numbers=all") %}
+  {% set needs_text = (" · " ~ (N.count(numbers_needs) | show) ~ (" needs" if numbers_needs == 1 else " need") ~ " a source") if numbers_needs else "" %}
+  {% call ont_section("table", "Numbers", (N.count(numbers_all) | show) ~ " number" ~ ("s" if numbers_all != 1 else "") ~ needs_text, more=(None if expanded else "See all →"), more_href="/ontology?tab=numbers&numbers=all") %}
     {% if expanded %}
     {% call el("div", layout="flex items-center gap-6 flex-wrap px-14 py-10") %}
       {% for key, label in [("all", "All"), ("confirmed", "Confirmed"), ("needs", "Need a source"), ("unbriefed", "Not in a brief")] %}
-      {% call el("a", "chip lg" ~ (" is-on" if filter == key else ""), attrs={"href": "/ontology?tab=numbers&numbers=" ~ key}) %}{{ label }} {{ fmt.num(counts[key]) }}{% endcall %}
+      {% call el("a", "chip lg" ~ (" is-on" if filter == key else ""), attrs={"href": "/ontology?tab=numbers&numbers=" ~ key}) %}{{ label }} {{ (N.count(counts[key]) | show) }}{% endcall %}
       {% endfor %}
     {% endcall %}
     {% endif %}
-    {% call el("div", "table-wrap") %}{% call el("table", "table flush ont-table") %}<thead><tr><th>Metric</th><th>Definition</th><th>Source</th>{% call el("th", "num") %}Latest{% endcall %}<th></th></tr></thead><tbody>
+    {% call el("div", "table-wrap") %}{% call el("table", "table flush ont-table") %}<thead><tr><th>Metric</th><th>Good when</th><th>Set by</th><th>Definition</th><th>Source</th>{% call el("th", "num") %}Latest{% endcall %}<th></th></tr></thead><tbody>
     {% for r in numbers %}{% call el("tr", "needs" if r.needs else "") %}
       {% call el("td", "wrap") %}{{ metric_link(r.name, "/ontology?metric=" ~ r.key ~ q) }}{% call el("span", "sub") %}{{ r.sub }}{% endcall %}{% endcall %}
+      <td>{{ direction_cell(r.good) }}</td>
+      {% call el("td", "wrap") %}{% call el("span", "hint") %}{{ r.good.by if r.good else "" }}{% endcall %}{% endcall %}
       {% call el("td", "wrap") %}{{ r.definition }}{% endcall %}
       {% call el("td", "wrap") %}{{ r.source }}{% endcall %}
       {% call el("td", "num" ~ (" nodata" if r.nodata else "")) %}{{ r.today }}{% endcall %}
@@ -92,7 +101,7 @@
     </tbody>{% endcall %}{% endcall %}
   {% endcall %}
   {% if patterns %}
-  {% call ont_section("calendar", "Known patterns", None, info="Sweep doesn’t flag these. " ~ fmt.num(patterns | length) ~ " known pattern" ~ ("s" if patterns | length != 1 else "") ~ " · suppressed " ~ fmt.num(suppressed) ~ " finding" ~ ("s" if suppressed != 1 else "") ~ " this month.") %}
+  {% call ont_section("calendar", "Known patterns", None, info="Sweep doesn’t flag these. " ~ (N.count(patterns | length) | show) ~ " known pattern" ~ ("s" if patterns | length != 1 else "") ~ " · suppressed " ~ (N.count(suppressed) | show) ~ " finding" ~ ("s" if suppressed != 1 else "") ~ " this month.") %}
     {{ ont_cols(["Pattern", "Source"]) }}
     {% for p in patterns %}{{ ont_row(p.text, p.source, sub=p.pending, warn=p.pending != "", href=page_chat) }}{% endfor %}
   {% endcall %}
@@ -116,4 +125,5 @@
 {% block overlay %}
 {% if metric %}{% include "ontology/_metric.html" %}{% endif %}
 {% if history %}{% include "ontology/_history.html" %}{% endif %}
+{% if document %}{% include "ontology/_document.html" %}{% endif %}
 {% endblock %}

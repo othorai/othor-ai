@@ -30,10 +30,10 @@
       <td>{{ fmt.date_short(r.date) }}</td>
       <td>#{{ "%04d" | format(r.number) }}{% if r.kind %} · {{ r.kind }}{% endif %}</td>
       {% if r.done %}
-      {% call el("td", "num", attrs={"data-label": "Tests"}) %}{{ fmt.num(r.tests) }}{% endcall %}
-      {% call el("td", "num", attrs={"data-label": "New"}) %}{{ fmt.num(r.new) }}{% endcall %}
-      {% call el("td", "num", attrs={"data-label": "Open"}) %}{{ fmt.num(r.open) }}{% endcall %}
-      {% call el("td", "num", attrs={"data-label": "Resolved"}) %}{{ fmt.num(r.resolved) }}{% endcall %}
+      {% call el("td", "num", attrs={"data-label": "Tests"}) %}{{ (N.count(r.tests) | show) }}{% endcall %}
+      {% call el("td", "num", attrs={"data-label": "New"}) %}{{ (N.count(r.new) | show) }}{% endcall %}
+      {% call el("td", "num", attrs={"data-label": "Open"}) %}{{ (N.count(r.open) | show) }}{% endcall %}
+      {% call el("td", "num", attrs={"data-label": "Resolved"}) %}{{ (N.count(r.resolved) | show) }}{% endcall %}
       {% call el("td", "num", attrs={"data-label": "At stake"}) %}{{ r.money }}{% endcall %}
       <td data-label="Replays">{{ r.replays }}</td>
       <td>{{ link("Open", r.href) }}</td>
@@ -42,7 +42,7 @@
       {% endif %}
     </tr>{% endfor %}
     </tbody>{% endcall %}{% endcall %}
-    {% if more %}{% call el("div", layout="flex items-center gap-12") %}{% call el("button", "btn", attrs={"type": "button", "hx-get": "/sweep/history?shown=" ~ (shown + next), "hx-target": "#history-body", "hx-select": "#history-body", "hx-swap": "outerHTML"}) %}Show older nights{% endcall %}{% call el("p", "hint") %}{{ fmt.num(more) }} older{% endcall %}{% endcall %}{% endif %}
+    {% if more %}{% call el("div", layout="flex items-center gap-12") %}{% call el("button", "btn", attrs={"type": "button", "hx-get": "/sweep/history?shown=" ~ (shown + next), "hx-target": "#history-body", "hx-select": "#history-body", "hx-swap": "outerHTML"}) %}Show older nights{% endcall %}{% call el("p", "hint") %}{{ (N.count(more) | show) }} older{% endcall %}{% endcall %}{% endif %}
   {% endcall %}
   {% else %}
   {% call el("div", "card board") %}{{ empty_state(None, "Sweep history starts after the first nightly run.", "Each night’s Sweep is kept here.") }}{% endcall %}

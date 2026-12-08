@@ -1,0 +1,63 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Delivery (4d6) in one place (Share, 0.42, docs/plans/brief-share.md): How often, On, Time and
+   Email shows, the recipient rows, the add row and their hidden forms. Edit brief › Delivery and
+   the Share panel both call these, so the two never drift apart. #}
+{% from "components/ui.html" import el %}
+{% from "components/buttons.html" import button %}
+{% from "components/forms.html" import text_input, select %}
+{% from "components/tags.html" import change_tag %}
+
+{# d: {schedule, on, time, email_format}; autosave: every field posts its form on change (Share),
+   else only How often does (Edit brief's draft, so On can appear) #}
+{% macro delivery_fields(d, on_options, autosave=False) -%}
+{% set auto = "data-autosubmit" %}
+{% call el("div", layout="grid grid-cols-1 md:grid-cols-3 gap-12") %}
+  {{ select("schedule", [("daily", "Every day"), ("weekdays", "Weekdays"), ("weekly", "Weekly"), ("monthly", "Monthly")], d.schedule, label="How often", attrs=auto) }}
+  {% if on_options %}{{ select("on", on_options, d.on, label="On", attrs=auto if autosave else "") }}{% endif %}
+  {{ text_input("time", "Time", value=d.time, attrs=auto if autosave else "") }}
+  {{ select("email_format", [("simple", "Simple · charts"), ("full", "Full detail")], d.email_format, label="Email shows", attrs=auto if autosave else "") }}
+{% endcall %}
+{%- endmacro %}
+
+{# Edit brief's own line under a row: the email, the role and why they get nothing now #}
+{% macro _edit_how(r) -%}
+{{ r.email }}{{ " · " ~ r.role if r.role else "" }}{% if r.status == "unsubscribed" %} · Unsubscribed{% if r.unsubscribed_at %} · {{ fmt.date_short(r.unsubscribed_at.date()) }}{% endif %}{% elif r.status == "bounced" %} · Bounced{% if r.bounced_at %} · {{ fmt.date_short(r.bounced_at.date()) }}{% endif %} · emails to this address fail{% endif %}
+{%- endmacro %}
+
+{# rows: Edit brief's Recipient rows, or Share's rows (brief_view.ShareRow, with `how` and `new`).
+   × posts rm-<id>; Add back (or a one-off's Add) posts back-<id> (recipient_forms below). #}
+{% macro recipient_rows(rows, share=False) -%}
+{% for r in rows %}{% set ws = (r.name or r.email).split() %}
+{% call el("div", "edit-row") %}
+  {% call el("span", "avatar", layout="flex-none inline-flex items-center justify-center") %}{{ (ws[0][:1] ~ (ws[1][:1] if ws | length > 1 else "")) | upper }}{% endcall %}
+  <div class="flex flex-col flex-1 min-w-0">
+    {% call el("span", "name", layout="flex items-center gap-8" if share else "") %}{{ r.name or r.email }}{% if share and r.new %}{{ change_tag("new") }}{% endif %}{% endcall %}
+    {% call el("span", "how") %}{{ r.how if share else _edit_how(r) }}{% endcall %}
+  </div>
+  {% if r.status == "active" %}{{ button("×", kind="quiet", size="sm", type="submit", attrs={"form": "rm-" ~ r.id, "aria-label": "Remove " ~ r.email}) }}
+  {% elif r.status == "once" %}{{ button("Add", kind="soft", size="sm", type="submit", attrs={"form": "back-" ~ r.id, "aria-label": "Add " ~ r.email ~ " to this brief"}) }}
+  {% else %}{{ button("Add back", size="sm", type="submit", attrs={"form": "back-" ~ r.id}) }}{% endif %}
+{% endcall %}
+{% endfor %}
+{%- endmacro %}
+
+{# The Name and Email fields and Add, posting the hidden add-recipient form. `once`: Send today's
+   only's address (Share); `fill`: a name to start with, the cursor then in Email (My suggestion) #}
+{% macro add_row(once=None, fill="", wide=False) -%}
+{% call el("div", layout="flex items-end gap-8 flex-wrap") %}
+  {% if wide %}{# Share: the fields share the width (and fill it on a phone) #}
+  {% call el("div", layout="w-full md:w-auto md:flex-1 min-w-0") %}{{ text_input("r_name", "Name", value=fill, attrs='form="add-recipient"') }}{% endcall %}
+  {% call el("div", layout="w-full md:w-auto md:flex-1 min-w-0") %}{{ text_input("r_email", "Email", type="email", autofocus=fill != "", attrs='form="add-recipient"') }}{% endcall %}
+  {% else %}{{ text_input("r_name", "Name", attrs='form="add-recipient"') }}{{ text_input("r_email", "Email", type="email", attrs='form="add-recipient"') }}{% endif %}
+  {{ button("Add", type="submit", attrs={"form": "add-recipient"}) }}
+  {% if once %}{{ button("Send today’s only", kind="quiet", type="submit", attrs={"form": "add-recipient", "formaction": once, "data-busy": "Sending…"}) }}{% endif %}
+{% endcall %}
+{%- endmacro %}
+
+{# The hidden forms the rows and the add row post (outside any other form). `back`: where each
+   comes back to; `extra`: more fields for the add form (Share's via, My suggestion's kind) #}
+{% macro recipient_forms(rows, brief_id, csrf, back="", extra=None) -%}
+{% set tail %}{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}{% endset %}
+{% for r in rows %}{% if r.status == "active" %}<form id="rm-{{ r.id }}" method="post" action="/brief/{{ brief_id }}/recipients/{{ r.id }}/remove" class="hidden" data-inplace><input type="hidden" name="csrf" value="{{ csrf }}">{{ tail }}</form>{% else %}<form id="back-{{ r.id }}" method="post" action="/brief/{{ brief_id }}/recipients" class="hidden" data-inplace><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="r_email" value="{{ r.email }}"><input type="hidden" name="r_name" value="{{ r.name }}">{{ tail }}{% for k, v in (extra or {}).items() if k == "via" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}</form>{% endif %}{% endfor %}
+<form id="add-recipient" method="post" action="/brief/{{ brief_id }}/recipients" class="hidden" data-inplace><input type="hidden" name="csrf" value="{{ csrf }}">{{ tail }}{% for k, v in (extra or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}</form>
+{%- endmacro %}

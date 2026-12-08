@@ -11,6 +11,9 @@ returns a `Plugin`, every part optional:
   "/" (the website keeps its URLs, M20.2);
 - `root_page`, `indexable`: a website's landing on the root host and its indexable pages;
 - `nav`: side-menu items, in the company group above Setup unless they configure the install;
+- `finding_tabs` (0.45): tabs of the finding panel, after its own five or right after the one
+  each names (Sweep's and the brief's panel alike), each with a link on Sweep's rows and the
+  brief's items when it names one;
 - `fragments`: content for named slots inside the open features ("settings.company.advanced",
   "sources.add.kinds", …), so an enterprise feature can extend an open one;
 - `connectors`: data-source kinds; `jobs`, `cli`, `prompts`, `models`, `migrations`;
@@ -33,7 +36,11 @@ returns a `Plugin`, every part optional:
   301 to the root host, before any company routing (`blog` → the website's own pages); the
   function takes the request's path and query and returns a path on the root host;
 - `asgi`, `lifespans` (0.27): an ASGI endpoint at an exact path for a protocol of its own (the
-  MCP server at `/mcp`), and context managers held open for the app's lifetime.
+  MCP server at `/mcp`), and context managers held open for the app's lifetime;
+- `middleware` (0.42): pure-ASGI middleware classes, each built as `cls(app, settings=…)`,
+  inside the core's (the edge and the CSRF cookie stay outermost). They see every request; one
+  that raises is the plug-in's bug, so keep them small and guarded (the website's own visit
+  count, othor_site.visitors).
 
 A plug-in that fails to load is logged and skipped: the app always starts. A plug-in may not
 replace a core job kind, connector kind or path. Plug-ins run with the app's full trust (only
@@ -70,7 +77,19 @@ CORE_JOBS = frozenset(
         "replay",
     }
 )
-CORE_CONNECTORS = frozenset({"postgres", "mysql", "gsheets"})
+CORE_CONNECTORS = frozenset(
+    {
+        "postgres",
+        "mysql",
+        "gsheets",
+        "sqlserver",
+        "oracle",
+        "snowflake",
+        "bigquery",
+        "redshift",
+        "clickhouse",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -79,11 +98,16 @@ class NavItem:
     label: str
     href: str
     icon: str
-    group: str = "company"  # "company" (above Setup) or "setup"
+    # "company" (above Setup), "enterprise" (its own group between them, shown only when it has
+    # an item: owner, 27 Nov 2026, option D2) or "setup"
+    group: str = "company"
     after: str | None = None  # the core item it follows; None = the group's end
     tag: str | None = None  # "ee": the Enterprise Edition tag beside the label (17 Nov 2026)
     # a count beside the label (new things to look at); (session, company) -> int, 0 = none
     badge: Callable[[Any, Any], int] | None = None
+    # 0.47: first in its group, above the core's and other plug-ins' items (Data Spy, first in
+    # the Enterprise group, above Look back: owner, 3 Dec 2026); `after` is then ignored
+    first: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,6 +118,27 @@ class Fragment:
     # a settings or sources form field this fragment saves: field -> handler(session, company,
     # value, actor) returning (before, after) for the event row
     fields: dict[str, Callable[..., tuple[Any, Any]]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class FindingTab:
+    """A tab of the finding panel (0.45, Data Spy), after the panel's own tabs. `body(rv,
+    session, finding)` returns the tab's context (the panel's `body`), shown by `template`;
+    `link`: words for a link to it on Sweep's rows and the brief's items ("Why?"), "" for none;
+    `after`: the panel's own tab it follows ("finding": second, right after Finding), "" for after
+    the panel's own tabs."""
+
+    key: str
+    label: str
+    template: str
+    body: Callable[[Any, Any, dict[str, Any]], dict[str, Any]]
+    link: str = ""
+    after: str = ""
+    # 0.47: findings this tab shows something else for on Sweep's rows, the brief's items and the
+    # panel: (session) -> {fingerprint: words} ("Case open", Data Spy's open cases), shown as a
+    # chip in place of the link that names `replaces`, opening this tab; None for none
+    chips: Callable[[Any], dict[str, str]] | None = None
+    replaces: str = ""
 
 
 @dataclass(frozen=True)
@@ -132,6 +177,10 @@ class Plugin:
     ask_subjects: tuple[tuple[str, Callable[[Any, str], dict[str, Any] | None]], ...] = ()
     # 23 Nov 2026: label -> fn(path, query) -> a path on the root host, for `<label>.<base>`
     host_redirects: tuple[tuple[str, Callable[[str, str], str]], ...] = ()
+    # 0.42: ASGI middleware classes, built as cls(app, settings=settings), inside the core's
+    middleware: tuple[Any, ...] = ()
+    # 0.45: tabs of the finding panel (Data Spy's Why? and Is it the data?)
+    finding_tabs: tuple[FindingTab, ...] = ()
 
 
 _loaded: tuple[Plugin, ...] | None = None
@@ -243,8 +292,20 @@ def nav(group: str) -> tuple[NavItem, ...]:
     return tuple(n for p in loaded() for n in p.nav if n.group == group)
 
 
+def nav_all() -> tuple[NavItem, ...]:
+    """Every plug-in's menu items, whichever group they sit in (a page asking whether another is
+    installed: the Enterprise items moved to their own group, 27 Nov 2026)."""
+    return tuple(n for p in loaded() for n in p.nav)
+
+
 def fragments(slot: str) -> tuple[Fragment, ...]:
     return tuple(f for p in loaded() for f in p.fragments if f.slot == slot)
+
+
+def finding_tabs() -> tuple[FindingTab, ...]:
+    """Every plug-in's finding-panel tabs, in load order; a key the core uses is never taken."""
+    core = {"finding", "test", "metric", "sql", "run"}
+    return tuple(t for p in loaded() for t in p.finding_tabs if t.key not in core)
 
 
 def connectors() -> tuple[Any, ...]:

@@ -2,7 +2,8 @@
 """The edge of every request (M11a), one pure-ASGI middleware, outermost:
 
 - a request id (`X-Request-ID`, echoed; in every log line through a context variable);
-- `Server-Timing` (app and metadata-DB time, query count) and one log line per request;
+- `Server-Timing` (app and metadata-DB time, query count) in dev and test only (VAPT L5, 28 Nov
+  2026: it showed database work to anyone), and one log line per request;
 - security headers (CSP, nosniff, referrer, frame-ancestors; HSTS outside dev);
 - maintenance: while the metadata DB is behind the migration head, or when it can't be
   reached, a static page that needs no database (503);
@@ -79,6 +80,17 @@ VIDEO_FRAMES = (
 # YouTube until the reader presses play, and no YouTube script runs on the page itself
 VIDEO_PATHS = ("/blog/",)
 
+# a form may post to, or be redirected after posting to: our own hosts, and Google's sign-in for
+# connecting a Google Sheet (Sources). Only the MCP connector's consent page may send the browser
+# on to the connecting app's own https callback (VAPT X5, 28 Nov 2026: was any https site)
+FORM_HOSTS = "https://accounts.google.com"
+OAUTH_CONSENT_PATHS = ("/oauth/authorize",)
+# no page uses the camera, microphone, location, payment, USB or motion sensors (VAPT X3)
+PERMISSIONS = (
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), "
+    "gyroscope=(), accelerometer=(), browsing-topics=()"
+)
+
 
 def security_headers(path: str, env: str, base_domain: str = "") -> list[tuple[bytes, bytes]]:
     picker = path.startswith(PICKER_PATHS)
@@ -102,7 +114,9 @@ def security_headers(path: str, env: str, base_domain: str = "") -> list[tuple[b
         "font-src 'self'; "
         "connect-src 'self'" + (f" {SCRIPT_HOSTS}" if picker else "") + "; "
         f"frame-src {frame}; "
-        "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:" + company_hosts
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        + (" https:" if path.startswith(OAUTH_CONSENT_PATHS) else f" {FORM_HOSTS}")
+        + company_hosts
     )
     out = [
         (b"content-security-policy", csp.encode()),
@@ -110,6 +124,10 @@ def security_headers(path: str, env: str, base_domain: str = "") -> list[tuple[b
         # the Picker pages send their origin (only) to Google, which checks the API key's
         # website restriction against it (11 Nov 2026); every other page sends nothing
         (b"referrer-policy", b"strict-origin" if picker else b"same-origin"),
+        (b"permissions-policy", PERMISSIONS.encode()),
+        # the Picker's sign-in may open a Google window, so its pages keep the opener
+        (b"cross-origin-opener-policy", b"same-origin-allow-popups" if picker else b"same-origin"),
+        (b"x-permitted-cross-domain-policies", b"none"),
     ]
     if env not in ("dev", "test"):
         out.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
@@ -187,6 +205,9 @@ class Edge:
         from othor.core import fmt
 
         money_token = fmt.request_holder()  # the company's currency, charts, zone, once known
+        from othor.core import viewing
+
+        view_token = viewing.request_holder()  # a member's view, once signed in (0.49)
         scope.setdefault("state", {})["request_id"] = rid
         path: str = scope.get("path", "")
         host = headers.get(b"host", b"").decode("latin-1").split(":")[0].lower().rstrip(".")
@@ -202,12 +223,13 @@ class Edge:
                 hs = list(message.get("headers", []))
                 names = {k.lower() for k, _ in hs}
                 hs.append((b"x-request-id", rid.encode()))
-                total = (time.perf_counter() - t0) * 1000
-                timing = (
-                    f"app;dur={total:.1f}, "
-                    f'db;dur={stats.db_ms:.1f};desc="{stats.db_queries} queries"'
-                )
-                hs.append((b"server-timing", timing.encode()))
+                if self.settings.env in ("dev", "test"):
+                    total = (time.perf_counter() - t0) * 1000
+                    timing = (
+                        f"app;dur={total:.1f}, "
+                        f'db;dur={stats.db_ms:.1f};desc="{stats.db_queries} queries"'
+                    )
+                    hs.append((b"server-timing", timing.encode()))
                 for k, v in security_headers(path, self.settings.env, self.settings.base_domain):
                     if k not in names:
                         hs.append((k, v))
@@ -274,3 +296,4 @@ class Edge:
                 )
             CURRENT.reset(token)
             fmt.end_request(money_token)
+            viewing.end_request(view_token)

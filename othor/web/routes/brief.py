@@ -20,14 +20,16 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from othor.core import fmt
+from othor import figures
+from othor.core import fmt, memo
 from othor.core.localtime import local_date
 from othor.core.tenancy import tenant_scope
 from othor.web import brief_view as bvw
 from othor.web import sweep_view as sv
 from othor.web.context import services
+from othor.web.errors import render_limit
 from othor.web.routes.auth import not_found, page
-from othor.web.routes.pages import EMPTY, Owner, shell_ctx, signed_in
+from othor.web.routes.pages import EMPTY, Owner, brief_admin, shell_ctx, signed_in
 from othor.web.security import check_csrf
 
 router = APIRouter(include_in_schema=False)
@@ -130,6 +132,8 @@ def issue_ctx(
         "wx": wx,
         "wx_outlook": wx_outlook,
         "wx_close": here[:-1],
+        # What's ahead's cards open their number's forecast panel here, in place (6 Dec 2026)
+        "ahead_here": None if readonly else here,
         "bv": bv,
         "b": bv.body,
         "words": bv.words,
@@ -139,17 +143,22 @@ def issue_ctx(
         "tabs": [(x.name, f"/brief/{x.id}") for x in bv.briefs],
         "tiles": bvw.tiles(bv),
         "items": bvw.items(bv),
+        # fixes 0.42.1: Needs attention, then Good news in its own group
+        "attention": bvw.groups(bvw.items(bv))[0],
+        "good_news": bvw.groups(bvw.items(bv))[1],
         "since_line": bvw.since_line(bv),
         "early": bvw.early(bv),
         "sources": bvw.sources_line(s, bv) if view == "full" else [],
         "stale_banner": bvw.stale_banner(s, bv),
         "detectors": len(sv_shipped()),
         "date_label": (f"{fmt.date_short(bv.issue.date)} {bv.issue.date.year}" if bv.issue else ""),
-        "updated": again_view.updated_line(s, bv.issue, bv.run),
+        # the (i)'s "Updated" row: the time only (its run has its own row; owner, 6 Dec 2026)
+        "updated": again_view.updated_at(s, bv.issue, bv.run),
         # M15.3: "sent 06:00 to 3", Recipients · N, the watch's "since", what Ask today settles
         "sent": bvw.sent_to(s, bv.issue.id) if bv.issue is not None else (None, 0),
         "recipients": bvw.recipient_count(s, bv.brief.id),
-        "watch_since": bvw.watch_since(s, bv.body),
+        "watch_since": bvw.watch_since(s, bv.body, settings, bv.run),
+        "since": figures.since(bv.body),
         "first_at": _first_at(s, bv),
     }
 
@@ -178,7 +187,10 @@ def _plain_email(email: str) -> bool:
 
 @router.get("/brief", response_class=HTMLResponse)
 def brief_home(
-    request: Request, created: str | None = None, o: Owner = Depends(signed_in)
+    request: Request,
+    created: str | None = None,
+    panel: str | None = None,
+    o: Owner = Depends(signed_in),
 ) -> Response:
     """Your briefs (4a the first time, 4b after), suggested briefs, and a new one's toast (4c2)."""
     svc = services(request)
@@ -194,8 +206,24 @@ def brief_home(
             from othor.briefs import service
 
             made = service.get(s, _uuid(created))  # type: ignore[arg-type]
+        extra: dict[str, Any] = {}
+        # Share from a brief card's ⋯ (0.42): the panel over the list, in place; × back to it
+        b = request.query_params.get("b") or ""
+        if panel == "share" and _uuid(b):
+            if not o.viewer.is_admin:
+                return _list_page(request, s, o, status=403)
+            pick = _brief(s, b)
+            if pick is None:
+                return not_found(request, o.site, *GONE)
+            extra = (
+                share_ctx(request, s, o, pick, f"/brief?panel=share&b={pick.id}", "/brief") or {}
+            )
         return _list_page(
-            request, s, o, created=({"id": made.id, "name": made.name} if made else None)
+            request,
+            s,
+            o,
+            created=({"id": made.id, "name": made.name} if made else None),
+            **extra,
         )
 
 
@@ -441,9 +469,53 @@ async def edit_post(request: Request, bid: str, o: Owner = Depends(signed_in)) -
         return _edit_page(request, s, o, brief, ev)
 
 
+# --- Recipients (4d6) and Share (0.42, docs/plans/brief-share.md) ------------------------------
+# The same add, remove and Add back from Edit brief › Delivery and from the Share panel; `back`
+# says where to come back to (checked with local_path), Edit brief's Delivery tab by default.
+
+BAD_EMAIL = "Enter an email address like name@company.com"
+
+
+def _back(request: Request, form: Any, bid: str, default: str | None = None) -> str:
+    from othor.web.context import local_path
+
+    return local_path(
+        str(form.get("back") or ""),
+        default or f"/brief/{bid}/edit?tab=delivery",
+        request.url.hostname,
+    )
+
+
+def _share_back(back: str, **params: str) -> str:
+    """The Share panel's address with a toast's params; a person just added joins `new` (their
+    New tag lasts while the panel is open). Any other back is returned as it is."""
+    from urllib.parse import parse_qsl, urlsplit
+
+    parts = urlsplit(back)
+    q = dict(parse_qsl(parts.query))
+    if q.get("panel") != "share":
+        return back
+    for k in ("added", "removed", "sent", "changed", "fill"):
+        q.pop(k, None)
+    if params.get("added"):
+        q["new"] = ",".join(x for x in (*q.get("new", "").split(","), params["added"]) if x)
+    q.update({k: v for k, v in params.items() if v})
+    return parts.path + "?" + urlencode(q)
+
+
+def _refuse(request: Request, text: str, status: int, back: str) -> Response:
+    """A refused Share action: the error toast in place; a plain post comes back to the panel."""
+    from othor.web.errors import is_htmx, toast
+
+    if is_htmx(request):
+        return toast(request, text, status)
+    return RedirectResponse(back, status_code=303)
+
+
 @router.post("/brief/{bid}/recipients", dependencies=CSRF)
-async def add_recipient(request: Request, bid: str, o: Owner = Depends(signed_in)) -> Response:
-    """Add a recipient (4d6): an event; they get the next email and a read-only link."""
+async def add_recipient(request: Request, bid: str, o: Owner = Depends(brief_admin)) -> Response:
+    """Add a recipient (4d6), or add back one who left, bounced or was taken off (and Share's
+    Undo): an event; they get the next email and a read-only link."""
 
     from othor.briefs.models import Recipient
     from othor.core.events import record_event
@@ -451,38 +523,57 @@ async def add_recipient(request: Request, bid: str, o: Owner = Depends(signed_in
     form = await request.form()
     email = str(form.get("r_email") or "").strip().lower()
     name = str(form.get("r_name") or "").strip()[:120]
+    via = "share" if str(form.get("via") or "") == "share" else ""
+    undo = str(form.get("undo") or "") == "1"
+    suggested = str(form.get("suggested") or "")
+    back = _back(request, form, bid)
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         brief = _brief(s, bid)
         if brief is None:
             return not_found(request, o.site, *GONE)
-        if _plain_email(email):
-            got = s.scalars(
-                sa.select(Recipient).where(Recipient.brief_id == brief.id, Recipient.email == email)
-            ).first()
-            if got is None:
-                s.add(Recipient(brief_id=brief.id, email=email, name=name, added_by=o.viewer.email))
-            else:  # added back after an unsubscribe, a bounce or a removal (4d6)
-                got.status, got.unsubscribed_at, got.bounced_at = "active", None, None
-            record_event(
-                s,
-                actor=str(o.viewer.id),
-                action="brief.recipient_added",
-                object_type="brief",
-                object_id=brief.id,
-                after={"email": email},
-            )
-            s.commit()
-    return RedirectResponse(f"/brief/{bid}/edit?tab=delivery", status_code=303)
+        if not _plain_email(email):
+            return _refuse(request, BAD_EMAIL, 422, back)
+        got = s.scalars(
+            sa.select(Recipient).where(Recipient.brief_id == brief.id, Recipient.email == email)
+        ).first()
+        if got is None:
+            got = Recipient(brief_id=brief.id, email=email, name=name, added_by=o.viewer.email)
+            s.add(got)
+            s.flush()
+        else:  # added back after an unsubscribe, a bounce, a removal or a one-off (4d6)
+            got.status, got.unsubscribed_at, got.bounced_at = "active", None, None
+            if name and not got.name:
+                got.name = name
+        after: dict[str, Any] = {"email": email}
+        if undo:
+            after["undo"] = True
+        if via:
+            after["via"] = via
+        if suggested in ("ask_today", "owner", "member"):
+            after["suggested"] = suggested
+        record_event(
+            s,
+            actor=str(o.viewer.id),
+            action="brief.recipient_added",
+            object_type="brief",
+            object_id=brief.id,
+            after=after,
+        )
+        s.commit()
+        added = "" if undo else str(got.id)
+    return RedirectResponse(_share_back(back, added=added), status_code=303)
 
 
 @router.post("/brief/{bid}/recipients/{rid}/remove", dependencies=CSRF)
-def remove_recipient(
-    request: Request, bid: str, rid: str, o: Owner = Depends(signed_in)
+async def remove_recipient(
+    request: Request, bid: str, rid: str, o: Owner = Depends(brief_admin)
 ) -> Response:
     from othor.briefs.models import Recipient
     from othor.core.events import record_event
 
+    form = await request.form()
+    back = _back(request, form, bid)
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         brief = _brief(s, bid)
@@ -499,7 +590,7 @@ def remove_recipient(
         r.status = "removed"
         from othor.mail.links import revoke_for
 
-        revoke_for(s, r.id, svc.clock())  # their signed links stop at once
+        stopped = revoke_for(s, r.id, svc.clock())  # their signed links stop at once
         record_event(
             s,
             actor=str(o.viewer.id),
@@ -507,15 +598,208 @@ def remove_recipient(
             object_type="brief",
             object_id=brief.id,
             before={"email": r.email},
+            after={
+                "links_stopped": stopped,
+                "via": "share" if "panel=share" in back else "edit_brief",
+            },
         )
         s.commit()
-    return RedirectResponse(f"/brief/{bid}/edit?tab=delivery", status_code=303)
+    return RedirectResponse(_share_back(back, removed=rid), status_code=303)
+
+
+@router.post("/brief/{bid}/share/delivery", dependencies=CSRF)
+async def share_delivery(request: Request, bid: str, o: Owner = Depends(brief_admin)) -> Response:
+    """How often, On, Time and Email shows from the Share panel: each change saves at once, a new
+    version with the reason "Share" (an event), from the next email. Nothing else in the brief
+    changes; the same values again save nothing. Undo posts the version before back."""
+    from othor.briefs import edit, service, share
+    from othor.briefs.schedule import SCHEDULES, clean_on
+
+    form = await request.form()
+    svc = services(request)
+    back = _back(request, form, bid, f"/brief/{bid}?panel=share")
+    with svc.sf() as s, tenant_scope(o.company.id):
+        brief = _brief(s, bid)
+        cur = service.current(s, brief) if brief else None
+        if brief is None or cur is None:
+            return not_found(request, o.site, *GONE)
+        body = dict(cur.body)
+        sched = str(form.get("schedule") or body.get("schedule") or "daily")
+        time = str(form.get("time") or body.get("time") or "06:00").strip()
+        shows = str(form.get("email_format") or body.get("email_format") or "simple")
+        if sched not in SCHEDULES or shows not in edit.FORMATS:
+            return _refuse(request, "Pick one of the choices", 422, back)
+        if not re.match(edit.TIME_RE, time):
+            return _refuse(request, "Enter a time like 07:00", 422, back)
+        new = {**body, "schedule": sched, "time": time, "email_format": shows}
+        on = clean_on(sched, form.get("on") or body.get("on"))
+        if on is None:
+            new.pop("on", None)
+        else:
+            new["on"] = on
+        field = share.changed_field(body, new)
+        if field is None:
+            return RedirectResponse(back, status_code=303)
+        service.save_version(s, brief, new, actor=str(o.viewer.id), reason="Share")
+        s.commit()
+    undo = str(form.get("undo") or "") == "1"
+    return RedirectResponse(back if undo else _share_back(back, changed=field), status_code=303)
+
+
+def _queue_send(s: Session, issue_id: uuid.UUID, brief_id: uuid.UUID, ids: list[uuid.UUID]) -> Any:
+    """One `deliver` job for these people (the same email and links as the 06:00 one); pressing
+    again for the same people queues nothing new, and a finished one is queued again (the
+    delivery itself skips anyone already sent this issue)."""
+    from othor.jobs.models import Job
+    from othor.jobs.queue import enqueue
+
+    key = bvw.share_job_key(issue_id, ids)
+    job = s.scalars(sa.select(Job).where(Job.dedupe_key == key)).first()
+    if job is None:
+        return enqueue(
+            s,
+            "deliver",
+            {"brief_id": str(brief_id), "issue_id": str(issue_id), "only": [str(i) for i in ids]},
+            dedupe_key=key,
+        )
+    if job.status not in ("queued", "running"):
+        job.status, job.attempts, job.run_after, job.lease_until = "queued", 0, None, None
+    return job
+
+
+@router.post("/brief/{bid}/share/send", dependencies=CSRF)
+async def share_send(request: Request, bid: str, o: Owner = Depends(brief_admin)) -> Response:
+    """Send now: today's newest issue to the active recipients who haven't had today's brief
+    (never again to someone who has it; owner, 27 Nov 2026)."""
+    from othor.core.events import record_event
+
+    form = await request.form()
+    back = _back(request, form, bid, f"/brief/{bid}?panel=share")
+    svc = services(request)
+    with svc.sf() as s, tenant_scope(o.company.id):
+        brief = _brief(s, bid)
+        if brief is None:
+            return not_found(request, o.site, *GONE)
+        sv = bvw.share_view(s, svc.settings, o.company, brief, _today(request, o))
+        if sv is None or not sv.can_send or sv.issue_id is None:
+            return RedirectResponse(back, status_code=303)
+        job = _queue_send(s, sv.issue_id, brief.id, sv.pending)
+        record_event(
+            s,
+            actor=str(o.viewer.id),
+            action="brief.share_sent",
+            object_type="brief_issue",
+            object_id=sv.issue_id,
+            after={
+                "job": str(job.id),
+                "recipients": len(sv.pending),
+                "ids": [str(i) for i in sv.pending],
+            },
+            at=svc.clock(),
+        )
+        s.commit()
+        jid = str(job.id)
+    return RedirectResponse(_share_back(back, sent=jid), status_code=303)
+
+
+@router.post("/brief/{bid}/share/once", dependencies=CSRF)
+async def share_once(request: Request, bid: str, o: Owner = Depends(brief_admin)) -> Response:
+    """Send today's only (owner, 27 Nov 2026): today's issue to an address that doesn't become a
+    recipient. Stored as `once` (so its Unsubscribe link and a bounce work); the nightly email
+    never goes to it. At most 10 a day per brief (docs/security.md)."""
+    from othor.briefs import share
+    from othor.briefs.models import Recipient
+    from othor.core.events import record_event
+    from othor.core.models import Event
+
+    form = await request.form()
+    email = str(form.get("r_email") or "").strip().lower()
+    name = str(form.get("r_name") or "").strip()[:120]
+    back = _back(request, form, bid, f"/brief/{bid}?panel=share")
+    svc = services(request)
+    today = _today(request, o)
+    with svc.sf() as s, tenant_scope(o.company.id):
+        brief = _brief(s, bid)
+        if brief is None:
+            return not_found(request, o.site, *GONE)
+        if not _plain_email(email):
+            return _refuse(request, BAD_EMAIL, 422, back)
+        sv = bvw.share_view(s, svc.settings, o.company, brief, today)
+        if sv is None or sv.issue_id is None or not o.company.email_delivery:
+            return _refuse(request, sv.foot if sv else "No issue to send today", 422, back)
+        got = s.scalars(
+            sa.select(Recipient).where(Recipient.brief_id == brief.id, Recipient.email == email)
+        ).first()
+        refuse = {
+            "active": f"{email} already gets this brief",
+            "unsubscribed": f"{email} unsubscribed from this brief",
+            "bounced": f"Emails to {email} fail",
+        }.get(got.status if got else "")
+        if refuse:
+            return _refuse(request, refuse, 422, back)
+        today_ids = [str(i.id) for i in bvw.today_issues(s, brief.id, today)]
+        sent_once = s.scalar(
+            sa.select(sa.func.count())
+            .select_from(Event)
+            .where(Event.action == "brief.sent_once", Event.object_id.in_(today_ids))
+        )
+        if int(sent_once or 0) >= share.ONCE_PER_DAY:
+            text = f"You’ve sent {share.ONCE_PER_DAY} one-off emails of this brief today"
+            return _refuse(request, text, 429, back)
+        if got is None:
+            got = Recipient(
+                brief_id=brief.id, email=email, name=name, added_by=o.viewer.email, status="once"
+            )
+            s.add(got)
+            s.flush()
+        else:  # taken off earlier, or a one-off before: a one-off again
+            got.status = "once"
+        job = _queue_send(s, sv.issue_id, brief.id, [got.id])
+        record_event(
+            s,
+            actor=str(o.viewer.id),
+            action="brief.sent_once",
+            object_type="brief_issue",
+            object_id=sv.issue_id,
+            after={"email": email, "job": str(job.id), "ids": [str(got.id)]},
+            at=svc.clock(),
+        )
+        s.commit()
+        jid = str(job.id)
+    return RedirectResponse(_share_back(back, sent=jid), status_code=303)
+
+
+def share_ctx(
+    request: Request, s: Session, o: Owner, brief: Any, back: str, close: str
+) -> dict[str, Any] | None:
+    """The Share panel's context, over the brief or over the list; None with no version."""
+    from othor.core.localtime import local_now
+
+    svc = services(request)
+    qp = request.query_params
+    new = {x for x in (qp.get("new") or "").split(",") if _uuid(x)}
+    sv = bvw.share_view(s, svc.settings, o.company, brief, _today(request, o), new=new)
+    if sv is None:
+        return None
+    toast = bvw.share_toast(s, sv, dict(qp), local_now(o.company, svc.clock()))
+    here = back + (f"&new={','.join(sorted(new))}" if new else "")
+    poll = None
+    if sv.sending or (toast or {}).get("poll"):
+        poll = here + (f"&sent={qp['sent']}" if _uuid(qp.get("sent") or "") else "")
+    return {
+        "share": sv,
+        "share_toast": toast if toast and not toast.get("poll") else None,
+        "share_back": here,
+        "share_close": close,
+        "share_fill": str(qp.get("fill") or "")[:120],
+        "share_poll": poll,
+    }
 
 
 # --- New brief (4c, 4c1, 4c2) and suggested briefs (4b) ----------------------------------------
 
 
-def _list_page(request: Request, s: Session, o: Owner, **extra: Any) -> Response:
+def _list_page(request: Request, s: Session, o: Owner, status: int = 200, **extra: Any) -> Response:
     svc = services(request)
     data = bvw.listing(s, svc.settings)
     ctx = {
@@ -526,7 +810,7 @@ def _list_page(request: Request, s: Session, o: Owner, **extra: Any) -> Response
         **extra,
     }
     s.expunge_all()
-    return page(request, "brief/list.html", ctx)
+    return page(request, "brief/list.html", ctx, status=status)
 
 
 def _ask_step(request: Request, s: Session, o: Owner, **extra: Any) -> Response:
@@ -650,7 +934,7 @@ def _discover() -> bool:
     """Whether Discover is here to find a number in (a plug-in, M20)."""
     from othor.core import plugins
 
-    return any(n.href == "/discover" for g in ("company", "setup") for n in plugins.nav(g))
+    return any(n.href == "/dashboards" for n in plugins.nav_all())
 
 
 def _draft_step(
@@ -869,7 +1153,17 @@ def _shared(
         bv = bvw.load(s, svc.settings, key, _date(date), today)
         if bv is None or bv.issue is None:
             return not_found(request, o.site, *GONE)
-        ctx = _ctx(request, s, o, bv, "simple", readonly=True)
+        alone = fp is not None and panel_alone(request)
+        if alone:  # the panel alone (item 20)
+            ctx = {
+                **shell_ctx(o, "brief"),
+                "nav": None,  # the panel alone: no menu, no paused banner to look up (item 20)
+                **panel_place(bv, f"/brief/{bv.brief.id}/shared"),
+                "page_title": _page_title(bv, o),
+                "readonly": True,
+            }
+        else:
+            ctx = _ctx(request, s, o, bv, "simple", readonly=True)
         ctx["base"] = f"/brief/{bv.brief.id}/shared"
         ctx["pdf"] = pdf_ctx(bv)
         ctx["shared_by"] = o.viewer.name or o.viewer.email
@@ -877,9 +1171,18 @@ def _shared(
         # What to do (#110): as recipients see it, without buttons
         from othor.web import todo_view
 
-        ctx["todo"] = todo_view.for_issue(
-            s, bv.issue, bv.run, today, base=ctx["base"], q="", back="", readonly=True
-        )
+        if not alone:
+            ctx["todo"] = todo_view.for_issue(
+                s,
+                bv.issue,
+                bv.run,
+                today,
+                base=ctx["base"],
+                q="",
+                back="",
+                readonly=True,
+                body=bv.body,
+            )
         # the owner's way back to the brief (#23); a recipient's own link has none
         day = f"?date={bv.issue.date.isoformat()}" if date else ""
         ctx["back"] = f"/brief/{bv.brief.id}{day}"
@@ -890,9 +1193,11 @@ def _shared(
             if item is None or rv is None or f is None:
                 return not_found(request, o.site, *GONE)
             where = f"{bv.brief.name} brief · {fmt.date_short(bv.issue.date)} · read-only"
-            ctx["panel"] = sv.panel(rv, s, f, tab, where=where)
+            ctx["panel"] = sv.panel(rv, s, f, tab, where=where, readonly=True)
             ctx["run"] = bv.run.number if bv.run else None
         s.expunge_all()
+    if fp is not None and alone:
+        return page(request, "brief/panel_only.html", ctx)
     return page(request, "brief/shared.html", ctx)
 
 
@@ -949,7 +1254,7 @@ def pdf_response(
     )
 
 
-@router.get("/brief/{bid}/pdf")
+@router.get("/brief/{bid}/pdf", dependencies=[Depends(render_limit)])
 def brief_pdf_download(
     request: Request,
     bid: str,
@@ -997,6 +1302,7 @@ def brief(
     panel: str | None = None,
     metric: str | None = None,
     week: str | None = None,
+    goal: str | None = None,
     o: Owner = Depends(signed_in),
 ) -> Response:
     from othor.web import again_view, weather_view
@@ -1008,13 +1314,26 @@ def brief(
         return not_found(request, o.site, *GONE)
     if date and _date(date) is None:
         return not_found(request, o.site, f"There’s no brief for {_day_label(date)}", TODAY)
-    with svc.sf() as s, tenant_scope(o.company.id):
+    # 0.53 (speed): a read-only page; the night's words are made once (`othor.core.memo`)
+    with svc.sf() as s, tenant_scope(o.company.id), memo.reading(s):
         iid = _uuid(issue) if issue else None
         bv = bvw.load(s, svc.settings, key, _date(date), _today(request, o), issue_id=iid)
         if bv is None:
             if date:
                 return not_found(request, o.site, f"There’s no brief for {_day_label(date)}", TODAY)
             return not_found(request, o.site, *GONE)
+        if panel == "forecast" and metric and bv.issue is not None and _over_or_alone(request):
+            # 0.53.1 (owner, 7 Dec 2026): a goal row's panel over the Action plan or Home, alone,
+            # as a finding's; Escape, Back and the close return to the page under it
+            fp_ = _forecast_panel(s, svc.settings, bv, metric, goal)
+            if fp_ is None:
+                return not_found(request, o.site, "There’s no forecast for that number", GONE[1])
+            from othor.web.routes.sweep import over_of
+
+            ctx = {**shell_ctx(o, "brief"), **panel_place(bv), "page_title": _page_title(bv, o)}
+            ctx.update(nav=None, fpanel=fp_, close=over_of(request) or f"/brief/{bv.brief.id}")
+            s.expunge_all()
+            return page(request, "brief/forecast_only.html", ctx)
         ctx = _ctx(request, s, o, bv, view)
         ctx["pdf"] = pdf_ctx(bv)
         ctx["saved"] = saved
@@ -1030,6 +1349,7 @@ def brief(
             base=ctx["base"],
             q=ctx["q"],
             back=f"brief-{bv.brief.id}",
+            body=bv.body,
         )
         # #109 (owner, 25 Nov 2026): What's ahead links each number to its chart on Forecasts,
         # on this signed-in page only and only with Forecasts installed
@@ -1059,8 +1379,22 @@ def brief(
             wp = watch_panel(request, s, o, f"brief-{bv.brief.id}")
             if wp is not None:
                 ctx.update(wp)
+        # Share (0.42): who gets this brief and when, over it, in place (admins only)
+        status = 200
+        if panel == "share":
+            if not o.viewer.is_admin:
+                status = 403
+            else:
+                sc = share_ctx(request, s, o, bv.brief, f"{ctx['base']}?panel=share", ctx["base"])
+                if sc is not None:
+                    ctx.update(sc)
         # business weather (v0.12 part 1c): the brief's own forecast panel, in place
-        if panel == "forecast" and bv.issue is not None:
+        if panel == "forecast" and bv.issue is not None and metric:
+            # a What's ahead card: that number's own forecast (owner, 6 Dec 2026)
+            ctx["fpanel"] = _forecast_panel(s, svc.settings, bv, metric, goal)
+            if ctx["fpanel"] is None:
+                return not_found(request, o.site, "There’s no forecast for that number", GONE[1])
+        elif panel == "forecast" and bv.issue is not None:
             ctx["fpanel"] = weather_view.forecast_panel(
                 s, svc.settings, bv.run, (week or "")[:8], brief=bv.brief.id
             )
@@ -1081,7 +1415,7 @@ def brief(
             bv.issue, cur.body if cur else {}, bv.latest_of_day and not date and not issue
         )
         s.expunge_all()
-    return page(request, "brief/brief.html", ctx)
+    return page(request, "brief/brief.html", ctx, status=status)
 
 
 @router.get("/brief/{bid}/finding/{fp}", response_class=HTMLResponse)
@@ -1099,7 +1433,8 @@ def finding(
     if key is None:
         return not_found(request, o.site, *GONE)
     today = _today(request, o)
-    with svc.sf() as s, tenant_scope(o.company.id):
+    # 0.53 (speed): a read-only page; the night's words are made once (`othor.core.memo`)
+    with svc.sf() as s, tenant_scope(o.company.id), memo.reading(s):
         iid = _uuid(issue) if issue else None
         bv = bvw.load(s, svc.settings, key, _date(date), today, issue_id=iid)
         if bv is None or bv.run is None:
@@ -1110,14 +1445,73 @@ def finding(
         if rv is None or f is None or item is None:
             return not_found(request, o.site, *GONE)
         assert bv.issue is not None
-        when = f"{fmt.date_short(bv.issue.date)}"
-        days = int(f.get("days_open") or 1)
-        where = f"{bv.brief.name} brief · {when} · In the brief · day {days}"
-        ctx = _ctx(request, s, o, bv, "simple")
+        # the finding panel review (item 11): the brief and its day once; the tag says the day open
+        where = f"{bv.brief.name} brief · {fmt.date_short(bv.issue.date)}"
+        alone = panel_alone(request)
+        if alone:  # the panel alone: the brief under it stays as it is (item 20)
+            ctx = {**shell_ctx(o, "brief"), **panel_place(bv), "page_title": _page_title(bv, o)}
+            ctx["nav"] = None  # the panel alone: no menu, no paused banner to look up (item 20)
+        else:
+            ctx = _ctx(request, s, o, bv, "simple")
         ctx["panel"] = sv.panel(rv, s, f, tab, where=where)
         ctx["run"] = bv.run.number
         s.expunge_all()
+    if alone:
+        return page(request, "brief/panel_only.html", ctx)
     return page(request, "brief/brief.html", ctx)
+
+
+def _over_or_alone(request: Request) -> bool:
+    from othor.web.routes.sweep import panel_only
+
+    return panel_only(request)
+
+
+def _forecast_panel(
+    s: Any, settings: Any, bv: bvw.BriefView, metric: str, goal: str | None
+) -> dict[str, Any] | None:
+    """A What's ahead number's own panel; for a goal row (0.53.1, owner 7 Dec 2026) the goal's:
+    the row's own stored goal line and date (the same computed words the row shows), and a quiet
+    link to edit the goal in the Business Model."""
+    from othor.web import weather_view
+
+    p = weather_view.metric_forecast_panel(
+        s, settings, bv.run, metric[:80], bv.body.get("ahead") or [], bv.brief.id
+    )
+    if p is None or not goal:
+        return p
+    for a in bv.body.get("actions") or []:
+        if a.get("kind") != "goal" or a.get("metric") != metric:
+            continue
+        why = next((w for w in a.get("why") or [] if w.get("goal") == goal[:80]), None)
+        if why is None:
+            continue
+        return {
+            **p,
+            "kicker": f"Goal · {a['by']}" if a.get("by") else "Goal",
+            "line": str(why.get("title") or p["line"]),
+            "goal": None,
+            "sweep": None,  # a goal isn't a Sweep finding (owner, 7 Dec 2026)
+            "edit_goal": "/ontology#goals",
+        }
+    return p
+
+
+def panel_alone(request: Request) -> bool:
+    """A panel or tab request from the panel's own script (the finding panel review, item 20)."""
+    return request.headers.get("x-othor-panel") == "overlay"
+
+
+def panel_place(bv: bvw.BriefView, base: str | None = None) -> dict[str, Any]:
+    """Where a finding panel over this issue links and closes to, as `issue_ctx` sets them."""
+    q = f"date={bv.issue.date.isoformat()}" if bv.issue else ""
+    if bv.issue is not None and not bv.latest_of_day:
+        q += f"&issue={bv.issue.id}"
+    return {"base": base or f"/brief/{bv.brief.id}", "q": q, "bv": bv}
+
+
+def _page_title(bv: bvw.BriefView, o: Owner) -> str:
+    return f"{bv.brief.name} brief · {o.company.name}"
 
 
 # --- Add to a brief (10o), from Sweep and the finding panel ------------------------------------

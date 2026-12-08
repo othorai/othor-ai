@@ -19,9 +19,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from othor.core import auth, fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import AppUser, Company, Membership, SetupState
+from othor.core.names import NOT_A_LINK, looks_like_link
 from othor.core.signing import BadSignature
 from othor.core.tenancy import tenant_scope
 from othor.mail.messages import sign_in_code
+from othor.mail.relay import MailSendError
 from othor.web.context import (
     RESERVED,
     SLUG_RE,
@@ -109,6 +111,9 @@ def paused_text(request: Request, company: Any) -> str | None:
 def page(request: Request, name: str, ctx: dict[str, Any], status: int = 200) -> HTMLResponse:
     # times on the page are shown in the company's zone (fmt.clock); the viewer's from v0.15
     company = ctx.get("company") or getattr(getattr(request.state, "site", None), "company", None)
+    from othor.web.templating import CURRENT
+
+    CURRENT.set((request, company))  # 0.47: for globals called from macros imported without context
     fmt.set_display_tz(getattr(company, "timezone", None))
     fmt.set_money_style(getattr(company, "currency", None))  # M15.6: ₹ or $, per company
     if company is not None:  # v0.25 M25.1: Settings › Charts
@@ -136,7 +141,7 @@ def page(request: Request, name: str, ctx: dict[str, Any], status: int = 200) ->
         and ctx.get("user")
         and company
     ):
-        base["othor_panel"] = othor_view(request, company)
+        base["othor_panel"] = othor_view(request, company, ctx["user"])
     return templates.TemplateResponse(request, name, {**base, **ctx}, status_code=status)
 
 
@@ -152,7 +157,7 @@ def _subject(request: Request) -> str:
     return q.get("subject") or "ask"
 
 
-def othor_view(request: Request, company: Any) -> dict[str, Any] | None:
+def othor_view(request: Request, company: Any, user: Any = None) -> dict[str, Any] | None:
     """The Othor AI chat in the side panel, on whatever page it opened (Chat 1.0, 0.26)."""
     from othor.core.localtime import local_date
     from othor.core.tenancy import tenant_scope
@@ -164,9 +169,12 @@ def othor_view(request: Request, company: Any) -> dict[str, Any] | None:
         return view(
             s,
             request,
-            _subject(request),
+            "ask" if getattr(user, "is_member", False) else _subject(request),
             editing=q.get("edit") == "1",
             today=local_date(company, svc.clock()),
+            user_id=getattr(user, "id", None),
+            now=svc.clock(),
+            company=company,
         )
 
 
@@ -387,6 +395,28 @@ def _is_member(svc: Services, company_id: uuid.UUID, email: str) -> AppUser | No
         ).first()
 
 
+# #192 (28 Nov 2026): the mail provider can refuse an address (one that bounced before, or doesn't
+# exist): the form says so in place, an event is logged, never a 500
+UNSENT = "We couldn’t send a code to that address. Check it, or use another."
+
+
+def _send_code(svc: Services, message: Any, company_id: uuid.UUID | None, kind: str) -> bool:
+    try:
+        svc.relay.send(message)
+    except MailSendError as e:
+        logging.getLogger("othor.web").warning("code not sent: %s (%s)", type(e).__name__, kind)
+        if company_id is not None:
+            event(
+                svc,
+                company_id,
+                "auth.code_not_sent",
+                object_type="login",
+                after={"kind": kind, "reason": type(e).__name__},
+            )
+        return False
+    return True
+
+
 def send_signin_code(request: Request, site: Site, email: str) -> Response:
     assert site.company is not None
     svc = services(request)
@@ -421,15 +451,15 @@ def send_signin_code(request: Request, site: Site, email: str) -> Response:
         issued = svc.auth.issue_code(email, "signin", company_id=site.company.id)
     except (auth.ResendTooSoon, auth.Locked, auth.TooManyCodes):
         return resp  # the code page shows the cooldown or the lock
-    svc.relay.send(
-        sign_in_code(
-            to=email,
-            code=issued.code,
-            company_name=site.company.name,
-            slug=site.company.slug,
-            settings=svc.settings,
-        )
+    msg = sign_in_code(
+        to=email,
+        code=issued.code,
+        company_name=site.company.name,
+        slug=site.company.slug,
+        settings=svc.settings,
     )
+    if not _send_code(svc, msg, site.company.id, "signin"):
+        return company_login(request, site, email=email, error=UNSENT, status=400)
     event(
         svc, site.company.id, "auth.code_sent", actor=user.id, object_type="user", object_id=user.id
     )
@@ -615,15 +645,15 @@ def login_resend(request: Request) -> Response:
         return code_page(request, **common, state="cooldown", resend_in=e.seconds_left)
     except (auth.Locked, auth.TooManyCodes):
         return code_page(request, **common, state="locked", status=429)
-    svc.relay.send(
-        sign_in_code(
-            to=email,
-            code=issued.code,
-            company_name=site.company.name,
-            slug=site.company.slug,
-            settings=svc.settings,
-        )
+    msg = sign_in_code(
+        to=email,
+        code=issued.code,
+        company_name=site.company.name,
+        slug=site.company.slug,
+        settings=svc.settings,
     )
+    if not _send_code(svc, msg, site.company.id, "signin_resend"):
+        return code_page(request, **common, state="unsent", status=400)
     return code_page(
         request, **common, state="cooldown", resend_in=int(auth.RESEND_AFTER.total_seconds())
     )
@@ -747,10 +777,14 @@ def signup_submit(
     errors = {}
     if not name:
         errors["name"] = "Enter your name."
+    elif looks_like_link(name):
+        errors["name"] = NOT_A_LINK
     if "@" not in email or "." not in email.split("@")[-1]:
         errors["email"] = "Enter your work email."
     if not company:
         errors["company"] = "Enter the company name."
+    elif looks_like_link(company):
+        errors["company"] = NOT_A_LINK
     form = {"name": name, "email": email, "company": company}
     if svc.settings.signup == "invite":
         form["invite"] = invite
@@ -768,11 +802,13 @@ def signup_submit(
         issued = svc.auth.issue_code(email, "signup", payload=form)
     except (auth.ResendTooSoon, auth.Locked, auth.TooManyCodes):
         return resp
-    svc.relay.send(
-        sign_in_code(
-            to=email, code=issued.code, company_name=company, slug=None, settings=svc.settings
-        )
+    msg = sign_in_code(
+        to=email, code=issued.code, company_name=company, slug=None, settings=svc.settings
     )
+    if not _send_code(svc, msg, None, "signup"):
+        return page(
+            request, "pages/signup.html", {"form": form, "errors": {"email": UNSENT}}, status=400
+        )
     return resp
 
 
@@ -854,15 +890,15 @@ def signup_resend(request: Request) -> Response:
         return code_page(request, **common, state="cooldown", resend_in=e.seconds_left)
     except (auth.Locked, auth.TooManyCodes):
         return code_page(request, **common, state="locked", status=429)
-    svc.relay.send(
-        sign_in_code(
-            to=data["email"],
-            code=issued.code,
-            company_name=data["company"],
-            slug=None,
-            settings=svc.settings,
-        )
+    msg = sign_in_code(
+        to=data["email"],
+        code=issued.code,
+        company_name=data["company"],
+        slug=None,
+        settings=svc.settings,
     )
+    if not _send_code(svc, msg, None, "signup_resend"):
+        return code_page(request, **common, state="unsent", status=400)
     return code_page(
         request, **common, state="cooldown", resend_in=int(auth.RESEND_AFTER.total_seconds())
     )

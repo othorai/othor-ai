@@ -204,7 +204,32 @@ document.addEventListener("click", (e) => {
 });
 // 2b: choosing or dropping files submits the upload form.
 document.addEventListener("change", (e) => {
-  if (e.target.matches("[data-autosubmit]")) e.target.closest("form")?.requestSubmit();
+  if (!e.target.matches("[data-autosubmit]")) return;
+  const form = e.target.closest("form");
+  const name = form && form.querySelector("[data-busy-name]");  // 0.42: the file being read
+  if (name && e.target.files && e.target.files[0]) name.textContent = e.target.files[0].name;
+  form?.requestSubmit();
+});
+// 0.42 · Update from a document: unticking a row updates the count in place ("Apply 11 changes",
+// "1 unticked · 1 for the chat"); the server counts the same way when the list first shows.
+document.addEventListener("change", (e) => {
+  const box = e.target.closest("input[data-tick][form]");
+  if (!box) return;
+  const form = document.getElementById(box.getAttribute("form"));
+  if (!form || !form.hasAttribute("data-tick-form")) return;
+  const all = [...document.querySelectorAll(`input[data-tick][form="${CSS.escape(form.id)}"]`)];
+  const n = all.filter((x) => x.checked).length;
+  const label = form.querySelector("[data-tick-label]");
+  if (label) {
+    label.textContent = `Apply ${n.toLocaleString("en-IN")} change${n === 1 ? "" : "s"}`;
+    label.disabled = n === 0;
+  }
+  const foot = document.querySelector("[data-tick-foot]");
+  if (foot) {
+    const off = all.length - n;
+    const chats = Number(form.dataset.chats || 0);
+    foot.textContent = [off ? `${off.toLocaleString("en-IN")} unticked` : "", chats ? `${chats.toLocaleString("en-IN")} for the chat` : ""].filter(Boolean).join(" · ");
+  }
 });
 // chips input: Enter or comma adds a chip, × removes one; the hidden field keeps "a, b".
 function syncChips(box) {
@@ -647,6 +672,18 @@ const OPEN_PANEL = ".panel.wide:not(.in-page), .panel.chat:not(.in-page)";
 const seg = (path) => path.split("/")[1] || "";
 const isPanelUrl = (u) => u.searchParams.has("panel") || u.pathname.includes("/finding/");
 
+// The finding panel review (owner, 7 Dec 2026):
+// - a panel or tab request asks for the panel alone (X-Othor-Panel: overlay) when the page under
+//   it stays as it is, so only #overlay comes back and is swapped (item 20);
+// - a finding opened from another page (Home, the Action plan, a forecast) opens over that page in
+//   place (X-Othor-Over names it); closing it, Escape or Back returns there as it was (item 4);
+// - a tab switch replaces the history entry, so Back closes the panel, and focus stays on the tab
+//   (item 13);
+// - the panel slides in at once with what the card already knows and a quiet body (item 14).
+const isFindingUrl = (u) => /\/finding\/[^/]+$/.test(u.pathname);
+let over = null;  // {origin, saved, dirty}: a finding panel open over another page
+let mainUrl = location.pathname + location.search;  // the page #main was drawn for
+
 function panelLink(a, e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
   if (!a.href || a.target || a.hasAttribute("download") || a.hasAttribute("data-no-panel")) return false;
@@ -656,6 +693,18 @@ function panelLink(a, e) {
   if (u.origin !== here.origin || seg(u.pathname) !== seg(here.pathname)) return false;
   if (u.pathname === here.pathname && u.search === here.search && u.hash) return false;  // an anchor
   return a.hasAttribute("data-panel") || isPanelUrl(u) || isPanelUrl(here) || !!a.closest(OPEN_PANEL + ", .scrim");
+}
+
+// a Sweep finding asked for from another page: it opens over that page (item 4)
+function overLink(a, e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+  if (!a.href || a.target || a.hasAttribute("download") || a.hasAttribute("data-no-panel")) return false;
+  if (!window.fetch || !window.DOMParser || !document.getElementById("main") || !document.getElementById("overlay")) return false;
+  const u = new URL(a.href, location.href);
+  if (u.origin !== location.origin) return false;
+  // 0.53.1: a goal row's panel (data-over) opens over the Action plan or Home in place, as a finding's
+  if (a.hasAttribute("data-over")) return u.pathname !== location.pathname;
+  return seg(u.pathname) === "sweep" && isFindingUrl(u) && seg(location.pathname) !== "sweep";
 }
 
 function finish(el, cls) {
@@ -669,24 +718,91 @@ function finish(el, cls) {
   });
 }
 
+// what the card a panel link sits in already knows: its tags, title and money (item 14)
+function panelSkeleton(a) {
+  const ov = document.getElementById("overlay");
+  const tpl = document.getElementById("panel-skeleton");
+  if (!ov || !tpl || document.querySelector(OPEN_PANEL)) return false;
+  const card = a.closest("article, li, tr, .brief-item, .db-row, [data-card]");
+  const node = tpl.content.cloneNode(true);
+  const title = (card && card.querySelector(".finding-title, .item-title, .title, h3")) || a;
+  const words = (title.textContent || "").trim();
+  node.querySelector("[data-skel-title]").textContent = words && words.length < 200 ? words : "";
+  const tags = card && card.querySelector(".panel-tags");
+  if (tags) node.querySelector("[data-skel-tags]").replaceWith(tags.cloneNode(true));
+  const money = card && card.querySelector(".finding-money, .money");
+  if (money) node.querySelector("[data-skel-money]").textContent = money.textContent.trim();
+  ov.replaceChildren(node);
+  const panel = ov.querySelector(".panel");
+  finish(panel, "is-entering");
+  finish(ov.querySelector(".scrim"), "is-entering");
+  return true;
+}
+
+// the panel's own requests: the panel alone, and over which page when it isn't its own
+function panelHeaders(u) {
+  const h = { "X-Othor-Panel": isFindingUrl(u) ? "overlay" : "1" };
+  if (over) h["X-Othor-Over"] = over.origin;
+  return h;
+}
+
+function overlayOnly(doc, before, opts) {
+  const newOv = doc.getElementById("overlay");
+  document.dispatchEvent(new CustomEvent("othor:beforeswap"));  // #324: tab bars keep their place
+  document.getElementById("overlay").replaceWith(newOv);
+  if (doc.title) document.title = doc.title;
+  if (window.htmx) htmx.process(newOv);
+  timeToasts(document);
+  document.dispatchEvent(new CustomEvent("othor:swapped"));
+  const panel = document.querySelector(OPEN_PANEL);
+  if (panel && !before) {
+    finish(panel, "is-entering");
+    finish(document.querySelector(".scrim"), "is-entering");
+  }
+  panelFocus(panel, opts);
+}
+
+function panelFocus(panel, opts) {
+  if (!panel) return;
+  // a tab chosen from the tab bar keeps focus there, on the tab now shown (item 13)
+  if (opts && opts.tab) {
+    const on = panel.querySelector(`${opts.tab} a[href="${CSS.escape(opts.href)}"]`) || panel.querySelector(`${opts.tab} .is-on`);
+    if (on) { on.focus({ preventScroll: true }); return; }
+  }
+  if (!panel.contains(document.activeElement)) {
+    panel.setAttribute("tabindex", "-1");
+    (panel.querySelector("[autofocus]") || panel).focus({ preventScroll: true });
+  }
+}
+
 let panelOpener = null;
-async function panelGo(url, push) {
+async function panelGo(url, push, opts) {
+  const u = new URL(url, location.href);
   let r;
   try {
-    r = await fetch(url, { credentials: "same-origin", headers: { "X-Othor-Panel": "1" } });
+    r = await fetch(url, { credentials: "same-origin", headers: panelHeaders(u) });
   } catch (_) { location.href = url; return; }
   const landed = new URL(r.url || url, location.href);
   if (!r.ok || seg(landed.pathname) !== seg(location.pathname)) { location.href = url; return; }
   const doc = new DOMParser().parseFromString(await r.text(), "text/html");
   const main = doc.getElementById("main");
-  if (!main) { location.href = url; return; }
   const before = document.querySelector(OPEN_PANEL);
+  const state = over ? { othorPanel: true, over: over.origin } : { othorPanel: true };
+  if (!main && doc.getElementById("overlay")) {  // the panel alone (item 20)
+    overlayOnly(doc, before, opts);
+    if (push) history.pushState({ ...state, opened: true }, "", landed.pathname + landed.search);
+    else if (opts && opts.replace) history.replaceState({ ...state, opened: !!(history.state && history.state.opened) }, "", landed.pathname + landed.search);
+    return;
+  }
+  if (!main || over) { location.href = url; return; }  // a whole page while over another: go there
   const after = doc.querySelector(OPEN_PANEL);
   if (before && !after) {
     await Promise.all([finish(before, "is-leaving"), finish(document.querySelector(".scrim"), "is-leaving")]);
   }
   const y = window.scrollY;
+  document.dispatchEvent(new CustomEvent("othor:beforeswap"));  // #324: tab bars keep their place
   document.getElementById("main").replaceWith(main);
+  mainUrl = landed.pathname + landed.search;
   const ov = document.getElementById("overlay");
   const newOv = doc.getElementById("overlay");
   if (ov && newOv) ov.replaceWith(newOv);
@@ -696,7 +812,9 @@ async function panelGo(url, push) {
   if (doc.title) document.title = doc.title;
   // the same page keeps its own #state (What to do's tab) when a panel opens or closes over it
   const hash = landed.hash || (landed.pathname === location.pathname ? location.hash : "");
-  if (push) history.pushState({ othorPanel: true }, "", landed.pathname + landed.search + hash);
+  const opened = !!doc.querySelector(OPEN_PANEL) && !before;
+  if (push) history.pushState({ othorPanel: true, opened }, "", landed.pathname + landed.search + hash);
+  else if (opts && opts.replace) history.replaceState({ othorPanel: true, opened: !!(history.state && history.state.opened) }, "", landed.pathname + landed.search + hash);
   window.scrollTo(0, y);
   if (window.htmx) { htmx.process(main); if (newOv) htmx.process(newOv); }
   timeToasts(document);
@@ -707,27 +825,119 @@ async function panelGo(url, push) {
     finish(panel, "is-entering");
     finish(document.querySelector(".scrim"), "is-entering");
   }
-  if (panel) {
-    if (!panel.contains(document.activeElement)) {
-      panel.setAttribute("tabindex", "-1");
-      (panel.querySelector("[autofocus]") || panel).focus({ preventScroll: true });
-    }
-  } else if (panelOpener) {
+  if (panel) panelFocus(panel, opts);
+  else if (panelOpener) {
     const back = document.querySelector(`#main a[href="${CSS.escape(panelOpener)}"]`);
     if (back) back.focus({ preventScroll: true });
     panelOpener = null;
   }
 }
 
+// a panel closed with nothing changed under it: the page stays as it is, no request (item 20)
+async function panelCloseHere(href, popped) {
+  const panel = document.querySelector(OPEN_PANEL);
+  await Promise.all([finish(panel, "is-leaving"), finish(document.querySelector(".scrim"), "is-leaving")]);
+  document.dispatchEvent(new CustomEvent("othor:beforeswap"));
+  const ov = document.getElementById("overlay");
+  ov.querySelectorAll(".scrim, .panel.wide, dialog.add-brief, dialog").forEach((x) => x.remove());
+  if (!popped) history.pushState({ othorPanel: true }, "", href);
+  document.dispatchEvent(new CustomEvent("othor:swapped"));
+  if (panelOpener) {
+    const back = document.querySelector(`#main a[href="${CSS.escape(panelOpener)}"]`);
+    if (back) back.focus({ preventScroll: true });
+    panelOpener = null;
+  }
+}
+
+async function overOpen(url, push, origin) {
+  const ov = document.getElementById("overlay");
+  if (!over) over = { origin: origin || location.pathname + location.search + location.hash, saved: ov.innerHTML, dirty: false };
+  let r;
+  try {
+    r = await fetch(url, { credentials: "same-origin", headers: { "X-Othor-Panel": "overlay", "X-Othor-Over": over.origin } });
+  } catch (_) { over = null; location.href = url; return; }
+  const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+  if (!r.ok || doc.getElementById("main") || !doc.getElementById("overlay")) { over = null; location.href = url; return; }
+  const landed = new URL(r.url || url, location.href);
+  overlayOnly(doc, document.querySelector(OPEN_PANEL));
+  if (push) history.pushState({ othorPanel: true, over: over.origin }, "", landed.pathname + landed.search);
+}
+
+async function overClose() {
+  const o = over;
+  over = null;
+  if (o.dirty) { location.href = o.origin; return; }  // something changed under it: the page again
+  const panel = document.querySelector(OPEN_PANEL);
+  await Promise.all([finish(panel, "is-leaving"), finish(document.querySelector(".scrim"), "is-leaving")]);
+  document.dispatchEvent(new CustomEvent("othor:beforeswap"));
+  const ov = document.getElementById("overlay");
+  ov.innerHTML = o.saved;
+  if (window.htmx) htmx.process(ov);
+  document.dispatchEvent(new CustomEvent("othor:swapped"));
+  const back = panelOpener && document.querySelector(`a[href="${CSS.escape(panelOpener)}"]`);
+  if (back) back.focus({ preventScroll: true });
+  panelOpener = null;
+}
+
+const panelOpening = new WeakSet();  // panel links whose panel is opening now
 document.addEventListener("click", (e) => {
   const a = e.target.closest("a[href]");
   // a link that opens a dialog (M15.3: Add to a brief) keeps its href only as the no-JS fallback
-  if (!a || a.hasAttribute("data-dialog-open") || !panelLink(a, e)) return;
+  if (!a || a.hasAttribute("data-dialog-open")) return;
+  // an open panel over another page: its close (×, the scrim) goes back to that page (item 4)
+  if (over && (a.matches('.scrim, [aria-label="Close"]') && a.closest("#overlay")) && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    if (history.state && history.state.over) history.back(); else overClose();
+    return;
+  }
+  if (over ? panelLink(a, e) : overLink(a, e)) {
+    if (!over) {
+      e.preventDefault();
+      if (panelOpening.has(a)) return;
+      panelOpener = a.getAttribute("href");
+      panelOpening.add(a);
+      over = { origin: location.pathname + location.search + location.hash, saved: document.getElementById("overlay").innerHTML, dirty: false };
+      panelSkeleton(a);
+      overOpen(a.href, true).finally(() => panelOpening.delete(a));
+      return;
+    }
+  }
+  if (!panelLink(a, e)) return;
   e.preventDefault();
-  if (!document.querySelector(OPEN_PANEL)) panelOpener = a.getAttribute("href");
-  panelGo(a.href, true);
+  // 0.43.3 (1 Dec live check): a second click on a panel link while its panel opens does
+  // nothing. #237: no cursor or dimming of its own; panels open as every in-place swap does.
+  if (panelOpening.has(a)) return;
+  const open = document.querySelector(OPEN_PANEL);
+  const u = new URL(a.href, location.href);
+  // closing a panel this page opened: Back, so Back afterwards leaves the page, never reopens the
+  // panel (item 13); with nothing changed under it, no request (item 20)
+  if (open && !over && a.matches('.scrim, [aria-label="Close"]')) {
+    if (history.state && history.state.opened) { history.back(); return; }
+    if (u.pathname + u.search === mainUrl) { panelCloseHere(u.pathname + u.search); return; }
+  }
+  const tabBar = a.closest(".pane-tabs, .detail-switch");
+  const opts = open && tabBar ? { replace: true, tab: tabBar.classList.contains("detail-switch") ? ".detail-switch" : ".pane-tabs", href: a.getAttribute("href") } : null;
+  if (!open) {
+    panelOpener = a.getAttribute("href");
+    if (isFindingUrl(u)) panelSkeleton(a);
+  }
+  panelOpening.add(a);
+  panelGo(a.href, !opts, opts).finally(() => panelOpening.delete(a));
 });
 window.addEventListener("popstate", (e) => {
+  // othor.ai's feature popup opens and closes itself (the website's site.js, when it is loaded)
+  if (window.fxHandlesPop && window.fxHandlesPop()) return;
+  if (over && !(e.state && e.state.over)) { overClose(); return; }  // Back to the page under it
+  if (e.state && e.state.over && seg(location.pathname) === "sweep" && seg(new URL(e.state.over, location.href).pathname) !== "sweep" && document.getElementById("main")) {
+    if (!over) over = { origin: e.state.over, saved: document.getElementById("overlay").innerHTML, dirty: false };
+    overOpen(location.href, false, e.state.over);
+    return;
+  }
+  // Back from a panel to the page under it, unchanged: the panel goes, nothing is fetched
+  if (document.querySelector(".panel.wide:not(.in-page)") && location.pathname + location.search === mainUrl) {
+    panelCloseHere(mainUrl, true);
+    return;
+  }
   if (e.state && e.state.othorPanel) panelGo(location.href, false);
 });
 document.addEventListener("DOMContentLoaded", () => {
@@ -830,6 +1040,13 @@ function restorePicks(picks) {
   }
 }
 
+// a chat question that landed on another conversation than the address names (a new chat's first
+// question gets its own: the route adds ?c=)
+function chatMoved(action, landed) {
+  const c = landed.searchParams.get("c");
+  return !!c && new URL(action).pathname === "/othor/reply" && c !== new URL(location.href).searchParams.get("c");
+}
+
 async function inplaceSubmit(form, submitter) {
   const spot = rowSpot(form);
   const picks = unsavedPicks(form);
@@ -849,7 +1066,9 @@ async function inplaceSubmit(form, submitter) {
       method: "POST",
       body,
       credentials: "same-origin",
-      headers: { "X-Othor-Inplace": "1" },
+      // a finding panel open over another page answers with itself alone (the finding panel
+      // review, item 4): the page under it is drawn again when the panel closes
+      headers: over ? { "X-Othor-Inplace": "1", "X-Othor-Over": over.origin } : { "X-Othor-Inplace": "1" },
     });
   } catch (_) {
     form.removeAttribute("aria-busy");
@@ -871,6 +1090,13 @@ async function inplaceSubmit(form, submitter) {
   const landed = new URL(r.url || action, location.href);
   const doc = new DOMParser().parseFromString(text, "text/html");
   const main = doc.getElementById("main");
+  if (over && r.ok && !main && doc.getElementById("overlay")) {  // the panel over another page
+    over.dirty = true;
+    busyEnd(form);
+    overlayOnly(doc, document.querySelector(OPEN_PANEL));
+    history.replaceState({ othorPanel: true, over: over.origin }, "", landed.pathname + landed.search);
+    return;
+  }
   if (!r.ok || !main || seg(landed.pathname) !== seg(location.pathname)) {
     location.href = landed.href;
     return;
@@ -879,7 +1105,9 @@ async function inplaceSubmit(form, submitter) {
   const y = window.scrollY;
   const was = document.getElementById("main");
   const tall = was.offsetHeight;
+  document.dispatchEvent(new CustomEvent("othor:beforeswap"));  // #324: tab bars keep their place
   was.replaceWith(main);
+  mainUrl = landed.pathname + landed.search;
   // a row that comes back a few px shorter (Undo in its place) must not pull a page scrolled to
   // its end up: the page keeps its height until the next swap
   if (main.offsetHeight < tall) main.style.minHeight = `${tall}px`;
@@ -889,10 +1117,17 @@ async function inplaceSubmit(form, submitter) {
   const fold = document.getElementById("fold");
   const newFold = doc.getElementById("fold");
   if (fold && newFold) fold.replaceWith(newFold);
+  // 0.42: what the header shows of the page follows it (the Business Model's version chip after
+  // Apply, Undo, Good when or an accepted suggestion), matched by id
+  document.querySelectorAll("[data-follow][id]").forEach((el) => {
+    const now = doc.getElementById(el.id);
+    if (now) el.replaceWith(now);
+  });
   // the top bar's actions (v0.11: Run again now waits there while its run runs)
   const acts = document.getElementById("app-actions");
   const newActs = doc.getElementById("app-actions");
   if (acts && newActs) acts.replaceWith(newActs);
+  form._sent = null;  // posted: the line is the chat's now (#235)
   if (document.contains(form)) busyEnd(form);
   if (doc.title) document.title = doc.title;
   // another page of the same area (a new brief's edit page, a replay): its address goes in the
@@ -902,6 +1137,10 @@ async function inplaceSubmit(form, submitter) {
   const push = form.hasAttribute("data-push-url") && landed.search !== location.search;
   if (landed.pathname !== location.pathname || push) {
     history.pushState({ othorPanel: true }, "", landed.pathname + landed.search);
+  } else if (chatMoved(action, landed)) {
+    // #254 (0.45): a question in Ask Othor AI lands on its conversation (?c=): the address
+    // takes it in place, so Back, a refresh, closing and reopening, or another page find it
+    history.replaceState({ othorPanel: true }, "", landed.pathname + landed.search + location.hash);
   }
   window.scrollTo(0, y);
   if (window.htmx) { htmx.process(main); if (newOv) htmx.process(newOv); }
@@ -952,6 +1191,7 @@ function busyStart(form, submitter) {
 }
 
 function busyEnd(form) {
+  if (form._sent) form._sent();  // #235: a chat line that didn't go goes back in its box
   const b = form._busy;
   if (!b) return;
   form._busy = null;
@@ -968,6 +1208,12 @@ document.addEventListener("submit", (e) => {
 }, true);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) document.querySelectorAll("form").forEach(busyEnd);
+});
+// 0.49: an htmx form whose answer lands beside it (People's line → the draft card below) stays
+// on the page; it waits no longer once the answer is in, so the line can be drafted again
+document.addEventListener("htmx:afterRequest", (e) => {
+  const form = e.detail && e.detail.elt;
+  if (form instanceof HTMLFormElement && document.contains(form)) busyEnd(form);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1095,7 +1341,8 @@ document.addEventListener("htmx:afterSettle", () => goFrom(document));
 // while the pointer or focus is on it. An error toast (Retry) stays. The page's "?created=" that
 // brought a toast leaves the address at once, so Back or a reload doesn't show it again.
 function timeToasts(root) {
-  root.querySelectorAll(".toast-dock .toast:not(.err)").forEach((t) => {
+  // a dock that polls (the updated brief's "Sending…", 6 Dec 2026) keeps its toast until it changes
+  root.querySelectorAll(".toast-dock:not([hx-trigger*='every']) .toast:not(.err)").forEach((t) => {
     if (t._timed) return;
     t._timed = true;
     let left = t.querySelector("form, .action, button") ? 12000 : 6000;
@@ -1147,135 +1394,6 @@ document.addEventListener("htmx:beforeOnLoad", (e) => {
   panelGo(u.href, false);
 });
 
-// The website's sticky nav (owner, 10 Nov 2026): clear over the page's first fold, dark once the
-// page has scrolled. A class only; without JavaScript the bar stays as it is at the top.
-(function () {
-  const bar = document.getElementById("site-bar");
-  if (!bar) return;
-  const update = () => bar.classList.toggle("is-stuck", window.scrollY > 8);
-  update();
-  window.addEventListener("scroll", update, { passive: true });
-})();
-
-// The home page's intro video (owner, 19 Nov 2026): the play button starts it in place with the
-// native controls and sound; at the end it goes back to the poster and the button. Without
-// JavaScript the button does nothing and the poster stays.
-document.querySelectorAll("[data-site-video]").forEach((box) => {
-  const v = box.querySelector("video");
-  const play = box.querySelector("button");
-  if (!v || !play) return;
-  play.addEventListener("click", () => {
-    box.classList.add("is-playing");
-    v.controls = true;
-    v.play().catch(() => {});
-    v.focus();
-  });
-  v.addEventListener("ended", () => {
-    box.classList.remove("is-playing");
-    v.controls = false;
-    v.load(); // the poster again
-    play.focus();
-  });
-});
-
-// a blog post's video (owner, 23 Nov 2026): our card until the reader presses play, then the
-// YouTube player (no-cookie address) in its place, playing; nothing loads from YouTube before that
-document.querySelectorAll("[data-yt]").forEach((box) => {
-  const play = box.querySelector("button");
-  if (!play) return;
-  play.addEventListener("click", () => {
-    const f = document.createElement("iframe");
-    f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(box.dataset.yt) + "?autoplay=1&rel=0";
-    f.title = box.dataset.ytTitle || "Video";
-    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-    f.allowFullscreen = true;
-    f.referrerPolicy = "strict-origin-when-cross-origin";
-    box.replaceChildren(f);
-    box.classList.add("is-playing");
-  });
-});
-
-// othor.ai/demo (owner, 21 Nov 2026): the side menu shows one video's panel in place, a playing
-// video stops when another is picked, and the address keeps the choice (#id) without a reload.
-(function () {
-  const box = document.querySelector("[data-site-demo]");
-  if (!box) return;
-  const panels = [...box.querySelectorAll("[data-demo-panel]")];
-  const picks = [...box.querySelectorAll("[data-demo-pick]")];
-  if (!panels.length) return;
-  function show(id, push) {
-    if (!panels.some((p) => p.id === id)) id = panels[0].id;
-    panels.forEach((p) => {
-      const on = p.id === id;
-      if (!on) p.querySelectorAll("video").forEach((v) => v.pause());
-      p.hidden = !on;
-    });
-    picks.forEach((a) => (a.dataset.demoPick === id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
-    if (push) history.replaceState(null, "", "#" + id);
-  }
-  box.querySelectorAll("[data-demo-go]").forEach((a) => a.addEventListener("click", (e) => {
-    e.preventDefault();
-    show(a.dataset.demoGo, true);
-    box.querySelector(".site-demo-main").scrollTop = 0;
-  }));
-  picks.forEach((a) => a.addEventListener("click", (e) => {
-    e.preventDefault();
-    show(a.dataset.demoPick, true);
-    if (window.matchMedia("(max-width: 900px)").matches) box.querySelector(".site-demo-main").scrollIntoView({ behavior: "smooth", block: "start" });
-  }));
-  show(location.hash.slice(1), false);
-})();
-
-// othor.ai/history (owner, 23 Nov 2026): a chip shows one history's lane in place (the page's
-// data-show), and the address keeps the choice; each chip is a link to ?track= without the script.
-// A history named in the first fold jumps to its lane, showing all lanes again first.
-(function () {
-  const box = document.querySelector("[data-site-hist]");
-  if (!box) return;
-  const picks = [...box.querySelectorAll("[data-hist-pick]")];
-  function show(key) {
-    if (key) box.dataset.show = key;
-    else delete box.dataset.show;
-    picks.forEach((a) => (a.dataset.histPick === key ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  }
-  picks.forEach((a) => a.addEventListener("click", (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    show(a.dataset.histPick);
-    history.replaceState(null, "", a.getAttribute("href"));
-  }));
-  document.querySelectorAll("[data-hist-jump]").forEach((a) => a.addEventListener("click", () => {
-    if (box.dataset.show) {
-      show("");
-      history.replaceState(null, "", "/history" + a.getAttribute("href"));
-    }
-  }));
-})();
-
-// The website's part links (owner's design, 11 Nov 2026): "On this page" on the legal pages and
-// the numbered tabs on /product and /use-cases mark the part in view. Without JavaScript the
-// links still jump; only the mark is missing.
-(function () {
-  const lists = document.querySelectorAll(".site-legal-toc, .site-tabs");
-  if (!lists.length || !("IntersectionObserver" in window)) return;
-  lists.forEach((list) => {
-    const links = [...list.querySelectorAll('a[href^="#"]')];
-    const parts = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
-    if (!parts.length) return;
-    const mark = (id) => links.forEach((a) => {
-      if (a.getAttribute("href") === "#" + id) a.setAttribute("aria-current", "true");
-      else a.removeAttribute("aria-current");
-    });
-    const seen = new Set();
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
-      const first = parts.find((p) => seen.has(p));
-      if (first) mark(first.id);
-    }, { rootMargin: "-140px 0px -55% 0px" });
-    parts.forEach((p) => io.observe(p));
-  });
-})();
-
 // M15.7 · a dialog's download form (Download PDF): the browser downloads the file; the dialog
 // closes once the request is on its way, and the page stays as it was
 document.addEventListener("submit", (e) => {
@@ -1300,7 +1418,8 @@ document.addEventListener("submit", (e) => {
     a.classList.add("is-on");
     a.setAttribute("aria-current", "page");
     const main = document.getElementById("main");
-    const tpl = document.getElementById("main-skeleton");
+    // Home review #20 (owner, 7 Dec 2026): the page's own skeleton when it has one
+    const tpl = document.getElementById("main-skeleton-" + (a.dataset.skel || "")) || document.getElementById("main-skeleton");
     if (main && tpl) {
       saved = main.innerHTML;
       main.replaceChildren(tpl.content.cloneNode(true));
@@ -1312,16 +1431,78 @@ document.addEventListener("submit", (e) => {
 })();
 
 // 0.28.4 (owner, 19 Nov 2026): the Othor AI chat opens at its end, the latest answer just above
-// the reply box, however it arrives (a direct load, the panel sliding in, a reply swapped in)
+// the reply box, however it arrives (a direct load, the panel sliding in, a reply swapped in).
+// The Ask Othor AI panel (0.45) opens at its newest question instead (below).
 (function () {
   const toEnd = (root) => {
     const els = root.matches && root.matches("[data-at-end]") ? [root] : root.querySelectorAll ? root.querySelectorAll("[data-at-end]") : [];
     els.forEach((el) => { el.scrollTop = el.scrollHeight; });
   };
+  // #255/#256 (0.45): the Ask Othor AI panel's thread follows one rule, whenever a question or
+  // an answer lands (a direct load, the panel opening, the question sent, a slow answer from the
+  // poll, a quick one in the redraw): the newest question at the top, its answer below it. The
+  // poll's working line changing in place doesn't move the thread.
+  const toQuestion = (th) => {
+    const qs = th.querySelectorAll(":scope > .msg-user");
+    const q = qs[qs.length - 1];
+    if (!q) return;
+    const pad = parseFloat(getComputedStyle(th).paddingTop) || 0;
+    th.scrollTop += q.getBoundingClientRect().top - th.getBoundingClientRect().top - pad;
+  };
+  // #274 (0.47): an answer arrives, it doesn't jump in: the question stays where it is, the
+  // working line gives way to the answer with a short fade and rise, its chart's bars grow from
+  // their zero line, its table's rows fade in one after another, and the thread scrolls
+  // smoothly when the answer's start is out of view. Reduced motion: at once, nothing moves
+  // (the CSS drops the animations; the scroll is instant).
+  const arrive = (n) => {
+    const root = document.documentElement;
+    if (!root.dataset.asking || !n.querySelector || n.querySelector(".ans-working")) return;
+    const all = n.matches(".ans") ? [n] : n.querySelectorAll(".ask-thread .ans, .oc-thread .ans");
+    const ans = all[all.length - 1];
+    if (!ans) return;
+    delete root.dataset.asking;
+    if (REDUCED()) return;
+    ans.querySelectorAll(".ans-table tbody tr").forEach((tr, i) => tr.style.setProperty("--i", String(Math.min(i, 12))));
+    ans.querySelectorAll(".ans-chart svg").forEach((svg) => {
+      const bars = [...svg.querySelectorAll("rect")].map((r) => {
+        const b = { r, x: +r.getAttribute("x") || 0, y: +r.getAttribute("y") || 0, w: +r.getAttribute("width") || 0, h: +r.getAttribute("height") || 0 };
+        b.across = b.w >= b.h;
+        return b;
+      }).filter((b) => b.w > 0 && b.h > 0 && r0(b));
+      // the zero line: the edge most bars share
+      const count = new Map();
+      bars.forEach((b) => (b.across ? [b.x, b.x + b.w] : [b.y, b.y + b.h]).forEach((v) => {
+        const k = `${b.across ? "x" : "y"}${Math.round(v)}`;
+        count.set(k, (count.get(k) || 0) + 1);
+      }));
+      bars.forEach((b) => {
+        const [lo, hi] = b.across ? [b.x, b.x + b.w] : [b.y, b.y + b.h];
+        const a = b.across ? "x" : "y";
+        const end = (count.get(a + Math.round(hi)) || 0) > (count.get(a + Math.round(lo)) || 0);
+        b.r.style.transformOrigin = b.across ? (end ? "right center" : "left center") : (end ? "center bottom" : "center top");
+        b.r.classList.add(b.across ? "ans-grow-x" : "ans-grow-y");
+      });
+    });
+    ans.classList.add("is-arriving");
+    const th = ans.closest("[data-at-question], .oc-thread");
+    if (th) {
+      const top = ans.getBoundingClientRect().top - th.getBoundingClientRect().top;
+      if (top > th.clientHeight - 96) th.scrollTo({ top: th.scrollTop + top - 24, behavior: "smooth" });
+    }
+  };
+  const r0 = (b) => !(b.r.getAttribute("fill") === "none" || b.r.closest("defs, clipPath"));
+  const landed = (n) => { place(n); arrive(n); };
+  const place = (n) => {
+    if (n.matches("[data-at-question]")) return toQuestion(n);
+    n.querySelectorAll("[data-at-question]").forEach(toQuestion);
+    const th = n.parentElement && n.parentElement.closest("[data-at-question]");
+    if (th && n.matches(".ans, .msg-user")) toQuestion(th);
+  };
   const start = () => {
     toEnd(document);
+    document.querySelectorAll("[data-at-question]").forEach(toQuestion);
     new MutationObserver((list) => {
-      list.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) toEnd(n); }));
+      list.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { toEnd(n); landed(n); } }));
     }).observe(document.body, { childList: true, subtree: true });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
@@ -1411,7 +1592,33 @@ document.addEventListener("submit", (e) => {
 
 // Tab bars wider than the page (owner, 23 Nov 2026): scroll sideways with the wheel or a swipe, a
 // fade on the side that has more, the chosen tab in view. Every .tabs bar; again after a swap.
+// #324 (owner, 6 Dec 2026): a tab click swaps the page or panel, tab bar and all, and the new bar
+// started at the left, so the tab just clicked (scrolled into view) went out of sight. Each bar
+// carries data-scroll-key (its tabs' labels and where it sits, unless a template sets its own);
+// just before any swap the bars' positions are kept by key, and the bar that comes back with the
+// same key takes its position again, then brings its chosen tab into view if it is still hidden.
 (function () {
+  const kept = new Map();
+  const keyOf = (bar) => {
+    if (!bar.dataset.scrollKey) {
+      const scope = bar.closest("#overlay, #main, #fold");
+      const labels = [...bar.querySelectorAll(".tab")].map((t) => t.textContent.trim()).join("|");
+      bar.dataset.scrollKey = (scope ? scope.id : "page") + ":" + labels;
+    }
+    return bar.dataset.scrollKey;
+  };
+  function keep() {
+    kept.clear();
+    document.querySelectorAll(".tabs").forEach((bar) => {
+      if (bar.scrollWidth > bar.clientWidth + 1) kept.set(keyOf(bar), bar.scrollLeft);
+    });
+  }
+  function inView(bar, on) {
+    const b = bar.getBoundingClientRect();
+    const t = on.getBoundingClientRect();
+    if (t.right > b.right - 1) bar.scrollLeft += t.right - b.right + 32;
+    else if (t.left < b.left + 1) bar.scrollLeft -= b.left - t.left + 32;
+  }
   function fit(root) {
     root.querySelectorAll(".tabs").forEach((bar) => {
       if (bar.dataset.fit) return;
@@ -1435,47 +1642,353 @@ document.addEventListener("submit", (e) => {
         const t = e.target.closest(".tab");
         if (t) t.scrollIntoView({ block: "nearest", inline: "nearest" });
       });
+      const key = keyOf(bar);
+      if (kept.has(key)) { bar.scrollLeft = kept.get(key); kept.delete(key); }
       const on = bar.querySelector(".tab.is-on");
-      if (on && on.offsetLeft + on.offsetWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - 32;
+      if (on && bar.scrollWidth > bar.clientWidth + 1) inView(bar, on);
       more();
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => fit(document));
   else fit(document);
+  // othor:beforeswap / othor:swapped: the in-place swaps (panels, tabs, actions); htmx's own too
+  document.addEventListener("othor:beforeswap", keep);
+  document.addEventListener("htmx:beforeSwap", keep);
+  document.addEventListener("othor:swapped", () => fit(document));
   document.addEventListener("htmx:afterSettle", () => fit(document));
 })();
 
-// Blog pictures open full size in place (owner, 25 Nov 2026): a click on a post's picture shows it
-// over the page; Esc, the ×, or a click anywhere closes it, and focus goes back to the picture.
-// Without JavaScript the link opens the picture's file.
+// 0.40 · Good direction: a select set to "Best within a range" shows the range's two ends; on a
+// number's panel a pick saves in place (a range once both ends are in). Delegated, so it works
+// after an in-place swap; without JavaScript the ends always show and Save posts the form.
 (function () {
-  let box = null;
-  let from = null;
-  function close() {
-    if (box && box.open) box.close();
-  }
-  function open(a) {
-    if (!box) {
-      box = document.createElement("dialog");
-      box.className = "site-zoom";
-      box.setAttribute("aria-label", "Picture, full size");
-      box.innerHTML = '<button type="button" aria-label="Close">×</button><img alt="">';
-      box.addEventListener("click", close);
-      box.addEventListener("close", () => from && from.focus());
-      document.body.appendChild(box);
+  const bothEnds = (form) => [...form.querySelectorAll("[data-dir-end]")].every((i) => i.value.trim() !== "");
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.matches("select[data-dir-way]")) {
+      const scope = t.closest("tr, form");
+      const range = scope && scope.querySelector("[data-dir-range]");
+      if (range) range.hidden = t.value !== "range";
+      const form = t.closest("form[data-dir-form]");
+      if (form && t.value && (t.value !== "range" || bothEnds(form))) form.requestSubmit();
+    } else if (t.matches("[data-dir-end]")) {
+      const form = t.closest("form[data-dir-form]");
+      const way = form && form.querySelector("select[data-dir-way]");
+      if (form && way && way.value === "range" && bothEnds(form)) form.requestSubmit();
     }
-    const img = a.querySelector("img");
-    const big = box.querySelector("img");
-    big.src = a.getAttribute("href");
-    big.alt = img ? img.alt : "";
-    from = a;
-    box.showModal();
-    box.querySelector("button").focus();
-  }
+  });
+})();
+
+// 0.43 (Chat 2.0) · The Ask page's conversations column folds to a strip. The choice is kept in
+// this browser only, a per-viewer convenience: without storage the column simply starts open.
+(function () {
+  const KEY = "othor.ask.folded";
+  const read = () => { try { return localStorage.getItem(KEY) === "1"; } catch (_) { return false; } };
+  const write = (on) => { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (_) { /* no storage */ } };
+  const set = (box, on) => {
+    box.classList.toggle("is-folded", on);
+    box.querySelectorAll("[data-ask-fold-toggle]").forEach((b) => b.setAttribute("aria-expanded", on ? "false" : "true"));
+  };
+  const apply = () => document.querySelectorAll("[data-ask-fold]").forEach((box) => set(box, read()));
   document.addEventListener("click", (e) => {
-    const a = e.target.closest("a[data-zoom]");
-    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    const b = e.target.closest("[data-ask-fold-toggle]");
+    const box = b && b.closest("[data-ask-fold]");
+    if (!box) return;
+    const on = !box.classList.contains("is-folded");
+    set(box, on);
+    write(on);
+    if (!on && b.hasAttribute("data-ask-search")) { const q = box.querySelector("#ask-q"); if (q) q.focus(); }
+  });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply);
+  else apply();
+  document.addEventListener("othor:swapped", apply);
+})();
+
+// 0.43.3 · Ask Othor AI's typing box: Enter sends, Shift+Enter makes a new line (never while an
+// input method is composing a word). While a turn runs, Enter waits for it (Stop is the button).
+// A draft's Edit puts the box in focus with a few first words; without JavaScript it is a
+// label that focuses the box.
+(function () {
+  document.addEventListener("keydown", (e) => {
+    const box = e.target;
+    if (!box || !box.matches || !box.matches("textarea[data-enter-send]")) return;
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
-    open(a);
+    const form = box.form;
+    if (!form || !box.value.trim() || form.querySelector("[data-ask-stop]")) return;
+    form.requestSubmit(form.querySelector('button[type="submit"]:not([data-ask-stop])') || undefined);
+  });
+  // #235: the line sent shows in the chat at once, with a working line under it, and the box
+  // empties. A Business Model change waits on Othor AI for many seconds before the panel comes
+  // back: with nothing on screen, Enter looked as if it had not sent. After the form's data is
+  // taken (the post already carries the line); a failed post puts the line back (busyEnd).
+  // #257 (0.45): a pill in the Ask Othor AI panel (a question from last night, an answer's
+  // Ask next, a choice, Ask again) shows its question the same way: it carries the line in a
+  // hidden field.
+  // #261 (0.45): in a new chat the panel turns into the thread at once (the question, the
+  // working line, the box at the foot; last night's questions go), as the answer will show it.
+  const said = (form) => {
+    const box = form.querySelector("textarea[data-enter-send]");
+    if (box) return [box, box.value.trim()];
+    if (!form.closest(".ask-side") || (form.getAttribute("action") || "") !== "/othor/reply") return [null, ""];
+    const hid = form.querySelector('input[type="hidden"][name="text"]');
+    return [null, hid ? hid.value.trim() : ""];
+  };
+  const asThread = (hello) => {
+    const thread = document.createElement("div");
+    thread.className = "panel-body ask-thread";
+    thread.setAttribute("data-at-question", "");
+    const foot = document.createElement("div");
+    foot.className = "ask-side-foot";
+    const start = hello.querySelector("form.ask-box");
+    const input = start && start.querySelector("textarea");
+    const had = input && document.activeElement === input;
+    hello.before(thread, foot);
+    hello.style.display = "none";
+    if (start) {
+      start.classList.remove("is-start");
+      foot.append(start);
+      if (input) { input.rows = 1; input.placeholder = "Ask a follow-up"; if (had) input.focus({ preventScroll: true }); }
+    }
+    return [thread, () => {
+      if (start) {
+        start.classList.add("is-start");
+        hello.prepend(start);
+        if (input) { input.rows = 2; input.placeholder = "Ask about your business"; }
+      }
+      thread.remove();
+      foot.remove();
+      hello.style.display = "";
+    }];
+  };
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (e.submitter && e.submitter.hasAttribute("data-ask-stop")) return;
+    const [box, text] = said(form);
+    if (!text) return;
+    setTimeout(() => {
+      if (form._sent || !document.contains(form)) return;
+      const me = document.createElement("p");
+      me.className = "msg-user";
+      me.textContent = text;
+      const wait = document.createElement("div");
+      wait.className = "ans-working";
+      wait.setAttribute("role", "status");
+      wait.setAttribute("aria-live", "polite");
+      wait.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="line">Working on it…</span>';
+      const scope = form.closest("aside, .panel") || form.parentElement;
+      const hello = scope && scope.querySelector(".ask-hello");
+      let thread = scope && scope.querySelector(".oc-thread, .ask-thread");
+      let undo = null;
+      if (!thread && hello) [thread, undo] = asThread(hello);
+      if (thread && !thread.contains(form)) thread.append(me, wait);
+      else form.before(me, wait);
+      document.documentElement.dataset.asking = "1";  // #274: the next answer arrives softly
+      if (box) { box.value = ""; box.dispatchEvent(new Event("input", { bubbles: true })); }
+      form._sent = () => {
+        me.remove();
+        wait.remove();
+        if (undo) undo();
+        if (box && !box.value) { box.value = text; box.dispatchEvent(new Event("input", { bubbles: true })); }
+        form._sent = null;
+      };
+    }, 0);
+  });
+  // #270 (0.45): while an answer is coming, nothing else in the panel can ask: an earlier
+  // answer's pills, choices and Ask again wait (aria-disabled), as Enter already does; Stop still
+  // works. They come back when the answer lands. Without JavaScript they post as before.
+  const ASKING = 'form[action="/othor/reply"]';
+  const running = (panel) => !!panel.querySelector(".ans-working");
+  const lock = () => {
+    const panel = document.querySelector("#othor-chat.ask-side");
+    if (!panel) return;
+    const on = running(panel);
+    panel.querySelectorAll(`${ASKING} button[type="submit"]:not([data-ask-stop]):not(.ask-send)`).forEach((b) => {
+      if (on) { if (!b.hasAttribute("aria-disabled")) b.setAttribute("aria-disabled", "true"); }
+      else if (b.hasAttribute("aria-disabled")) b.removeAttribute("aria-disabled");
+    });
+  };
+  window.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches(ASKING)) return;
+    const panel = form.closest("#othor-chat.ask-side");
+    if (!panel || !running(panel) || (e.submitter && e.submitter.hasAttribute("data-ask-stop"))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lock);
+  else lock();
+  new MutationObserver(lock).observe(document.body, { childList: true, subtree: true });
+
+  // #262 (0.45): the box grows with what is typed (Shift+Enter), up to six lines, then scrolls
+  const grow = (t) => {
+    t.style.height = "auto";
+    t.style.height = `${t.scrollHeight}px`;
+  };
+  document.addEventListener("input", (e) => {
+    if (e.target && e.target.matches && e.target.matches("textarea.ask-box-input")) grow(e.target);
+  });
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-tell]");
+    if (!t) return;
+    const box = document.getElementById(t.getAttribute("for") || "oc-reply");
+    if (!box) return;
+    e.preventDefault();
+    if (!box.value.trim()) box.value = t.dataset.tell;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  });
+})();
+
+// ---------------------------------------------------------------------------------------------
+// #254 (0.45) · The open chat is kept in this tab: the top bar's "Ask Othor AI" (on this page or
+// another) opens it again, until New chat. Its address (?c=) is the conversation; this only
+// remembers which one was open. Nothing goes to the server; without storage it opens New chat.
+(function () {
+  const KEY = "othor.askChat";
+  const read = () => { try { return sessionStorage.getItem(KEY) || ""; } catch (_) { return ""; } };
+  const write = (c) => { try { if (c) sessionStorage.setItem(KEY, c); else sessionStorage.removeItem(KEY); } catch (_) { /* no storage */ } };
+  const note = () => {
+    const p = document.querySelector("#othor-chat.ask-side");
+    const c = new URL(location.href).searchParams.get("c");
+    if (!p || !c) return;
+    if (p.querySelector(".ask-thread")) write(c);
+    else if (p.querySelector(".ask-hello")) write("");  // that chat is gone
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    if (a.matches(".ask-new-row")) { write(""); return; }
+    if (a.closest("#othor-chat")) return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || u.searchParams.get("subject") !== "ask" || u.searchParams.has("recent")) return;
+    const c = read();
+    if (c) u.searchParams.set("c", c);
+    else u.searchParams.delete("c");
+    a.href = u.pathname + u.search + u.hash;
+  }, true);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", note);
+  else note();
+  document.addEventListener("othor:swapped", note);
+})();
+
+// #259 (0.45): a page with a side panel open, or one that opens on one (a finding from an Ask
+// answer), doesn't cross-fade into the next: two pages' text over each other read as a glitch.
+// The leaving page skips its transition; the arriving page's CSS shows it at once.
+window.addEventListener("pageswap", (e) => {
+  if (e.viewTransition && document.querySelector(OPEN_PANEL)) e.viewTransition.skipTransition();
+});
+
+// ---------------------------------------------------------------------------------------------
+// 0.45 · The Ask Othor AI panel widens (owner, 3 Dec 2026): drag its left edge, from 440 px to
+// 60% of the screen; ← → move it from the keyboard; a double-click puts it back. The width is
+// kept in this browser for every page. A phone keeps the full-screen panel (the CSS hides the
+// handle). Nothing goes to the server.
+(() => {
+  const KEY = "othor.askWidth";
+  const MIN = 440;
+  const root = document.documentElement;
+  const max = () => Math.max(MIN, Math.round(window.innerWidth * 0.6));
+  const clamp = (w) => Math.min(max(), Math.max(MIN, Math.round(w)));
+  const set = (w, keep) => {
+    if (w == null) root.style.removeProperty("--ask-w");
+    else root.style.setProperty("--ask-w", clamp(w) + "px");
+    if (keep) {
+      try { if (w == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(clamp(w))); } catch (_) { /* no storage */ }
+    }
+    document.querySelectorAll(".ask-grip").forEach(label);
+  };
+  const now = () => { const p = document.querySelector(".panel.chat.oc.ask-side"); return p ? p.getBoundingClientRect().width : MIN; };
+  const label = (g) => {
+    g.setAttribute("aria-valuemin", String(MIN));
+    g.setAttribute("aria-valuemax", String(max()));
+    g.setAttribute("aria-valuenow", String(Math.round(now())));
+  };
+  try { const w = parseInt(localStorage.getItem(KEY) || "", 10); if (w) set(w, false); } catch (_) { /* no storage */ }
+
+  const add = () => {
+    document.querySelectorAll(".panel.chat.oc.ask-side:not(.in-page)").forEach((p) => {
+      if (p.querySelector(":scope > .ask-grip")) return;
+      const g = document.createElement("div");
+      g.className = "ask-grip";
+      g.tabIndex = 0;
+      g.setAttribute("role", "separator");
+      g.setAttribute("aria-orientation", "vertical");
+      g.setAttribute("aria-label", "Panel width");
+      g.innerHTML = "<span aria-hidden=\"true\"></span>";
+      p.prepend(g);
+      label(g);
+    });
+  };
+  add();
+  new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
+
+  document.addEventListener("pointerdown", (e) => {
+    const g = e.target.closest(".ask-grip");
+    if (!g || e.button !== 0) return;
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId);
+    g.classList.add("is-dragging");
+    root.classList.add("ask-resizing");
+    const move = (m) => set(window.innerWidth - m.clientX, false);
+    const up = () => {
+      g.removeEventListener("pointermove", move);
+      g.classList.remove("is-dragging");
+      root.classList.remove("ask-resizing");
+      set(now(), true);
+    };
+    g.addEventListener("pointermove", move);
+    g.addEventListener("pointerup", up, { once: true });
+    g.addEventListener("pointercancel", up, { once: true });
+  });
+  document.addEventListener("dblclick", (e) => { if (e.target.closest(".ask-grip")) set(null, true); });
+  document.addEventListener("keydown", (e) => {
+    const g = e.target.closest && e.target.closest(".ask-grip");
+    if (!g) return;
+    const step = e.shiftKey ? 80 : 24;
+    if (e.key === "ArrowLeft") set(now() + step, true);
+    else if (e.key === "ArrowRight") set(now() - step, true);
+    else if (e.key === "Home") set(null, true);
+    else if (e.key === "End") set(max(), true);
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener("resize", () => document.querySelectorAll(".ask-grip").forEach(label));
+})();
+
+// ---------------------------------------------------------------------------------------------
+// 0.50 · Dashboards: its owner drags a card to a new place. A list marked data-drag-list="<form
+// id>" holds cards with data-drag-key and data-drag-index (the card's place in the layout); a drop
+// on another card of the same list posts the form in place with the card and its new place.
+(function () {
+  let dragged = null;
+  document.addEventListener("dragstart", (e) => {
+    const c = e.target instanceof Element ? e.target.closest("[data-drag-key]") : null;
+    if (!c) return;
+    dragged = c;
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    c.classList.add("is-dragging");
+  });
+  document.addEventListener("dragover", (e) => {
+    if (!dragged || !(e.target instanceof Element)) return;
+    const over = e.target.closest("[data-drag-key]");
+    if (over && over !== dragged && over.parentElement === dragged.parentElement) e.preventDefault();
+  });
+  document.addEventListener("drop", (e) => {
+    if (!dragged || !(e.target instanceof Element)) return;
+    const over = e.target.closest("[data-drag-key]");
+    const list = dragged.closest("[data-drag-list]");
+    const form = list && document.getElementById(list.dataset.dragList);
+    if (!over || over === dragged || !form) return;
+    e.preventDefault();
+    form.elements.key.value = dragged.dataset.dragKey;
+    form.elements.to.value = over.dataset.dragIndex;
+    form.requestSubmit();
+  });
+  document.addEventListener("dragend", () => {
+    if (dragged) dragged.classList.remove("is-dragging");
+    dragged = null;
   });
 })();

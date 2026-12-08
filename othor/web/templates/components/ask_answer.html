@@ -1,0 +1,149 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Othor AI's answer in an Ask conversation: the one place an answer is drawn, in the side panel
+   and on the (unlinked) Ask page alike. 0.43.3 (owner, 1 Dec 2026; previews chat-premium 16, 19,
+   20): the answer as a note from a senior analyst, straight on the page, no box.
+
+   answer_body(m, p, csrf) is called for every Othor AI message of an Ask conversation:
+     m: othor.web.othor_chat_view.ask_message(...): id, kind, answer (the anatomy below, built
+        by othor.web.chat_cards_view.answer), working (the one line while a turn runs).
+     p: where it shows: subject "ask", c (the conversation), here (the address to come back to),
+        close (the page under the panel), page (True on the Ask page).
+
+   The anatomy, top to bottom: a small caps kicker; the verdict (one sentence, larger); the
+   reason (two or three sentences, figures in semibold); ONE piece of evidence (a figures row,
+   a small table, or one chart drawn from its ChartSpec by render_svg); quiet source links; a
+   draft (before → after, the why, Apply / Edit / Keep it for later); "What to do next" (Go to /
+   Ask next pills); the quiet foot (How this was worked out). A short
+   reply is plain text, its link and the foot. Every figure is the stored card's (rule 1). #}
+{% from "components/buttons.html" import button %}
+{% from "components/forms.html" import action_form %}
+{% from "components/icons.html" import icon %}
+
+{# a plug-in page's Ask (0.29) and the older chats' tool card (Ask v0.1, 0.26): computed facts,
+   lines, one-click actions, where from #}
+{% macro answer_card(card, worded=True) -%}
+<div class="oc-card"><p class="oc-card-title">{{ card.title }}</p>
+  {% if card.facts %}<table class="oc-table"><thead><tr><th>Number</th><th>Value</th></tr></thead><tbody>{% for k, v in card.facts if v != "No data yet" %}{% set vv = v.split(" · ", 1) %}<tr><td>{{ k }}</td><td>{{ vv[0] }}{% if vv | length > 1 %}<span class="oc-sub">{{ vv[1] }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% set nodata = card.facts | selectattr(1, "equalto", "No data yet") | map(attribute=0) | list %}{% if nodata %}<p class="oc-note">No data yet: {{ nodata | join(", ") }}.</p>{% endif %}{% endif %}
+  {% for l in card.lines %}<p class="oc-note">{{ l }}</p>{% endfor %}
+  {% if card.actions %}<ul class="oc-items">{% for a in card.actions %}<li class="oc-item"><div class="flex-1"><p><b>{{ a.text }}</b></p>{% if a.why %}<p class="oc-note">{{ a.why }}</p>{% endif %}</div><form hx-post="{{ a.url }}" hx-swap="outerHTML">{{ button(a.label, "soft", size="sm", type="submit", attrs={"data-busy": "Adding…"}) }}</form></li>{% endfor %}</ul>{% endif %}
+  {% if card.where %}<details class="oc-where"><summary>How this was worked out</summary><p class="oc-note">{{ card.where }}</p></details>{% endif %}
+</div>
+{%- endmacro %}
+
+{# the posted question's fields: an Ask next row, a choice, Ask again #}
+{% macro ask_fields(p, text) -%}
+<input type="hidden" name="subject" value="ask"><input type="hidden" name="back" value="{{ p.here }}">{% if p.c %}<input type="hidden" name="c" value="{{ p.c }}">{% endif %}<input type="hidden" name="text" value="{{ text }}">
+{%- endmacro %}
+
+{# a quiet link to where a figure or a report lives: "From this morning's Big Picture →" #}
+{% macro source_link(label, href) -%}
+<a class="ans-src" href="{{ href }}">{{ label }}{{ icon("arrow-right") }}</a>
+{%- endmacro %}
+
+{# ONE piece of evidence: a chart, a small table, or a figures row; units always #}
+{% macro answer_evidence(ev) -%}
+<div class="ans-ev">
+  {% if ev.kind != "table" %}<div class="ans-ev-head"><span class="ans-caps">{{ ev.head }}</span>{% if ev.right %}<span class="ans-ev-right">{{ ev.right }}</span>{% endif %}</div>{% endif %}
+  {% if ev.kind == "chart" %}<figure class="ans-chart" aria-label="{{ ev.alt }}">{{ ev.svg }}</figure>
+  {% elif ev.kind == "table" %}<table class="ans-table">
+    <thead><tr>{% for h in ev.columns %}<th{% if not loop.first %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in ev.rows %}<tr><td><span class="nm">{{ r.name }}</span>{% if r.sub %}<span class="ln">{{ r.sub }}</span>{% endif %}</td>{% for v in r.cells %}<td class="num">{{ v }}</td>{% endfor %}</tr>{% endfor %}
+    {% if ev.total %}<tr class="tot">{% for v in ev.total %}<td{% if not loop.first %} class="num"{% endif %}>{{ v }}</td>{% endfor %}</tr>{% endif %}</tbody>
+  </table>
+  {% else %}<div class="ans-figs">{% for f in ev.figures %}<div class="ans-fig"><span class="ans-caps">{{ f.label }}</span><span class="v">{{ f.value }}{% if f.unit %}<small>{{ f.unit }}</small>{% endif %}</span>{% if f.note %}<span class="n">{{ f.note }}</span>{% endif %}</div>{% endfor %}</div>{% endif %}
+  {% if ev.nodata %}<p class="ans-quiet">{{ ev.nodata }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{# what to do next, as pills (owner, 3 Dec 2026): a question to ask (posted as the owner's next
+   line, light blue) or a place in the app (white, with an arrow, opened in place), or a step
+   taken in place (0.47: posted by htmx, its result shown below the pills); no labels and no line
+   under each. `label` names the group for screen readers #}
+{% macro next_steps(label, rows, p, csrf) -%}
+<div class="ans-next" role="group" aria-label="{{ label }}">
+  {% for r in rows %}{% if r.kind == "go" %}<a class="ans-pill is-go" href="{{ r.url }}">{{ r.text }}{{ icon("arrow-right") }}</a>
+  {% elif r.kind == "here" %}<button class="ans-pill is-go" type="button" hx-post="{{ r.url }}" hx-target="next .ans-here" hx-swap="innerHTML" hx-disabled-elt="this">{{ r.text }}</button>
+  {% else %}{% call action_form("/othor/reply", csrf, kind="ans-pill-form") %}{{ ask_fields(p, r.text) }}<button class="ans-pill" type="submit">{{ r.text }}</button>{% endcall %}{% endif %}{% endfor %}
+</div>
+{% if rows | selectattr("kind", "equalto", "here") | list %}<div class="ans-here" aria-live="polite"></div>{% endif %}
+{%- endmacro %}
+
+{# a draft change: before → after, the one line of why, Apply / Edit / Keep it for later #}
+{% macro draft_change(d, a, p, csrf) -%}
+<div class="ans-draft{{ ' is-applied' if d.applied else '' }}" id="oc-draft-{{ a.id }}">
+  <p class="ans-caps">{{ "Applied" if d.applied else ("Sent" if d.sent else d.kicker) }}</p>
+  <p class="ans-draft-t">{{ d.title }}</p>
+  <div class="ans-ba">{% for r in d.rows %}<span class="k">{{ r.label }}</span>{% if r.plain %}<span class="is-plain">{{ r.after }}</span>{% else %}<span class="b">{{ r.before or "—" }}</span><span class="ar">{{ icon("arrow-right") }}</span><span class="a">{% if r.added %}+ {{ r.added }}{% else %}{{ r.after or r.before }}{% endif %}</span>{% endif %}{% endfor %}</div>
+  {% if d.why_line %}<p class="ans-why">{{ d.why_line }}</p>{% endif %}
+  {% for l in d.touches %}<p class="ans-quiet">{{ l }}</p>{% endfor %}
+  {% if not d.ok and d.why %}<p class="ans-quiet">{{ d.why | capitalize }}.</p>{% endif %}
+  {% if d.sent %}<p class="ans-quiet">Sent to the admins’ To review. It changes nothing until an admin applies it.</p>
+  {% elif not d.applied and d.ok %}<div class="ans-acts">
+    {% call action_form("/othor/turn/apply", csrf, kind="contents") %}<input type="hidden" name="message" value="{{ a.id }}"><input type="hidden" name="back" value="{{ p.here }}">{% if p.c %}<input type="hidden" name="c" value="{{ p.c }}">{% endif %}{% if d.send %}{{ button("Send to an admin", "primary", type="submit", attrs={"data-busy": "Sending…"}) }}{% else %}{{ button("Apply", "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endif %}{% endcall %}
+    {% if d.send %}{% elif d.edit_url %}{{ button("Edit", "soft", href=d.edit_url, attrs={"data-panel": true}) }}{% else %}<label class="btn soft" for="oc-reply" data-tell="Change the draft: ">Edit</label>{% endif %}
+    {% if p.close %}<a class="ans-later" href="{{ p.close }}">Keep it for later</a>{% endif %}
+  </div>{% endif %}
+</div>
+{% if d.applied %}<p class="oc-applied-line">{{ icon("check") }}<span>Applied as Business Model version {{ d.applied.version }}{% if d.applied.by %}, by {{ d.applied.by }}{% endif %}. <a class="link" href="/ontology#history">See the change</a></span></p>{% endif %}
+{%- endmacro %}
+
+{# the quiet foot: the existing provenance behind a click #}
+{% macro answer_foot(w) -%}
+<div class="ans-foot">
+  {% if w %}<details class="ans-where"><summary>{{ icon("info") }}How this was worked out</summary>
+    <dl class="oc-facts">{% if w.head %}<dt>Shows</dt><dd>{{ w.head }}</dd>{% endif %}{% for k, v in w.lines %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+    {% if w.sql %}<pre>{{ w.sql }}</pre>{% endif %}
+  </details>{% endif %}
+</div>
+{%- endmacro %}
+
+{# the whole answer (a: chat_cards_view.answer) #}
+{# 0.50: a draft handed to its page (Dashboards): what it holds in rows, "Open the draft" (the
+   draft is made from the same line on its page, where its owner applies it) and "Keep it for
+   later" (the draft is made and waits on its page; the panel stays) #}
+{% macro handoff_card(h, p, csrf) -%}
+<div class="ans-handoff">
+  <p class="ans-handoff-k">Draft</p>
+  <p class="ans-handoff-t">{{ h.title }}</p>
+  {% if h.rows %}<dl class="ans-handoff-rows">{% for label, value in h.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
+  <div class="ans-handoff-acts">
+    {% call action_form(h.action, csrf, kind="contents", nav=True) %}<input type="hidden" name="line" value="{{ h.line }}">{{ button("Open the draft", "primary", type="submit") }}{% endcall %}
+    {% call action_form(h.action, csrf, kind="contents") %}<input type="hidden" name="line" value="{{ h.line }}"><input type="hidden" name="back" value="{{ p.here or '/home' }}">{{ button("Keep it for later", "quiet", type="submit") }}{% endcall %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro answer_band(a, p, csrf) -%}
+<article class="ans{{ ' is-short' if a.short else '' }}" id="oc-m-{{ a.id }}">
+  {% if a.short %}<div class="ans-short">{{ a.text | prose }}</div>
+  {% else %}
+    {% if a.kicker %}<p class="ans-kicker">{{ a.kicker }}</p>{% endif %}
+    {% if a.verdict %}<div class="ans-verdict">{{ a.verdict | prose }}</div>{% endif %}
+    {% if a.reason %}<div class="ans-reason">{{ a.reason | prose }}</div>{% endif %}
+    {% if a.evidence %}{{ answer_evidence(a.evidence) }}{% endif %}
+  {% endif %}
+  {% if a.links %}<div class="ans-links">{% for l in a.links %}{{ source_link(l.text, l.url) }}{% endfor %}</div>{% endif %}
+  {% if a.draft %}{{ draft_change(a.draft, a, p, csrf) }}{% endif %}
+  {% if a.handoff %}{{ handoff_card(a.handoff, p, csrf) }}{% endif %}
+  {% if a.ready %}<p class="ans-reason">{{ a.ready }}</p>{% endif %}
+  {% if a.clarify %}<div class="oc-chips">{% for ch in a.clarify %}{% call action_form("/othor/reply", csrf, kind="contents") %}{{ ask_fields(p, ch.text) }}<button class="oc-chip" type="submit">{{ ch.text }}</button>{% endcall %}{% endfor %}<label class="oc-chip quiet" for="oc-reply">Something else</label></div>{% endif %}
+  {% if a.next %}{{ next_steps(a.next_label, a.next, p, csrf) }}{% endif %}
+  {{ answer_foot(a.where) }}
+</article>
+{%- endmacro %}
+
+{# a turn still running: ONE line that changes in place (the 1-second poll swaps it) #}
+{% macro working_line(m, p) -%}
+<div class="ans-working" id="oc-m-{{ m.id }}" hx-get="/othor/turn/{{ m.id }}?here={{ p.here | urlencode }}{{ '&page=1' if p.page else '' }}" hx-trigger="every 1s" hx-swap="outerHTML" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span class="line">{{ m.working or "Reading last night's results…" }}</span></div>
+{%- endmacro %}
+
+{% macro answer_body(m, p, csrf) -%}
+{% if m.kind == "pending" %}{{ working_line(m, p) }}
+{% elif m.kind in ("lost", "stopped") %}<article class="ans is-short" id="oc-m-{{ m.id }}"><div class="ans-short"><p>{{ "Stopped." if m.kind == "stopped" else "That took too long and I lost track of it." }}</p></div>
+  {% call action_form("/othor/reply", csrf, kind="contents") %}{{ ask_fields(p, m.question) }}<button class="ans-src" type="submit">Ask again{{ icon("arrow-right") }}</button>{% endcall %}</article>
+{% elif m.answer %}{{ answer_band(m.answer, p, csrf) }}{% if m.to_change %}{{ button("Review the change", "primary", href="/ontology?panel=othor&subject=ontology") }}{% endif %}
+{% else %}<article class="ans is-short" id="oc-m-{{ m.id }}"><div class="ans-short">{{ m.text | prose }}</div>
+  {% if m.to_change %}{{ button("Review the change", "primary", href="/ontology?panel=othor&subject=ontology") }}{% endif %}</article>
+{% endif %}
+{%- endmacro %}

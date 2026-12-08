@@ -35,6 +35,7 @@
   {{ button("Create company", "primary", "lg", type="submit", block=True) }}
   {% if install.legal_url %}{% call el("p", "fine") %}By continuing you agree to the <a href="{{ install.legal_url }}/terms">Terms</a> and <a href="{{ install.legal_url }}/privacy">Privacy policy</a>.{% endcall %}{% endif %}
   {% call el("p", "foot") %}Already on Othor AI? <a href="/login">Sign in</a>{% endcall %}
+  {% if signup_demo is defined and signup_demo %}{% call el("p", "foot") %}Not ready? <a href="{{ signup_demo.url }}">{{ signup_demo.label }}</a>{% endcall %}{% endif %}
 {% endcall %}
 {% endif %}
 {% endblock %}

@@ -21,6 +21,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from othor.core import fmt
+from othor.core.numbers import N
 
 PROBLEM = ("warn", "bad")
 # the panel's groups: what needs the owner first (owner, 17 Nov 2026)
@@ -42,11 +43,11 @@ SLOW_TIMES = 2.0
 
 
 def _plural(n: int, word: str) -> str:
-    return f"{fmt.num(n)} {word}{'' if n == 1 else 's'}"
+    return f"{N.count(n)} {word}{'' if n == 1 else 's'}"
 
 
 def _of(k: int, n: int, word: str) -> str:
-    return f"{fmt.num(k)} of {fmt.num(n)} {word}{'' if n == 1 else 's'}"
+    return f"{N.count(k)} of {N.count(n)} {word}{'' if n == 1 else 's'}"
 
 
 def _names(xs: list[str]) -> str:
@@ -156,11 +157,15 @@ def _volume(srcs: list[dict[str, Any]]) -> dict[str, Any]:
         usual = x.get("usual") or 0
         if usual <= 0:
             continue
+        # #301: no new rows on a day the source usually has none (a sales warehouse's Sunday,
+        # read on Monday) is its usual quiet day, as Fresh says ("Up to date"), not a fall
+        if x.get("status") == "Up to date" and not x["added"]:
+            continue
         ratio = x["added"] / usual
         if ratio < VOLUME_LOW:
-            odd.append(f"{x['title']}: {fmt.pct(1 - ratio)} fewer new rows than usual")
+            odd.append(f"{x['title']}: {N.percent(1 - ratio)} fewer new rows than usual")
         elif ratio > VOLUME_HIGH:
-            odd.append(f"{x['title']}: {fmt.num(ratio, decimals=1)}× the usual new rows")
+            odd.append(f"{x['title']}: {N.number(ratio):.1}× the usual new rows")
     if odd:
         return _light(
             "volume",
@@ -182,7 +187,7 @@ def _volume(srcs: list[dict[str, Any]]) -> dict[str, Any]:
             "data",
             "note",
             "Learning what a usual day looks like",
-            [f"Each source needs {fmt.num(VOLUME_HISTORY)} nights of history"],
+            [f"Each source needs {N.count(VOLUME_HISTORY)} nights of history"],
         )
     details = [f"{x['title']}: still learning what’s usual" for x in learning]
     return _light("volume", "Volume", "volume", "data", "ok", "New rows look usual", details)
@@ -191,7 +196,9 @@ def _volume(srcs: list[dict[str, Any]]) -> dict[str, Any]:
 def _run(run: dict[str, Any]) -> dict[str, Any]:
     when = run.get("ended") or ""
     again = run.get("kind") == "rerun"
-    name = f"Run #{run['number']:04d}" + (" (run again)" if again else "")
+    # Home review #6 / #16 (owner, 7 Dec 2026): no run number in plain copy ("Run · Run #0007
+    # finished" said run twice); it lives in provenance
+    name = "The refresh" if again else "The night run"
     if run["status"] == "failed":
         return _light(
             "run",
@@ -211,7 +218,8 @@ def _run(run: dict[str, Any]) -> dict[str, Any]:
     if run["status"] == "partial":
         details.append("Some sources were kept at their last good day")
     state = "warn" if (run.get("late") or run.get("slow") or run["status"] == "partial") else "ok"
-    return _light("run", "Run", "run", "run", state, f"{name} finished at {when}", details)
+    done = f"Refreshed at {when}" if again else f"Finished at {when}"
+    return _light("run", "Run", "run", "run", state, done, details)
 
 
 def _numbers(n: dict[str, Any]) -> dict[str, Any]:
@@ -262,6 +270,7 @@ def _checks(c: dict[str, Any] | None) -> dict[str, Any]:
         details.append(f"{_plural(h, 'check')} {'turns' if h == 1 else 'turn'} on as history grows")
     if c.get("cannot"):
         details.append(f"{_plural(int(c['cannot']), 'check')} can’t run with your data")
+    details += list(c.get("plugins_off") or [])
     href, link = (
         ("/home?panel=othor&subject=questions", "Answer questions")
         if c.get("waiting")
@@ -282,8 +291,13 @@ def _checks(c: dict[str, Any] | None) -> dict[str, Any]:
 
 def _findings(f: dict[str, Any]) -> dict[str, Any]:
     bits = [
-        f"{fmt.num(f[k])} {w}"
-        for k, w in (("new", "new"), ("worse", "worse"), ("came_back", "came back"))
+        f"{N.count(f[k])} {w}"
+        for k, w in (
+            ("new", "new"),
+            ("worse", "worse"),
+            ("better", "better"),
+            ("came_back", "back again"),
+        )
         if f.get(k)
     ]
     line = " · ".join(bits) if bits else "Nothing new tonight"
@@ -423,13 +437,14 @@ def _briefs(cards: list[dict[str, Any]]) -> dict[str, Any]:
             state = "bad"
         elif sent:
             details.append(
-                f"{c['name']}: sent to {fmt.num(sent)} {'person' if sent == 1 else 'people'}"
+                f"{c['name']}: sent to {N.count(sent)} {'person' if sent == 1 else 'people'}"
             )
         elif c.get("late", c.get("due_passed")):
             details.append(f"{c['name']}: not sent yet")
             state = "warn" if state == "ok" else state
         else:
             details.append(f"{c['name']}: goes out at {fmt.clock(c.get('time') or '06:00')}")
+    details = _said_once(details)
     sent_n = sum(1 for c in mailed if int(c.get("sent_today", c.get("sent")) or 0))
     if unmade:
         line = f"{_of(len(due) - len(unmade), len(due), 'brief')} made"
@@ -453,6 +468,15 @@ def _briefs(cards: list[dict[str, Any]]) -> dict[str, Any]:
     )
 
 
+def _said_once(details: list[str]) -> list[str]:
+    """Home review #16 (owner, 7 Dec 2026): eight briefs with the same news are one line ("All 8:
+    not sent yet"); names only when they differ."""
+    said = [d.split(": ", 1) for d in details]
+    if len(details) > 1 and all(len(x) == 2 for x in said) and len({x[1] for x in said}) == 1:
+        return [f"All {N.count(len(details))}: {said[0][1]}"]
+    return details
+
+
 def _next(n: dict[str, Any]) -> dict[str, Any]:
     return _light(
         "next",
@@ -471,7 +495,7 @@ def _licence(lic: dict[str, Any]) -> dict[str, Any]:
     state, href, link = lic["state"], "/settings?tab=licence", "Licence"
     used = lic.get("companies")
     limit = (lic.get("limits") or {}).get("companies")
-    use = f" · {fmt.num(used)} of {fmt.num(limit)} companies" if used is not None and limit else ""
+    use = f" · {N.count(used)} of {N.count(limit)} companies" if used is not None and limit else ""
     if state == "valid":
         until = (
             f"until {fmt.day_month_year(lic['expires'])}" if lic.get("expires") else "no end date"
@@ -481,7 +505,7 @@ def _licence(lic: dict[str, Any]) -> dict[str, Any]:
             "licence", "Licence", "lock", "licence", "ok", line, [lic["customer"]], href, link
         )
     if state == "grace":
-        line = f"Expired · {fmt.num(lic['grace_left'])} days to renew"
+        line = f"Expired · {N.count(lic['grace_left'])} days to renew"
         return _light(
             "licence",
             "Licence",
@@ -564,10 +588,10 @@ def lights(facts: dict[str, Any]) -> dict[str, Any]:
     when = f" · finished at {run['ended']}" if run.get("ended") else ""
     if problems:
         k = len(problems)
-        summary = f"{fmt.num(k)} thing{'s need' if k != 1 else ' needs'} you"
+        summary = f"{N.count(k)} thing{'s need' if k != 1 else ' needs'} you"
     else:
         summary = "All clear"
-    subtitle = f"{summary} · run #{run['number']:04d}" + when
+    subtitle = summary + when  # Home review #6: the run's number lives in provenance only
     summary += when
     # problems first, then warnings, then what would be good to do, then what works (owner,
     # 17 Nov 2026); inside each, the order the data flows
@@ -592,7 +616,10 @@ def lights(facts: dict[str, Any]) -> dict[str, Any]:
 def _hm(t: dt.datetime | None, company: Any) -> str:
     from othor.core.localtime import local_now
 
-    return fmt.clock(local_now(company, t).time()) if t is not None else ""
+    if t is None:
+        return ""
+    lt = local_now(company, t)
+    return fmt.clock(lt.time(), on=lt.date())
 
 
 def _minutes(a: dt.datetime, b: dt.datetime) -> float:
@@ -600,7 +627,7 @@ def _minutes(a: dt.datetime, b: dt.datetime) -> float:
 
 
 def _took(m: float) -> str:
-    return f"{fmt.num(round(m))} min" if m < 90 else f"{fmt.num(m / 60, decimals=1)} h"
+    return f"{N.count(round(m))} min" if m < 90 else f"{N.number(m / 60):.1} h"
 
 
 def gather(
@@ -683,23 +710,30 @@ def gather(
             and mins > 5
         )
     # numbers: the active ones, and those kept at their last good day tonight
+    # 0.47.2 (ABG, 4 Dec: "53 numbers" beside the Business Model's 31): the listed ones only, as
+    # the Business Model and Sweep count them; helper numbers are never listed
     names = {k: str(m.get("name") or k) for k, m in (spec.get("metrics") or {}).items()}
-    active = [k for k, m in (spec.get("metrics") or {}).items() if m.get("status") == "active"]
+    from othor import figures
+
+    active = figures.metrics_active(spec)
+    have = (outputs.get("series") or {}).get("metrics")
+    if have is not None:  # the listed ones the run wrote a series for
+        from othor.engine.models import SeriesMeta
+
+        wrote = set(s.scalars(sa.select(SeriesMeta.metric).where(SeriesMeta.last_run_id == run.id)))
+        if wrote:
+            have = len(wrote & set(active))
     stale = sorted(
-        names.get(k, k) for k in (outputs.get("coverage") or {}).get("stale_metrics", [])
+        names.get(k, k)
+        for k in (outputs.get("coverage") or {}).get("stale_metrics", [])
+        if k in active
     )
-    # findings: tonight's change tags on open findings
-    tags = [
-        str(f.get("change") or "")
-        for f in (rv.stored if rv is not None else [])
-        if f.get("status") == "open"
-    ]
-    findings = {
-        "new": sum(1 for t in tags if t == "New"),
-        "worse": sum(1 for t in tags if t == "Worse"),
-        "came_back": sum(1 for t in tags if t.startswith("Came back")),
-        "open": len(tags),
-    }
+    # findings: the change tags of the findings open now (the owner's holds applied, as Sweep
+    # counts them: 0.48)
+    # 0.51: by the night's facts record's tags (Sweep's findings carry them), one count
+    from othor import night_facts
+
+    findings = night_facts.tag_counts(figures.open_findings(rv.shown if rv else []))
     # forecasts and words: tonight's brief issues
     issues = list(s.scalars(sa.select(BriefIssue).where(BriefIssue.run_id == run.id)))
     ahead: dict[str, bool] = {}
@@ -744,7 +778,7 @@ def gather(
         "numbers": {
             "total": len(active),
             "stale": stale,
-            "have": (outputs.get("series") or {}).get("metrics"),
+            "have": have,
         },
         "checks": checks,
         "findings": findings,
@@ -788,7 +822,7 @@ def _hosts(hosts: list[str]) -> dict[str, Any]:
         "next",
         "outside",
         "info",
-        f"Also reaches {fmt.num(n)} outside service{'s' if n != 1 else ''}",
+        f"Also reaches {N.count(n)} outside service{'s' if n != 1 else ''}",
         hosts,
     )
 

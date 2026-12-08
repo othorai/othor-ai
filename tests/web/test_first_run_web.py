@@ -76,7 +76,7 @@ def test_first_run_follows_dry_run_0001(env: Env, sample, need_sources, tmp_path
         erp = s.scalars(sa.select(Source.id).where(Source.name == "erp_db")).one()
     # the numbers a source feeds are in its Manage panel (owner, 12 Nov 2026: nothing docked)
     pane = env.client.get(f"{h}/sources?panel=manage&s={erp}").text
-    assert "Numbers it feeds · " in pane
+    assert 'Numbers it feeds <span class="hint count">· ' in pane
     assert pane.count(">confirmed<") >= 3
     # a newer Ontology version that no run has compiled yet: the pane falls back to the latest
     # compiled spec instead of going empty (Indigo Thread on production, 11 Nov 2026)
@@ -87,7 +87,7 @@ def test_first_run_follows_dry_run_0001(env: Env, sample, need_sources, tmp_path
         s.add(OntologyVersion(number=top + 1, created_by="test", reason="not compiled yet"))
         s.commit()
     pane = env.client.get(f"{h}/sources?panel=manage&s={erp}").text
-    assert "Numbers it feeds · " in pane
+    assert 'Numbers it feeds <span class="hint count">· ' in pane
     part = env.client.get(h + "/setup/first-run/progress").text
     assert 'id="first-run"' in part and "<html" not in part
     r = _post(env, h, "/setup/first-run/continue", {})

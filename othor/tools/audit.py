@@ -9,7 +9,7 @@ import datetime as dt
 from typing import Any
 
 from othor.audit import view, words
-from othor.core import fmt
+from othor.core.numbers import N
 from othor.tools import Card, Ctx, Tool, register
 
 SCAN = 2_000  # the most recent rows a question looks through
@@ -46,7 +46,7 @@ def _search(ctx: Ctx, args: dict[str, Any]) -> Card:
         cursor = p.more
         done = done or cursor is None
     where = f" about “{args['about']}”" if about else ""
-    span = f"the last {fmt.num(days)} day{'s' if days != 1 else ''}"
+    span = f"the last {N.count(days)} day{'s' if days != 1 else ''}"
     return Card(
         "audit_search",
         f"Who did what{where} in {span}",

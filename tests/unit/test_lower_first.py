@@ -54,3 +54,35 @@ def test_other_sentences_keep_tio2() -> None:
         assert low("TiO2 stock") == "TiO2 stock", low
         assert low("Revenue") == "revenue", low
     assert title._sentence(["Revenue", "TiO2 stock", "DSO"]) == ["Revenue", "TiO2 stock", "DSO"]
+
+
+# --- a name that opens a sentence (#175, 27 Nov 2026: "small's share of gross went from …") -----
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("small's share of gross went from 13.8%", "Small's share of gross went from 13.8%"),
+        ("south fell the most", "South fell the most"),
+        ("Revenue", "Revenue"),
+        ("iPhone covers added the most", "iPhone covers added the most"),
+        ("eBay orders", "eBay orders"),
+        ("tiO2 stock", "tiO2 stock"),
+        ("2024 was the best year", "2024 was the best year"),
+        ("", ""),
+    ],
+)
+def test_upper_first(text: str, want: str) -> None:
+    from othor.core.fmt import upper_first
+
+    assert upper_first(text) == want
+
+
+def test_pages_have_the_upper_first_filter() -> None:
+    from othor.web.templating import templates
+
+    t = templates.env.from_string("{{ line | upper_first }}")
+    assert (
+        t.render(line="small had the most sales in Oct 2026")
+        == "Small had the most sales in Oct 2026"
+    )

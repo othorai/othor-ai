@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from decimal import Decimal
 from typing import Any
 
+from othor import figures
 from othor.briefs.schedule import SCHEDULES, clean_on
 from othor.engine.store import Point
 
@@ -76,6 +77,13 @@ def clean(
         "metrics": None if ms is None else [m for m in ms if m in metrics],
         "exclude": {b: v for b, v in exclude.items() if v},
     }
+    only = {
+        str(b): sorted({str(v) for v in vals})
+        for b, vals in (sc.get("only") or {}).items()
+        if vals and b in options
+    }
+    if only:  # Members 2.0 (0.49): a person's brief keeps its "only these"; older briefs' bytes too
+        scope_out["only"] = only
     areas = sc.get("areas")
     if areas is not None:  # only when chosen (Phase 0 §8): every older brief keeps its bytes
         scope_out["areas"] = [
@@ -125,7 +133,8 @@ def apply_form(tab: str, form: dict[str, Any], draft: dict[str, Any]) -> dict[st
         if form.get("areas_shown"):
             shown = [str(a) for a in form.get("areas_all") or []]
             on = [a for a in shown if a in set(form.get("areas") or [])]
-            d["scope"]["areas"] = None if shown and len(on) == len(shown) else on
+            # no areas to show, or all left on: the whole company (#207: [] left out everything)
+            d["scope"]["areas"] = None if not shown or len(on) == len(shown) else on
         head = list(d.get("headline") or [])
         if form.get("remove"):
             head = [m for m in head if m != form["remove"]]
@@ -152,7 +161,7 @@ def area_rows(spec: dict[str, Any], scope: dict[str, Any]) -> list[dict[str, Any
 
     counts: dict[str, int] = {}
     for _k, m in sorted(spec.get("metrics", {}).items()):
-        if m.get("status") != "active" or m.get("listed") is False:
+        if m.get("status") != "active" or not figures.is_listed(m):
             continue
         a = m.get("area") or OTHER
         counts[a] = counts.get(a, 0) + 1

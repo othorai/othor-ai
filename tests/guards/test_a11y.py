@@ -16,6 +16,7 @@ SHELLS = ROOT / "othor" / "web" / "templates" / "shells"
 # (text token, background token): every pair the components put text on
 TEXT_PAIRS = [
     ("ink", "white"),
+    ("white", "member-band"),  # a member's Home band, white text (owner, 4 Dec 2026)
     ("on-accent", "accent"),  # the cyan buttons (owner, 12 Nov 2026)
     ("on-accent", "accent-hover"),
     ("ink-2", "white"),
@@ -111,3 +112,5 @@ def test_text_on_the_cyan_is_dark_everywhere() -> None:
         body = rule[rule.index("{") :]
         if "background: var(--color-accent)" in body:
             assert "color: var(--color-white)" not in body, rule.strip()[:120]
+            # white given through a variable counts too (the member band, 4 Dec 2026)
+            assert "-text: var(--color-white)" not in body, rule.strip()[:120]

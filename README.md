@@ -13,13 +13,13 @@
 
 ![A 30-second tour of Othor AI on the sample company: Home, the Morning Brief, a finding's How it's calculated, Sweep, the Action plan and the Business Model](docs/images/readme-tour.webp)
 
-[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md)
+[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
 
 </div>
 
 Othor AI is a self-hostable analytics engine that runs as a deterministic nightly batch. It
 reads your operational databases in place, compiles a typed business model (the *Ontology*)
-into SQL, materialises every metric and breakdown, runs a battery of statistical detectors with
+into SQL, materialises the confirmed metrics and their breakdowns, runs a battery of statistical detectors with
 false-discovery-rate control, forecasts each series, and emits a ranked, provenance-linked
 **Morning Brief** at 06:00. A language model is confined to drafting setup and phrasing; it is
 never on the path that produces a number.
@@ -33,8 +33,8 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
 ### Why it exists
 
 - **AI has made dashboards a commodity.** Charts and reports that took analysts weeks now take
-  seconds. What's still scarce is knowing *what to look at*: Othor AI tests every metric and
-  every breakdown, every night, and reports only what matters.
+  seconds. What's still scarce is knowing *what to look at*: Othor AI looks across your
+  numbers and their breakdowns every night, and reports only what matters.
 - **Built on two disciplines:** intelligence tradecraft (how agencies collect, grade, connect
   and report signals) and classical signal analysis (noise, detection, changes hidden in
   averages, relationships that lead and lag).
@@ -63,8 +63,9 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
 - **Nothing AI drafts goes live until a person applies it.**
 - **Runs where your data lives.** One image, configured by environment and a data directory;
   nothing depends on a service only Othor could host.
-- **Small bills.** Model tokens only for setup drafting and brief prose; incremental reads;
-  results stored, not tables copied.
+- **Small bills.** Model tokens only for words (setup drafts, brief prose, chat answers, Big
+  Picture, Weekly Digest stories, write-ups and suggestions), never for the nightly run or a
+  number; incremental reads; results stored, not tables copied.
 
 ![Morning Brief: a ranked set of findings with computed figures, goals with forecast bands, and sparklines](docs/images/morning-brief.webp)
 <sub>Rendered from Indigo Thread Co., the invented sample company the test suite generates.</sub>
@@ -77,16 +78,16 @@ Business intelligence usually spends one of two scarce resources and still under
 |---|---|---|---|
 | **Dashboards + analysts**: humans author queries and read charts | Low | High: every question is hand-built | Only what someone thought to ask |
 | **LLM-first agents**: a model plans queries and writes the answer | High, scales with data and questions | Lower | Non-deterministic; numbers can be hallucinated |
-| **Othor AI**: a compiled spec, exhaustive tests, a model only for prose | Near zero at run time | Minimal | Every metric × every breakdown, every night |
+| **Othor AI**: a compiled spec, exhaustive tests, a model only for prose | Near zero at run time | Minimal | The numbers and their breakdowns, every night |
 
 Measured on the sample company (≈205k rows, 29 metrics, release 0.19, AWS `t3a.large`):
 
 | | Cost | Wall time |
 |---|---|---|
-| **Setup** (model drafts the business model and metrics) | ≈ $0.61 in tokens, once | one afternoon of owner review |
+| **Setup** (model drafts the business model and metrics) | $0.60 in tokens, once | one afternoon of owner review |
 | **Nightly run**: 294 hypothesis tests, 154 SQL queries | **0 model calls** | 28 s (47.9 s cold) |
 | **Replay** of that night | 0 model calls | 15.8 s, byte-identical |
-| **Brief prose** (optional) | ≈ 1¢ per brief | pages served in < 140 ms |
+| **Brief prose** (optional) | about 2¢ per brief a day | pages served in < 140 ms |
 
 Without a model provider configured, everything above still runs; the prose layer falls back to
 deterministic templates.
@@ -233,9 +234,9 @@ through the same plug-in entry-point group (`othor.plugins`) this repository exp
 
 | | Open core (this repository) | Enterprise Edition |
 |---|---|---|
-| Nightly engine: every metric and breakdown, replayable byte for byte | ✓ | ✓ |
+| Nightly engine: looks across your numbers and their breakdowns, replayable byte for byte | ✓ | ✓ |
 | All 11 detectors, with false-discovery-rate control | ✓ | ✓ |
-| What’s ahead in every brief: each number’s forecast, each goal’s chance | ✓ | ✓ |
+| In every brief: where the headline numbers are heading | ✓ | ✓ |
 | Morning Brief (page, email, PDF), Sweep, Summary, Big Picture | ✓ | ✓ |
 | Business Model, Ask Othor AI | ✓ | ✓ |
 | Sources: PostgreSQL, MySQL, Google Sheets (read-only) | ✓ | ✓ |

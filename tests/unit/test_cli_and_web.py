@@ -225,3 +225,88 @@ def test_web_runs_the_configured_number_of_processes(monkeypatch: pytest.MonkeyP
         config.get_settings.cache_clear()
     assert [kw["workers"] for kw in got] == [1, 2, 1, 3]
     assert all(kw["factory"] is True for kw in got)
+
+
+def test_web_gives_a_slow_starting_process_a_minute_to_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#161 (load test, 26 Nov 2026): uvicorn 0.54 kills a web process that doesn't answer its
+    health check within 5 s; the app takes ~7.8 s to start in the image, longer on a busy CPU."""
+    import uvicorn
+
+    got: list[dict[str, object]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *_a, **kw: got.append(kw))
+    assert CliRunner().invoke(app, ["web", "--workers", "2"]).exit_code == 0
+    assert got and got[0]["timeout_worker_healthcheck"] == 60
+
+
+def test_cli_run_does_the_workers_after_run_steps_and_emails_no_one(
+    cli_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#201: `othor run` seals the run and then does what the worker's run job does after it
+    (the page index, the plug-ins' after_seal, the prose rewrite and suggested briefs), through
+    one shared function; it queues no alert email and pings no nightly check-in, even for a
+    partial nightly run with a stale source (the worker would)."""
+    import datetime as dt
+
+    import sqlalchemy as sa
+
+    from othor.core import plugins
+    from othor.core.config import get_settings
+    from othor.core.db import make_engine, make_session_factory
+    from othor.core.models import Company
+    from othor.core.tenancy import system_scope, tenant_scope
+    from othor.engine import orchestrator, page_index
+    from othor.engine.models import Run
+    from othor.engine.store import Point, RunFiles, dec, write_points
+    from othor.jobs import heartbeat, run_job
+    from othor.jobs.models import Job
+    from tests.unit.mail.world import build
+
+    sf = make_session_factory(make_engine(cli_db))
+    with sf() as s, system_scope("test"):
+        c = Company(slug="indigothread", name="Indigo Thread Co.")
+        s.add(c)
+        s.commit()
+        cid = c.id
+    w = build(sf, cid)
+    day = dt.date(2026, 11, 2)
+
+    def start(s, company, **kw):  # type: ignore[no-untyped-def]
+        rid = w.night(day, status="partial")
+        with sf() as s2, tenant_scope(cid):
+            r = s2.scalars(sa.select(Run).where(Run.id == rid)).one()
+            sweep = dict.fromkeys(
+                ("findings", "new", "needs_confirmation", "watching", "resolved", "could_not_run"),
+                0,
+            )
+            r.summary = {"sweep": {"tests": 362, **sweep}, "stale_sources": ["erp_db"]}
+            s2.commit()
+        series = RunFiles(get_settings().runs_dir(cid), rid).series
+        write_points(
+            series, [Point("net_revenue", "month", "", None, dt.date(2026, 10, 1), dec("1"))]
+        )
+        return s.scalars(sa.select(Run).where(Run.id == rid)).one()
+
+    monkeypatch.setattr(orchestrator, "start", start)
+    monkeypatch.setattr(orchestrator, "execute", lambda ctx, run_id: "partial")
+    calls: list[str] = []
+    monkeypatch.setattr(plugins, "after_seal", lambda ctx, c_id, r_id: calls.append("after_seal"))
+    real_suggest = run_job.suggest_briefs
+
+    def suggest(ctx, c_id, r_id):  # type: ignore[no-untyped-def]
+        assert ctx.gateway is not None
+        calls.append("suggest_briefs")
+        real_suggest(ctx, c_id, r_id)
+
+    monkeypatch.setattr(run_job, "suggest_briefs", suggest)
+    monkeypatch.setattr(heartbeat, "ping", lambda *a, **k: calls.append("ping") or True)
+
+    res = CliRunner().invoke(app, ["run", "--company", "indigothread", "--date", day.isoformat()])
+    assert res.exit_code == 0, res.output
+    rid = w.runs[day]
+    assert page_index.path_for(RunFiles(get_settings().runs_dir(cid), rid).series).exists()
+    assert calls == ["after_seal", "suggest_briefs"]  # no check-in ping
+    with sf() as s, system_scope("test"):
+        kinds = [j.kind for j in s.scalars(sa.select(Job))]
+    assert "alert" not in kinds and "deliver" not in kinds, kinds  # nothing emailed

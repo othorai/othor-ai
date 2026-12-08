@@ -41,11 +41,34 @@ def _date_numerals(text: str) -> set[str]:
     return out
 
 
+def without_tokens(x: Any) -> Any:
+    """A model's input without the figure tokens stored words keep (0.48 F3, `figtrace`): a
+    token's raw arguments are code's, never words for a model, and never figures it may write."""
+    if isinstance(x, dict):
+        return {
+            k: without_tokens(v)
+            for k, v in x.items()
+            if not (k == "tokens" and isinstance(v, dict) and "figs" in v)
+        }
+    if isinstance(x, list):
+        return [without_tokens(v) for v in x]
+    return x
+
+
 def allowed_numerals(inputs: Any) -> set[str]:
     """The numerals a model may write: those in the input JSON, plus the day, month and year
     of every ISO date in it."""
-    text = json.dumps(inputs, ensure_ascii=False, default=str)
+    text = json.dumps(without_tokens(inputs), ensure_ascii=False, default=str)
     return numerals(text) | _date_numerals(text)
+
+
+def meaning_grounded(output: str, inputs: Any) -> bool:
+    """Every word that carries meaning in the output (a status, a direction: `othor.core.meaning`)
+    is one the input says (0.48 F3): a model never adds or changes one."""
+    from othor.core import meaning
+
+    text = json.dumps(without_tokens(inputs), ensure_ascii=False, default=str)
+    return meaning.grounded(output, text)
 
 
 def numbers_grounded(output: str, inputs: Any) -> bool:
@@ -111,12 +134,13 @@ class Computed:
 _UP = (
     r"rose|rise|rises|risen|rising|grew|grow|grows|grown|growing|growth|increase|increased|"
     r"increases|increasing|gain|gains|gained|gaining|climb|climbed|climbs|climbing|jump|jumped|"
-    r"jumps|surge|surged|surges|up|higher"
+    r"jumps|surge|surged|surges|soar|soared|soars|soaring|doubled|tripled|up|higher"
 )
 _DOWN = (
     r"fell|fall|falls|fallen|falling|drop|dropped|drops|dropping|decline|declined|declines|"
     r"declining|decrease|decreased|decreases|decreasing|shrank|shrink|shrinks|shrunk|shrinking|"
-    r"slipped|slip|slips|slid|dip|dipped|dips|lose|loses|lost|losing|loss|down|lower"
+    r"slipped|slip|slips|slid|dip|dipped|dips|lose|loses|lost|losing|loss|plunge|plunged|plunges|"
+    r"plunging|tumble|tumbled|tumbles|tumbling|halved|down|lower"
 )
 _REF = (
     r"(?:the\s+|its\s+|their\s+)?(?:usual|normal|average|last|previous|before|a year ago|"
@@ -126,9 +150,12 @@ _WORDS_UP = re.compile(rf"\b(?:{_UP})\b|\b(?:above|more than|over)\s+{_REF}\b", 
 _WORDS_DOWN = re.compile(
     rf"\b(?:{_DOWN})\b|\b(?:below|less than|fewer than|under)\s+{_REF}\b", re.IGNORECASE
 )
-# "set up", "follow up", "up to you", "break down": not a direction
+# "set up", "follow up", "up to you", "break down": not a direction. #318 (owner, 6 Dec 2026):
+# "picks up" and "stepped down" are directions again when a clause names a number ("Collections
+# picked up", "Dispatch time stepped down": Sweep's own words for a step); a clause must name a
+# number with a computed sign to be judged at all, so "the head of sales stepped down" never is
 _NOT_UP = re.compile(
-    r"\b(?:set|sets|pick|picks|picked|follow|follows|followed|make|makes|made|sign|signs|signed|"
+    r"\b(?:set|sets|follow|follows|followed|make|makes|made|sign|signs|signed|"
     r"look|looks|looked|show|shows|showed|turn|turns|turned|come|comes|came|add|adds|added|end|"
     r"ends|ended|line|lines|lined|sum|sums|summed|bring|brings|brought|open|opens|opened|take|"
     r"takes|took|clean|cleans|cleaned|catch|catches|caught|keep|keeps|kept|back|backs|backed|"
@@ -138,7 +165,7 @@ _NOT_UP = re.compile(
 _NOT_DOWN = re.compile(
     r"\b(?:break|breaks|broke|broken|narrow|narrows|narrowed|track|tracks|tracked|shut|shuts|"
     r"write|writes|wrote|written|note|notes|noted|put|puts|let|lets|settle|settles|settled|step|"
-    r"steps|stepped|hand|hands|handed|turn|turns|turned|drill|drills|drilled|scroll|further|"
+    r"hand|hands|handed|turn|turns|turned|drill|drills|drilled|scroll|further|"
     r"see|look)\s+down\b|\bdown\s*payment\b",
     re.IGNORECASE,
 )

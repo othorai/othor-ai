@@ -13,9 +13,10 @@ import itertools
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from othor.briefs import scope
+from othor.briefs import rules, scope
 from othor.charts.spec import Annotation, ChartSpec, Period, Series, Unit, YAxis
 from othor.core import fmt
+from othor.core.numbers import N
 
 WINDOW_DAYS = 7  # a daily brief looks back a week
 CHART_NIGHTS = 30  # the chart's nights, tonight included
@@ -153,6 +154,10 @@ def build(
                 st, note, date = "resolved", "No longer tested", run_date.isoformat()
         if not was_open:
             continue
+        if st == "merged" and rules.at_least(15):
+            # #339 (brief rules 15): folded into another finding is not fixed; it is still open
+            # under that one
+            continue
         fixed.append(
             {"fingerprint": fp, "title": title, "how": how(st, note, date, det), "date": date or ""}
         )
@@ -162,19 +167,21 @@ def build(
     open_now = [
         f
         for f in now.values()
-        if f.get("status") == OPEN and f.get("state") != "needs_confirmation"
+        if f.get("status") == OPEN
+        and f.get("state") != "needs_confirmation"
+        # good news isn't an open problem (rules 3, 0.40): not counted, not the longest open,
+        # never offered to set aside
+        and not (rules.at_least(3) and (f.get("slots") or {}).get("good_news"))
     ]
     still: list[dict[str, Any]] = []
     for f in open_now:
         fp = f["fingerprint"]
         if fp in shown:
             continue
-        a, b = _money((known.get(fp) or {}).get("first_money")), _money(f.get("money"))
-        trend = "about the same"
-        if a and b is not None and b > a * (1 + MOVED):
-            trend = "worse"
-        elif a and b is not None and b < a * (1 - MOVED):
-            trend = "better"
+        if rules.at_least(2):
+            trend = _trend(_baseline(f, rows, known)[1], _money(f.get("money")))
+        else:  # rules 1: against the money first seen, whatever happened since
+            trend = _trend(_money((known.get(fp) or {}).get("first_money")), _money(f.get("money")))
         still.append(
             {
                 "fingerprint": fp,
@@ -198,11 +205,11 @@ def build(
         "open": len(open_now),
         "in_items": in_items,
     }
-    head = f"Last {fmt.num(WINDOW_DAYS)} days" if not period else f"Since {word}"
+    head = f"Last {N.count(WINDOW_DAYS)} days" if not period else f"Since {word}"
     line = (
-        f"{head}: {fmt.num(counts['reported'])} reported · {fmt.num(counts['fixed'])} fixed · "
-        f"{fmt.num(counts['open'])} still open"
-        + (f" ({fmt.num(in_items)} in today’s items)" if in_items else "")
+        f"{head}: {N.count(counts['reported'])} reported · {N.count(counts['fixed'])} fixed · "
+        f"{N.count(counts['open'])} still open"
+        + (f" ({N.count(in_items)} in today’s items)" if in_items else "")
     )
     out: dict[str, Any] = {
         "word": word,
@@ -218,11 +225,11 @@ def build(
             "title": _title(longest),
             "days": int(longest.get("days_open") or 1),
         }
-        out["line"] += f" · longest open: {_title(longest)}, day {fmt.num(out['longest']['days'])}"
+        out["line"] += f" · longest open: {_title(longest)}, day {N.count(out['longest']['days'])}"
     chart = _chart(version, run_date, nights, now, known)
     if chart is not None:
         out["chart"] = chart.to_json()
-    tip = _suggest(open_now, rows, run_date)
+    tip = _suggest(open_now, rows, run_date, known)
     if tip is not None:
         out["suggest"] = tip
     return out
@@ -240,7 +247,12 @@ def _chart(
 
     def counted(fp: str) -> bool:  # in scope, and a brief item's kind (not a Home question)
         f = now.get(fp) or known.get(fp)
-        return f is not None and f.get("state") != "needs_confirmation"
+        if f is None or f.get("state") == "needs_confirmation":
+            return False
+        # good news isn't an open problem, as in "N still open" (rules 8, #210: the chart ended
+        # 1–3 above the line on 97 of 101 nights)
+        good = (f.get("slots") or {}).get("good_news") or f.get("good_news")
+        return not (rules.at_least(8) and good)
 
     days: list[tuple[str, set[str]]] = [
         (n["date"], {r[0] for r in n["rows"] if r[1] == OPEN and counted(r[0])})
@@ -255,10 +267,20 @@ def _chart(
     )
     if len(days) < CHART_MIN:
         return None
+    # #339 (brief rules 15): a finding folded into another that night is not fixed, as in the
+    # list and the count; it leaves the line (it is no longer open on its own) without a dot
+    folded: dict[str, set[str]] = {}
+    if rules.at_least(15):
+        folded = {n["date"]: {r[0] for r in n["rows"] if r[1] == "merged"} for n in nights}
+        folded[run_date.isoformat()] = {fp for fp, f in now.items() if f.get("status") == "merged"}
+
+    def fixed(before: set[str], d: str, after: set[str]) -> int:
+        return len(before - after - folded.get(d, set()))
+
     pts = tuple((d, float(len(s))) for d, s in days)
     marks = []
     for (_, before), (d, after) in itertools.pairwise(days):
-        closed = len(before - after)
+        closed = fixed(before, d, after)
         if closed:
             marks.append(
                 Annotation(
@@ -266,10 +288,10 @@ def _chart(
                     at=d,
                     value=float(len(after)),
                     role="positive",
-                    label=f"{fmt.num(closed)} fixed",
+                    label=f"{N.count(closed)} fixed",
                 )
             )
-    total = sum(len(before - after) for (_, before), (_, after) in itertools.pairwise(days))
+    total = sum(fixed(b, d, a) for (_, b), (d, a) in itertools.pairwise(days))
     return ChartSpec(
         id=f"week:{version.get('id', '')}",
         kind="step",
@@ -282,28 +304,57 @@ def _chart(
         provenance={"brief": str(version.get("id", "")), "source": "brief_history"},
         alt_text=(
             f"Open items each night from {fmt.day_month(dt.date.fromisoformat(days[0][0]))} to "
-            f"{fmt.day_month(run_date)}: {fmt.num(int(pts[-1][1]))} open now, "
-            f"{fmt.num(total)} fixed along the way."
+            f"{fmt.day_month(run_date)}: {N.count(int(pts[-1][1]))} open now, "
+            f"{N.count(total)} fixed along the way."
         ),
     )
 
 
+def _trend(was: Decimal | None, now: Decimal | None) -> str:
+    if was and now is not None and now > was * (1 + MOVED):
+        return "worse"
+    if was and now is not None and now < was * (1 - MOVED):
+        return "better"
+    return "about the same"
+
+
+def _baseline(
+    f: dict[str, Any],
+    rows: dict[str, list[tuple[str, list[Any]]]],
+    known: dict[str, dict[str, Any]],
+) -> tuple[dt.date | None, Decimal | None]:
+    """#165 (rules 2): the one baseline a still-open row's better or worse and the suggestion's
+    "unchanged for" read from: the last stored night the item changed (new, worse, better,
+    back) and its money that night; when no stored night did, the day it was first seen and
+    its money then."""
+    moved = [
+        (d, r) for d, r in rows.get(f["fingerprint"], []) if not str(r[3] or "").startswith("Open")
+    ]
+    if moved:
+        d, r = moved[-1]
+        return dt.date.fromisoformat(d), _money(r[2])
+    return _first(f), _money((known.get(f["fingerprint"]) or {}).get("first_money"))
+
+
 def _suggest(
-    open_now: list[dict[str, Any]], rows: dict[str, list[tuple[str, list[Any]]]], run_date: dt.date
+    open_now: list[dict[str, Any]],
+    rows: dict[str, list[tuple[str, list[Any]]]],
+    run_date: dt.date,
+    known: dict[str, dict[str, Any]],
 ) -> dict[str, Any] | None:
     """At most one: the longest-open item that hasn't changed for a week, set aside for a week
-    (the existing Snooze 7 days). Words by code; the owner applies it."""
+    (the existing Snooze 7 days). Words by code; the owner applies it. From rules 2 (#165), an
+    item whose money moved from that baseline isn't "unchanged", tag or no tag."""
     best = None
     for f in open_now:
         if f.get("state") == "needs_confirmation":
             continue
         if not str(f.get("change") or "").startswith("Open"):
             continue  # it moved tonight
-        moved = [
-            d for d, r in rows.get(f["fingerprint"], []) if not str(r[3] or "").startswith("Open")
-        ]
-        since = dt.date.fromisoformat(moved[-1]) if moved else _first(f)
+        since, was = _baseline(f, rows, known)
         if since is None or (run_date - since).days < UNCHANGED_DAYS:
+            continue
+        if rules.at_least(2) and _trend(was, _money(f.get("money"))) != "about the same":
             continue
         key = (int(f.get("days_open") or 1), f["fingerprint"])
         if best is None or key > best[0]:
@@ -316,7 +367,7 @@ def _suggest(
         "fingerprint": f["fingerprint"],
         "action": "snooze",
         "text": (
-            f"Open {fmt.num(days)} days, unchanged for {fmt.num(quiet)}: {_title(f)}. "
+            f"Open {N.count(days)} days, unchanged for {N.count(quiet)}: {_title(f)}. "
             "Set it aside for a week?"
         ),
     }

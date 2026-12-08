@@ -5,11 +5,16 @@ For intensive measures (averages, durations, rates: not sums), by process (each 
 daily values since the spread started (the week of the last 8 that best splits narrow days from
 wide ones, the spread since staying up; at least the last 4 weeks, spec `recent_weeks`) against
 the 12 weeks before (`prior_weeks`):
-F = var(recent) / var(prior), one-sided F-test, Bonferroni over the 8 candidate weeks. It fires
+F = var(recent) / var(prior), one-sided F-test, Bonferroni over the 8 candidate weeks (from
+version 4 always: the start was searched for even when none is found or it is under 4 weeks
+back and the last 4 weeks are tested instead). It fires
 only while the level holds (its mean moved under 10%); a level that moved is a changepoint's.
 
-Money: what flows through the process in the recent window, from the metric's `at_stake` ₹
-metric for the same breakdown value (e.g. dispatch time → line revenue at that plant).
+Money: the share of what flows through the process since the spread widened (the metric's
+`at_stake` ₹ for the same breakdown value, e.g. dispatch time → line revenue at that plant) that
+the gap to normal says: the extra spread (standard deviation since, less the usual one) read
+against the level that held, in points of the whole for a share, else as a share of the level;
+at most half (#158, `common.at_stake_of_change`). Version 2 put the whole flow at risk.
 """
 
 from __future__ import annotations
@@ -31,13 +36,19 @@ from othor.engine.detectors.base import (
     pval,
     register,
 )
+from othor.engine.periods import period_start
 
 NAME = "rising_variance"
-# 2: the start is the week that best splits narrow from wide (25 Nov 2026); version 1 (the first
-# wide week) stays in the code, so a run made with it replays as it was (`Context.versions`)
-VERSION = "2"
+# 2: the start is the week that best splits narrow from wide (25 Nov 2026). 3 (26 Nov 2026), two
+# changes in one version: the money is the share of the flow the extra spread says, capped, not
+# all of it (#158); and an open spread's words say tonight's start, the date its window and money
+# run from, not the start first reported (#155; from 3 nothing is carried, `findings._since`).
+# 4 (0.44, 3 Dec 2026, owner): the ×8 for the search applies always, as docs/04 says; 3 applied
+# it only when the week found was the week tested. Versions 1 (the first wide week), 2 and 3
+# stay in the code, so a run made with them replays as it was (`Context.versions`)
+VERSION = "4"
 INTENSIVE_AGGS = ("avg", "stddev", "median")
-INTENSIVE_UNITS = ("days", "percent", "ratio", "inr_per_metre")
+INTENSIVE_UNITS = ("days", "hours", "percent", "ratio", "inr_per_metre")
 STRONG_F = 4.0
 CANDIDATES = 8  # weeks in which a widening may have started
 LEVEL_HELD = 0.10
@@ -125,7 +136,9 @@ def _test(ctx: Context, s: Series, recent_w: int, prior_w: int, min_w: int) -> R
     vr, vp = float(np.var(recent, ddof=1)), float(np.var(prior, ddof=1))
     f = vr / vp if vp > 0 else np.inf
     p = float(stats.f.sf(f, len(recent) - 1, len(prior) - 1)) if np.isfinite(f) else 0.0
-    if chosen:
+    # the price of searching CANDIDATES weeks for the start; before 4 only when the week found
+    # was the week tested
+    if chosen or ctx.version(NAME, VERSION) not in ("1", "2", "3"):
         p = min(1.0, p * CANDIDATES)
     # the level held: its mean moved under 10% (docs/11 P7: "the average held at 4.1 days");
     # a level that moved more is a changepoint's to report
@@ -159,10 +172,23 @@ def _test(ctx: Context, s: Series, recent_w: int, prior_w: int, min_w: int) -> R
     base.window = (started, end - dt.timedelta(days=1))
     if not held:
         base.reason = "the level moved too (a changepoint, not a spread)"
-    money, target = common.at_stake(ctx, s, started, end)
-    if money is not None:
-        base.money = dec(money, places=PAISA)
-        base.money_basis = f"{target} for {s.label()} since {started.isoformat()}"
+    if ctx.version(NAME, VERSION) in ("1", "2"):
+        money, target = common.at_stake(ctx, s, started, end)
+        if money is not None:
+            base.money = dec(money, places=PAISA)
+            base.money_basis = f"{target} for {s.label()} since {started.isoformat()}"
+        return base
+    # #158: only the share the gap to normal says: the extra spread against the level that held
+    gap = max(0.0, float(np.sqrt(vr)) - float(np.sqrt(vp)))
+    got, basis, extra = common.at_stake_of_change(
+        ctx, s, started, end, mp, mp + gap, measure="spread"
+    )
+    base.params = {**base.params, **extra}
+    if extra.get("at_risk_scaling") == "from_zero":
+        base.slots["money_unsized"] = True
+    if got is not None:
+        base.money = dec(got, places=PAISA)
+    base.money_basis = basis
     return base
 
 
@@ -178,7 +204,7 @@ def _start(
     weeks: dict[dt.date, list[float]] = {}
     for p, v in pairs:
         if start <= p < end:
-            weeks.setdefault(p - dt.timedelta(days=p.weekday()), []).append(v)
+            weeks.setdefault(period_start(p, "week"), []).append(v)
     order = sorted(weeks)
     best: tuple[float, dt.date] | None = None
     for i, w in enumerate(order):
@@ -203,7 +229,7 @@ def _start_v1(
     weeks: dict[dt.date, list[float]] = {}
     for p, v in pairs:
         if start <= p < end:
-            weeks.setdefault(p - dt.timedelta(days=p.weekday()), []).append(v)
+            weeks.setdefault(period_start(p, "week"), []).append(v)
     order = sorted(weeks)
     for i, w in enumerate(order):
         after = [v for x in order[i:] for v in weeks[x]]

@@ -1,0 +1,81 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Ask Othor AI in the side panel (0.43.3, owner's decision 1 Dec 2026; previews chat-premium
+   19-panel-b-*, 20-thread-*): the one place the chat lives, opened from the top bar's quiet
+   "Ask Othor AI" button over any page. 440 px; full screen on a phone.
+
+   p: othor.web.othor_chat_view.ask_panel(...). Three views in the one panel:
+   - a new chat (p.start): the company, the heading, one line, the typing box (focused), then
+     "From last night" (four questions built by code, as pills; the quiet line on hover);
+     no box at the foot until the first question is sent;
+   - a conversation (p.c): the person's bubble, each answer (components/ask_answer.html), the
+     box at the foot (Enter sends; Stop while a turn runs);
+   - Recent (p.recent): back, "Your chats" and the count, New chat, search, Today / Earlier,
+     one line per chat. Recent is in the header once the person has any chat. #}
+{% from "components/forms.html" import action_form %}
+{% from "components/icons.html" import icon %}
+{% from "components/ask_answer.html" import answer_body %}
+
+{# the typing box: Enter sends, Shift+Enter a new line; Stop in Send's place while a turn runs #}
+{% macro ask_box(p, csrf, start=False, placeholder="Ask a follow-up") -%}
+{% call action_form("/othor/reply", csrf, kind="ask-box" ~ (" is-start" if start else "")) %}
+  <input type="hidden" name="subject" value="ask"><input type="hidden" name="back" value="{{ p.back }}">{% if p.c %}<input type="hidden" name="c" value="{{ p.c }}">{% endif %}{% if p.page_path %}<input type="hidden" name="page" value="{{ p.page_path }}">{% endif %}
+  <label class="sr-only" for="oc-reply">Ask Othor AI</label>
+  <textarea class="ask-box-input" id="oc-reply" name="text" rows="{{ 2 if start else 1 }}" placeholder="{{ placeholder }}" data-enter-send{% if start %} autofocus{% endif %}></textarea>
+  {{ box_row(p.working) }}
+{% endcall %}
+{%- endmacro %}
+
+{# the box's foot: the hint, then Send, or Stop while a turn runs (the poll puts Send back) #}
+{% macro box_row(working="", oob=False) -%}
+<div class="ask-box-row" id="ask-box-row"{% if oob %} hx-swap-oob="true"{% endif %}>{% if working %}<button class="ask-stop" type="submit" formaction="/othor/turn/{{ working }}/stop" data-ask-stop><span class="sq" aria-hidden="true"></span>Stop</button>{% else %}<button class="ask-send" type="submit" aria-label="Send">{{ icon("send") }}</button>{% endif %}</div>
+{%- endmacro %}
+
+{# one question to ask, posted as the first line of a new chat #}
+{% macro worth_row(q, p, csrf) -%}
+{% call action_form("/othor/reply", csrf, kind="ans-pill-form") %}<input type="hidden" name="subject" value="ask"><input type="hidden" name="back" value="{{ p.back }}"><input type="hidden" name="text" value="{{ q.text }}"><button class="ans-pill" type="submit"{% if q.line %} title="{{ q.line }}"{% endif %}>{{ q.text }}</button>{% endcall %}
+{%- endmacro %}
+
+{% macro ask_side(p, csrf) -%}
+<a class="scrim" href="{{ p.close }}" aria-label="Close"></a>
+<aside class="panel chat oc ask-side" aria-label="Ask Othor AI" id="othor-chat">
+{% if p.recent %}
+  {% set r = p.recent %}
+  <header class="ask-side-head">
+    <a class="ask-side-icon" href="{{ r.back }}" aria-label="Back" data-panel>{{ icon("arrow-left") }}</a>
+    <div class="ask-side-titles"><p class="ask-side-title">Your chats</p><p class="ask-side-sub">{{ r.count }} {{ "chat" if r.count == 1 else "chats" }}</p></div>
+    <a class="btn quiet" href="{{ p.close }}" aria-label="Close">×</a>
+  </header>
+  <div class="panel-body ask-recent">
+    <a class="ask-new-row" href="{{ p.new_url }}" data-panel>{{ icon("plus") }}New chat</a>
+    <div class="ask-search">{{ icon("search") }}<label class="sr-only" for="ask-rq">Search your chats</label><input class="ask-search-input" id="ask-rq" type="search" name="rq" value="{{ r.q }}" placeholder="Search your chats" autocomplete="off" hx-get="{{ r.url }}" hx-trigger="input changed delay:250ms, search" hx-target="#ask-recent-list" hx-select="#ask-recent-list" hx-swap="outerHTML"></div>
+    <nav class="ask-recent-list" id="ask-recent-list" aria-label="Your chats">
+      {% for g in r.groups %}<p class="ask-day">{{ g.label }}</p>
+      {% for c in g.rows %}<a class="ask-chat-row{{ ' is-on' if c.on else '' }}" href="{{ c.url }}" data-panel{% if c.on %} aria-current="page"{% endif %}>{{ c.title }}</a>{% endfor %}
+      {% else %}<p class="ans-quiet">No chats match “{{ r.q }}”.</p>{% endfor %}
+    </nav>
+  </div>
+{% else %}
+  <header class="ask-side-head">
+    <div class="ask-side-titles"><p class="ask-side-title">Ask Othor AI</p><p class="ask-side-sub">{{ p.sub }}</p></div>
+    {% if p.has_recent %}<a class="ask-recent-btn" href="{{ p.recent_url }}" data-panel>{{ icon("clock") }}Recent</a>{% endif %}
+    <a class="btn quiet" href="{{ p.close }}" aria-label="Close">×</a>
+  </header>
+  {% if p.start %}
+  <div class="panel-body ask-hello">
+    {# 0.45 (owner, 3 Dec 2026): the box first; no company line, heading or description #}
+    {{ ask_box(p, csrf, start=True, placeholder="Ask about your business") }}
+    {% if p.start.worth %}<p class="ans-caps">From last night</p><div class="ans-next" role="group" aria-label="From last night">{% for q in p.start.worth %}{{ worth_row(q, p, csrf) }}{% endfor %}</div>{% endif %}
+  </div>
+  {% else %}
+  {# #255/#256 (0.45): the newest question at the top of the thread, its answer under it #}
+  <div class="panel-body ask-thread" data-at-question>
+    {% for m in p.messages %}
+      {% if m.role == "user" %}<p class="msg-user">{{ m.text }}</p>
+      {% else %}{{ answer_body(m, p, csrf) }}{% endif %}
+    {% endfor %}
+  </div>
+  <div class="ask-side-foot">{{ ask_box(p, csrf) }}</div>
+  {% endif %}
+{% endif %}
+</aside>
+{%- endmacro %}

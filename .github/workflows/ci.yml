@@ -1,8 +1,10 @@
 name: ci
 on:
-  push:
-    branches: [main]
+  # From 28 Nov 2026 main takes changes only through a pull request that every check below must
+  # pass (ruleset "main", security check F4); the PR's run is the check, so a merge to main
+  # doesn't run the suite a second time (Actions minutes).
   pull_request:
+  workflow_dispatch:
 
 # The suite took ~40 min in one job (M8); M11a splits it into parallel jobs by test area.
 # `make ci` still runs everything in one go locally.
@@ -32,7 +34,10 @@ jobs:
       - name: Did code change?
         id: diff
         env:
-          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          # a pull request is judged as a whole, from its base (#222: a site-only follow-up push
+          # diffed against event.before, the previous head, skipped the matrix and left the PR
+          # blocked); a manual run has neither, so it runs everything
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
              || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
@@ -107,7 +112,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90  # 28 Nov 2026: the unit set took 59 min, then hit 60 at 99% (35 min on 27 Nov); split in two on 4 Dec (#290)
     strategy:
       fail-fast: false
       matrix:
@@ -116,8 +121,13 @@ jobs:
           # (pytest-xdist, one process per core; each process has its own test databases), so a
           # job takes about half the time and no extra job's setup is billed (docs/plans/ci-cost.md).
           # The web tests are one job again (two from 20 Nov, four before).
-          - name: unit, detectors, guards, ui, sample company
-            paths: tests/unit tests/detectors tests/guards tests/ui tests/sample_company
+          # 4 Dec 2026 (#290): the one unit job took 86 min on PR #288 and hit the 90-min limit on
+          # main, so it is two jobs of about half the time each.
+          - name: unit, detectors, guards, sample company
+            paths: tests/unit tests/detectors tests/guards tests/sample_company
+            parallel: "-n auto --dist loadfile"
+          - name: ui
+            paths: tests/ui
             parallel: "-n auto --dist loadfile"
           - name: web
             paths: tests/web
@@ -157,4 +167,6 @@ jobs:
         run: |
           nproc
           # shellcheck disable=SC2086  # lists of paths and options, split on purpose
-          uv run pytest $PATHS $PARALLEL --durations=30 --durations-min=10
+          # -v names every test as it finishes ("[gw1] [ 93%] FAILED tests/…"), so a run cut off
+          # by the time limit still says which test failed (#290: one F at 93%, no name).
+          uv run pytest $PATHS $PARALLEL -v --durations=30 --durations-min=10

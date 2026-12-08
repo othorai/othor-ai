@@ -19,7 +19,7 @@ from urllib.parse import urlencode
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from othor.core import fmt
+from othor.core.numbers import N
 from othor.ontology import service
 
 TOP = 3
@@ -112,7 +112,7 @@ class Levels:
         n = len(self.left)
         if not n:
             return "Full potential reached. Every brief and Sweep use all of it."
-        return f"{fmt.num(n)} thing{'s' if n != 1 else ''} left to reach full potential"
+        return f"{N.count(n)} thing{'s' if n != 1 else ''} left to reach full potential"
 
     def view(self) -> dict[str, Any]:
         groups = []
@@ -124,7 +124,7 @@ class Levels:
                     "name": NAMES[lv],
                     "gives": GIVES[lv],
                     "done": all(i.done for i in its),
-                    "count": f"{fmt.num(sum(1 for i in its if i.done))} of {fmt.num(len(its))}",
+                    "count": f"{N.count(sum(1 for i in its if i.done))} of {N.count(len(its))}",
                     "rows": [{**asdict(i), "url": i.url()} for i in its],
                 }
             )
@@ -144,7 +144,7 @@ class Levels:
 
 
 def _n(n: int, one: str, many: str | None = None) -> str:
-    return f"{fmt.num(n)} {one if n == 1 else (many or one + 's')}"
+    return f"{N.count(n)} {one if n == 1 else (many or one + 's')}"
 
 
 def _names(recs: list[Any], k: int = 2) -> list[str]:
@@ -158,18 +158,19 @@ def _mk(key: str, done: bool, have: str = "", **kw: Any) -> Item:
 
 def check(s: Session) -> Levels:
     """The completeness check: which items the live Business Model has (code, counts only)."""
-    from othor.connectors.models import Source
     from othor.engine.models import Watch
 
     recs: dict[str, list[Any]] = {}
     for r in service.active(s):
         recs.setdefault(r.type, []).append(r)
+    from othor import figures
+
     metrics = [r for r in recs.get("metric", []) if r.body.get("status", "active") == "active"]
-    listed = [r for r in metrics if r.body.get("listed", True)]
+    listed = [r for r in metrics if figures.is_listed(r.body)]
     waiting = [
         r
         for r in recs.get("metric", [])
-        if r.body.get("listed", True) and r.body.get("status") == "needs_source"
+        if figures.is_listed(r.body) and r.body.get("status") == "needs_source"
     ]
     rules = recs.get("rule", [])
     true_rules = [r for r in rules if r.body.get("kind") in TRUE_RULES]
@@ -186,11 +187,7 @@ def check(s: Session) -> Levels:
     customers = recs.get("customer", []) + entities
     words = recs.get("vocabulary", []) + recs.get("alias", [])
     facts = recs.get("business_fact", [])
-    sources = s.scalars(
-        sa.select(Source).where(
-            Source.deleted_at.is_(None), Source.status.in_(("connected", "paused"))
-        )
-    ).all()
+    sources = figures.sources_connected(s)
     watches = s.scalars(sa.select(Watch).where(Watch.stopped_at.is_(None))).all()
 
     names = _names(listed, 3)
@@ -212,7 +209,7 @@ def check(s: Session) -> Levels:
             "numbers",
             len(listed) >= 3,  # a number waiting for its source shows, but doesn't block
             _n(len(listed), "number")
-            + (f" · {fmt.num(len(waiting))} waiting for a source" if waiting else ""),
+            + (f" · {N.count(len(waiting))} waiting for a source" if waiting else ""),
             href="/ontology?numbers=needs" if waiting else "",
             subject="ontology:add",
             action="Fix" if waiting else "Add a number",

@@ -12,7 +12,8 @@ prints the same way (non-negotiable 2).
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterator
+import re
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -36,6 +37,117 @@ _MONEY: ContextVar[str | None] = ContextVar("othor_money", default=None)
 # company is known (the sign-in check runs in a worker thread with its own copy of the context, so
 # a plain value set there would never reach the route; the holder is shared)
 _REQUEST: ContextVar[list[str | None] | None] = ContextVar("othor_request_money", default=None)
+# 0.42 (#171): an amount under 100 (a ₹ rate: freight per litre, cost per km) keeps three
+# significant figures ('₹3.62', '₹45.3'), not whole rupees ('₹4'). A run sealed before writes as
+# it did: `othor.briefs.values.figure_style` turns this off for figure style 2 and before
+_SMALL_FIGURES: ContextVar[bool] = ContextVar("othor_small_figures", default=True)
+
+
+# 0.42 (#173): a ratio is a share (a percent) only while its values stay within 0–1 (#138); above
+# that it is a multiple ('2.9×'). Off (figure style 2 and before): a ratio is always a share
+_MULTIPLES: ContextVar[bool] = ContextVar("othor_ratio_multiples", default=True)
+
+
+# 0.42 (figure style 3): clearer finding words. Two values side by side that differ but round to
+# the same text get one more decimal (never "from 4.1 days to 4.1 days"), and a finding's money per
+# month says the year its rank uses beside it ("₹1.5 L / month · ₹18 L a year"). Off (figure
+# style 2 and before): the words of a run sealed before, so it replays byte for byte
+_CLEARER: ContextVar[bool] = ContextVar("othor_clearer_words", default=True)
+
+
+@contextmanager
+def clearer_words(on: bool) -> Iterator[None]:
+    """Whether finding words take 0.42's clearer forms; off replays a run sealed before."""
+    token = _CLEARER.set(bool(on))
+    try:
+        yield
+    finally:
+        _CLEARER.reset(token)
+
+
+def clearer() -> bool:
+    return _CLEARER.get()
+
+
+_UNITS: ContextVar[bool] = ContextVar("othor_units_said", default=True)
+
+
+@contextmanager
+def units_said(on: bool) -> Iterator[None]:
+    """Figure style 7 (0.43.5, the 100-night run of 2 Dec): a chart's values carry their unit,
+    metres chart whole ("1,00,034 m", never lakh with no unit) and a rupee rate charts in rupees.
+    Off replays a run sealed before."""
+    token = _UNITS.set(bool(on))
+    try:
+        yield
+    finally:
+        _UNITS.reset(token)
+
+
+def said_units() -> bool:
+    return _UNITS.get()
+
+
+# 0.49.3 (#294, figure style 11): a figure whose decimals are all zeros drops them ("14%", never
+# "14.0%"; "4 days", never "4.0 days"), the one rule for the sentence formatter, a finding chart's
+# labels and a chart's axis. Off (figure style 10 and before): a run sealed before replays so.
+_NO_ZEROS: ContextVar[bool] = ContextVar("othor_no_trailing_zeros", default=True)
+_ZEROS = re.compile(r"(\d)\.0+(?!\d)")
+
+
+@contextmanager
+def no_trailing_zeros(on: bool) -> Iterator[None]:
+    """Whether a figure's all-zero decimals are dropped (#294); off replays a run sealed before."""
+    token = _NO_ZEROS.set(bool(on))
+    try:
+        yield
+    finally:
+        _NO_ZEROS.reset(token)
+
+
+def trimmed(text: str) -> str:
+    """A written figure without all-zero decimals ('14.0%' → '14%', '4.00 d' → '4 d', '2.0×' →
+    '2×'); '8.40%' and '14.5%' as they are. Figure style 10 and before: as written."""
+    return _ZEROS.sub(r"\1", text) if _NO_ZEROS.get() else text
+
+
+@contextmanager
+def multiples(on: bool) -> Iterator[None]:
+    """Whether a ratio above 1 reads as a multiple (#173); off replays a run sealed before."""
+    token = _MULTIPLES.set(bool(on))
+    try:
+        yield
+    finally:
+        _MULTIPLES.reset(token)
+
+
+def is_share(unit: str | None, *values: Number | None) -> bool:
+    """Whether figures in `unit` read as a share (a percent; a change in points): a percent
+    always; a ratio only while every value given stays within 0–1, else it is a multiple (2.9×,
+    #173). The one rule for the tile, a mover, the Digest, What's ahead, Sweep and the charts."""
+    if unit == "percent":
+        return True
+    if unit != "ratio":
+        return False
+    if not _MULTIPLES.get():
+        return True
+    return all(0 <= _dec(v) <= 1 for v in values if v is not None)
+
+
+def times(value: Number, *, decimals: int = 1, sign: bool = False) -> str:
+    """A multiple: '2.9×' (a ratio above 1, #173)."""
+    return num(value, decimals=decimals, sign=sign) + "×"
+
+
+@contextmanager
+def small_figures(on: bool) -> Iterator[None]:
+    """Whether amounts under 100 keep three significant figures (#171); off replays the
+    whole-rupee words of a run sealed before."""
+    token = _SMALL_FIGURES.set(bool(on))
+    try:
+        yield
+    finally:
+        _SMALL_FIGURES.reset(token)
 
 
 def _ok(currency: str | None) -> str:
@@ -67,11 +179,15 @@ def request_holder() -> Any:
         _CHART.set(None),
         _REQUEST_TZ.set([None]),
         _DISPLAY_TZ.set(None),
+        _REQUEST_NOW.set([None]),
+        _DISPLAY_NOW.set(None),
     )
 
 
 def end_request(token: Any) -> None:
-    box, money, cbox, chart, tbox, tz = token
+    box, money, cbox, chart, tbox, tz, nbox, now = token
+    _DISPLAY_NOW.reset(now)
+    _REQUEST_NOW.reset(nbox)
     _DISPLAY_TZ.reset(tz)
     _REQUEST_TZ.reset(tbox)
     _CHART.reset(chart)
@@ -294,8 +410,11 @@ def money(value: Number, *, sign: bool = False) -> str:
             div, suffix = size, mark
             break
     scaled = mag / div
-    # whole rupees or dollars (a few cents keep two decimals); else three significant figures
-    d = (0 if mag >= 1 else 2) if div == 1 else _sig3(scaled)
+    # three significant figures; before #171 whole rupees or dollars from 1 (a few cents two)
+    if div == 1:
+        d = (_sig3(mag) if _SMALL_FIGURES.get() else 0) if mag >= 1 else 2
+    else:
+        d = _sig3(scaled)
     r = _round(scaled, d)
     # rounding reached the next unit up: 99.96 L is ₹1.00 Cr, $999.6K is $1.00M
     up = {" L": (CRORE, " Cr"), "K": (MILLION, "M"), "M": (BILLION, "B")}.get(suffix)
@@ -311,6 +430,29 @@ def money(value: Number, *, sign: bool = False) -> str:
     whole, _, frac = s.partition(".")
     body = _group(whole) + (f".{frac}" if frac else "") + suffix
     return _signed(sym + body, v < 0, False, sign)
+
+
+def money_in(value: Number, word: str = "", *, code: str | None = None) -> str:
+    """Money already in a chart's unit (`word`: " Cr", " L", " M", "" …), by the one money rule's
+    three significant figures, trailing zeros dropped: "₹42.7 L" on a lakh chart, "₹4.46 Cr",
+    "₹7.06" (0.43.5). The unit is the chart's, never moved up: an axis and its labels agree."""
+    v = _dec(value)
+    sym = SYMBOL.get(code or "", currency_symbol())
+    mag = abs(v)
+    body = num(mag, decimals=_sig3(mag) if mag < 100 else 0)
+    if "." in body:
+        body = body.rstrip("0").rstrip(".")
+    return f"{MINUS if v < 0 and body != '0' else ''}{sym}{body}{word}"
+
+
+_UNIT_GAP = re.compile(r"(\d) (Cr|L|d)\b")
+
+
+def unbroken(text: str) -> str:
+    """Figures that never break across lines: the space between a figure and its short unit
+    made non-breaking ("+₹4 L", "₹1.2 Cr", "45.6 d" stay whole in a narrow cell or a sentence;
+    0.47.2, ABG 4 Dec); every other space as it is."""
+    return _UNIT_GAP.sub("\\1\u00a0\\2", str(text))
 
 
 def money_like(value: Number, ref: Number) -> str:
@@ -356,13 +498,16 @@ def inr_cr_band(lo: Number, hi: Number) -> str:
 
 
 def inr_plain(value: Number, *, decimals: int | None = None) -> str:
-    """A small rupee amount as is, e.g. a rate per metre: '₹52.9', '₹42', '₹1,834'; a negative
-    one '−₹69.5'. Default (21 Nov 2026): one decimal below 100, whole from 100, no '.0'."""
+    """A small rupee amount as is, e.g. a rate per metre: '₹52.9', '₹42', '₹1,834', '₹3.62'; a
+    negative one '−₹69.5'. Default: three significant figures (#171: two decimals below 10, one
+    below 100, whole from 100), no trailing zeros; before #171 one decimal below 100."""
     v = _dec(value)
-    d = decimals if decimals is not None else (0 if abs(v) >= 100 else 1)
+    small = _SMALL_FIGURES.get()
+    whole = _sig3(abs(v)) if small else (0 if abs(v) >= 100 else 1)
+    d = decimals if decimals is not None else whole
     body = num(abs(v), decimals=d)
-    if decimals is None and body.endswith(".0"):
-        body = body[:-2]
+    if decimals is None and "." in body and (small or body.endswith(".0")):
+        body = body.rstrip("0").rstrip(".")
     text = f"{currency_symbol()}{body}"
     return f"{MINUS}{text}" if v < 0 and _round(abs(v), d) != 0 else text
 
@@ -396,6 +541,11 @@ def pct(fraction: Number, *, decimals: int = 0, sign: bool = False) -> str:
 
 def days(value: Number, *, decimals: int = 1) -> str:
     return num(value, decimals=decimals) + " d"
+
+
+def hours(value: Number, *, decimals: int = 1) -> str:
+    """A duration in hours, the way days are written: '5.4 h' (#146)."""
+    return num(value, decimals=decimals) + " h"
 
 
 def ms(value: Number, *, decimals: int = 0) -> str:
@@ -488,11 +638,49 @@ def display_tz(tz: str | None) -> Iterator[None]:
         _DISPLAY_TZ.reset(token)
 
 
+# whose "now" names a time of day's season (#216, 30 Nov 2026): the request's clock (the app's,
+# pinned on a sample night or a frozen demo), else an explicit one, else the machine's; a shared
+# holder per request like the zone, so a render in another thread's context still reads it
+_REQUEST_NOW: ContextVar[list[Callable[[], dt.datetime] | None] | None] = ContextVar(
+    "othor_request_now", default=None
+)
+_DISPLAY_NOW: ContextVar[Callable[[], dt.datetime] | None] = ContextVar(
+    "othor_display_now", default=None
+)
+
+
+def set_request_now(now: Callable[[], dt.datetime] | None) -> None:
+    box = _REQUEST_NOW.get()
+    if box is not None:
+        box[0] = now
+
+
+@contextmanager
+def display_now(now: Callable[[], dt.datetime] | None) -> Iterator[None]:
+    token = _DISPLAY_NOW.set(now)
+    try:
+        yield
+    finally:
+        _DISPLAY_NOW.reset(token)
+
+
+def _today(zone: str) -> dt.date:
+    """Today in `zone` by the render's clock: an explicit one, else the request's, else the
+    machine's."""
+    box = _REQUEST_NOW.get()
+    now = _DISPLAY_NOW.get() or (box[0] if box and box[0] else None)
+    t = now() if now is not None else dt.datetime.now(dt.UTC)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt.UTC)
+    return t.astimezone(ZoneInfo(zone)).date()
+
+
 def tz_abbr(tz: str | None = None, on: dt.date | None = None) -> str:
-    """'IST' for Asia/Kolkata, 'EST' / 'EDT' for New York by the date; 'UTC+04' where the zone has
-    no letters."""
-    zone = ZoneInfo(tz or _zone())
-    day = on or dt.date(2026, 1, 15)
+    """'IST' for Asia/Kolkata, 'EST' / 'EDT' for New York by the date (today's when not given);
+    'UTC+04' where the zone has no letters."""
+    name_ = tz or _zone()
+    zone = ZoneInfo(name_)
+    day = on or _today(name_)  # today's by the render's clock (#216)
     name = dt.datetime(day.year, day.month, day.day, 12, tzinfo=zone).tzname() or ""
     return f"UTC{name}" if name[:1] in "+-" else name
 
@@ -504,16 +692,19 @@ def local(t: dt.datetime) -> dt.datetime:
     return t.astimezone(ZoneInfo(_zone()))
 
 
-def clock(t: dt.time | dt.datetime | str | None, *, seconds: bool = False) -> str:
+def clock(
+    t: dt.time | dt.datetime | str | None, *, seconds: bool = False, on: dt.date | None = None
+) -> str:
     """A time of day with its zone, 12-hour (owner, 16 Nov 2026): '6:00 AM IST'. A naive time
     or 'HH:MM' string is already in the display zone (a company's run and brief times); an aware
-    datetime is converted to it."""
+    datetime is converted to it. `on` names a time of day's date when it is known."""
     if t is None or t == "":
         return ""
     zone = _zone()
-    # a time of day ("06:00") is labelled with today's abbreviation in its zone: EDT in July, EST
-    # in January (M15.6); display only, the night never writes clock times
-    on = dt.datetime.now(ZoneInfo(zone)).date()
+    # a time of day ("06:00") is labelled with its date's abbreviation in its zone, else today's
+    # by the render's clock (#216): EDT in July, EST in January (M15.6); display only, the night
+    # never writes clock times
+    on = on or _today(zone)
     if isinstance(t, dt.datetime):
         if t.tzinfo is None:
             t = t.replace(tzinfo=dt.UTC)
@@ -541,6 +732,11 @@ def said_at(t: dt.datetime, now: dt.datetime | None = None) -> str:
     return f"{day}, {clock(t)}"
 
 
+def run_no(number: int | str) -> str:
+    """A run's number as every page writes it: "#0003" (four digits; #312)."""
+    return f"#{int(number):04d}"
+
+
 def code(value: int | str) -> str:
     s = f"{int(value):06d}" if isinstance(value, int) else value
     return f"{s[:3]} {s[3:]}"
@@ -560,3 +756,63 @@ def lower_first(name: str) -> str:
     if any(c.isupper() or c.isdigit() for c in w[1:]) or w[:1].isdigit():
         return name
     return name[:1].lower() + name[1:]
+
+
+def upper_first(text: str) -> str:
+    """A sentence that opens with a computed name (#175, 27 Nov 2026: "small's share of gross
+    went from …"): its first letter upper-cased, unless the first word already mixes cases on
+    purpose (iPhone, eBay, tiO2 as typed): a capital after the first letter is kept as it is."""
+    if not text:
+        return text
+    w = text.split()[0] if text.split() else ""
+    if any(c.isupper() for c in w[1:]):
+        return text
+    return text[:1].upper() + text[1:]
+
+
+_SAME = {"series", "species", "status", "data", "news", "analysis", "basis", "gas", "bus"}
+
+
+def singular(noun: str) -> str:
+    """One of a table's or an entity's things in plain English (#185, 28 Nov 2026: "policies"
+    printed as "policie"): -ies → -y, -sses/-xes/-ches/-shes/-zes → drop -es, -s → drop it; a word
+    that is the same either way (series, status, data) or doesn't end in s stays as it is."""
+    low = noun.lower()
+    if low in _SAME or low.endswith(("ss", "us", "is")) or not low.endswith("s"):
+        return noun
+    if low.endswith("ies") and len(low) > 4:
+        return noun[:-3] + ("Y" if noun[-3].isupper() else "y")
+    if low.endswith(("sses", "xes", "ches", "shes", "zes")):
+        return noun[:-2]
+    return noun[:-1]
+
+
+def possessive(name: str) -> str:
+    """A name that owns something (#187: "Ravira Exports’s orders"): a plural-looking last word
+    in lower case (Exports, Sales) takes the apostrophe alone; anything else takes ’s (Surat’s,
+    an abbreviation BOS’s)."""
+    last = name.split()[-1] if name.split() else name
+    if last.endswith("s") and not last.isupper() and len(last) > 1:
+        return f"{name}’"
+    return f"{name}’s"
+
+
+def plural(noun: str) -> str:
+    """More than one in plain English ("policy" → "policies", never "policys"): consonant + y →
+    -ies; s, x, z, ch, sh → -es; else -s."""
+    low = noun.lower()
+    if low.endswith("y") and len(low) > 1 and low[-2] not in "aeiou":
+        return noun[:-1] + "ies"
+    if low.endswith(("s", "x", "z", "ch", "sh")):
+        return noun + "es"
+    return noun + "s"
+
+
+# A finding's change tag as the owner reads it (owner, 30 Nov 2026: "Back again"). The stored tag
+# stays "Came back" (findings.CAME_BACK, sealed in every run), so runs replay byte for byte; only
+# what's shown changes.
+_CHANGE_WORDS = {"Came back": "Back again"}
+
+
+def change_word(tag: str | None) -> str:
+    return _CHANGE_WORDS.get(str(tag or ""), str(tag or ""))

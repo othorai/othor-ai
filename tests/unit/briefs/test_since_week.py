@@ -217,7 +217,7 @@ def test_the_chart_is_dated_a_week_apart() -> None:
 def test_one_suggestion_for_the_longest_unchanged_item_only() -> None:
     tonight = [f("long", days=16), f("moved", change="Worse", days=30, first="2026-10-27")]
     hist = {
-        "nights": [night("2026-11-17", ["long", "open", "1", "Worse", None, None])],
+        "nights": [night("2026-11-17", ["long", "open", "100000", "Worse", None, None])],
         "meta": {"long": meta("long"), "moved": meta("moved", first="2026-10-27")},
     }
     got = sw.build(SPEC, BRIEF, D, tonight, hist, [])
@@ -228,9 +228,51 @@ def test_one_suggestion_for_the_longest_unchanged_item_only() -> None:
         "text": "Open 16 days, unchanged for 8: LONG. Set it aside for a week?",
     }
     # changed four days ago: no suggestion
-    hist["nights"].append(night("2026-11-21", ["long", "open", "1", "Better", None, None]))
+    hist["nights"].append(night("2026-11-21", ["long", "open", "100000", "Better", None, None]))
     again = sw.build(SPEC, BRIEF, D, tonight, hist, [])
     assert again is not None and "suggest" not in again
+
+
+def test_the_row_and_the_suggestion_read_from_one_baseline() -> None:
+    """#165 (the 100-night test, 26 Nov 2026): '14 customers… day 103 · worse' sat above 'Open
+    103 days, unchanged for 22'. The row compared with the money first seen, the suggestion
+    counted from the last change. Both now read from its last change."""
+    tonight = [f("long", money="152000", days=41, first="2026-10-15")]
+    hist = {
+        "nights": [
+            night("2026-11-03", ["long", "open", "150000", "Worse", None, None]),
+            night("2026-11-10", ["long", "open", "151000", "Open · day 26", None, None]),
+        ],
+        "meta": {"long": meta("long", first="2026-10-15", money="100000")},
+    }
+    got = sw.build(SPEC, BRIEF, D, tonight, hist, [])
+    assert got is not None
+    assert [(x["fingerprint"], x["trend"]) for x in got["open"]] == [("long", "about the same")]
+    assert (
+        got["suggest"]["text"] == "Open 41 days, unchanged for 22: LONG. Set it aside for a week?"
+    )
+    # its money crept up a fifth with no night's tag: worse, and so not 'unchanged'
+    tonight = [f("long", money="180000", days=41, first="2026-10-15")]
+    got = sw.build(SPEC, BRIEF, D, tonight, hist, [])
+    assert got is not None
+    assert [(x["fingerprint"], x["trend"]) for x in got["open"]] == [("long", "worse")]
+    assert "suggest" not in got
+
+
+def test_a_brief_made_before_165_reads_its_rows_as_it_did() -> None:
+    """Replay (rule 2): with rules 1 the row compares with the money first seen."""
+    from othor.briefs import rules
+
+    tonight = [f("long", money="152000", days=41, first="2026-10-15")]
+    hist = {
+        "nights": [night("2026-11-03", ["long", "open", "150000", "Worse", None, None])],
+        "meta": {"long": meta("long", first="2026-10-15", money="100000")},
+    }
+    with rules.brief_rules("1"):
+        got = sw.build(SPEC, BRIEF, D, tonight, hist, [])
+    assert got is not None
+    assert [x["trend"] for x in got["open"]] == ["worse"]
+    assert got["suggest"]["text"].startswith("Open 41 days, unchanged for 22")
 
 
 def test_a_weekly_brief_reads_its_period() -> None:
@@ -257,3 +299,77 @@ def test_same_inputs_same_bytes() -> None:
     one = json.dumps(sw.build(SPEC, BRIEF, D, tonight, hist, []), sort_keys=True)
     two = json.dumps(sw.build(SPEC, BRIEF, D, list(reversed(tonight)), hist, []), sort_keys=True)
     assert one == two
+
+
+def test_a_finding_folded_into_another_is_not_fixed() -> None:
+    """#339 (brief rules 15): folded into another finding is still open under that one, never
+    listed under Fixed nor counted; tonight's merged row and a merged row from an earlier night
+    alike. Rules 14 and before list it ("Folded into another finding on …"), and replay so."""
+    from othor.briefs import rules
+
+    tonight = [
+        f("into", days=6, first="2026-11-20"),
+        f("m", "merged", merged={"date": "2026-11-24", "fingerprint": "into"}),
+        f("a", "resolved", resolved={"date": "2026-11-25", "reason": "Cleared by data"}),
+    ]
+    hist = {
+        "nights": [
+            night("2026-11-22", *[[x, "open", "100000", "Open · day 3", None, None] for x in "ma"]),
+            night("2026-11-23", ["gone", "open", "1", "Open · day 2", None, None]),
+            night("2026-11-24", ["gone", "merged", "1", "Merged", None, "2026-11-24"]),
+        ],
+        "meta": {x: meta(x) for x in ("m", "a", "gone", "into")},
+    }
+    got = sw.build(SPEC, BRIEF, D, tonight, hist, [])
+    assert got is not None
+    assert [x["fingerprint"] for x in got["fixed"]] == ["a"]
+    assert got["counts"]["fixed"] == 1 and " 1 fixed " in got["line"]
+    with rules.brief_rules("14"):
+        old = sw.build(SPEC, BRIEF, D, tonight, hist, [])
+    assert old is not None
+    assert sorted(x["fingerprint"] for x in old["fixed"]) == ["a", "gone", "m"]
+    assert {x["how"] for x in old["fixed"] if x["fingerprint"] != "a"} == {
+        "Folded into another finding on 24 Nov"
+    }
+
+
+def test_the_charts_fixed_dots_leave_out_a_folded_finding(monkeypatch) -> None:
+    """#339 (brief rules 15, owner 7 Dec 2026): the Open items chart's "N fixed" dots match the
+    list and the count: a finding folded into another that night leaves the line (it is no longer
+    open on its own) without a dot, from an earlier night's row and tonight's alike. Rules 14
+    and before count it, and replay so."""
+    from othor.briefs import rules
+
+    monkeypatch.setattr(sw, "CHART_MIN", 2)
+    row = ["", "open", "1", "Open · day 2", None, None]
+    hist = {
+        "nights": [
+            night("2026-11-23", *[[x, *row[1:]] for x in ("a", "b", "m", "x")]),
+            night(
+                "2026-11-24",
+                ["a", *row[1:]],
+                ["x", *row[1:]],
+                ["b", "resolved", "1", "Resolved", "Cleared by data", "2026-11-24"],
+                ["m", "merged", "1", "Merged", None, "2026-11-24"],
+            ),
+        ],
+        "meta": {x: meta(x) for x in ("a", "b", "m", "x")},
+    }
+    tonight = [f("a"), f("x", "merged", merged={"date": "2026-11-25", "fingerprint": "a"})]
+
+    def dots() -> tuple[list[float], list[tuple[str, str]], str]:
+        got = sw.build(SPEC, BRIEF, D, tonight, hist, [])
+        assert got is not None
+        spec = ChartSpec.from_dict(json.loads(got["chart"]))
+        line = [v for _, v in spec.series[0].points]
+        return line, [(a.at, a.label) for a in spec.annotations], spec.alt_text
+
+    line, marks, alt = dots()
+    assert line == [4.0, 2.0, 1.0]  # the line still drops: folded is not open on its own
+    assert marks == [("2026-11-24", "1 fixed")]
+    assert alt.endswith("1 fixed along the way.")
+    with rules.brief_rules("14"):
+        line, marks, alt = dots()
+    assert line == [4.0, 2.0, 1.0]
+    assert marks == [("2026-11-24", "2 fixed"), ("2026-11-25", "1 fixed")]
+    assert alt.endswith("3 fixed along the way.")

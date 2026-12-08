@@ -16,10 +16,12 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
 from othor.briefs import service as briefs
 from othor.core import fmt
 from othor.core.config import Settings
 from othor.core.models import Company
+from othor.core.numbers import N
 from othor.engine.models import Finding, Run, Watch
 from othor.engine.store import RunFiles, read_json
 from othor.ontology import content, service
@@ -73,6 +75,8 @@ def run_data(s: Session, settings: Settings) -> RunData:
     run = latest_run(s)
     if run is None:
         return RunData(None, {})
+    from othor.engine.forecast.goals_v2 import shown
+
     row = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).first()
     spec = dict(row.compiled) if row else {}
     files = RunFiles(settings.runs_dir(run.company_id), run.id)
@@ -83,7 +87,7 @@ def run_data(s: Session, settings: Settings) -> RunData:
         run,
         spec,
         (context.get("forecasts") or {}).get("of_record") or [],
-        forecasts.get("goals") or [],
+        shown(forecasts),  # as the brief's tiles read them (#170)
         stale_as_of(spec, outputs.get("coverage") or {}),
         files,
     )
@@ -114,8 +118,23 @@ def tile_for(rd: RunData, key: str) -> dict[str, Any] | None:
 # --- citations ---------------------------------------------------------------------------------
 
 
-def cited(s: Session, ref: dict[str, Any] | None, at: dt.datetime | None = None) -> str:
-    """Where a record came from, in words ("Your answer on Home · 30 Oct")."""
+def cited(
+    s: Session, ref: dict[str, Any] | None, at: dt.datetime | None = None, by: str | None = None
+) -> str:
+    """Where a record came from, in words ("Your answer on Home · 30 Oct"). `by`: who made the
+    change; one of Othor AI's own people setting up a customer reads "Set up for you by Othor AI"
+    where the line would say "Your" (owner, 27 Nov 2026)."""
+    out = _cited(s, ref, at)
+    if by and out.startswith("Your "):
+        from othor.core import staff
+
+        if by in staff.actors(s):
+            day = out.partition(" · ")[2]
+            return staff.LEAD + (f" · {day}" if day else "")
+    return out
+
+
+def _cited(s: Session, ref: dict[str, Any] | None, at: dt.datetime | None = None) -> str:
     ref = ref or {}
     if "answer" in ref:
         q = None
@@ -210,8 +229,10 @@ def goal_lines(s: Session, rd: RunData) -> list[dict[str, Any]]:
         g = lines.get(r.key)
         track, tone = "", "muted"
         if g is not None:
-            track = g["text"].split(" · tracking ", 1)[-1]
-            track = "tracking " + track if "tracking" in g["text"] else ""
+            track = ""
+            for word in ("tracking", "at today’s pace"):  # 0.47.2: a goal it can't call
+                if f" · {word} " in g["text"]:
+                    track = f"{word} " + g["text"].split(f" · {word} ", 1)[-1]
             tone = {"off": "neg", "risk": "warn", "ok": "accent"}.get(g["tone"], "muted")
         at_risk = r.body.get("at_risk_since")
         mark = ""
@@ -229,7 +250,7 @@ def goal_lines(s: Session, rd: RunData) -> list[dict[str, Any]]:
                 "track": track,
                 "tone": tone,
                 "mark": mark,
-                "source": cited(s, r.source_ref, r.created_at),
+                "source": cited(s, r.source_ref, r.created_at, by=r.created_by),
             }
         )
     return out
@@ -245,14 +266,38 @@ def _goal_unit(rd: RunData, metric: str) -> str | None:
 from othor.ontology.goal_targets import goal_text  # noqa: E402
 
 
+def goal_track(
+    state: str, g1: dict[str, Any], g2: dict[str, Any], unit: str | None, target: Any
+) -> str:
+    """'At risk · 61% likely · at today’s pace 44 d against the 45 d goal': the state, then the v2
+    forecast's chance and where it's heading, in the one goal wording (0.48). A goal v2
+    can't call keeps the run's forecast: where it's heading and its range (fixes 0.42.1: a bare
+    "At risk" beside a projection inside the target read as a mistake; the range crossing the
+    target is why it is at risk)."""
+    from othor.briefs import values
+
+    bits = []
+    if g2.get("probability") is not None:
+        bits.append(f"{g2['probability']}% likely")
+    if g2.get("projection") is not None:
+        bits.append(values.goal_words(unit, g2["projection"], target))
+    elif g1.get("projection") is not None:
+        bits.append(values.goal_words(unit, g1["projection"], target))
+        if g1.get("lower") is not None and g1.get("upper") is not None:
+            rng = values.band(unit, g1["lower"], g1["upper"], like=target)
+            bits.append(f"{values.LIKELY_RANGE} {rng}")
+    return " · ".join([state, *bits])
+
+
 def goal_rows(s: Session, rd: RunData, today: dt.date) -> list[dict[str, Any]]:
     """0.28 (M28.1): every goal, with how it's doing tonight (code's numbers only): the chance of
     meeting it and where it's heading (goals_v2), on track / at risk / off track (the brief's
     tone), reached or past (marked, never deleted), the briefs that watch it, where it came from."""
-    from othor.briefs import values
     from othor.briefs.assemble import goal_lines as brief_goal_lines
+    from othor.briefs.scope import viewer_keeps
 
-    recs = service.active(s, ["goal"])
+    # a member: the goals in their part only (0.49)
+    recs = [r for r in service.active(s, ["goal"]) if viewer_keeps(rd.spec, "goal", r.body)]
     names = {k: str(m.get("name") or k) for k, m in rd.spec.get("metrics", {}).items()}
     tones = (
         {g["key"]: g for g in brief_goal_lines(rd.spec, [r.key for r in recs], rd.goals)}
@@ -282,25 +327,22 @@ def goal_rows(s: Session, rd: RunData, today: dt.date) -> list[dict[str, Any]]:
         elif by < today:
             state, tone = "Past", "muted"
         elif tl is not None:
-            state = {"off": "Off track", "risk": "At risk", "ok": "On track"}[tl["tone"]]
+            from othor.briefs.values import goal_tag
+
+            state = goal_tag(tl["tone"], bool(tl.get("wide")))
             tone = {"off": "neg", "risk": "warn", "ok": "accent"}[tl["tone"]]
         else:
             state, tone = "Not forecast yet", "muted"
-        bits = []
-        if g2.get("probability") is not None and not reached and by >= today:
-            bits.append(f"{g2['probability']}% likely")
-        if g2.get("projection") is not None and not reached and by >= today:
-            proj = values.goal_value(unit, g2["projection"], like=b["target"])
-            bits.append(f"heading for {proj}")
+        live = not reached and by >= today
         out.append(
             {
                 "key": r.key,
                 "text": goal_text(b, unit, names),
                 "state": state,
                 "tone": tone,
-                "track": " · ".join([state, *bits]),
+                "track": goal_track(state, g1, g2, unit, b["target"]) if live else state,
                 "briefs": ", ".join(sorted(watch.get(r.key, []))),
-                "source": cited(s, r.source_ref, r.created_at),
+                "source": cited(s, r.source_ref, r.created_at, by=r.created_by),
                 "href": f"/ontology?panel=othor&subject=ontology:goal:{r.key}",
             }
         )
@@ -309,8 +351,10 @@ def goal_rows(s: Session, rd: RunData, today: dt.date) -> list[dict[str, Any]]:
 
 def in_briefs(s: Session) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
-    for b in briefs.active(s):
-        v = briefs.current(s, b)
+    bs = briefs.active(s)
+    cur = briefs.current_many(s, bs)  # one query for all (Home review #10)
+    for b in bs:
+        v = cur.get(b.id)
         body = v.body if v else {}
         keys = set(body.get("headline") or []) | set((body.get("scope") or {}).get("metrics") or [])
         for k in keys:
@@ -319,13 +363,16 @@ def in_briefs(s: Session) -> dict[str, list[str]]:
 
 
 def number_rows(s: Session, rd: RunData) -> list[dict[str, Any]]:
+    from othor.web import direction_view
+
     used = in_briefs(s)
+    good = direction_view.cells(s, rd.spec)  # 0.40: Good when and Set by
     spec_m = rd.spec.get("metrics", {})
     order = {k: i for i, k in enumerate(rd.spec.get("order", []))}
     rows = []
     for r in service.active(s, ["metric"]):
         b = r.body
-        if b.get("listed") is False or b.get("status") in ("suggested", "declined"):
+        if not figures.is_listed(b) or b.get("status") in ("suggested", "declined"):
             continue
         needs = b.get("status") == "needs_source"
         e = spec_m.get(r.key, {})
@@ -341,7 +388,7 @@ def number_rows(s: Session, rd: RunData) -> list[dict[str, Any]]:
             {
                 "key": r.key,
                 "name": b.get("name") or r.key,
-                "sub": "Needs a source · " + str(b.get("needs") or "not computed yet")
+                "sub": _needs_sub(s, r.key, b)
                 if needs
                 else " · ".join(
                     [
@@ -359,6 +406,7 @@ def number_rows(s: Session, rd: RunData) -> list[dict[str, Any]]:
                 "tile": t,  # 0.27.3: the number's period and comparison, for the numbers tool
                 "kind": "derived" if b.get("formula") else str(b.get("kind") or "flow"),
                 "briefs": ", ".join(sorted(used.get(r.key, []))) or "—",
+                "good": good.get(r.key),
                 "needs": needs,
                 "headline": bool(b.get("headline")),
                 "rank": (0 if b.get("headline") else 1, order.get(r.key, 999), r.key),
@@ -389,7 +437,7 @@ def settings_line(company: Company) -> str:
     end = (start - 2) % 12 + 1
     from othor.web.routes.auth import CURRENCY_LINE
 
-    tz = fmt.tz_abbr(company.timezone or "Asia/Kolkata", dt.date.today())
+    tz = fmt.tz_abbr(company.timezone or "Asia/Kolkata")  # today's, by the request clock
     money = CURRENCY_LINE.get(company.currency or "INR", company.currency or "INR")
     return (
         f"Fiscal year {calendar.month_name[start]} to {calendar.month_name[end]} · {money} · {tz}"
@@ -425,15 +473,23 @@ def floor_line(s: Session, settings: Settings, company: Company) -> dict[str, An
         got = weather.revenue(dict(spec.compiled), base)
         if got is not None and got[1] > 0:
             suggest = (got[1] / 100).quantize(Decimal("1000"))
-    shown = fmt.money(amount)
+    shown = N.show(N.money(amount))
     return {
         "amount": amount,
         "owner": rec is not None,
         "text": f"{FLOOR_LEAD} · over {shown}",
         "value": shown,  # typed back as money: "₹5 L", "5 lakh" and "500000" all read
-        "source": (f"You · {fmt.day_month(rec.created_at.date())}" if rec else "The default"),
-        "hint": (f"1% of a typical month’s revenue is {fmt.money(suggest)}" if suggest else ""),
+        "source": (_floor_by(s, rec) if rec else "The default"),
+        "hint": (f"1% of a typical month’s revenue is {N.money(suggest)}" if suggest else ""),
+        "suggest": suggest,
     }
+
+
+def _floor_by(s: Session, rec: Any) -> str:
+    from othor.core import staff
+
+    who = staff.LEAD if rec.created_by in staff.actors(s) else "You"
+    return f"{who} · {fmt.day_month(rec.created_at.date())}"
 
 
 def parse_floor(text: str) -> Decimal:
@@ -463,7 +519,9 @@ def name_lines(s: Session) -> list[dict[str, Any]]:
                 "key": "customers",
                 "term": "Key customers",
                 "meaning": ", ".join(line(r) for r in customers),
-                "source": cited(s, customers[0].source_ref, customers[0].created_at),
+                "source": cited(
+                    s, customers[0].source_ref, customers[0].created_at, by=customers[0].created_by
+                ),
             }
         )
     for r in service.active(s, ["vocabulary", "alias", "competitor", "owner"]):
@@ -475,7 +533,7 @@ def name_lines(s: Session) -> list[dict[str, Any]]:
                 # v0.11: three columns, the term · its meaning · its origin
                 "term": lead,
                 "meaning": rest.lstrip(" :,") if lead else rest,
-                "source": cited(s, r.source_ref, r.created_at),
+                "source": cited(s, r.source_ref, r.created_at, by=r.created_by),
             }
         )
     return out
@@ -494,7 +552,7 @@ def pattern_lines(s: Session) -> list[dict[str, Any]]:
             {
                 "key": r.key,
                 "text": line(r),
-                "source": cited(s, r.source_ref, r.created_at),
+                "source": cited(s, r.source_ref, r.created_at, by=r.created_by),
                 "pending": "Same dates every year? Answer on Home"
                 if unconfirmed and r.key in open_q
                 else ("Not confirmed yet" if unconfirmed else ""),
@@ -565,28 +623,17 @@ def level_view(s: Session, settings: Settings, *, upto: int = 3) -> dict[str, An
 def page(
     s: Session, settings: Settings, company: Company, today: dt.date, numbers_filter: str | None
 ) -> dict[str, Any]:
-    from othor.home import answers
-    from othor.web.home_view import proposal_rows
 
     rd = run_data(s, settings)
     v = service.history(s)[0] if service.confirmed(s) else None
     rows = number_rows(s, rd)
     facts = [
-        {"text": line(r), "source": cited(s, r.source_ref, r.created_at)}
+        {"text": line(r), "source": cited(s, r.source_ref, r.created_at, by=r.created_by)}
         for r in service.active(s, ["business_fact"])
         if not r.key.startswith("setting:")  # Settings' own (M15.6): the settings line covers them
     ]
     facts.append({"text": settings_line(company), "source": "Settings"})
     floor = floor_line(s, settings, company)  # #107: the floor, edited in place on this line
-    props, qs = len(proposal_rows(s)), len(answers.queue(s, today))
-    home = []
-    if props:
-        home.append(f"{fmt.num(props)} proposal{'s' if props != 1 else ''}")
-    if qs:
-        home.append(f"{fmt.num(qs)} question{'s' if qs != 1 else ''}")
-    later = len(answers.set_aside(s, today))  # set aside with Ask me later: still waiting
-    if later:
-        home.append(f"{fmt.num(later)} set aside")
     f = numbers_filter if numbers_filter in FILTERS else None
     # the short list: the first six, plus every number that needs a source (it needs the owner;
     # 6a shows it in red with Fix without opening All)
@@ -600,8 +647,6 @@ def page(
         "levels": level_view(s, settings),  # 2.4 L1, L3: the level card, its checklist, drafts
         "version": v.number if v else 0,
         "changed": v.created_at.date() if v else None,
-        "home_line": (" · ".join(home) + " waiting on Home") if home else "",
-        "home_count": props + qs + later,  # the title row's button: "N to review on Home"
         "business": business,
         "floor": floor,
         "goals": goals,
@@ -651,7 +696,7 @@ def metric_panel(
         "needs": needs,
         "version": v,
         "since": f"v{first}" if first else "",
-        "source": cited(s, rec.source_ref, rec.created_at),
+        "source": cited(s, rec.source_ref, rec.created_at, by=rec.created_by),
         **area_choice(s, b),
     }
     used = in_briefs(s)
@@ -681,7 +726,8 @@ def metric_panel(
     )
     cov = (rv.doc.get("coverage") if rv else []) or []
     tested = sorted({r["detector"] for r in (rv.results if rv else []) if r.get("metric") == key})
-    open_f = [f for f in (rv.shown if rv else []) if f["metric"] == key and f["status"] == "open"]
+    open_f = [f for f in figures.open_findings(rv.shown if rv else []) if f["metric"] == key]
+    checks = figures.checks(rv.doc.get("coverage", []) if rv else [])["total"]
     del cov
     findings = []
     since = today - dt.timedelta(days=30)
@@ -691,9 +737,7 @@ def metric_panel(
         .where(Finding.metric == key, Run.run_date >= since)
     ):
         title = (f.body.get("text") or {}).get("title") or f.title_text or f.detector
-        findings.append(
-            (f.fingerprint, title, sweep_text.LABELS.get(f.detector, f.detector), f.status)
-        )
+        findings.append((f.fingerprint, title, sweep_text.name_of(f.detector), f.status))
     seen: dict[str, Any] = {}
     for fp, title, label, status in findings:
         seen[fp] = (title, label, status)
@@ -717,13 +761,13 @@ def metric_panel(
         "where": tab.get("source", []),
         "sql": sql,
         "run_line": run_line(s, rd, key, e),
-        "rules": [(r["kind"].capitalize(), r["text"]) for r in tab.get("rules", [])],
+        "rules": rules_now(s, company, key, tab.get("rules", [])),
         "add_href": add_href(s, key),
         "briefs": sorted(used.get(key, [])),
         "goal": goal,
         "sweep": (
-            f"{fmt.num(len(tested))} of {fmt.num(len(sv.shipped()))} detectors · "
-            f"{fmt.num(len(open_f))} finding{'s' if len(open_f) != 1 else ''} open"
+            f"{N.count(len(tested))} of {N.count(checks)} detectors · "
+            f"{N.count(len(open_f))} finding{'s' if len(open_f) != 1 else ''} open"
         ),
         "watching": [w.label for w in watches],
         "findings": [
@@ -731,7 +775,39 @@ def metric_panel(
             for fp, (t_, lab, st) in list(seen.items())[:6]
         ],
         "changed": definition_changed(rd, key),
+        "direction": direction_field(s, rd, b, key, today),  # 0.40: Good when
     }
+
+
+def rules_now(
+    s: Session, company: Company, key: str, from_run: list[dict[str, str]]
+) -> list[tuple[str, str]]:
+    """#205 (0.43): "Rules it follows" from the Business Model as it is now (its latest compiled
+    version), so a rule applied in the chat shows at once, not after the night. The last run's
+    rules when the current version can't be compiled."""
+    from othor.ontology.compiler import compile_version
+    from othor.ontology.compiler.render import CompileError
+    from othor.web.sweep_view import rules_for
+
+    rows = from_run
+    try:
+        spec = dict(compile_version(s, company).compiled)
+    except CompileError:
+        spec = {}
+    if key in spec.get("metrics", {}):
+        rows = rules_for(spec, key)
+    return [(r["kind"].capitalize(), r["text"]) for r in rows]
+
+
+def direction_field(
+    s: Session, rd: RunData, body: dict[str, Any], key: str, today: dt.date
+) -> dict[str, Any]:
+    """The number panel's Good when (0.40), its suggested range from the number's own points."""
+    from othor.web import direction_view, run_cache
+
+    pts = list(run_cache.by_metric(rd.files.series).get(key, ())) if rd.files else []
+    day = rd.run.run_date if rd.run is not None else today
+    return direction_view.field(s, body, key, rd.spec, pts, day)
 
 
 def area_choice(s: Session, body: dict[str, Any]) -> dict[str, Any]:
@@ -801,12 +877,15 @@ def panel_chart(rd: RunData, key: str) -> Any:
         if r["metric"] == key and r["grain"] == g and r.get("lower") is not None
     }
     band_pts = [(p.isoformat(), by[p.isoformat()]) for p, _ in pts if p.isoformat() in by]
+    scale = values.chart_scale(  # rupees for a ₹ rate, lakh under a crore (#171)
+        unit, [v for _, v in pts] + [r[k] for _, r in band_pts for k in ("lower", "upper")]
+    )
     band = (
         Band(
             key,
             0.8,
-            tuple((p, values.chart_value(unit, r["lower"])) for p, r in band_pts),
-            tuple((p, values.chart_value(unit, r["upper"])) for p, r in band_pts),
+            tuple((p, values.chart_value(unit, r["lower"], scale)) for p, r in band_pts),
+            tuple((p, values.chart_value(unit, r["upper"], scale)) for p, r in band_pts),
         )
         if band_pts
         else None
@@ -816,34 +895,89 @@ def panel_chart(rd: RunData, key: str) -> Any:
         id=f"metric:{key}:{g}:{pts[-1][0].isoformat()}",
         kind="line",
         title=f"{name} · last {len(pts)} {g}s",
-        unit=values.chart_unit(unit),
+        unit=values.chart_unit(unit, scale),
         period=Period(g, pts[0][0].isoformat(), pts[-1][0].isoformat()),  # type: ignore[arg-type]
         series=(
             Series(
                 key,
                 name,
                 "neutral",
-                tuple((p.isoformat(), values.chart_value(unit, v)) for p, v in pts),
+                tuple((p.isoformat(), values.chart_value(unit, v, scale)) for p, v in pts),
             ),
         ),  # type: ignore[arg-type]
         band=band,
         alt_text=f"{name}, last {len(pts)} {g}s to {pts[-1][0].isoformat()}: "
-        f"{values.text(unit, pts[-1][1])}" + (" against its forecast band." if band else "."),
+        f"{values.text(unit, pts[-1][1])}"
+        + (f" against its {values.LIKELY_RANGE}." if band else "."),
         provenance={"metric_id": key},
     )
+
+
+def _needs_sub(s: Session, key: str, b: dict[str, Any]) -> str:
+    """A red number's line in the list: what it needs, in plain words (0.43, #225)."""
+    from othor.chat import joins
+
+    j = joins.plan_for(s, key)
+    if j is not None:
+        return joins.need_words(j)
+    return "Needs a source · " + str(b.get("needs") or "not computed yet").strip().rstrip(".")
+
+
+NEEDS_STOP = frozenset(
+    {
+        "with",
+        "from",
+        "that",
+        "each",
+        "list",
+        "date",
+        "column",
+        "columns",
+        "period",
+        "measured",
+        "joining",
+        "without",
+        "cannot",
+        "holds",
+        "line",
+        "lines",
+        "over",
+        "which",
+        "isn't",
+        "connected",
+    }
+)
 
 
 def needs_source(
     s: Session, rd: RunData, rec: OntologyRecord, used: dict[str, list[str]]
 ) -> dict[str, Any]:
-    """10n: what it needs, where it could come from (each connected source checked against its
-    scan's columns, by name), what is waiting on it."""
+    """10n: what it needs, where it could come from, what is waiting on it. 0.43 (#225-#227):
+    when what's missing is a link to a table with a date (order_items → orders), the panel says
+    so in plain words, once ("Needs orders linked"), ranks that link first under "Where it could
+    come from" (orders.order_date) and offers Link to orders (the join draft); the number's
+    technical words sit behind How this was worked out. No roadmap lines."""
+    from othor.chat import joins
     from othor.connectors.models import Source, SourceColumn, SourceTable
 
     b = rec.body
+    name = str(b.get("name") or rec.key)
+    j = joins.plan_for(s, rec.key)
     words = {w.strip(" ,.()").lower() for w in str(b.get("needs") or "").replace("/", " ").split()}
-    words = {w for w in words if len(w) > 3 and w not in {"with", "from", "that", "each", "list"}}
+    words = {w for w in words if len(w) > 3 and w not in NEEDS_STOP}
     rows = []
+    from othor.connectors import kinds as kinds_
+
+    if j is not None:
+        src = s.scalars(sa.select(Source).where(Source.name == j.source)).first()
+        kind = kinds_.label(src.kind) if src is not None else ""
+        rows.append(
+            {
+                "source": f"{kind} · {j.source}" if kind else j.source,
+                "found": f"{j.joined}.{j.date}, linked on {j.on[0][0]}",
+                "checked": True,
+            }
+        )
     for src in s.scalars(
         sa.select(Source).where(Source.deleted_at.is_(None)).order_by(Source.name)
     ):
@@ -852,13 +986,15 @@ def needs_source(
             .join(SourceColumn, SourceColumn.table_id == SourceTable.id)
             .where(SourceTable.source_id == src.id, SourceColumn.is_personal.is_(False))
         ).all()
-        hits = sorted({f"{t}.{c}" for t, c in cols if any(w in c.lower() for w in words)})[:4]
-        kind = {"postgres": "PostgreSQL", "mysql": "MySQL", "gsheets": "Google Sheets"}.get(
-            src.kind, src.kind
-        )
+        shown = {f"{j.joined}.{j.date}"} if j is not None else set()
+        hits = sorted({f"{t}.{c}" for t, c in cols if any(w in c.lower() for w in words)} - shown)[
+            :4
+        ]
+        if j is not None and not hits:
+            continue  # the link above is the answer; a source with nothing for it says nothing
         rows.append(
             {
-                "source": f"{kind} · {src.name}",
+                "source": f"{kinds_.label(src.kind)} · {src.name}",
                 "found": ("Has " + ", ".join(hits)) if hits else "No matching columns",
                 "checked": True,
             }
@@ -873,11 +1009,31 @@ def needs_source(
             waiting.append(f"Sweep · {c['detector'].replace('_', ' ')} not tested")
     goals = [r for r in service.active(s, ["goal"]) if r.body.get("metric") == rec.key]
     waiting.append("Goal · " + (", ".join(line(g) for g in goals) if goals else "none"))
+    bd_names = {r.key: str(r.body.get("name") or r.key) for r in service.active(s, ["breakdown"])}
+    raw = str(b.get("needs") or "").strip().rstrip(".")
     return {
-        "needs_line": str(b.get("needs") or ""),
+        "needs_line": raw,
+        # #227: one plain sentence on the face; the technical words behind How this was worked out
+        "need_chip": joins.need_words(j) if j is not None else "Needs a source",
+        "plain_need": (
+            joins.plain_need(name, j)
+            if j is not None
+            else (
+                f"Not computed · it reads from {raw}, which isn’t connected"
+                if raw
+                else "Not computed · no connected source has what it needs"
+            )
+        ),
+        "worked_out": raw if j is not None else "",
+        "link": (
+            {"label": f"Link to {j.joined.split('.')[-1].replace('_', ' ')}", "metric": rec.key}
+            if j is not None
+            else None
+        ),
         "description": str(b.get("description") or ""),
-        "breakdowns": ", ".join(b.get("breakdowns") or []) or "—",
-        "seen_in": cited(s, rec.source_ref, rec.created_at),
+        # by name, never the stored key (fixes 0.42.1)
+        "breakdowns": ", ".join(bd_names.get(k, k) for k in b.get("breakdowns") or []) or "—",
+        "seen_in": cited(s, rec.source_ref, rec.created_at, by=rec.created_by),
         "sources": rows,
         "waiting": waiting,
     }
@@ -913,16 +1069,16 @@ def effect(v: OntologyVersion) -> str:
     if v.number == 1:  # what setup made
         nm = sum(1 for c in changes if c["type"] == "metric")
         ng = sum(1 for c in changes if c["type"] == "goal")
-        return f"{fmt.num(nm)} numbers, {fmt.num(ng)} goal{'s' if ng != 1 else ''}"
+        return f"{N.count(nm)} numbers, {N.count(ng)} goal{'s' if ng != 1 else ''}"
     metrics = sorted({c["key"] for c in changes if c["type"] == "metric"})
     patterns = [c for c in changes if c["type"] == "known_pattern"]
     parts = []
     if metrics:
-        parts.append(f"{fmt.num(len(metrics))} number{'s' if len(metrics) != 1 else ''} changed")
+        parts.append(f"{N.count(len(metrics))} number{'s' if len(metrics) != 1 else ''} changed")
     if patterns:
-        parts.append(f"{fmt.num(len(patterns))} known pattern{'s' if len(patterns) != 1 else ''}")
+        parts.append(f"{N.count(len(patterns))} known pattern{'s' if len(patterns) != 1 else ''}")
     if not parts:
-        parts.append(f"{fmt.num(len(changes))} line{'s' if len(changes) != 1 else ''}")
+        parts.append(f"{N.count(len(changes))} line{'s' if len(changes) != 1 else ''}")
     return " · ".join(parts)
 
 
@@ -937,7 +1093,7 @@ def history(s: Session, names: dict[str, str]) -> list[dict[str, Any]]:
             trail = (v.source_ref or {}).get("setup_changes")
             title = "First Business Model from onboarding"
             meta_extra = (
-                f" · {fmt.num(trail)} change{'s' if trail != 1 else ''} before confirmation"
+                f" · {N.count(trail)} change{'s' if trail != 1 else ''} before confirmation"
                 if trail
                 else ""
             )

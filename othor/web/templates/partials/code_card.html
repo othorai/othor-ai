@@ -3,6 +3,7 @@
 {% from "components/buttons.html" import button %}
 {% from "components/forms.html" import code_boxes %}
 {% from "components/blocks.html" import callout %}
+{% set UNSENT = "We couldn’t send a code to that address. Check it, or use another." %}
 {% call el('div', 'auth-card' ~ ((' compact' if compact else '') | string | e)) %}
   {% if label %}{% call el("p", "label-code") %}{{ label }}{% endcall %}{% endif %}
   {% if state %}<h1>Enter the code</h1>{% call el("p", "lede") %}Sent to {{ email }}{% endcall %}
@@ -14,6 +15,7 @@
     {% if state == "wrong" %}{{ callout("Wrong code. " ~ attempts_left ~ (" attempt left." if attempts_left == 1 else " attempts left."), "err") }}
       {{ button("Try again", "primary", "lg", type="submit", block=True) }}
     {% elif state == "locked" %}{{ callout("Too many attempts. Try again in 15 minutes.", "err") }}
+    {% elif state == "unsent" %}{{ callout(UNSENT, "err") }}
     {% elif state == "expired" %}{{ callout("Code expired.", "warn") }}
     {% elif state == "cooldown" %}{% call el("div", "callout", attrs='role="status"') %}New code sent. Resend in {% call el('span', 'mono', attrs={'data-countdown': (resend_in)}) %}{{ "%d:%02d" % (resend_in // 60, resend_in % 60) }}{% endcall %}.{% endcall %}
     {% else %}{{ button("Continue", "primary", "lg", type="submit", block=True) }}{% endif %}

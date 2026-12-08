@@ -15,7 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from othor.connectors.sheets.detect import UNIT_FACTOR, header_unit, parse_number
-from othor.core import fmt
+from othor.core.numbers import N
 from othor.setup.parse import Ref
 
 THRESHOLD = Decimal("0.005")
@@ -95,7 +95,7 @@ def check(
             question = f"Your MIS includes GST; {source} excludes it. Which should the brief use?"
         else:
             question = (
-                f"{name} and {source} differ by {fmt.pct(diff)} for "
+                f"{name} and {source} differ by {N.percent(diff)} for "
                 f"{_month_label(period)}. Which should the brief use?"
             )
         return {

@@ -388,7 +388,30 @@ def test_the_real_night_delivered_and_opened_from_the_link(night):  # noqa: F811
                 loose[-1]["at"] = card.pop("at")
                 r["card"] = card
             ahead.append(r)
-        return {**b, "watching": w, "tiles": tiles, "ahead": ahead}, (bands, loose)
+        # the stored figure tokens (0.48) keep a forecast's raw value beside its formatted text
+        # (What's ahead, and the goal's projection at today's pace): the raw value lands slightly
+        # apart on macOS and Linux like the bands, the text exact
+        out = {**b, "watching": w, "tiles": tiles, "ahead": ahead}
+        if b.get("tokens"):
+            # What's ahead's own tokens are left out of the exact match: two forecasts that round
+            # to the same text on one platform stay text there (an ambiguous token is never made),
+            # so their count and numbering differ between macOS and Linux. Their visible text is
+            # compared exactly in "ahead" above.
+            figs = {}
+            for key, f in sorted((b["tokens"].get("figs") or {}).items()):
+                if str(f.get("kind", "")).startswith("values.ahead_"):
+                    continue
+                # a breach's group (figure style 13) holds its chart's largest figure, a stated
+                # range's upper end: a forecast value, apart on macOS and Linux like the bands
+                if str(f.get("kind", "")).startswith(
+                    ("values.goal_words", "values.member", "values.member_range")
+                ):
+                    f = dict(f)
+                    loose.append({"fig": key, "args": f.pop("args"), "value": f.pop("value", None)})
+                figs[key] = f
+            at = [a for a in b["tokens"].get("at") or [] if "{fig:ahead_" not in json.dumps(a)]
+            out["tokens"] = {**b["tokens"], "figs": figs, "at": at}
+        return out, (bands, loose)
 
     want, want_bands = same(json.loads(fixture.read_text()))
     got, got_bands = same(body)
@@ -405,6 +428,26 @@ def test_the_real_night_delivered_and_opened_from_the_link(night):  # noqa: F811
     assert "Leadership brief · Sun 1 Nov · read-only" in panel.text
     assert "Benjamini–Hochberg" in panel.text
     assert "Snooze" not in panel.text and "Mute" not in panel.text
+    # the finding panel review (owner, 7 Dec 2026): a link recipient sees no query, no database
+    # name and no owner action on any tab, the panel alone (a tab switch) included
+    tabs = ("finding", "test", "metric", "sql", "run", "why", "explain", "first", "data", "case")
+    for tab in tabs:
+        for hd in ({}, {"X-Othor-Panel": "overlay"}):
+            got = env.client.get(h + o + f"/finding/{p1}?tab={tab}", headers=hd)
+            assert got.status_code in (200, 404), tab
+            text = got.text
+            for bad in ("SELECT", "erp_db", "sales_dw", "Copy query", "Replay this run"):
+                assert bad not in text, (tab, bad)
+            for action in (
+                "Open a case",
+                "/sweep/watch/",
+                "Ask Othor AI",
+                "Add to a brief",
+                "Test it",
+                "Snooze",
+                "Mute",
+            ):
+                assert action not in text, (tab, action)
 
 
 def _close(a, b, rel: float = 0.01) -> bool:  # type: ignore[no-untyped-def]

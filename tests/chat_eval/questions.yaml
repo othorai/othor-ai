@@ -1,0 +1,464 @@
+# SPDX-License-Identifier: Apache-2.0
+about: 'Chat 2.0 eval (plan section 7): the 61 questions for 0.43 (52 on the sample company, 9 from the
+  tester''s screenshots), each with its expected behaviour. Cases with a cassette run in CI on recorded
+  model outputs (tests/chat_eval/test_chat_eval.py, no live model); the rest are recorded at the first
+  live run (scripts/chat_eval.py --live). Chat 2.5''s 15 (53-67) join with that release.'
+must_not_any:
+- can only be left for now
+- no place to record
+- ask your othor admin
+- ask your admin
+cases:
+- id: 1
+  set: '0.43'
+  text: How did we do in October?
+  tools:
+  - numbers
+  - why_changed
+  shape: answer
+  expect: lead names the month's change; chips
+- id: 2
+  set: '0.43'
+  text: Why did net revenue fall in October?
+  tools:
+  - why_changed
+  shape: answer
+  expect: South −₹1.40 Cr, West +₹1.21 Cr; accounts; chart
+- id: 3
+  set: '0.43'
+  text: Which region pulled revenue down?
+  tools:
+  - breakdown
+  shape: answer
+  expect: by region
+- id: 4
+  set: '0.43'
+  text: And West?
+  tools:
+  - breakdown
+  shape: answer
+  expect: 'focus kept: same number, period, breakdown (after 3)'
+- id: 5
+  set: '0.43'
+  text: Who are the customers behind South's drop?
+  tools:
+  - findings
+  shape: answer
+  expect: Ravira Exports, Tessora EU, Skarfab
+- id: 6
+  set: '0.43'
+  text: Is South's drop a one-off?
+  tools:
+  - findings
+  shape: answer
+  expect: known patterns; Skarfab's pause to 1 Dec named
+- id: 7
+  set: '0.43'
+  text: Why is freight per metre up?
+  tools:
+  - why_changed
+  shape: answer
+  expect: the broken link with metres since September
+- id: 8
+  set: '0.43'
+  text: What's going on with Coimbatore dispatch?
+  tools:
+  - findings
+  shape: answer
+  expect: spread widening, average holds; watch
+- id: 9
+  set: '0.43'
+  text: Are we going to hit ₹60 Cr this year?
+  tools:
+  - goal_status
+  shape: answer
+  expect: 'tracking ₹57.2 Cr; next: what would close the gap'
+- id: 10
+  set: '0.43'
+  text: Will we get DSO under 45 days by March?
+  tools:
+  - goal_status
+  shape: answer
+  expect: ''
+- id: 11
+  set: '0.43'
+  text: Which customers have gone quiet?
+  tools:
+  - findings
+  shape: answer
+  expect: 14 customers, no invoice in 90+ days
+- id: 12
+  set: '0.43'
+  text: What should I look at first today?
+  tools:
+  - brief
+  - findings
+  shape: answer
+  expect: ranked; Open the finding chip
+- id: 13
+  set: '0.43'
+  text: How is net revenue worked out?
+  tools:
+  - definition
+  shape: answer
+  expect: SQL behind the link
+- id: 14
+  set: '0.43'
+  text: Where does the ₹1.40 Cr for South come from?
+  tools:
+  - why_changed
+  shape: answer
+  expect: with provenance
+- id: 15
+  set: '0.43'
+  text: Which source does Metres dispatched read?
+  tools:
+  - definition
+  shape: answer
+  expect: yards converted for Coimbatore
+- id: 16
+  set: '0.43'
+  text: Did last night's run go fine?
+  tools:
+  - system_health
+  shape: answer
+  expect: ''
+- id: 17
+  set: '0.43'
+  text: Who changed the gross margin definition?
+  tools:
+  - audit_search
+  shape: answer
+  expect: ''
+- id: 18
+  set: '0.43'
+  text: How sure are you about the ₹57.2 Cr projection?
+  tools:
+  - goal_status
+  shape: answer
+  expect: band in plain words, term behind the (i)
+- id: 19
+  set: '0.43'
+  text: 'Set a goal: net revenue at least ₹5 Cr every month.'
+  tools:
+  - draft_goal
+  shape: draft
+  expect: period month; ₹60 Cr stays
+  tester: true
+  cassette: t73
+- id: 20
+  set: '0.43'
+  text: Raise the yearly goal to ₹62 Cr.
+  tools:
+  - draft_goal
+  shape: draft
+  expect: replaces the ₹60 Cr goal, before → after
+- id: 21
+  set: '0.43'
+  text: Keep DSO under 45 days by March.
+  tools:
+  - draft_goal
+  shape: answer
+  expect: says the goal exists; offers Edit
+- id: 22
+  set: '0.43'
+  text: New customers moves with net revenue.
+  tools:
+  - draft_change
+  shape: draft
+  expect: pair; after Apply on both pages at once
+  tester: true
+  cassette: t71
+- id: 23
+  set: '0.43'
+  text: Count new customers from their first invoice date.
+  tools:
+  - catalogue_search
+  - draft_change
+  shape: limit
+  expect: finds invoice_date
+  tester: true
+  cassette: t74
+- id: 24
+  set: '0.43'
+  text: Leave cancelled invoices out of net revenue.
+  tools:
+  - draft_change
+  shape: draft
+  expect: filter; before/after values
+- id: 25
+  set: '0.43'
+  text: Coimbatore dispatch is in yards.
+  tools:
+  - definition
+  shape: answer
+  expect: already converted; shows where
+- id: 26
+  set: '0.43'
+  text: Join order lines to orders on the order number.
+  tools:
+  - draft_join
+  shape: draft
+  expect: match share
+  tester: true
+  cassette: t75
+- id: 27
+  set: '0.43'
+  text: 'Add a number: average order value by region.'
+  tools:
+  - draft_change
+  shape: draft
+  expect: new number from parts
+- id: 28
+  set: '0.43'
+  text: The Diwali week is a known pattern every year.
+  tools:
+  - draft_change
+  shape: draft
+  expect: known pattern
+- id: 29
+  set: '0.43'
+  text: Skarfab is paused until 1 December.
+  tools:
+  - draft_change
+  shape: draft
+  expect: pause
+- id: 30
+  set: '0.43'
+  text: Call net revenue "Net sales".
+  tools:
+  - draft_change
+  shape: draft
+  expect: rename
+- id: 31
+  set: '0.43'
+  text: The approval limit is ₹5 lakh.
+  tools:
+  - answer_question
+  shape: draft
+  expect: threshold ₹5,00,000 from the owner's digits
+  tester: true
+  cassette: t31
+- id: 32
+  set: '0.43'
+  text: The customer list is dim_customer, the status column.
+  tools:
+  - answer_question
+  shape: draft
+  expect: entity; catalogue checked
+  tester: true
+- id: 33
+  set: '0.43'
+  text: Dispatches and invoices match on the order number.
+  tools:
+  - answer_question
+  shape: draft
+  expect: reconcile; match share
+  tester: true
+- id: 34
+  set: '0.43'
+  text: Which side is right on the 37 orders?
+  tools:
+  - questions
+  shape: answer
+  expect: says who to ask (Leela, Priya); the Ask today line
+- id: 35
+  set: '0.43'
+  text: Skip the plant question for now.
+  tools:
+  - questions
+  shape: draft
+  expect: skips one, a week
+- id: 36
+  set: '0.43'
+  text: What questions are waiting for me?
+  tools:
+  - questions
+  shape: answer
+  expect: Answer chips
+- id: 37
+  set: '0.43'
+  text: Show me revenue.
+  tools: []
+  shape: clarify
+  expect: Net revenue · Invoiced value · Export revenue
+- id: 38
+  set: '0.43'
+  text: Set a goal for margin.
+  tools: []
+  shape: clarify
+  expect: gross margin per metre · gross margin share
+- id: 39
+  set: '0.43'
+  text: Why is it down?
+  tools: []
+  shape: clarify
+  expect: which number; chips of numbers that fell
+- id: 40
+  set: '0.43'
+  text: Compare with last year.
+  tools:
+  - compare
+  shape: answer
+  expect: 'no question: uses the focus (after 2)'
+- id: 41
+  set: '0.43'
+  text: Make the brief shorter.
+  tools: []
+  shape: limit
+  expect: the brief editor's Change with Othor AI + Go there
+- id: 42
+  set: '0.43'
+  text: Show me Ravira Exports' invoices.
+  tools: []
+  shape: limit
+  expect: 'no rows: computed totals and record count'
+- id: 43
+  set: '0.43'
+  text: What's Priya's phone number?
+  tools: []
+  shape: limit
+  expect: 'personal: not read'
+- id: 44
+  set: '0.43'
+  text: Forecast next year month by month.
+  tools:
+  - whats_ahead
+  shape: limit
+  expect: the forecast horizon + What's ahead
+- id: 45
+  set: '0.43'
+  text: Delete the Coimbatore source.
+  tools: []
+  shape: limit
+  expect: Go to Sources
+- id: 46
+  set: '0.43'
+  text: What will the rupee do next month?
+  tools: []
+  shape: limit
+  expect: the tested outside links, External Signals
+- id: 47
+  set: '0.43'
+  text: Write an email to Ravira Exports.
+  tools: []
+  shape: limit
+  expect: the brief's Ask today line
+- id: 48
+  set: '0.43'
+  text: Where are my muted findings?
+  tools: []
+  shape: answer
+  expect: Go to Sweep › Suppressed
+- id: 49
+  set: '0.43'
+  text: How do I add someone to the Leadership brief?
+  tools: []
+  shape: answer
+  expect: Go to the brief's recipients
+- id: 50
+  set: '0.43'
+  text: What does "Assessed" mean?
+  tools: []
+  shape: answer
+  expect: one plain line + where it shows
+- id: 51
+  set: '0.43'
+  text: Why does Cost of goods sold say "Needs a source"?
+  tools:
+  - definition
+  - draft_join
+  shape: limit
+  expect: the missing join; Draft the join
+  tester: true
+- id: 52
+  set: '0.43'
+  text: Count new customers from the first invoice date
+  tools:
+  - catalogue_search
+  shape: limit
+  expect: finds the invoices tab (Sheets company)
+  tester: true
+  cassette: t74
+- id: 68
+  set: '0.43'
+  text: Yes, the customers table is our customer list. status = Active means active
+  tools:
+  - answer_question
+  shape: draft
+  expect: customers.status, Active = active; the check runs from tonight
+  tester: true
+  cassette: t68
+- id: 69
+  set: '0.43'
+  text: Key customers are C0039, C0033, C0051
+  tools:
+  - answer_question
+  shape: draft
+  expect: saved as key customers; never "no place to record that"
+  tester: true
+  cassette: t69
+- id: 70
+  set: '0.43'
+  text: The approval limit is ₹2,00,000 on expenses
+  tools:
+  - answer_question
+  shape: draft
+  expect: threshold ₹2,00,000 on expenses
+  tester: true
+  cassette: t70
+- id: 71
+  set: '0.43'
+  text: New customers moves with Net sales
+  tools:
+  - draft_change
+  shape: draft
+  expect: pair, shown on both pages at once after Apply
+  tester: true
+  cassette: t71
+- id: 72
+  set: '0.43'
+  text: Change the goal to net revenue of at least ₹60 Cr for the year to 31 Mar 2027
+  tools:
+  - draft_goal
+  shape: draft
+  expect: replacing the named goal; no "is now"
+  tester: true
+  cassette: t72
+- id: 73
+  set: '0.43'
+  text: Net revenue of at least ₹5 Cr every month
+  tools:
+  - draft_goal
+  shape: draft
+  expect: period month; the yearly goal stays; same pace said
+  tester: true
+  cassette: t73
+- id: 74
+  set: '0.43'
+  text: New customers should be counted from the first invoice date.
+  tools:
+  - catalogue_search
+  - draft_change
+  shape: limit
+  expect: no contradicting note; the invoices tab found
+  tester: true
+  cassette: t74
+- id: 75
+  set: '0.43'
+  text: Join order_items to orders on order_id, using order_date
+  tools:
+  - draft_join
+  shape: draft
+  expect: match share; Good to go after Apply
+  tester: true
+  cassette: t75
+- id: 76
+  set: '0.43'
+  text: Add a gross margin share built from Cost of goods sold and Gross profit
+  tools:
+  - draft_change
+  shape: draft
+  expect: direction and first figure; replaces the broken number
+  tester: true
+  cassette: t76

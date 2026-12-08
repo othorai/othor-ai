@@ -6,7 +6,8 @@ detect, seal. On top: the earlier nightly snapshots (a fixture run on 22 Oct), t
 answer given on 30 Oct, and the 5e watches on the dates they were started.
 
 Asserts the change tags across nights; P16 open on 31 Oct and Resolved on 1 Nov with the same
-fingerprint (its re-read in `run_query`); the 1 Nov counts Findings 8 · Watching 4 · Resolved 2;
+fingerprint (its re-read in `run_query`); the 1 Nov counts Findings 9 (8 before 0.44) · Watching 4 ·
+Resolved 2;
 replay of every run; and the quiet night: no new findings, P7's watch still breached.
 Needs `make dev` (the sample MySQL and Postgres).
 """
@@ -176,7 +177,7 @@ def test_p16_opens_on_31_oct_and_is_cleared_by_data_on_1_nov(nights):
 def test_the_counts_of_1_nov(nights):
     ctx, cid, runs = nights
     doc = _out(ctx, cid, runs[D(2026, 11, 1)], "outputs.json")["sweep"]
-    assert doc["counts"]["findings"] == 8, doc["counts"]
+    assert doc["counts"]["findings"] == 9, doc["counts"]  # 0.44: P2 on the share, and P2b
     assert doc["counts"]["watching"] == 4, doc["counts"]
     assert doc["counts"]["resolved"] == 2, doc["counts"]
     assert doc["counts"]["suppressed"] == 2, doc["counts"]  # M7: Diwali week, Surat catch-up

@@ -26,6 +26,7 @@ from othor.jobs.queue import enqueue
 
 log = logging.getLogger("othor.jobs")
 LEASE = timedelta(minutes=10)
+WARM = "warm"  # othor.jobs.warm_job.KIND: handed out last (0.50.1)
 
 
 @dataclass
@@ -92,6 +93,7 @@ def handlers() -> dict[str, Handler]:
         run_job,
         scan_job,
         upload_job,
+        warm_job,
     )
 
     return {
@@ -107,6 +109,7 @@ def handlers() -> dict[str, Handler]:
         "alert": alert_job.run,
         "export": export_job.run,
         "replay": replay_job.run,
+        warm_job.KIND: warm_job.run,
     }
 
 
@@ -125,7 +128,8 @@ def claim(ctx: WorkerContext) -> tuple[uuid.UUID, uuid.UUID] | None:
                 # a closed company's jobs are never handed out (M18.2)
                 Job.company_id.in_(sa.select(Company.id).where(Company.deleted_at.is_(None))),
             )
-            .order_by(Job.created_at)
+            # a warm job (0.50.1) only when nothing else waits: it never holds up a run or a read
+            .order_by(sa.case((Job.kind == WARM, 1), else_=0), Job.created_at)
             .limit(1)
             .with_for_update(skip_locked=True)
         ).first()
@@ -228,15 +232,17 @@ def loop_step(
 def worker_loop(ctx: WorkerContext, poll_s: float = 1.0) -> None:  # pragma: no cover - CLI
     from apscheduler.schedulers.background import BackgroundScheduler
 
-    from othor import exporting, purging, trials
+    from othor import exporting, purging, retention, trials
+    from othor.bm_document import flow as bm_flow
     from othor.core import plugins
     from othor.core.ratelimit import prune
     from othor.engine.scheduler import catch_up, tick
-    from othor.jobs import heartbeat, licence_check, ops_alerts
+    from othor.jobs import heartbeat, licence_check, ops_alerts, warm_job
     from othor.jobs.delivery_tick import tick as delivery_tick
 
     plugins.load(ctx.settings)  # their ticks join the minute loop
     catch_up(ctx.sf, ctx.clock())  # a night missed while the worker was down (M11b §6)
+    warm_job.queue_all(ctx.sf, ctx.settings, ctx.clock())  # old issues in today's words (0.50.1)
 
     def both() -> None:
         heartbeat.beat(ctx.sf, ctx.clock())  # "Nightly runs are paused" when this goes quiet
@@ -246,8 +252,10 @@ def worker_loop(ctx: WorkerContext, poll_s: float = 1.0) -> None:  # pragma: no 
         prune(ctx.sf, ctx.clock())  # rate-limit windows older than a day (M11a)
         ops_alerts.check(ctx.sf, ctx.settings, ctx.mail(), ctx.clock())  # failed or late nights
         exporting.prune(ctx.settings, ctx.clock())  # built exports older than 48 h (M18.1)
+        bm_flow.expire_all(ctx.sf, ctx.settings, ctx.clock())  # documents past 7 days (0.42)
         purging.tick(ctx.sf, ctx.settings, ctx.mail(), ctx.clock())  # deleted companies (M18.3)
         trials.tick(ctx.sf, ctx.settings, ctx.mail(), ctx.auth(), ctx.clock())  # free trials
+        retention.tick(ctx.sf, ctx.clock())  # personal and AI data past its time (#191)
         licence_check.check(ctx.sf, ctx.settings, ctx.clock())  # its state changes (M20.3)
         plugins.tick(ctx)  # each plug-in tick, guarded (Advanced Intelligence Phase 0)
 

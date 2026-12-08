@@ -9,12 +9,12 @@
    "money": "₹3.3 Cr",
    "money_note": "short of the goal",
    "status": "Off track",
-   "text": "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.7 Cr against the ₹60 Cr goal.",
+   "text": "Find ₹3.3 Cr more net revenue by 31 Mar: at today’s pace ₹56.7 Cr against the ₹60 Cr goal.",
    "who": null,
    "why": [
     {
      "goal": "fy27_net_revenue",
-     "title": "Net revenue FY27 · ₹60 Cr target · tracking ₹56.7 Cr (80% band ₹54.1–59.2 Cr) · 5% likely"
+     "title": "Net revenue FY27 · at today’s pace ₹56.7 Cr against the ₹60 Cr goal (likely range ₹54.1–59.2 Cr) · 5% likely"
     }
    ]
   },
@@ -52,30 +52,45 @@
   },
   {
    "by": null,
-   "detector": "rising_variance",
+   "detector": "missing_records",
    "fingerprints": [
-    "83f4e966442fc01cd415cf2c"
+    "317748fe74417267983c0570"
    ],
-   "key": "finding:83f4e966442fc01cd415cf2c",
+   "key": "finding:317748fe74417267983c0570",
    "kind": "finding",
-   "metric": "dispatch_time",
-   "money": "₹4.06 Cr at risk",
+   "metric": "invoiced_value",
+   "money": "₹3.6 Cr",
    "money_note": null,
    "status": "New",
-   "text": "Ask what changed at Coimbatore from 14 Sep: the spread of dispatch time tripled while the average held at 4.3 days.",
+   "text": "Have someone call the 14 customers still marked active who haven’t invoiced in 90+ days.",
    "watch": {
-    "breakdown_value": "Coimbatore",
+    "breakdown_value": null,
     "can": true,
-    "entities": []
+    "entities": [
+     "Anvika Knit Works",
+     "Charu Knit Fab",
+     "Devana Apparels",
+     "Inara Creations",
+     "Kavira Knitwear",
+     "Korana Clothing",
+     "Maravi Linens",
+     "Navika Fashions",
+     "Nilavi Exports",
+     "Sanvi Weaves",
+     "Shree Varada Textiles",
+     "Tarini Garments",
+     "Tidewell Garments",
+     "Vihana Textiles"
+    ]
    },
    "who": {
-    "name": "Aditya Naik",
-    "role": "Operations"
+    "name": "Priya Menon",
+    "role": "Head of Sales"
    },
    "why": [
     {
-     "fingerprint": "83f4e966442fc01cd415cf2c",
-     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days"
     }
    ]
   }
@@ -165,7 +180,7 @@
     "tone": "neutral",
     "verdict": null
    },
-   "chart": "{\"alt_text\":\"Gross margin per metre: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"45.785429\"]],\"role\":\"positive\",\"series_id\":\"forecast\",\"source\":\"forecast\",\"upper\":[[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"59.384551\"]]},\"categories\":[],\"explore\":{},\"id\":\"ahead:gross_margin_per_metre:week:2026-10-26\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"gross_margin_per_metre\",\"source\":\"forecast v2\"},\"series\":[{\"emphasis\":false,\"id\":\"actual\",\"name\":\"Actual\",\"points\":[[\"2026-08-03\",\"38.762805\"],[\"2026-08-10\",\"46.382268\"],[\"2026-08-17\",\"42.235899\"],[\"2026-08-24\",\"38.709124\"],[\"2026-08-31\",\"47.664007\"],[\"2026-09-07\",\"41.930819\"],[\"2026-09-14\",\"40.846406\"],[\"2026-09-21\",\"41.391285\"],[\"2026-09-28\",\"52.516212\"],[\"2026-10-05\",\"54.195126\"],[\"2026-10-12\",\"53.751665\"],[\"2026-10-19\",\"52.928689\"]],\"role\":\"neutral\",\"style\":\"line\"},{\"emphasis\":false,\"id\":\"forecast\",\"name\":\"Forecast\",\"points\":[[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"52.584990\"]],\"role\":\"muted\",\"style\":\"dotted\"}],\"spec_version\":1,\"title\":\"Gross margin per metre · what's ahead\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Gross margin per metre: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"45.785429\"]],\"role\":\"positive\",\"series_id\":\"forecast\",\"source\":\"forecast\",\"upper\":[[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"59.384551\"]]},\"categories\":[],\"explore\":{},\"id\":\"ahead:gross_margin_per_metre:week:2026-10-26\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"gross_margin_per_metre\",\"source\":\"forecast v2\"},\"series\":[{\"emphasis\":false,\"id\":\"actual\",\"name\":\"Actual\",\"points\":[[\"2026-08-03\",\"38.762805\"],[\"2026-08-10\",\"46.382268\"],[\"2026-08-17\",\"42.235899\"],[\"2026-08-24\",\"38.709124\"],[\"2026-08-31\",\"47.664007\"],[\"2026-09-07\",\"41.930819\"],[\"2026-09-14\",\"40.846406\"],[\"2026-09-21\",\"41.391285\"],[\"2026-09-28\",\"52.516212\"],[\"2026-10-05\",\"54.195126\"],[\"2026-10-12\",\"53.751665\"],[\"2026-10-19\",\"52.928689\"]],\"role\":\"neutral\",\"style\":\"line\"},{\"emphasis\":false,\"id\":\"forecast\",\"name\":\"Forecast\",\"points\":[[\"2026-10-19\",\"52.928689\"],[\"2026-10-26\",\"52.584990\"]],\"role\":\"muted\",\"style\":\"dotted\"}],\"spec_version\":1,\"title\":\"Gross margin per metre · what's ahead\",\"unit\":{\"code\":\"INR\",\"decimals\":1,\"scale\":\"none\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "confidence": {
     "level": "high",
     "why": "tested on its last 5 periods: inside its range 4 times",
@@ -196,7 +211,7 @@
     "tone": "neutral",
     "verdict": null
    },
-   "chart": "{\"alt_text\":\"Metres dispatched: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-10-19\",\"1.754356\"],[\"2026-10-26\",\"0.747782\"]],\"role\":\"positive\",\"series_id\":\"forecast\",\"source\":\"forecast\",\"upper\":[[\"2026-10-19\",\"1.754356\"],[\"2026-10-26\",\"1.252898\"]]},\"categories\":[],\"explore\":{},\"id\":\"ahead:metres_dispatched:week:2026-10-26\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"metres_dispatched\",\"source\":\"forecast v2\"},\"series\":[{\"emphasis\":false,\"id\":\"actual\",\"name\":\"Actual\",\"points\":[[\"2026-08-03\",\"1.155576\"],[\"2026-08-10\",\"0.807480\"],[\"2026-08-17\",\"0.886923\"],[\"2026-08-24\",\"1.622504\"],[\"2026-08-31\",\"0.830714\"],[\"2026-09-07\",\"1.138707\"],[\"2026-09-14\",\"0.920792\"],[\"2026-09-21\",\"1.155969\"],[\"2026-09-28\",\"0.982713\"],[\"2026-10-05\",\"0.871850\"],[\"2026-10-12\",\"0.367346\"],[\"2026-10-19\",\"1.754356\"]],\"role\":\"neutral\",\"style\":\"line\"},{\"emphasis\":false,\"id\":\"forecast\",\"name\":\"Forecast\",\"points\":[[\"2026-10-19\",\"1.754356\"],[\"2026-10-26\",\"1.000340\"]],\"role\":\"muted\",\"style\":\"dotted\"}],\"spec_version\":1,\"title\":\"Metres dispatched · what's ahead\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"l\",\"type\":\"metres\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Metres dispatched: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-10-19\",\"175435.604400\"],[\"2026-10-26\",\"74778.185282\"]],\"role\":\"positive\",\"series_id\":\"forecast\",\"source\":\"forecast\",\"upper\":[[\"2026-10-19\",\"175435.604400\"],[\"2026-10-26\",\"125289.849002\"]]},\"categories\":[],\"explore\":{},\"id\":\"ahead:metres_dispatched:week:2026-10-26\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"metres_dispatched\",\"source\":\"forecast v2\"},\"series\":[{\"emphasis\":false,\"id\":\"actual\",\"name\":\"Actual\",\"points\":[[\"2026-08-03\",\"115557.629920\"],[\"2026-08-10\",\"80748.012240\"],[\"2026-08-17\",\"88692.319440\"],[\"2026-08-24\",\"162250.351840\"],[\"2026-08-31\",\"83071.379520\"],[\"2026-09-07\",\"113870.656480\"],[\"2026-09-14\",\"92079.173520\"],[\"2026-09-21\",\"115596.879920\"],[\"2026-09-28\",\"98271.300080\"],[\"2026-10-05\",\"87185.029280\"],[\"2026-10-12\",\"36734.609440\"],[\"2026-10-19\",\"175435.604400\"]],\"role\":\"neutral\",\"style\":\"line\"},{\"emphasis\":false,\"id\":\"forecast\",\"name\":\"Forecast\",\"points\":[[\"2026-10-19\",\"175435.604400\"],[\"2026-10-26\",\"100034.017142\"]],\"role\":\"muted\",\"style\":\"dotted\"}],\"spec_version\":1,\"title\":\"Metres dispatched · what's ahead\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"metres\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "confidence": {
     "level": "medium",
     "why": "tested on its last 5 periods: inside its range 4 times",
@@ -213,35 +228,11 @@
    "says": "74,778–1,25,290 m expected this week"
   },
   {
-   "card": {
-    "at": {
-     "expected": "1.0238",
-     "high": "1.2399",
-     "low": "0.8077"
-    },
-    "expected": "₹1.02 Cr",
-    "high": "₹1.24 Cr",
-    "label": "Receivables over 60 days · this week",
-    "low": "₹0.81 Cr",
-    "target": null,
-    "tone": "neutral",
-    "verdict": null
-   },
-   "chart": "{\"alt_text\":\"Receivables over 60 days: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-10-19\",\"0.763830\"],[\"2026-10-26\",\"0.807714\"]],\"role\":\"positive\",\"series_id\":\"forecast\",\"source\":\"forecast\",\"upper\":[[\"2026-10-19\",\"0.763830\"],[\"2026-10-26\",\"1.239872\"]]},\"categories\":[],\"explore\":{},\"id\":\"ahead:receivables_over_60:week:2026-10-26\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-26\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"receivables_over_60\",\"source\":\"forecast v2\"},\"series\":[{\"emphasis\":false,\"id\":\"actual\",\"name\":\"Actual\",\"points\":[[\"2026-08-03\",\"0.547020\"],[\"2026-08-10\",\"0.857748\"],[\"2026-08-17\",\"0.843067\"],[\"2026-08-24\",\"0.860994\"],[\"2026-08-31\",\"0.941518\"],[\"2026-09-07\",\"0.908622\"],[\"2026-09-14\",\"0.947445\"],[\"2026-09-21\",\"0.934171\"],[\"2026-09-28\",\"1.023793\"],[\"2026-10-05\",\"0.959937\"],[\"2026-10-12\",\"0.980790\"],[\"2026-10-19\",\"0.763830\"]],\"role\":\"neutral\",\"style\":\"line\"},{\"emphasis\":false,\"id\":\"forecast\",\"name\":\"Forecast\",\"points\":[[\"2026-10-19\",\"0.763830\"],[\"2026-10-26\",\"1.023793\"]],\"role\":\"muted\",\"style\":\"dotted\"}],\"spec_version\":1,\"title\":\"Receivables over 60 days · what's ahead\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
-   "confidence": {
-    "level": "medium",
-    "why": "tested on its last 5 periods: inside its range 4 times",
-    "word": "Fair"
-   },
-   "depth": {
-    "method": "It repeats the last period: nothing tested beat that on this number's own past.",
-    "range": "The range held most past values without widening.",
-    "technical": "naive · 80% range (P10–P90) · calibration ×1.0 · tested on 5 periods"
-   },
    "grain": "week",
    "metric": "receivables_over_60",
    "name": "Receivables over 60 days",
-   "says": "₹0.8–1.2 Cr expected this week"
+   "says": null,
+   "why": "No trusted forecast yet, as nothing tested did better than repeating its last value"
   }
  ],
  "ahead_note": "Known ahead for the whole business: Skarfab paused orders until 1 Dec (EU audit) (its effect not yet measured).",
@@ -264,20 +255,20 @@
   {
    "key": "dso_under_45",
    "on_track": false,
-   "text": "DSO · 45 d target by 31 Mar · tracking 44 d (80% band 37–50 d) · 61% likely",
+   "text": "DSO by 31 Mar · at today’s pace 44 d against the 45 d goal (likely range 37–50 d) · 61% likely",
    "tone": "risk"
   },
   {
    "key": "fy27_net_revenue",
    "on_track": false,
-   "text": "Net revenue FY27 · ₹60 Cr target · tracking ₹56.7 Cr (80% band ₹54.1–59.2 Cr) · 5% likely",
+   "text": "Net revenue FY27 · at today’s pace ₹56.7 Cr against the ₹60 Cr goal (likely range ₹54.1–59.2 Cr) · 5% likely",
    "tone": "off"
   }
  ],
  "items": [
   {
    "change": "New",
-   "chart": "{\"alt_text\":\"Net revenue change, Oct vs Sep: South −₹1.40 Cr, West +₹1.21 Cr, Total −₹19 L.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"South\",\"label\":null,\"role\":\"negative\",\"total\":false,\"value\":\"-1.400000\"},{\"key\":\"West\",\"label\":null,\"role\":\"positive\",\"total\":false,\"value\":\"1.210000\"},{\"key\":\"Total\",\"label\":null,\"role\":\"neutral\",\"total\":true,\"value\":\"-0.190000\"}],\"explore\":{},\"id\":\"finding:2b7b32c5f8a79322b25382aa\",\"kind\":\"bars_contribution\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"2b7b32c5f8a79322b25382aa\",\"metric_id\":\"net_revenue\"},\"series\":[],\"spec_version\":1,\"title\":\"Net revenue change by breakdown · Oct vs Sep\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Net revenue change, Oct vs Sep: South −₹1.4 Cr, West +₹1.21 Cr, Total −₹19 L.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"South\",\"label\":\"−₹1.4 Cr\",\"role\":\"negative\",\"total\":false,\"value\":\"-1.400000\"},{\"key\":\"West\",\"label\":\"+₹1.21 Cr\",\"role\":\"positive\",\"total\":false,\"value\":\"1.210000\"},{\"key\":\"Total\",\"label\":\"−₹19 L\",\"role\":\"neutral\",\"total\":true,\"value\":\"-0.190000\"}],\"explore\":{},\"id\":\"finding:2b7b32c5f8a79322b25382aa\",\"kind\":\"bars_contribution\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"2b7b32c5f8a79322b25382aa\",\"metric_id\":\"net_revenue\"},\"series\":[],\"spec_version\":1,\"title\":\"Net revenue change by breakdown · Oct vs Sep\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "confidence": "high",
    "consequence": {
     "date": "2026-11-30",
@@ -300,34 +291,11 @@
   },
   {
    "change": "New",
-   "chart": "{\"alt_text\":\"Dispatch time at Coimbatore: the spread from the lowest to the highest tenth widened from 14 Sep while the average held at 4.3 days.\",\"annotations\":[{\"at\":\"2026-09-14\",\"from\":null,\"label\":\"14 Sep · spread starts widening\",\"role\":\"negative\",\"style\":\"dashed\",\"to\":null,\"type\":\"vline\",\"value\":null}],\"band\":{\"forecast_run_id\":null,\"label\":\"middle 80%\",\"level\":\"0.800000\",\"lower\":[[\"2026-08-02\",\"3.600000\"],[\"2026-08-09\",\"3.870000\"],[\"2026-08-16\",\"3.800000\"],[\"2026-08-23\",\"3.800000\"],[\"2026-08-30\",\"3.780000\"],[\"2026-09-06\",\"3.720000\"],[\"2026-09-13\",\"3.640000\"],[\"2026-09-20\",\"3.260000\"],[\"2026-09-27\",\"3.110000\"],[\"2026-10-04\",\"3.660000\"],[\"2026-10-11\",\"3.550000\"],[\"2026-10-18\",\"3.460000\"],[\"2026-10-25\",\"3.280000\"]],\"role\":\"negative\",\"series_id\":\"avg\",\"source\":\"p10-p90\",\"upper\":[[\"2026-08-02\",\"4.640000\"],[\"2026-08-09\",\"4.340000\"],[\"2026-08-16\",\"4.340000\"],[\"2026-08-23\",\"4.280000\"],[\"2026-08-30\",\"4.280000\"],[\"2026-09-06\",\"4.590000\"],[\"2026-09-13\",\"4.460000\"],[\"2026-09-20\",\"4.920000\"],[\"2026-09-27\",\"4.960000\"],[\"2026-10-04\",\"4.870000\"],[\"2026-10-11\",\"4.730000\"],[\"2026-10-18\",\"4.700000\"],[\"2026-10-25\",\"4.720000\"]]},\"categories\":[],\"explore\":{},\"id\":\"finding:83f4e966442fc01cd415cf2c\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-02\",\"grain\":\"week\",\"to\":\"2026-10-25\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"83f4e966442fc01cd415cf2c\",\"metric_id\":\"dispatch_time\"},\"series\":[{\"emphasis\":false,\"id\":\"avg\",\"name\":\"average 4.3 d\",\"points\":[[\"2026-08-02\",\"4.110000\"],[\"2026-08-09\",\"4.110000\"],[\"2026-08-16\",\"4.080000\"],[\"2026-08-23\",\"4.090000\"],[\"2026-08-30\",\"4.090000\"],[\"2026-09-06\",\"4.110000\"],[\"2026-09-13\",\"4.120000\"],[\"2026-09-20\",\"4.460000\"],[\"2026-09-27\",\"4.420000\"],[\"2026-10-04\",\"4.210000\"],[\"2026-10-11\",\"4.250000\"],[\"2026-10-18\",\"4.100000\"],[\"2026-10-25\",\"4.450000\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Dispatch time, Coimbatore · 2-week window\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"none\",\"type\":\"days\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
-   "confidence": "high",
-   "consequence": {
-    "date": null,
-    "text": "Spread usually comes before complaints"
-   },
-   "detector": "rising_variance",
-   "fingerprint": "83f4e966442fc01cd415cf2c",
-   "label": "Rising variance",
-   "line": "The slowest tenth now take 4.9 days, up from 4.5 days.",
-   "link": "calc",
-   "metric": "dispatch_time",
-   "money": "₹4.06 Cr at risk",
-   "rank": 2,
-   "rows": null,
-   "score": "12173092.60",
-   "since": "2026-11-01",
-   "stale": false,
-   "state": "assessed",
-   "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
-  },
-  {
-   "change": "New",
    "chart": null,
    "confidence": null,
    "consequence": {
     "date": null,
-    "text": "₹3.6 Cr a year outside view"
+    "text": ""
    },
    "detector": "missing_records",
    "fingerprint": "317748fe74417267983c0570",
@@ -336,7 +304,7 @@
    "link": "calc",
    "metric": "invoiced_value",
    "money": "₹3.6 Cr",
-   "rank": 3,
+   "rank": 2,
    "rows": {
     "headers": [
      "Account",
@@ -373,30 +341,58 @@
   },
   {
    "change": "New",
-   "chart": "{\"alt_text\":\"Freight expense per unit of metres dispatched rose +32% from 14 Sep; correlation fell from 0.78 to −0.03.\",\"annotations\":[{\"at\":null,\"from\":\"2026-09-14\",\"label\":\"from 14 Sep · r 0.78 → −0.03\",\"role\":null,\"style\":null,\"to\":\"2026-10-19\",\"type\":\"region\",\"value\":null}],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"finding:b7f229a33df8c44eb13dc757\",\"kind\":\"line\",\"period\":{\"from\":\"2026-07-27\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"b7f229a33df8c44eb13dc757\",\"metric_id\":\"freight\"},\"series\":[{\"emphasis\":false,\"id\":\"b\",\"name\":\"metres dispatched\",\"points\":[[\"2026-07-27\",\"100.000000\"],[\"2026-08-03\",\"112.600000\"],[\"2026-08-10\",\"78.600000\"],[\"2026-08-17\",\"86.400000\"],[\"2026-08-24\",\"158.000000\"],[\"2026-08-31\",\"80.900000\"],[\"2026-09-07\",\"110.900000\"],[\"2026-09-14\",\"89.700000\"],[\"2026-09-21\",\"112.600000\"],[\"2026-09-28\",\"95.700000\"],[\"2026-10-05\",\"84.900000\"],[\"2026-10-12\",\"35.800000\"],[\"2026-10-19\",\"170.900000\"]],\"role\":\"neutral\",\"style\":\"line\"},{\"emphasis\":false,\"id\":\"ratio\",\"name\":\"freight expense per unit +32%\",\"points\":[[\"2026-07-27\",\"100.000000\"],[\"2026-08-03\",\"101.000000\"],[\"2026-08-10\",\"134.600000\"],[\"2026-08-17\",\"110.600000\"],[\"2026-08-24\",\"89.600000\"],[\"2026-08-31\",\"109.600000\"],[\"2026-09-07\",\"106.300000\"],[\"2026-09-14\",\"179.500000\"],[\"2026-09-21\",\"62.500000\"],[\"2026-09-28\",\"105.500000\"],[\"2026-10-05\",\"87.000000\"],[\"2026-10-12\",\"317.900000\"],[\"2026-10-19\",\"87.100000\"]],\"role\":\"negative\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Freight expense per unit and Metres dispatched · index\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"ratio\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Top 4 customers' share of the order book: 58% today, 40% in April.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"Today\",\"label\":\"Top 4 · 58%\",\"role\":\"neutral\",\"total\":false,\"value\":\"0.580000\"},{\"key\":\"April\",\"label\":\"40%\",\"role\":\"muted\",\"total\":false,\"value\":\"0.400156\"}],\"explore\":{},\"id\":\"finding:226703f10328b0ed3ec3e09f\",\"kind\":\"bars_share\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"226703f10328b0ed3ec3e09f\",\"metric_id\":\"order_book\"},\"series\":[],\"spec_version\":1,\"title\":\"Top 4 customers' share of the order book\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"percent\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "confidence": "medium",
+   "consequence": {
+    "date": "2026-12-31",
+    "text": "Next 60 days of revenue"
+   },
+   "detector": "concentration",
+   "fingerprint": "226703f10328b0ed3ec3e09f",
+   "label": "Concentration",
+   "line": "Up from 40% in April: Tessora EU, Skarfab, Ravira Exports, Merai Apparels.",
+   "link": "calc",
+   "metric": "order_book",
+   "money": "₹91.5 L",
+   "rank": 3,
+   "rows": null,
+   "score": "3842680.22",
+   "since": "2026-11-01",
+   "stale": false,
+   "state": "assessed",
+   "title": "Four customers now hold 58% of the order book"
+  },
+  {
+   "change": "New",
+   "chart": "{\"alt_text\":\"Receivables over 60 days by week with the range expected before each week: the week of 31 Aug came in at ₹0.94 Cr, above its expected ₹0.45–0.64 Cr.\",\"annotations\":[{\"at\":\"2026-08-31\",\"from\":null,\"label\":null,\"role\":\"negative\",\"style\":null,\"to\":null,\"type\":\"point\",\"value\":\"0.941500\"},{\"at\":\"2026-08-31\",\"from\":null,\"label\":\"31 Aug · ₹0.94 Cr\",\"role\":\"negative\",\"style\":\"dashed\",\"to\":null,\"type\":\"vline\",\"value\":null}],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"0.495300\"],[\"2026-08-10\",\"0.453000\"],[\"2026-08-17\",\"0.450300\"],[\"2026-08-24\",\"0.450500\"],[\"2026-08-31\",\"0.451000\"]],\"role\":\"muted\",\"series_id\":\"a\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"0.691100\"],[\"2026-08-10\",\"0.648000\"],[\"2026-08-17\",\"0.644300\"],[\"2026-08-24\",\"0.643600\"],[\"2026-08-31\",\"0.643000\"]]},\"categories\":[],\"explore\":{},\"id\":\"breach:510bbad0f302d7da8c261927:card\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-08-31\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"510bbad0f302d7da8c261927\",\"metric_id\":\"receivables_over_60\"},\"series\":[{\"emphasis\":false,\"id\":\"a\",\"name\":\"receivables over 60 days\",\"points\":[[\"2026-08-03\",\"0.547000\"],[\"2026-08-10\",\"0.857700\"],[\"2026-08-17\",\"0.843100\"],[\"2026-08-24\",\"0.861000\"],[\"2026-08-31\",\"0.941500\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Receivables over 60 days · weekly, with the range expected before each week\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "confidence": "high",
    "consequence": {
     "date": "2026-11-30",
     "text": "November close in 29 days"
    },
-   "detector": "broken_relationship",
-   "fingerprint": "b7f229a33df8c44eb13dc757",
-   "label": "Broken relationship",
-   "line": "Correlation fell from 0.78 to −0.03. Freight expense per metre is up 32%.",
+   "detector": "forecast_breach",
+   "fingerprint": "510bbad0f302d7da8c261927",
+   "label": "Forecast breach",
+   "line": "₹0.94 Cr against the ₹0.55 Cr expected on 30 Aug (likely range ₹0.45–0.64 Cr).",
    "link": "calc",
-   "metric": "freight",
-   "money": "₹5.84 L / month",
+   "metric": "receivables_over_60",
+   "money": "₹29.8 L",
    "rank": 4,
    "rows": null,
-   "score": "4909546.03",
+   "score": "2984829.48",
    "since": "2026-11-01",
    "stale": false,
    "state": "assessed",
-   "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep"
+   "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug"
   }
  ],
- "line": "DSO and gross margin per metre are on plan.",
- "more_in_sweep": 4,
+ "lead": "2b7b32c5f8a79322b25382aa",
+ "line": "DSO and gross margin per metre are within their usual range.",
+ "more": {
+  "good news": 0,
+  "worse": 0
+ },
+ "more_in_sweep": 5,
  "prose": {
   "source": "template"
  },
@@ -404,21 +400,21 @@
  "quiet": false,
  "since": {
   "better": 0,
-  "new": 8,
+  "new": 4,
   "open": 0,
   "resolved": 0,
   "worse": 0
  },
- "situation": "South fell ₹1.4 Cr; West’s rise hid it. Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days. 14 customers still marked active haven’t invoiced in 90+ days. Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep.",
+ "situation": "14 customers still marked active haven’t invoiced in 90+ days. Four customers now hold 58% of the order book. Receivables over 60 days came in 72% above its forecast for the week of 31 Aug.",
  "stale": [],
  "still_open": [],
  "tests": 362,
  "tiles": [
   {
-   "chart": "{\"alt_text\":\"Net revenue, last 12 months to Oct: ₹4.62 Cr against its forecast band.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-01\",\"4.425789\"],[\"2026-09-01\",\"4.821438\"],[\"2026-10-01\",\"4.672684\"]],\"role\":\"muted\",\"series_id\":\"net_revenue\",\"source\":\"forecast\",\"upper\":[[\"2026-08-01\",\"4.525230\"],[\"2026-09-01\",\"4.919295\"],[\"2026-10-01\",\"4.772796\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:net_revenue:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"net_revenue\"},\"series\":[{\"emphasis\":false,\"id\":\"net_revenue\",\"name\":\"Net revenue\",\"points\":[[\"2025-11-01\",\"4.532500\"],[\"2025-12-01\",\"4.717500\"],[\"2026-01-01\",\"4.486250\"],[\"2026-02-01\",\"4.532500\"],[\"2026-03-01\",\"5.226250\"],[\"2026-04-01\",\"4.656000\"],[\"2026-05-01\",\"4.752000\"],[\"2026-06-01\",\"4.896000\"],[\"2026-07-01\",\"4.752000\"],[\"2026-08-01\",\"4.464000\"],[\"2026-09-01\",\"4.810000\"],[\"2026-10-01\",\"4.619824\"]],\"role\":\"negative\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Net revenue · monthly\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Net revenue, last 12 months to Oct: ₹4.62 Cr against its usual range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-01\",\"4.425789\"],[\"2026-09-01\",\"4.821438\"],[\"2026-10-01\",\"4.672684\"]],\"role\":\"muted\",\"series_id\":\"net_revenue\",\"source\":\"forecast\",\"upper\":[[\"2026-08-01\",\"4.525230\"],[\"2026-09-01\",\"4.919295\"],[\"2026-10-01\",\"4.772796\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:net_revenue:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"net_revenue\"},\"series\":[{\"emphasis\":false,\"id\":\"net_revenue\",\"name\":\"Net revenue\",\"points\":[[\"2025-11-01\",\"4.532500\"],[\"2025-12-01\",\"4.717500\"],[\"2026-01-01\",\"4.486250\"],[\"2026-02-01\",\"4.532500\"],[\"2026-03-01\",\"5.226250\"],[\"2026-04-01\",\"4.656000\"],[\"2026-05-01\",\"4.752000\"],[\"2026-06-01\",\"4.896000\"],[\"2026-07-01\",\"4.752000\"],[\"2026-08-01\",\"4.464000\"],[\"2026-09-01\",\"4.810000\"],[\"2026-10-01\",\"4.619824\"]],\"role\":\"negative\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Net revenue · monthly\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "comparison": {
     "kind": "band",
-    "text": "−1% vs band"
+    "text": "1% below its usual range"
    },
    "grain": "month",
    "label": "Net revenue · Oct",
@@ -430,10 +426,10 @@
    "value": "₹4.62 Cr"
   },
   {
-   "chart": "{\"alt_text\":\"DSO, last 12 months to Oct: 46 d against its forecast band.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-01\",\"41.312053\"],[\"2026-09-01\",\"41.160246\"],[\"2026-10-01\",\"41.026961\"]],\"role\":\"muted\",\"series_id\":\"dso\",\"source\":\"forecast\",\"upper\":[[\"2026-08-01\",\"45.717624\"],[\"2026-09-01\",\"46.368813\"],[\"2026-10-01\",\"46.285226\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:dso:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"dso\"},\"series\":[{\"emphasis\":false,\"id\":\"dso\",\"name\":\"DSO\",\"points\":[[\"2025-11-01\",\"42.544085\"],[\"2025-12-01\",\"42.235082\"],[\"2026-01-01\",\"46.401272\"],[\"2026-02-01\",\"42.703717\"],[\"2026-03-01\",\"42.078624\"],[\"2026-04-01\",\"45.653345\"],[\"2026-05-01\",\"44.583937\"],[\"2026-06-01\",\"44.624571\"],[\"2026-07-01\",\"43.978112\"],[\"2026-08-01\",\"49.008141\"],[\"2026-09-01\",\"41.270425\"],[\"2026-10-01\",\"45.747824\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"DSO · monthly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"days\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"DSO, last 12 months to Oct: 46 d against its usual range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-01\",\"41.312053\"],[\"2026-09-01\",\"41.160246\"],[\"2026-10-01\",\"41.026961\"]],\"role\":\"muted\",\"series_id\":\"dso\",\"source\":\"forecast\",\"upper\":[[\"2026-08-01\",\"45.717624\"],[\"2026-09-01\",\"46.368813\"],[\"2026-10-01\",\"46.285226\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:dso:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"dso\"},\"series\":[{\"emphasis\":false,\"id\":\"dso\",\"name\":\"DSO\",\"points\":[[\"2025-11-01\",\"42.544085\"],[\"2025-12-01\",\"42.235082\"],[\"2026-01-01\",\"46.401272\"],[\"2026-02-01\",\"42.703717\"],[\"2026-03-01\",\"42.078624\"],[\"2026-04-01\",\"45.653345\"],[\"2026-05-01\",\"44.583937\"],[\"2026-06-01\",\"44.624571\"],[\"2026-07-01\",\"43.978112\"],[\"2026-08-01\",\"49.008141\"],[\"2026-09-01\",\"41.270425\"],[\"2026-10-01\",\"45.747824\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"DSO · monthly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"days\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "comparison": {
     "kind": "band",
-    "text": "in band"
+    "text": "within its usual range"
    },
    "grain": "month",
    "label": "DSO · Oct",
@@ -445,10 +441,10 @@
    "value": "46 d"
   },
   {
-   "chart": "{\"alt_text\":\"Gross margin per metre, last 12 weeks to week of 19 Oct: ₹52.9 against its forecast band.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"40.938961\"],[\"2026-08-10\",\"40.765250\"],[\"2026-08-17\",\"40.604705\"],[\"2026-08-24\",\"38.797021\"],[\"2026-08-31\",\"38.298775\"],[\"2026-09-07\",\"38.066518\"],[\"2026-09-14\",\"40.534377\"],[\"2026-09-21\",\"40.506265\"],[\"2026-09-28\",\"40.498905\"],[\"2026-10-05\",\"40.544960\"],[\"2026-10-12\",\"50.232932\"],[\"2026-10-19\",\"50.718180\"]],\"role\":\"muted\",\"series_id\":\"gross_margin_per_metre\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"42.595509\"],[\"2026-08-10\",\"42.554920\"],[\"2026-08-17\",\"42.507519\"],[\"2026-08-24\",\"40.804954\"],[\"2026-08-31\",\"40.310002\"],[\"2026-09-07\",\"40.073062\"],[\"2026-09-14\",\"42.407681\"],[\"2026-09-21\",\"42.377375\"],[\"2026-09-28\",\"42.362610\"],[\"2026-10-05\",\"43.685293\"],[\"2026-10-12\",\"53.613277\"],[\"2026-10-19\",\"54.087738\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:gross_margin_per_metre:week:2026-10-19\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"gross_margin_per_metre\"},\"series\":[{\"emphasis\":false,\"id\":\"gross_margin_per_metre\",\"name\":\"Gross margin per metre\",\"points\":[[\"2026-08-03\",\"38.762805\"],[\"2026-08-10\",\"46.382268\"],[\"2026-08-17\",\"42.235899\"],[\"2026-08-24\",\"38.709124\"],[\"2026-08-31\",\"47.664007\"],[\"2026-09-07\",\"41.930819\"],[\"2026-09-14\",\"40.846406\"],[\"2026-09-21\",\"41.391285\"],[\"2026-09-28\",\"52.516212\"],[\"2026-10-05\",\"54.195126\"],[\"2026-10-12\",\"53.751665\"],[\"2026-10-19\",\"52.928689\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Gross margin per metre · weekly\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Gross margin per metre, last 12 weeks to week of 19 Oct: ₹52.9 against its usual range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"40.938961\"],[\"2026-08-10\",\"40.765250\"],[\"2026-08-17\",\"40.604705\"],[\"2026-08-24\",\"38.797021\"],[\"2026-08-31\",\"38.298775\"],[\"2026-09-07\",\"38.066518\"],[\"2026-09-14\",\"40.534377\"],[\"2026-09-21\",\"40.506265\"],[\"2026-09-28\",\"40.498905\"],[\"2026-10-05\",\"40.544960\"],[\"2026-10-12\",\"50.232932\"],[\"2026-10-19\",\"50.718180\"]],\"role\":\"muted\",\"series_id\":\"gross_margin_per_metre\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"42.595509\"],[\"2026-08-10\",\"42.554920\"],[\"2026-08-17\",\"42.507519\"],[\"2026-08-24\",\"40.804954\"],[\"2026-08-31\",\"40.310002\"],[\"2026-09-07\",\"40.073062\"],[\"2026-09-14\",\"42.407681\"],[\"2026-09-21\",\"42.377375\"],[\"2026-09-28\",\"42.362610\"],[\"2026-10-05\",\"43.685293\"],[\"2026-10-12\",\"53.613277\"],[\"2026-10-19\",\"54.087738\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:gross_margin_per_metre:week:2026-10-19\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"gross_margin_per_metre\"},\"series\":[{\"emphasis\":false,\"id\":\"gross_margin_per_metre\",\"name\":\"Gross margin per metre\",\"points\":[[\"2026-08-03\",\"38.762805\"],[\"2026-08-10\",\"46.382268\"],[\"2026-08-17\",\"42.235899\"],[\"2026-08-24\",\"38.709124\"],[\"2026-08-31\",\"47.664007\"],[\"2026-09-07\",\"41.930819\"],[\"2026-09-14\",\"40.846406\"],[\"2026-09-21\",\"41.391285\"],[\"2026-09-28\",\"52.516212\"],[\"2026-10-05\",\"54.195126\"],[\"2026-10-12\",\"53.751665\"],[\"2026-10-19\",\"52.928689\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Gross margin per metre · weekly\",\"unit\":{\"code\":\"INR\",\"decimals\":1,\"scale\":\"none\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "comparison": {
     "kind": "band",
-    "text": "in band"
+    "text": "within its usual range"
    },
    "grain": "week",
    "label": "Gross margin per metre · week of 19 Oct",
@@ -460,10 +456,10 @@
    "value": "₹52.9"
   },
   {
-   "chart": "{\"alt_text\":\"Metres dispatched, last 12 weeks to week of 19 Oct: 1,75,436 m against its forecast band.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"66737.924475\"],[\"2026-08-10\",\"67200.759209\"],[\"2026-08-17\",\"67823.685137\"],[\"2026-08-24\",\"68588.840286\"],[\"2026-08-31\",\"69288.728570\"],[\"2026-09-07\",\"70493.831772\"],[\"2026-09-14\",\"71455.923814\"],[\"2026-09-21\",\"71975.651398\"],[\"2026-09-28\",\"73012.502728\"],[\"2026-10-05\",\"73607.952397\"],[\"2026-10-12\",\"74128.049188\"],[\"2026-10-19\",\"74498.252649\"]],\"role\":\"muted\",\"series_id\":\"metres_dispatched\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"117633.730756\"],[\"2026-08-10\",\"118131.375341\"],[\"2026-08-17\",\"118783.700289\"],[\"2026-08-24\",\"119571.382279\"],[\"2026-08-31\",\"120301.429597\"],[\"2026-09-07\",\"121496.621288\"],[\"2026-09-14\",\"122410.624987\"],[\"2026-09-21\",\"122846.169043\"],[\"2026-09-28\",\"123868.002626\"],[\"2026-10-05\",\"124374.782901\"],[\"2026-10-12\",\"124809.039869\"],[\"2026-10-19\",\"125089.531447\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:metres_dispatched:week:2026-10-19\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"metres_dispatched\"},\"series\":[{\"emphasis\":false,\"id\":\"metres_dispatched\",\"name\":\"Metres dispatched\",\"points\":[[\"2026-08-03\",\"115557.629920\"],[\"2026-08-10\",\"80748.012240\"],[\"2026-08-17\",\"88692.319440\"],[\"2026-08-24\",\"162250.351840\"],[\"2026-08-31\",\"83071.379520\"],[\"2026-09-07\",\"113870.656480\"],[\"2026-09-14\",\"92079.173520\"],[\"2026-09-21\",\"115596.879920\"],[\"2026-09-28\",\"98271.300080\"],[\"2026-10-05\",\"87185.029280\"],[\"2026-10-12\",\"36734.609440\"],[\"2026-10-19\",\"175435.604400\"]],\"role\":\"muted\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Metres dispatched · weekly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"metres\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Metres dispatched, last 12 weeks to week of 19 Oct: 1,75,436 m against its usual range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"66737.924475\"],[\"2026-08-10\",\"67200.759209\"],[\"2026-08-17\",\"67823.685137\"],[\"2026-08-24\",\"68588.840286\"],[\"2026-08-31\",\"69288.728570\"],[\"2026-09-07\",\"70493.831772\"],[\"2026-09-14\",\"71455.923814\"],[\"2026-09-21\",\"71975.651398\"],[\"2026-09-28\",\"73012.502728\"],[\"2026-10-05\",\"73607.952397\"],[\"2026-10-12\",\"74128.049188\"],[\"2026-10-19\",\"74498.252649\"]],\"role\":\"muted\",\"series_id\":\"metres_dispatched\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"117633.730756\"],[\"2026-08-10\",\"118131.375341\"],[\"2026-08-17\",\"118783.700289\"],[\"2026-08-24\",\"119571.382279\"],[\"2026-08-31\",\"120301.429597\"],[\"2026-09-07\",\"121496.621288\"],[\"2026-09-14\",\"122410.624987\"],[\"2026-09-21\",\"122846.169043\"],[\"2026-09-28\",\"123868.002626\"],[\"2026-10-05\",\"124374.782901\"],[\"2026-10-12\",\"124809.039869\"],[\"2026-10-19\",\"125089.531447\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:metres_dispatched:week:2026-10-19\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"metres_dispatched\"},\"series\":[{\"emphasis\":false,\"id\":\"metres_dispatched\",\"name\":\"Metres dispatched\",\"points\":[[\"2026-08-03\",\"115557.629920\"],[\"2026-08-10\",\"80748.012240\"],[\"2026-08-17\",\"88692.319440\"],[\"2026-08-24\",\"162250.351840\"],[\"2026-08-31\",\"83071.379520\"],[\"2026-09-07\",\"113870.656480\"],[\"2026-09-14\",\"92079.173520\"],[\"2026-09-21\",\"115596.879920\"],[\"2026-09-28\",\"98271.300080\"],[\"2026-10-05\",\"87185.029280\"],[\"2026-10-12\",\"36734.609440\"],[\"2026-10-19\",\"175435.604400\"]],\"role\":\"muted\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Metres dispatched · weekly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"metres\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "comparison": {
     "kind": "band",
-    "text": "+40% vs band · Diwali week"
+    "text": "40% above its usual range · Diwali week"
    },
    "grain": "week",
    "label": "Metres dispatched · week of 19 Oct",
@@ -492,19 +488,995 @@
  ],
  "time": "06:00",
  "title": "South fell ₹1.4 Cr while West’s growth hid it; three accounts carry 72% of the drop and none has invoiced since 9 Oct; one is Skarfab’s known pause to 1 Dec.",
+ "tokens": {
+  "at": [
+   [
+    [
+     "tiles",
+     0,
+     "value"
+    ],
+    "{fig:text.1}"
+   ],
+   [
+    [
+     "tiles",
+     0,
+     "comparison",
+     "text"
+    ],
+    "1% {word:usual.below}"
+   ],
+   [
+    [
+     "tiles",
+     1,
+     "value"
+    ],
+    "{fig:text.2}"
+   ],
+   [
+    [
+     "tiles",
+     1,
+     "comparison",
+     "text"
+    ],
+    "{word:usual.within}"
+   ],
+   [
+    [
+     "tiles",
+     2,
+     "value"
+    ],
+    "{fig:text.3}"
+   ],
+   [
+    [
+     "tiles",
+     2,
+     "comparison",
+     "text"
+    ],
+    "{word:usual.within}"
+   ],
+   [
+    [
+     "tiles",
+     3,
+     "value"
+    ],
+    "{fig:text.4}"
+   ],
+   [
+    [
+     "tiles",
+     3,
+     "comparison",
+     "text"
+    ],
+    "40% {word:usual.above} · Diwali week"
+   ],
+   [
+    [
+     "tiles",
+     4,
+     "value"
+    ],
+    "{fig:text.5}"
+   ],
+   [
+    [
+     "items",
+     0,
+     "line"
+    ],
+    "Net revenue moved {fig:text.6} from September to October: South {fig:text.7}, West +{fig:text.8}. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct)."
+   ],
+   [
+    [
+     "items",
+     1,
+     "money"
+    ],
+    "{fig:money.1}"
+   ],
+   [
+    [
+     "items",
+     1,
+     "line"
+    ],
+    "Together {fig:money.1} over the last 12 months."
+   ],
+   [
+    [
+     "items",
+     1,
+     "rows",
+     "rows",
+     0,
+     2
+    ],
+    "{fig:money.2}"
+   ],
+   [
+    [
+     "items",
+     1,
+     "rows",
+     "rows",
+     1,
+     2
+    ],
+    "{fig:money.3}"
+   ],
+   [
+    [
+     "items",
+     1,
+     "rows",
+     "rows",
+     2,
+     2
+    ],
+    "{fig:money.4}"
+   ],
+   [
+    [
+     "items",
+     2,
+     "money"
+    ],
+    "{fig:money.5}"
+   ],
+   [
+    [
+     "items",
+     3,
+     "money"
+    ],
+    "{fig:money.6}"
+   ],
+   [
+    [
+     "items",
+     3,
+     "line"
+    ],
+    "{fig:member.1} against the {fig:member.2} expected on 30 Aug (likely range {fig:member_range.1})."
+   ],
+   [
+    [
+     "goals",
+     0,
+     "text"
+    ],
+    "DSO by 31 Mar · {fig:goal_words.1} (likely range 37–{fig:ahead_value.1}) · 61% likely"
+   ],
+   [
+    [
+     "goals",
+     1,
+     "text"
+    ],
+    "Net revenue FY27 · {fig:goal_words.2} (likely range ₹54.1–59.2 Cr) · 5% likely"
+   ],
+   [
+    [
+     "ahead",
+     0,
+     "card",
+     "low"
+    ],
+    "{fig:ahead_value.2}"
+   ],
+   [
+    [
+     "ahead",
+     0,
+     "card",
+     "high"
+    ],
+    "{fig:ahead_value.3}"
+   ],
+   [
+    [
+     "ahead",
+     0,
+     "depth",
+     "parts",
+     0
+    ],
+    "Invoiced value: {fig:ahead_value.4} expected"
+   ],
+   [
+    [
+     "ahead",
+     0,
+     "depth",
+     "parts",
+     1
+    ],
+    "Credit notes: {fig:ahead_value.5} expected"
+   ],
+   [
+    [
+     "ahead",
+     0,
+     "depth",
+     "parts",
+     2
+    ],
+    "Rebates: {fig:ahead_value.6} expected"
+   ],
+   [
+    [
+     "ahead",
+     1,
+     "card",
+     "low"
+    ],
+    "{fig:ahead_value.7}"
+   ],
+   [
+    [
+     "ahead",
+     1,
+     "card",
+     "high"
+    ],
+    "{fig:ahead_value.1}"
+   ],
+   [
+    [
+     "ahead",
+     1,
+     "says"
+    ],
+    "44 d expected by Mar 2027 (37–{fig:ahead_value.1}) · 61% likely to stay under 45 d"
+   ],
+   [
+    [
+     "ahead",
+     2,
+     "card",
+     "expected"
+    ],
+    "{fig:ahead_value.8}"
+   ],
+   [
+    [
+     "ahead",
+     2,
+     "card",
+     "low"
+    ],
+    "{fig:ahead_value.9}"
+   ],
+   [
+    [
+     "ahead",
+     2,
+     "card",
+     "high"
+    ],
+    "{fig:ahead_value.10}"
+   ],
+   [
+    [
+     "ahead",
+     2,
+     "says"
+    ],
+    "{fig:ahead_band.1} expected this week"
+   ],
+   [
+    [
+     "ahead",
+     3,
+     "card",
+     "expected"
+    ],
+    "{fig:ahead_value.11}"
+   ],
+   [
+    [
+     "ahead",
+     3,
+     "card",
+     "low"
+    ],
+    "{fig:ahead_value.12}"
+   ],
+   [
+    [
+     "ahead",
+     3,
+     "card",
+     "high"
+    ],
+    "{fig:ahead_value.13}"
+   ],
+   [
+    [
+     "ahead",
+     3,
+     "says"
+    ],
+    "{fig:ahead_band.2} expected this week"
+   ],
+   [
+    [
+     "actions",
+     0,
+     "text"
+    ],
+    "Find {fig:rounded.1} more net revenue by 31 Mar: {fig:goal_words.2}."
+   ],
+   [
+    [
+     "actions",
+     0,
+     "why",
+     0,
+     "title"
+    ],
+    "Net revenue FY27 · {fig:goal_words.2} (likely range ₹54.1–59.2 Cr) · 5% likely"
+   ],
+   [
+    [
+     "actions",
+     0,
+     "money"
+    ],
+    "{fig:rounded.1}"
+   ],
+   [
+    [
+     "actions",
+     2,
+     "money"
+    ],
+    "{fig:money.1}"
+   ],
+   [
+    [
+     "week",
+     "open",
+     0,
+     "title"
+    ],
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at {fig:said.1}"
+   ]
+  ],
+  "figs": {
+   "{fig:ahead_band.1}": {
+    "args": [
+     "inr_per_metre",
+     "45.785429",
+     "59.384551"
+    ],
+    "kind": "values.ahead_band",
+    "kw": {
+     "among": [
+      "52.584990"
+     ]
+    },
+    "text": "₹45.8–59.4",
+    "unit": "inr_per_metre",
+    "value": "45.785429"
+   },
+   "{fig:ahead_band.2}": {
+    "args": [
+     "metres",
+     "74778.185282",
+     "125289.849002"
+    ],
+    "kind": "values.ahead_band",
+    "kw": {
+     "among": [
+      "100034.017142"
+     ]
+    },
+    "text": "74,778–1,25,290 m",
+    "unit": "metres",
+    "value": "74778.185282"
+   },
+   "{fig:ahead_value.10}": {
+    "args": [
+     "inr_per_metre",
+     "59.384551"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "52.584990",
+      "45.785429",
+      "59.384551"
+     ],
+     "like": null
+    },
+    "text": "₹59.4",
+    "unit": "inr_per_metre",
+    "value": "59.384551"
+   },
+   "{fig:ahead_value.11}": {
+    "args": [
+     "metres",
+     "100034.017142"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "100034.017142",
+      "74778.185282",
+      "125289.849002"
+     ],
+     "like": null
+    },
+    "text": "1,00,034 m",
+    "unit": "metres",
+    "value": "100034.017142"
+   },
+   "{fig:ahead_value.12}": {
+    "args": [
+     "metres",
+     "74778.185282"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "100034.017142",
+      "74778.185282",
+      "125289.849002"
+     ],
+     "like": null
+    },
+    "text": "74,778 m",
+    "unit": "metres",
+    "value": "74778.185282"
+   },
+   "{fig:ahead_value.13}": {
+    "args": [
+     "metres",
+     "125289.849002"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "100034.017142",
+      "74778.185282",
+      "125289.849002"
+     ],
+     "like": null
+    },
+    "text": "1,25,290 m",
+    "unit": "metres",
+    "value": "125289.849002"
+   },
+   "{fig:ahead_value.1}": {
+    "args": [
+     "days",
+     "50.22"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "43.56",
+      "36.89",
+      "50.22"
+     ],
+     "like": null
+    },
+    "text": "50 d",
+    "unit": "days",
+    "value": "50.22"
+   },
+   "{fig:ahead_value.2}": {
+    "args": [
+     "inr",
+     "540825746.74"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "566565370.16",
+      "540825746.74",
+      "592304993.59"
+     ],
+     "like": null
+    },
+    "text": "₹54.1 Cr",
+    "unit": "inr",
+    "value": "540825746.74"
+   },
+   "{fig:ahead_value.3}": {
+    "args": [
+     "inr",
+     "592304993.59"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "566565370.16",
+      "540825746.74",
+      "592304993.59"
+     ],
+     "like": null
+    },
+    "text": "₹59.2 Cr",
+    "unit": "inr",
+    "value": "592304993.59"
+   },
+   "{fig:ahead_value.4}": {
+    "args": [
+     "inr",
+     "48335030.696130"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "like": null
+    },
+    "text": "₹4.83 Cr",
+    "unit": "inr",
+    "value": "48335030.696130"
+   },
+   "{fig:ahead_value.5}": {
+    "args": [
+     "inr",
+     "768034.366357"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "like": null
+    },
+    "text": "₹7.68 L",
+    "unit": "inr",
+    "value": "768034.366357"
+   },
+   "{fig:ahead_value.6}": {
+    "args": [
+     "inr",
+     "153569.998777"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "like": null
+    },
+    "text": "₹1.54 L",
+    "unit": "inr",
+    "value": "153569.998777"
+   },
+   "{fig:ahead_value.7}": {
+    "args": [
+     "days",
+     "36.89"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "43.56",
+      "36.89",
+      "50.22"
+     ],
+     "like": null
+    },
+    "text": "37 d",
+    "unit": "days",
+    "value": "36.89"
+   },
+   "{fig:ahead_value.8}": {
+    "args": [
+     "inr_per_metre",
+     "52.584990"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "52.584990",
+      "45.785429",
+      "59.384551"
+     ],
+     "like": null
+    },
+    "text": "₹52.6",
+    "unit": "inr_per_metre",
+    "value": "52.584990"
+   },
+   "{fig:ahead_value.9}": {
+    "args": [
+     "inr_per_metre",
+     "45.785429"
+    ],
+    "kind": "values.ahead_value",
+    "kw": {
+     "among": [
+      "52.584990",
+      "45.785429",
+      "59.384551"
+     ],
+     "like": null
+    },
+    "text": "₹45.8",
+    "unit": "inr_per_metre",
+    "value": "45.785429"
+   },
+   "{fig:goal_words.1}": {
+    "args": [
+     "days",
+     "43.56",
+     "45"
+    ],
+    "kind": "values.goal_words",
+    "kw": {},
+    "text": "at today’s pace 44 d against the 45 d goal",
+    "unit": "days",
+    "value": "43.56"
+   },
+   "{fig:goal_words.2}": {
+    "args": [
+     "inr",
+     "566565370.16",
+     "600000000"
+    ],
+    "kind": "values.goal_words",
+    "kw": {},
+    "text": "at today’s pace ₹56.7 Cr against the ₹60 Cr goal",
+    "unit": "inr",
+    "value": "566565370.16"
+   },
+   "{fig:member.1}": {
+    "args": [
+     "inr",
+     {
+      "d": "9415179.49"
+     },
+     [
+      {
+       "d": "9415179.49"
+      },
+      {
+       "d": "5470210.747051"
+      },
+      {
+       "d": "4510071.481233"
+      },
+      {
+       "d": "6430350.01287"
+      },
+      {
+       "d": "11200607.36341"
+      }
+     ]
+    ],
+    "kind": "values.member",
+    "kw": {},
+    "text": "₹0.94 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "9415179.49"
+    }
+   },
+   "{fig:member.2}": {
+    "args": [
+     "inr",
+     {
+      "d": "5470210.747051"
+     },
+     [
+      {
+       "d": "9415179.49"
+      },
+      {
+       "d": "5470210.747051"
+      },
+      {
+       "d": "4510071.481233"
+      },
+      {
+       "d": "6430350.01287"
+      },
+      {
+       "d": "11200607.36341"
+      }
+     ]
+    ],
+    "kind": "values.member",
+    "kw": {},
+    "text": "₹0.55 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "5470210.747051"
+    }
+   },
+   "{fig:member_range.1}": {
+    "args": [
+     "inr",
+     {
+      "d": "4510071.481233"
+     },
+     {
+      "d": "6430350.01287"
+     },
+     [
+      {
+       "d": "9415179.49"
+      },
+      {
+       "d": "5470210.747051"
+      },
+      {
+       "d": "4510071.481233"
+      },
+      {
+       "d": "6430350.01287"
+      },
+      {
+       "d": "11200607.36341"
+      }
+     ]
+    ],
+    "kind": "values.member_range",
+    "kw": {},
+    "text": "₹0.45–0.64 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "4510071.481233"
+    }
+   },
+   "{fig:money.1}": {
+    "args": [
+     "35999999.99"
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹3.6 Cr",
+    "unit": "inr",
+    "value": "35999999.99"
+   },
+   "{fig:money.2}": {
+    "args": [
+     {
+      "d": "6200000.01"
+     }
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹62 L",
+    "unit": "inr",
+    "value": {
+     "d": "6200000.01"
+    }
+   },
+   "{fig:money.3}": {
+    "args": [
+     {
+      "d": "4800000"
+     }
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹48 L",
+    "unit": "inr",
+    "value": {
+     "d": "4800000"
+    }
+   },
+   "{fig:money.4}": {
+    "args": [
+     {
+      "d": "4099999.98"
+     }
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹41 L",
+    "unit": "inr",
+    "value": {
+     "d": "4099999.98"
+    }
+   },
+   "{fig:money.5}": {
+    "args": [
+     "9149238.61"
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹91.5 L",
+    "unit": "inr",
+    "value": "9149238.61"
+   },
+   "{fig:money.6}": {
+    "args": [
+     "2984829.48"
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹29.8 L",
+    "unit": "inr",
+    "value": "2984829.48"
+   },
+   "{fig:rounded.1}": {
+    "args": [
+     "inr",
+     {
+      "d": "33000000"
+     }
+    ],
+    "kind": "values.rounded",
+    "kw": {},
+    "text": "₹3.3 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "33000000"
+    }
+   },
+   "{fig:said.1}": {
+    "args": [
+     "days",
+     "4.325179",
+     1
+    ],
+    "kind": "values.said",
+    "kw": {
+     "whole": null
+    },
+    "text": "4.3 days",
+    "unit": "days",
+    "value": "4.325179"
+   },
+   "{fig:text.1}": {
+    "args": [
+     "inr",
+     {
+      "d": "46198243.18"
+     }
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "₹4.62 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "46198243.18"
+    }
+   },
+   "{fig:text.2}": {
+    "args": [
+     "days",
+     {
+      "d": "45.747824"
+     }
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "46 d",
+    "unit": "days",
+    "value": {
+     "d": "45.747824"
+    }
+   },
+   "{fig:text.3}": {
+    "args": [
+     "inr_per_metre",
+     {
+      "d": "52.928689"
+     }
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "₹52.9",
+    "unit": "inr_per_metre",
+    "value": {
+     "d": "52.928689"
+    }
+   },
+   "{fig:text.4}": {
+    "args": [
+     "metres",
+     {
+      "d": "175435.6044"
+     }
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "1,75,436 m",
+    "unit": "metres",
+    "value": {
+     "d": "175435.6044"
+    }
+   },
+   "{fig:text.5}": {
+    "args": [
+     "inr",
+     {
+      "d": "7977607.45"
+     }
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "₹79.8 L",
+    "unit": "inr",
+    "value": {
+     "d": "7977607.45"
+    }
+   },
+   "{fig:text.6}": {
+    "args": [
+     "inr",
+     "-1901760.300000"
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "−₹19 L",
+    "unit": "inr",
+    "value": "-1901760.300000"
+   },
+   "{fig:text.7}": {
+    "args": [
+     "inr",
+     "-14000001.600000"
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "−₹1.4 Cr",
+    "unit": "inr",
+    "value": "-14000001.600000"
+   },
+   "{fig:text.8}": {
+    "args": [
+     "inr",
+     "12098244.060000"
+    ],
+    "kind": "values.text",
+    "kw": {},
+    "text": "₹1.21 Cr",
+    "unit": "inr",
+    "value": "12098244.060000"
+   },
+   "{word:usual.above}": {
+    "args": [
+     "usual.above"
+    ],
+    "key": "usual.above",
+    "kind": "word",
+    "kw": {},
+    "text": "above its usual range"
+   },
+   "{word:usual.below}": {
+    "args": [
+     "usual.below"
+    ],
+    "key": "usual.below",
+    "kind": "word",
+    "kw": {},
+    "text": "below its usual range"
+   },
+   "{word:usual.within}": {
+    "args": [
+     "usual.within"
+    ],
+    "key": "usual.within",
+    "kind": "word",
+    "kw": {},
+    "text": "within its usual range"
+   }
+  }
+ },
  "watching": [
   {
-   "id": "76c63c3a-a383-4b85-aef9-b4f7d868e8bc",
+   "id": "88b02368-3a95-4631-96a6-09928a476d92",
    "label": "Active customers silent 90+ days",
    "text": "Active customers silent 90+ days · 14 · alert above 8 · owner Priya Menon"
   },
   {
-   "id": "625ae389-cd08-47a7-8b26-42fa1c1e4b76",
+   "id": "0d2eded5-db2c-4258-b618-b078d56da673",
    "label": "Dispatch time spread, Coimbatore · 7 days",
-   "text": "Dispatch time spread, Coimbatore · 7 days · 2.2 · alert above 1.6 · owner Aditya Naik"
+   "text": "Dispatch time spread, Coimbatore · 7 days · 2.2 days · alert above 1.6 days · owner Aditya Naik"
   },
   {
-   "id": "556fa8f9-1949-4464-a17d-f45fd416fbd6",
+   "id": "5dd15419-d177-44a4-bc55-eef5ff7b1df8",
    "label": "Freight per metre vs 6-month average",
    "text": "Freight per metre vs 6-month average · +13% · alert above +10% · owner Leela Tandon"
   }
@@ -513,12 +1485,12 @@
   "counts": {
    "fixed": 0,
    "in_items": 4,
-   "open": 7,
-   "reported": 8
+   "open": 8,
+   "reported": 9
   },
   "fixed": [],
   "from": "2026-10-26",
-  "line": "Last 7 days: 8 reported · 0 fixed · 7 still open (4 in today’s items) · longest open: Ravira Exports stopped invoicing on 9 Oct, day 1",
+  "line": "Last 7 days: 9 reported · 0 fixed · 8 still open (4 in today’s items) · longest open: Ravira Exports stopped invoicing on 9 Oct, day 1",
   "longest": {
    "days": 1,
    "fingerprint": "d25c7394616f11c4ad91460b",
@@ -527,8 +1499,14 @@
   "open": [
    {
     "days": 1,
-    "fingerprint": "226703f10328b0ed3ec3e09f",
-    "title": "Four customers now hold 58% of the order book",
+    "fingerprint": "83f4e966442fc01cd415cf2c",
+    "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+    "trend": "about the same"
+   },
+   {
+    "days": 1,
+    "fingerprint": "b7f229a33df8c44eb13dc757",
+    "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep",
     "trend": "about the same"
    },
    {
@@ -539,8 +1517,8 @@
    },
    {
     "days": 1,
-    "fingerprint": "cf2a8b3571166a3f5e47b10a",
-    "title": "Receivables over 60 days stepped up in the week of 10 Aug",
+    "fingerprint": "bf01e35f0d7098c8b6232ed9",
+    "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
     "trend": "about the same"
    }
   ],

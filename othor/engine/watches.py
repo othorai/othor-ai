@@ -142,7 +142,7 @@ def replay(
 def draft_round(v: Decimal, unit: str) -> Decimal:
     """A drafted threshold at a sensible precision for its unit: days to 0.1, ₹ to two
     significant figures, counts to whole numbers, shares to 0.01."""
-    if unit == "days":
+    if unit in ("days", "hours"):
         return v.quantize(Decimal("0.1"))
     if unit == "inr":
         if not v:
@@ -201,9 +201,17 @@ def draft(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> dict[
             "unit": "count",
         }
     if det == "changepoint" and sl.get("before"):
+        # a step in one part (a plant, a product) is watched in that part (0.42: it watched the
+        # total); a total's indicator is as before
+        part = (
+            {"breakdown": f["breakdown"], "breakdown_value": f["breakdown_value"]}
+            if f.get("breakdown_value")
+            else {}
+        )
+        where = f", {f['breakdown_value']}" if part else ""
         return {
-            "label": f"{name} · weekly",
-            "indicator": {"kind": "value", "metric": f["metric"], "grain": "week"},
+            "label": f"{name}{where} · weekly",
+            "indicator": {"kind": "value", "metric": f["metric"], "grain": "week", **part},
             "threshold": str(
                 draft_round(
                     Decimal(sl["before"]),
@@ -365,12 +373,10 @@ def covers(ind: dict[str, Any], from_finding: str | None, finding: dict[str, Any
 def label(w: Any, unit: str | None = None) -> str:
     """'alert above 8 · Priya Menon': a watch as a card's or a row's quiet label."""
     from othor.briefs.values import indicator_text
-    from othor.core import fmt
 
     kind = (w.indicator or {}).get("kind")
     thr = Decimal(str(w.threshold))
-    shown = fmt.inr(thr) if unit == "inr" and kind == "value" else indicator_text(thr, kind)
-    if unit == "days" and kind in ("value", "spread"):
-        shown = f"{fmt.num(thr, decimals=1)} days"
+    # in its number's unit by the one formatter: '29 days', '₹64 L', '95%', '2.9×'
+    shown = indicator_text(thr, kind, unit) if unit else indicator_text(thr, kind)
     out = f"alert {w.direction} {shown}"
     return f"{out} · {w.owner_name}" if w.owner_name else out

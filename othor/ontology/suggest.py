@@ -27,6 +27,7 @@ from decimal import Decimal
 from typing import Any
 
 from othor.core import fmt
+from othor.core.numbers import N
 
 TOP = 3
 
@@ -165,6 +166,24 @@ def weekly(spec: Mapping[str, Any], points: Iterable[Any]) -> dict[str, dict[dt.
     return out
 
 
+def _same_records(metrics: Mapping[str, Any], a: str, b: str) -> bool:
+    """Two numbers summed from the same table's rows (net revenue and invoiced value from
+    invoices): one is built from the other's records, so whether they move together is no
+    question (0.43, the tester's Home)."""
+    ta = (metrics.get(a) or {}).get("table") or {}
+    tb = (metrics.get(b) or {}).get("table") or {}
+    key = ta.get("stable_key") if isinstance(ta, dict) else None
+    return bool(key) and isinstance(tb, dict) and key == tb.get("stable_key")
+
+
+def _lockstep(xa: list[Decimal], xb: list[Decimal]) -> bool:
+    """Every week's change the same way and the two in a fixed ratio: one number twice."""
+    ca, cb = _changes(xa), _changes(xb)
+    if not ca or any(p * q <= 0 for p, q in zip(ca, cb, strict=True)):
+        return False
+    return _rho(ca, cb) >= Decimal("0.99")
+
+
 def _variant(metrics: Mapping[str, Any], m: str) -> bool:
     fam = metrics.get(m, {}).get("family")
     return bool(fam) and fam != m and fam in metrics
@@ -205,6 +224,8 @@ def pair_scores(
             da, db = _deps(metrics, a), _deps(metrics, b)
             if a in db or b in da or (da & db):
                 continue
+            if _same_records(metrics, a, b):  # 0.43: built from the same rows, no question
+                continue
             common = sorted(set(series[a]) & set(series[b]))
             most = max(most, max(len(common) - 1, 0))
             common = common[-need:]
@@ -213,6 +234,8 @@ def pair_scores(
             xa = [series[a][t] for t in common]
             xb = [series[b][t] for t in common]
             if xa == xb:
+                continue
+            if _lockstep(xa, xb):  # 0.43: "52 of 52 weeks" is one number twice, no question
                 continue
             ca, cb = _changes(xa), _changes(xb)
             best: dict[str, Any] | None = None
@@ -247,9 +270,9 @@ def pair_scores(
 
 
 def _pair_line(spec: Mapping[str, Any], p: Mapping[str, Any]) -> str:
-    same = f"the same way in {fmt.num(p['agree'])} of the last {fmt.num(p['weeks'])} weeks"
+    same = f"the same way in {N.count(p['agree'])} of the last {N.count(p['weeks'])} weeks"
     if p["lag"]:
-        ahead = "a week" if p["lag"] == 1 else f"about {fmt.num(p['lag'])} weeks"
+        ahead = "a week" if p["lag"] == 1 else f"about {N.count(p['lag'])} weeks"
         return f"{_name(spec, p['a'])} moves {ahead} ahead; {same}"
     return "Moved " + same
 
@@ -335,7 +358,7 @@ def pair_finding(
     if most < PAIR_WEEKS:
         left = PAIR_WEEKS - most
         when = run_date + dt.timedelta(weeks=left)
-        f.why = f"Pairs need a year of weekly history to be sure; you have {fmt.num(most)} weeks."
+        f.why = f"Pairs need a year of weekly history to be sure; you have {N.count(most)} weeks."
         f.next = f"Ask again after {fmt.day_month_year(when)}, or pick a pair yourself."
         for c in f.cards:
             c.strong = False
@@ -345,13 +368,13 @@ def pair_finding(
     if not cards:
         close = closest[0] if closest else None
         f.why = (
-            f"None of your {fmt.num(numbers)} numbers moved together steadily over the last year."
+            f"None of your {N.count(numbers)} numbers moved together steadily over the last year."
         )
         if close:
             f.why += (
                 f" The closest, {_name(spec, close['a'])} and "
                 f"{_lower_first(_name(spec, close['b']))}, moved the same way in "
-                f"{fmt.num(close['agree'])} of {fmt.num(close['weeks'])} weeks."
+                f"{N.count(close['agree'])} of {N.count(close['weeks'])} weeks."
             )
         f.next = "If you know two that should, type them under Something else."
     elif why == "tie":
@@ -363,8 +386,8 @@ def pair_finding(
         top = cards[0].evidence
         f.why = (
             f"No pair is steady enough to pick for you: the strongest moved the same way in "
-            f"{fmt.num(top['agree'])} of {fmt.num(top['weeks'])} weeks; Othor AI needs "
-            f"{fmt.num(PAIR_DECIDE)}."
+            f"{N.count(top['agree'])} of {N.count(top['weeks'])} weeks; Othor AI needs "
+            f"{N.count(PAIR_DECIDE)}."
         )
         f.next = "Pick one yourself if it makes sense for your business."
     return f
@@ -542,8 +565,8 @@ def reconciles(
                     f"by {noun} number"
                 ),
                 sub=(
-                    f"{fmt.pct(share)} of {noun} numbers in {lt.source_name} are in "
-                    f"{rt.source_name} ({fmt.num(found)} of {fmt.num(n)})"
+                    f"{N.percent(share)} of {noun} numbers in {lt.source_name} are in "
+                    f"{rt.source_name} ({N.count(found)} of {N.count(n)})"
                 ),
                 change={
                     "type": "rule",
@@ -574,19 +597,18 @@ def reconciles(
     elif not f.cards:
         kp, share, *_ = scored[0]
         f.why = (
-            f"{_noun(kp.stem).capitalize()} numbers match only {fmt.pct(share)} between "
+            f"{_noun(kp.stem).capitalize()} numbers match only {N.percent(share)} between "
             f"{kp.left.source_name} and {kp.right.source_name}: the formats may differ."
         )
         f.next = "Tell Othor AI the rule under Something else."
     elif why == "tie":
-        f.why = (
-            f"Two keys match equally well, about {fmt.pct(Decimal(f.cards[0].evidence['share']))}."
-        )
+        tie = N.percent(Decimal(f.cards[0].evidence["share"]))
+        f.why = f"Two keys match equally well, about {tie}."
         f.next = "Pick the one Sweep should check."
     elif why == "weak":
         f.why = (
-            f"The best match is {fmt.pct(Decimal(f.cards[0].evidence['share']))}; Othor AI needs "
-            f"{fmt.pct(RECONCILE_DECIDE)} to pick it for you."
+            f"The best match is {N.percent(Decimal(f.cards[0].evidence['share']))}; Othor AI needs "
+            f"{N.percent(RECONCILE_DECIDE)} to pick it for you."
         )
         f.next = "Pick it yourself if those records should match."
     return f
@@ -678,9 +700,9 @@ def entities(
         n_active = sum(n for v, n in values if v in active)
         t = ask.table
         noun = "customer" if rows == 1 else "customers"
-        sub = f"{fmt.num(rows)} {noun} · has a {ask.status} column"
+        sub = f"{N.count(rows)} {noun} · has a {ask.status} column"
         if active:
-            sub += f" · {fmt.num(n_active)} marked {active[0]}"
+            sub += f" · {N.count(n_active)} marked {active[0]}"
         body = {
             **records[("breakdown", ask.breakdown)],
             "entity": {
@@ -777,6 +799,69 @@ def distribution_asks(
     return out
 
 
+# #145 (25 Nov 2026): with no suggested answer, the owner types it ("billing lines by invoice
+# number"). Code reads the words against the column names of the tables numbers are summed from
+# (names only, never rows, never a personal column), so it works without a model.
+_WORD_SAME = {"number": "no", "num": "no", "nos": "no", "nr": "no", "identifier": "id"}
+NO_COLUMN = (
+    "Name the column that holds one order each, and the number it belongs to, "
+    "like “Orders value by order number”."
+)
+WHICH_NUMBER = "More than one number is read from that table: name the number too."
+
+
+def _words(text: str) -> set[str]:
+    out = set()
+    for w in re.findall(r"[a-z0-9]+", text.lower()):
+        w = _WORD_SAME.get(w, w)
+        out.add(w[:-1] if len(w) > 3 and w.endswith("s") else w)
+    return out
+
+
+def distribution_from_text(
+    cat: Any, records: Mapping[tuple[str, str], Mapping[str, Any]], text: str
+) -> tuple[str, dict[str, Any]] | str:
+    """(the metric's key, its record with `distribution` set) for a typed answer, or a note
+    asking for what's missing. A key-like column (order_no, invoice_id) whose words are all in the
+    answer; the number summed from its table, picked by the words of its name or table when more
+    than one is."""
+    said = _words(text)
+    hits: list[tuple[int, int, str, str]] = []  # (column words, number words, metric, column)
+    for (typ, m), rec in sorted(records.items()):
+        meas = rec.get("measure") or {}
+        tref = rec.get("table") or {}
+        if (
+            typ != "metric"
+            or rec.get("status", "active") != "active"
+            or meas.get("agg") != "sum"
+            or rec.get("kind", "flow") != "flow"
+            or not rec.get("date")
+            or not tref
+        ):
+            continue
+        t = cat.table(tref.get("source"), tref.get("schema"), tref.get("table"))
+        if t is None:
+            continue
+        named = len(said & (_words(str(rec.get("name") or m)) | _words(t.name)))
+        for c in t.columns.values():
+            cw = _words(c.name)
+            if c.personal or _stem(c.name) is None or not cw or not cw <= said:
+                continue
+            hits.append((len(cw), named, m, c.name))
+    if not hits:
+        return NO_COLUMN
+    best = max(h[:2] for h in hits)
+    top = sorted({(m, col) for n, k, m, col in hits if (n, k) == best})
+    if len({m for m, _ in top}) > 1:
+        return WHICH_NUMBER
+    if len(top) > 1:
+        return NO_COLUMN
+    m, col = top[0]
+    rec = dict(records[("metric", m)])
+    rec["distribution"] = {"metric": m, "key": col}
+    return m, rec
+
+
 def distributions(
     cat: Any,
     spec: Mapping[str, Any],
@@ -810,9 +895,9 @@ def distributions(
                     (
                         f"One row per {noun}"
                         if one
-                        else f"{fmt.num(keys)} {noun}s in {fmt.num(rows)} rows"
+                        else f"{N.count(keys)} {noun}s in {N.count(rows)} rows"
                     )
-                    + f" · about {fmt.num(per_day)} a day"
+                    + f" · about {N.count(per_day)} a day"
                 ),
                 change={
                     "type": "metric",
@@ -912,19 +997,23 @@ def thresholds(
             Card(
                 key=f"threshold:{ask.key}",
                 label=(
-                    f"{amount_name.capitalize()} over {fmt.inr(limit)} · "
+                    f"{amount_name.capitalize()} over {N.show(N.money(limit), scale='auto')} · "
                     f"{t.name} in {t.source_name}"
                 ),
                 sub=(
-                    f"{t.name}.{ask.limit} is {fmt.inr(limit)} on {fmt.pct(share)} of "
-                    f"{fmt.num(rows)} rows"
+                    f"{t.name}.{ask.limit} is {N.show(N.money(limit), scale='auto')} on "
+                    f"{N.percent(share)} of "
+                    f"{N.count(rows)} rows"
                 ),
                 change={
                     "type": "rule",
                     "key": _slug(f"threshold_{t.name}_{ask.amount}", 80),
                     "body": {
                         "kind": "threshold",
-                        "text": f"{amount_name.capitalize()} above {fmt.inr(limit)} needs approval",
+                        "text": (
+                            f"{amount_name.capitalize()} above "
+                            f"{N.show(N.money(limit), scale='auto')} needs approval"
+                        ),
                         "table": {"source": t.source_name, "schema": t.schema, "table": t.name},
                         "column": ask.amount,
                         "limit": limit_s,

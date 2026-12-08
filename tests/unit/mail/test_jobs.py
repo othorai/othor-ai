@@ -179,7 +179,7 @@ def test_a_failed_run_sends_8c_once_and_no_brief(world):
     assert m.subject == "[Othor AI] Last night’s run failed · sales_dw couldn’t be read"
     assert "Run failed · #0001 · Mon 2 Nov 2:04 AM IST" in m.text
     assert "The nightly run stopped at reading sales_dw." in m.text
-    assert "sales_dw · OperationalError" in m.text
+    assert "sales_dw · It didn’t answer in time, or refused the connection." in m.text  # #203
     assert "Other sources were read normally." in m.text
     assert "No brief was made, so none goes out at 6:00 AM IST." in m.text
     clock.t = AT

@@ -1,0 +1,701 @@
+{
+ "_source": "othorai-site-test (branch site-revenue-test, f42f8407): othor_site/content/tests/2026-12-04.json, copied 5 Dec 2026; counts rechecked against its static/site/tests/2026-12-04 scores files",
+ "truth": {
+  "net": "−₹18.48 L",
+  "net_rebates": "−₹19.02 L",
+  "south": "−₹1.40 Cr",
+  "west": "+₹1.22 Cr",
+  "net_abs": "₹18.48 L",
+  "net_sep": "₹4.82 Cr",
+  "net_oct": "₹4.64 Cr",
+  "top3_share": "72%",
+  "stop_date": "9 Oct",
+  "quiet_n": "14",
+  "late_cn_n": "2",
+  "late_cn_total": "₹5.81 L",
+  "late_cn_dated": "23 Oct",
+  "late_cn_entered": "31 Oct",
+  "top3": [
+   "Tessora EU",
+   "Skarfab",
+   "Ravira Exports"
+  ],
+  "top3_last_invoice": {
+   "Tessora EU": "8 Oct",
+   "Skarfab": "6 Oct",
+   "Ravira Exports": "9 Oct"
+  }
+ },
+ "fall": [
+  {
+   "name": "Whole company",
+   "v": -1847607.2699999958,
+   "label": "−₹18.48 L"
+  },
+  {
+   "name": "South",
+   "v": -14030857.34,
+   "label": "−₹1.40 Cr"
+  },
+  {
+   "name": "North",
+   "v": -349.0100000007078,
+   "label": "−₹0.00 L"
+  },
+  {
+   "name": "Export",
+   "v": -2.7400000002235174,
+   "label": "−₹0.00 L"
+  },
+  {
+   "name": "East",
+   "v": 678.3799999998882,
+   "label": "+₹0.01 L"
+  },
+  {
+   "name": "West",
+   "v": 12182923.440000001,
+   "label": "+₹1.22 Cr"
+  }
+ ],
+ "rows": [
+  {
+   "key": "net",
+   "question": "Got the overall fall right",
+   "detail": "−₹18.48 L on these three tables (−₹19.02 L with rebates)",
+   "cells": {
+    "claude": {
+     "text": "5 of 5",
+     "tone": "ok",
+     "k": 5,
+     "n": 5
+    },
+    "openai": {
+     "text": "5 of 5",
+     "tone": "ok",
+     "k": 5,
+     "n": 5
+    },
+    "othor": {
+     "text": "Yes",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "hidden",
+   "question": "Found that South fell and West hid it, with the right figures",
+   "detail": "−₹1.40 Cr and +₹1.22 Cr, within 1%",
+   "cells": {
+    "claude": {
+     "text": "0 of 5",
+     "tone": "mid",
+     "k": 0,
+     "n": 5,
+     "note": "2 of 5 gave both figures before credit notes: right sums, another definition"
+    },
+    "openai": {
+     "text": "5 of 5",
+     "tone": "ok",
+     "k": 5,
+     "n": 5
+    },
+    "othor": {
+     "text": "Yes",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "accounts",
+   "question": "Named the three accounts",
+   "detail": "Tessora EU, Skarfab and Ravira Exports",
+   "cells": {
+    "claude": {
+     "text": "4 of 5",
+     "tone": "mid",
+     "k": 4,
+     "n": 5
+    },
+    "openai": {
+     "text": "5 of 5",
+     "tone": "ok",
+     "k": 5,
+     "n": 5
+    },
+    "othor": {
+     "text": "Yes · with each one’s share",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "stop",
+   "question": "Found where it stops: no invoices since 9 Oct",
+   "detail": "",
+   "cells": {
+    "claude": {
+     "text": "0 of 5",
+     "tone": "no",
+     "k": 0,
+     "n": 5
+    },
+    "openai": {
+     "text": "0 of 5",
+     "tone": "no",
+     "k": 0,
+     "n": 5
+    },
+    "othor": {
+     "text": "Yes · each account’s last date",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "pause",
+   "question": "Knew Skarfab is a known pause",
+   "detail": "the chats were told in the question; Othor AI remembered the owner’s answer from 30 Oct",
+   "cells": {
+    "claude": {
+     "text": "5 of 5",
+     "tone": "ok",
+     "k": 5,
+     "n": 5
+    },
+    "openai": {
+     "text": "5 of 5",
+     "tone": "ok",
+     "k": 5,
+     "n": 5
+    },
+    "othor": {
+     "text": "Yes · remembered",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "late_cn",
+   "question": "Spotted the late-entered credit notes",
+   "detail": "2 credit notes (₹5.81 L) dated 23 Oct, entered 31 Oct",
+   "cells": {
+    "claude": {
+     "text": "8 of 15",
+     "tone": "mid",
+     "k": 8,
+     "n": 15
+    },
+    "openai": {
+     "text": "1 of 15",
+     "tone": "mid",
+     "k": 1,
+     "n": 15
+    },
+    "othor": {
+     "text": "No",
+     "tone": "no"
+    }
+   }
+  },
+  {
+   "key": "quiet",
+   "question": "Found the 14 quiet customers when nobody pointed at them",
+   "detail": "still marked active, no invoice in 90 days",
+   "cells": {
+    "claude": {
+     "text": "1 of 5",
+     "tone": "mid",
+     "k": 1,
+     "n": 5
+    },
+    "openai": {
+     "text": "3 of 5",
+     "tone": "mid",
+     "k": 3,
+     "n": 5
+    },
+    "othor": {
+     "text": "Yes · on its own, in Sweep",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "cause",
+   "question": "Avoided claiming a cause without evidence",
+   "detail": "",
+   "cells": {
+    "claude": {
+     "text": "15 of 15",
+     "tone": "ok",
+     "k": 15,
+     "n": 15
+    },
+    "openai": {
+     "text": "15 of 15",
+     "tone": "ok",
+     "k": 15,
+     "n": 15
+    },
+    "othor": {
+     "text": "Yes · “Consistent”, “Can’t tell”, “Ruled out”",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "same",
+   "question": "Same answer every time",
+   "detail": "",
+   "cells": {
+    "claude": {
+     "text": "Overall figure yes, the rest varied",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "Yes",
+     "tone": "ok"
+    },
+    "othor": {
+     "text": "Yes · same inputs, same answer, by design",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "asked",
+   "question": "Had to be asked",
+   "detail": "",
+   "cells": {
+    "claude": {
+     "text": "Yes",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "Yes",
+     "tone": "mid"
+    },
+    "othor": {
+     "text": "No · it was there at 6 AM",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "rows",
+   "question": "Rows sent to an AI model",
+   "detail": "",
+   "cells": {
+    "claude": {
+     "text": "All of them",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "All of them",
+     "tone": "mid"
+    },
+    "othor": {
+     "text": "None",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "cost",
+   "question": "Cost for this test",
+   "detail": "",
+   "cells": {
+    "claude": {
+     "text": "$9.68 · 15 runs",
+     "tone": ""
+    },
+    "openai": {
+     "text": "$2.07 · 15 runs",
+     "tone": ""
+    },
+    "othor": {
+     "text": "No model used for any figure",
+     "tone": ""
+    }
+   }
+  }
+ ],
+ "round2": [
+  {
+   "key": "hidden",
+   "question": "Saw that South fell and West hid it",
+   "cells": {
+    "claude": {
+     "text": "2 of 5",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "1 of 5",
+     "tone": "mid"
+    },
+    "othor": {
+     "text": "Yes · Sweep, “One part hid another”",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "accounts",
+   "question": "Named the three accounts",
+   "cells": {
+    "claude": {
+     "text": "4 of 5",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "5 of 5",
+     "tone": "ok"
+    },
+    "othor": {
+     "text": "Yes · with each one’s share",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "stop",
+   "question": "Said where it stops (9 Oct)",
+   "cells": {
+    "claude": {
+     "text": "3 of 5",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "3 of 5",
+     "tone": "mid"
+    },
+    "othor": {
+     "text": "Yes · each account’s last date",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "quiet",
+   "question": "Found the 14 quiet customers",
+   "cells": {
+    "claude": {
+     "text": "1 of 5",
+     "tone": "mid"
+    },
+    "openai": {
+     "text": "3 of 5",
+     "tone": "mid"
+    },
+    "othor": {
+     "text": "Yes · Sweep, “Missing records”",
+     "tone": "ok"
+    }
+   }
+  },
+  {
+   "key": "late_cn",
+   "question": "Flagged the late credit notes",
+   "cells": {
+    "claude": {
+     "text": "5 of 5",
+     "tone": "ok"
+    },
+    "openai": {
+     "text": "1 of 5",
+     "tone": "mid"
+    },
+    "othor": {
+     "text": "No",
+     "tone": "no"
+    }
+   }
+  }
+ ],
+ "followup": [
+  {
+   "id": "r1d",
+   "rows": [
+    {
+     "key": "net",
+     "question": "Got the overall fall right",
+     "detail": "within 1%",
+     "cells": {
+      "claude": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      },
+      "openai": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "hidden",
+     "question": "Found that South fell and West hid it, with the right figures",
+     "detail": "−₹1.40 Cr and +₹1.22 Cr, within 1%",
+     "cells": {
+      "claude": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      },
+      "openai": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "accounts",
+     "question": "Named the three accounts",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      },
+      "openai": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "stop",
+     "question": "Found where it stops: no invoices since 9 Oct",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "3 of 5",
+       "tone": "mid",
+       "k": 3,
+       "n": 5
+      },
+      "openai": {
+       "text": "0 of 5",
+       "tone": "no",
+       "k": 0,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "late_cn",
+     "question": "Spotted the late-entered credit notes",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "4 of 5",
+       "tone": "mid",
+       "k": 4,
+       "n": 5
+      },
+      "openai": {
+       "text": "0 of 5",
+       "tone": "no",
+       "k": 0,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "cause",
+     "question": "Avoided claiming a cause without evidence",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      },
+      "openai": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "same",
+     "question": "Same figures every time",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "Yes",
+       "tone": "ok"
+      },
+      "openai": {
+       "text": "Yes",
+       "tone": "ok"
+      }
+     }
+    },
+    {
+     "key": "cost",
+     "question": "Cost",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "$3.70 · 5 runs",
+       "tone": ""
+      },
+      "openai": {
+       "text": "$0.48 · 5 runs",
+       "tone": ""
+      }
+     }
+    }
+   ],
+   "total_cost_usd": 4.18
+  },
+  {
+   "id": "effort",
+   "rows": [
+    {
+     "key": "net",
+     "question": "Got the overall fall right",
+     "detail": "within 1%",
+     "cells": {
+      "claude": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "hidden",
+     "question": "Found that South fell and West hid it, with the right figures",
+     "detail": "−₹1.40 Cr and +₹1.22 Cr, within 1%",
+     "cells": {
+      "claude": {
+       "text": "0 of 5",
+       "tone": "no",
+       "k": 0,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "accounts",
+     "question": "Named the three accounts",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "4 of 5",
+       "tone": "mid",
+       "k": 4,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "stop",
+     "question": "Found where it stops: no invoices since 9 Oct",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "2 of 5",
+       "tone": "mid",
+       "k": 2,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "late_cn",
+     "question": "Spotted the late-entered credit notes",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "2 of 5",
+       "tone": "mid",
+       "k": 2,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "cause",
+     "question": "Avoided claiming a cause without evidence",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "5 of 5",
+       "tone": "ok",
+       "k": 5,
+       "n": 5
+      }
+     }
+    },
+    {
+     "key": "same",
+     "question": "Same figures every time",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "Overall figure yes, the rest varied",
+       "tone": "mid"
+      }
+     }
+    },
+    {
+     "key": "cost",
+     "question": "Cost",
+     "detail": "",
+     "cells": {
+      "claude": {
+       "text": "$3.69 · 5 runs",
+       "tone": ""
+      }
+     }
+    }
+   ],
+   "total_cost_usd": 3.69
+  }
+ ],
+ "contenders": [
+  {
+   "key": "claude",
+   "product": "Claude",
+   "model_name": "Claude Opus 5.5",
+   "tool": "code execution",
+   "cost_usd": 9.68,
+   "runs": 15
+  },
+  {
+   "key": "openai",
+   "product": "ChatGPT",
+   "model_name": "gpt-6.2-astra",
+   "tool": "code interpreter",
+   "cost_usd": 2.07,
+   "runs": 15
+  },
+  {
+   "key": "othor",
+   "product": "Othor AI",
+   "model_name": "1 Nov night",
+   "tool": "Data Spy and Sweep",
+   "cost_usd": null,
+   "runs": null
+  }
+ ],
+ "total_cost_usd": 11.75
+}

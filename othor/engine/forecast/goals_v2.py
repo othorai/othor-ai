@@ -19,6 +19,35 @@ from typing import Any
 WIDTH_SD = 2.563  # the 80% band (P10 to P90) is 2 × 1.2816 standard deviations wide
 
 
+def _month_after(d: dt.date) -> dt.date:
+    return dt.date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+
+
+def period_window(period: str, by: dt.date, last: dt.date | None) -> tuple[dt.date, dt.date] | None:
+    """0.43 (#206): the month or quarter a period goal is tested on tonight, as (first month,
+    last month), month starts: the month after the last complete one (or the quarter holding
+    it, quarters ending with the goal's own month: Jan–Mar, Apr–Jun … for a 31 Mar goal). None
+    once that month is past the goal's date. Pure."""
+    cur = _month_after(last) if last is not None else None
+    if cur is None or cur > by.replace(day=1):
+        return None
+    if period == "month":
+        return cur, cur
+    offset = (cur.month - by.month - 1) % 3  # months since the quarter began
+    first_m = cur.month - offset
+    first = dt.date(cur.year - (first_m < 1), (first_m - 1) % 12 + 1, 1)
+    end = first
+    for _ in range(2):
+        end = _month_after(end)
+    return first, end
+
+
+def period_fields(period: str, first: dt.date, end: dt.date) -> dict[str, str]:
+    """The entry's period keys (only on a period goal: other entries keep their shape)."""
+    last_day = _month_after(end) - dt.timedelta(days=1)
+    return {"period": period, "period_from": first.isoformat(), "period_to": last_day.isoformat()}
+
+
 def _pct(p: float) -> int:
     return int(min(99, max(1, round(p * 100))))
 
@@ -61,7 +90,30 @@ def goals(
         if why:
             out.append({**base, "probability": None, "why": why})
             continue
-        if g.get("aggregate") == "fiscal_year_total":
+        extra: dict[str, str] = {}
+        if g.get("period") in ("month", "quarter"):
+            last = max((p for p, _ in actuals.get(metric, [])), default=None)
+            win = period_window(str(g["period"]), by, last)
+            if win is None:
+                out.append({**base, "probability": None, "why": "period_over"})
+                continue
+            first, end = win
+            extra = period_fields(str(g["period"]), first, end)
+            done = [(p, v) for p, v in actuals.get(metric, []) if first <= p <= end]
+            ahead = [
+                r
+                for k, r in sorted(rows.items())
+                if first.isoformat() <= k <= end.isoformat()
+                and (last is None or k > last.isoformat())
+            ]
+            if not ahead or any(r["p10"] is None for r in ahead):
+                out.append({**base, **extra, "probability": None, "why": "no_band"})
+                continue
+            to_date = sum(v for _, v in done) if done else None
+            mean = (to_date or 0.0) + sum(float(r["p50"]) for r in ahead)
+            sd = sum((float(r["p90"]) - float(r["p10"])) / WIDTH_SD for r in ahead)
+            p10, p90 = mean - 1.2816 * sd, mean + 1.2816 * sd
+        elif g.get("aggregate") == "fiscal_year_total":
             start = by.replace(year=by.year - 1) + dt.timedelta(days=1)
             done = [(p, v) for p, v in actuals.get(metric, []) if start <= p <= by]
             to_date = sum(v for _, v in done)
@@ -89,6 +141,7 @@ def goals(
         out.append(
             {
                 **base,
+                **extra,
                 "direction": direction,
                 "probability": probability(mean, sd, target, direction),
                 "projection": _d(mean),
@@ -103,6 +156,14 @@ def goals(
 
 ON_TRACK = 80  # % likely or more: on track; OFF_TRACK or less: off track; between: at risk
 OFF_TRACK = 20
+
+
+def shown(forecasts: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The goal forecasts a page shows, from a run's forecasts.json: the one source the brief
+    reads (`goals_shown`), else (a run before 21 Nov) the forecast of record. Every page that
+    states a goal's forecast reads this, so none says another thing (#170)."""
+    d = forecasts or {}
+    return list(d.get("goals_shown") or d.get("goals") or [])
 
 
 def one_source(v1: list[dict[str, Any]], v2: list[dict[str, Any]]) -> list[dict[str, Any]]:

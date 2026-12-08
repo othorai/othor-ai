@@ -15,9 +15,11 @@ from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from othor.briefs.outlook import plain_line
 from othor.briefs.schedule import since_word
-from othor.core import fmt
+from othor.core import fmt, numbers
 from othor.core.config import Settings
+from othor.core.numbers import N
 from othor.mail import images
 from othor.mail.relay import InlineImage, Message
 
@@ -28,8 +30,9 @@ env = Environment(
     undefined=StrictUndefined,
 )
 env.globals["fmt"] = fmt
+numbers.install(env)  # 0.52: figures print as typed values (`N.x(v) | show`)
 
-ON_PLAN = ("in band", "on track", "no change")  # as othor.briefs.title.ON_PLAN
+ON_PLAN = ("in band", "within its usual range", "on track", "no change")  # as title.ON_PLAN
 STATES = {"measured": "Measured", "assessed": "Assessed", "not_determinable": "Not determinable"}
 
 
@@ -99,7 +102,7 @@ class BriefMail:
     # the brief's own weather and outlook, as its run stored them (v0.12 part 1c); None for a
     # run sealed before it
     weather: dict[str, Any] | None = None
-    currency: str = "INR"  # the run's (its spec's company settings), so the email matches the brief
+    currency: str = "INR"  # the company's now (0.52), the one its words are shown in
     logo: bytes | None = None  # the company's logo (M15.7): the PNG we re-encoded, attached inline
     # What to do (Morning Brief 2.5, #110): the issue's actions, each with the sentence shown
     actions: list[dict[str, Any]] = field(default_factory=list)
@@ -127,7 +130,7 @@ def weather_ctx(w: dict[str, Any] | None, imgs: list[InlineImage]) -> dict[str, 
             "name": k["name"],
             "dates": k["dates"],
             "label": k["label"],
-            "line": k["line"],
+            "line": plain_line(k["line"]),
             "cid": attach(images.weather_icon(k["file"])),
             "worst": o.get("worst") == k["week"],
         }
@@ -141,13 +144,43 @@ def weather_ctx(w: dict[str, Any] | None, imgs: list[InlineImage]) -> dict[str, 
         "icon": images.ICON,
         "alt": weather.alt(s.file),
         "kicker": f"Today · {s.label}".upper(),
-        "line": w["line"],
+        "line": plain_line(w["line"]),
         "panel": s.panel,
         "text": s.text,
         "weeks": weeks,
-        "title": f"Ahead · next {fmt.num(len(weeks))} weeks" if weeks else "",
-        "ahead": o.get("ahead_line") if weeks else None,
+        "title": f"Ahead · next {N.count(len(weeks))} weeks" if weeks else "",
+        "ahead": plain_line(o.get("ahead_line")) if weeks else None,
     }
+
+
+def sections_ctx(secs: list[dict[str, Any]], imgs: list[InlineImage]) -> list[dict[str, Any]]:
+    """A plug-in's brief sections as stored, each item with the icon a plug-in gives it (an
+    outside number's kind, style C, owner 26 Nov 2026) attached inline like the outlook's, looked
+    up as the email is drawn (the stored issue is unchanged)."""
+    from othor.core import lead_icons
+
+    out = []
+    for sec in secs:
+        items = []
+        for i in sec.get("items") or []:
+            name = lead_icons.for_item(sec.get("key"), i)
+            cid = None
+            if name:
+                try:
+                    img = images.line_icon(name)
+                except KeyError:  # not in the sprite: drawn without it
+                    img = None
+                if img is not None:
+                    if all(x.cid != img.cid for x in imgs):
+                        imgs.append(img)
+                    cid = img.cid
+            # 0.41 (brief rules 4): an Outside item's sparkline as a picture, 300 × 56
+            pic = images.chart(i.get("chart"), size=images.OUTSIDE, own=True)
+            if pic is not None and all(x.cid != pic.cid for x in imgs):
+                imgs.append(pic.image)
+            items.append({**i, "icon_cid": cid, "img": pic})
+        out.append({**sec, "items": items, "icon": images.ICON})
+    return out
 
 
 def tz_label(tz: str, d: dt.date, at: str) -> str:
@@ -155,24 +188,33 @@ def tz_label(tz: str, d: dt.date, at: str) -> str:
     return dt.datetime.combine(d, dt.time(hh, mm), tzinfo=ZoneInfo(tz)).tzname() or tz
 
 
-def since_text(since: dict[str, int]) -> str:
-    """'2 new · 1 worse · 1 open · 1 resolved' (8b1), only the counts that aren't zero."""
-    parts = [
-        f"{fmt.num(since[k])} {k}"
-        for k in ("new", "worse", "better", "open", "resolved")
-        if since.get(k)
-    ]
-    return " · ".join(parts)
+def since_text(body: dict[str, Any]) -> str:
+    """'2 new · 1 worse · 1 open · 1 resolved' (8b1), only the counts that aren't zero: the
+    issue's own since counts (`figures.since_line`, the brief page's line too; 0.48)."""
+    from othor import figures
+
+    return figures.since_line(body)
+
+
+def more_text(body: dict[str, Any]) -> str:
+    """'5 more in Sweep · 1 worse · 1 good news' from the issue's own counts (`figures.more_line`,
+    the brief page's line too); empty for an issue made before brief rules 14."""
+    from othor import figures
+
+    tags = body.get("more")
+    if not isinstance(tags, dict) or body.get("quiet"):
+        return ""
+    return figures.more_line(int(body.get("more_in_sweep") or 0), tags)
 
 
 def stale_text(body: dict[str, Any]) -> str:
     tiles = [t for t in body.get("tiles") or [] if t.get("stale")]
     if not tiles:
         n = len(body.get("stale") or [])
-        return f"{fmt.num(n)} number{'s' if n != 1 else ''} from a stale source" if n else ""
+        return f"{N.count(n)} number{'s' if n != 1 else ''} from a stale source" if n else ""
     named = ", ".join(f"{t['label']} {t['stale']}" for t in tiles)
     n = len(tiles)
-    return f"{fmt.num(n)} number{'s' if n != 1 else ''} from a stale source: {named}"
+    return f"{N.count(n)} number{'s' if n != 1 else ''} from a stale source: {named}"
 
 
 def footer_text(m: BriefMail) -> str:
@@ -186,7 +228,8 @@ def footer_text(m: BriefMail) -> str:
 
 # M15.7d (owner, 14 Nov 2026): what changed leads the subject; the date ends it, so each morning
 # is its own email (Gmail threads equal subjects)
-CHANGED = (("new", "New"), ("worse", "Worse"), ("came back", "Came back"))
+# the stored "Came back" is said "back again" (owner, 30 Nov 2026)
+CHANGED = (("new", "New"), ("worse", "Worse"), ("back again", "Came back"))
 
 
 def _changed(item: dict[str, Any]) -> str | None:
@@ -205,9 +248,17 @@ def brief_subject(m: BriefMail) -> str:
         plan = bool(tiles) and all(
             t["comparison"]["text"].startswith(ON_PLAN) and not t.get("stale") for t in tiles
         )
-        return f"Quiet day{' · on plan' if plan else ''} · {m.brief_name} · {when}"
+        # 0.47.2 (owner, 4 Dec 2026): "steady", as the brief says it since rules 10, never "on plan"
+        return f"Quiet day{' · all steady' if plan else ''} · {m.brief_name} · {when}"
     items = b.get("items") or []
     lead = next((i for i in items if _changed(i)), None)
+    if b.get("lead"):  # 0.51 (rules 13): the issue's lead, as its headline names it (#315)
+        from othor import night_facts
+
+        top = next((i for i in items if i.get("fingerprint") == b["lead"]), None)
+        changed = top is not None and night_facts.tag_of(top.get("change")) in night_facts.CHANGED
+        lead = top if changed else None
+        items = [top] if top is not None and not changed else items
     if lead is not None:
         head = str(lead["title"])
     elif items:
@@ -226,21 +277,22 @@ def brief_preheader(m: BriefMail) -> str:
     if b.get("quiet"):
         tiles = b.get("tiles") or []
         ok = sum(1 for t in tiles if t["comparison"]["text"].startswith(ON_PLAN))
-        tail = f" · {fmt.num(ok)} of {fmt.num(len(tiles))} numbers on plan" if tiles else ""
+        tail = f" · {N.count(ok)} of {N.count(len(tiles))} numbers steady" if tiles else ""
         held = len(b.get("still_open") or [])
         if held:  # owner, 21 Nov 2026: items from before are still open
-            return f"Nothing new came up · {fmt.num(held)} still open" + tail
+            return f"Nothing new came up · {N.count(held)} still open" + tail
         return "Nothing significant came up" + tail
-    items = b.get("items") or []
+    # fixes 0.42.1: good news isn't a thing that needs you
+    items = [i for i in b.get("items") or [] if i.get("reads") != "good_news"]
     n = len(items)
     noun = "thing needs" if n == 1 else "things need"
     if m.email_format == "full":
         noun = "item" if n == 1 else "items"
-        head = f"{fmt.num(n)} {noun}"
+        head = f"{N.count(n)} {noun}"
     else:
-        head = f"{fmt.num(n)} {noun} you"
+        head = f"{N.count(n)} {noun} you"
     tags = [_changed(i) for i in items]
-    moved = [f"{fmt.num(tags.count(w))} {w}" for w, _t in CHANGED if tags.count(w)]
+    moved = [f"{N.count(tags.count(w))} {w}" for w, _t in CHANGED if tags.count(w)]
     return " · ".join([*moved, head]) + (f" · ask {who} one question today" if who else "")
 
 
@@ -252,7 +304,11 @@ def brief_email(
     imgs: list[InlineImage] = [images.logo()]
     items = []
     for i in b.get("items") or []:
-        img = images.chart(i.get("chart")) if kind == "simple" else None
+        img = None
+        if kind == "simple":
+            # 0.41 (owner, 26 Nov 2026): a forecast breach item's own chart, not a sparkline
+            big = i.get("detector") == "forecast_breach" and i.get("chart")
+            img = images.chart(i.get("chart"), size=images.ITEM if big else None, own=bool(big))
         if img is not None and all(x.cid != img.cid for x in imgs):
             imgs.append(img.image)
         state = STATES.get(i["state"], i["state"])
@@ -273,6 +329,8 @@ def brief_email(
         for t in b.get("tiles") or []
     ]
     # v0.19 (M19.4): What's ahead, each row's chart as a PNG
+    from othor.briefs.ahead import weak
+
     ahead = []
     for r in b.get("ahead") or []:
         big = images.AHEAD_BESIDE_CARD if r.get("card") else None
@@ -286,8 +344,11 @@ def brief_email(
         for x in (img, rng):
             if x is not None and all(y.cid != x.cid for y in imgs):
                 imgs.append(x.image)
-        ahead.append({**r, "img": img, "range_img": rng})
+        # 0.42: no confidence word; a weak forecast's warning ends its sentence
+        warn = weak(r) if r.get("says") else None
+        ahead.append({**r, "img": img, "range_img": rng, "weak": warn})
     wx = weather_ctx(m.weather, imgs)
+    sections = sections_ctx(b.get("sections") or [], imgs)
     subject = brief_subject(m)
     ctx = {
         "subject": subject,
@@ -300,19 +361,25 @@ def brief_email(
         "tz_label": tz_label(m.timezone, m.date, str(b.get("time") or "06:00")),
         "b": b,
         "words": m.words,
-        "items": items,
+        # fixes 0.42.1: Needs attention, then Good news in its own group (0.40's good news)
+        "items": [i for i in items if i.get("reads") != "good_news"],
+        "good_news": [i for i in items if i.get("reads") == "good_news"],
         "actions": m.actions,
         "ahead": ahead,
         "ahead_note": b.get("ahead_note"),
         "tiles": tiles,
-        "since": since_text(b.get("since") or {}),
+        "since": since_text(b),
         "since_word": since_word(b),
+        # brief rules 14 (owner, 7 Dec 2026): what the brief leaves out, named when it matters
+        "more": more_text(b),
+        "sweep_url": settings.instance_url(m.slug, "/sweep"),
         "sources": m.sources,
         "stale_line": stale_text(b),
         "open_url": open_url,
         "unsubscribe_url": unsubscribe_url,
         "footer": footer_text(m),
         "wx": wx,
+        "sections": sections,
         "co_logo": images.company_logo(m.logo, imgs),
     }
     html, text = _render(f"brief_{kind}", ctx, m.timezone, m.currency)
@@ -522,8 +589,15 @@ def access_request(
 
     from othor.core.contact import SUBJECTS, TOPICS
 
+    # a message with no topic from a link says where it came from (owner, 30 Nov 2026), not
+    # "About: Something else"
+    about = (
+        "From: Website contact form"
+        if topic == "other"
+        else f"About: {dict(TOPICS).get(topic, topic)}"
+    )
     lines = [
-        f"About: {dict(TOPICS).get(topic, topic)}",
+        about,
         f"Name: {name}",
         f"Email: {email}",
         f"Company: {company}",
