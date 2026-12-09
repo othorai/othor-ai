@@ -207,6 +207,8 @@ http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 an
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
 `OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
 
+On WSL or Linux, `make demo` can stop at the seed step with `PermissionError: ... 'data/sample/sheets'`. Docker created the `data/` folder as root before the seed could write to it. Run `sudo chown -R $USER:$USER data`, then `make demo` again.
+
 ## Quick start
 
 ```sh
