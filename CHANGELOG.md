@@ -4,6 +4,12 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.55.1] - 2026-12-09
+
+### Changed
+- A finding where a few carry most of a number starts its next step in the same words as the finding: "Spread the load beyond your biggest branches: four branches now hold 61% of the claims paid", not "Win orders beyond your biggest customers". Customers keep "Win orders beyond your biggest customers". Nights made before the update keep their own words and replay as they did.
+- On Home, a brief card whose top finding already leads another card shows its own next finding as the headline, with a small line above it, "Shares its top finding with Leadership", and counts its findings without the shared one ("2 more findings"). It said "Same lead as Leadership" before. Cards are compared on the finding each brief's headline names.
+
 ## [0.55.0] - 2026-12-09
 
 ### Added

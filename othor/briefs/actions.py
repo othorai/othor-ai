@@ -26,6 +26,7 @@ from othor.briefs import rules, scope, values
 from othor.briefs.title import ask_today
 from othor.core import fmt
 from othor.core.numbers import N
+from othor.engine.sweep_text import breakdown_plural
 from othor.engine.watches import can_draft, covers
 
 MAX = 3
@@ -106,13 +107,27 @@ _SILENT = re.compile(
 _FALL = re.compile(r"^(?P<a>.+?) fell (?P<m>[^;]+); (?P<b>.+?)’s rise hid it$")
 
 
-def finding_text(f: dict[str, Any]) -> str:
-    """The template sentence for one finding: what to do about it, in its own words."""
+def _lead(f: dict[str, Any], spec: dict[str, Any] | None) -> str:
+    """The lead-in for a finding's check. #348 (figure style 17): a concentration names what its
+    finding names, by the same Business Model words (#302, `sweep_text.breakdown_plural`);
+    customers keep the order book's line, so a brief without its own words reads as before."""
+    det = str(f.get("detector") or "")
+    lead = LEADS.get(det, GENERIC)
+    if det == "concentration" and spec is not None and values.style_at_least(17):
+        who = breakdown_plural(spec, f)
+        if who != "customers":
+            return f"Spread the load beyond your biggest {who}"
+    return lead
+
+
+def finding_text(f: dict[str, Any], spec: dict[str, Any] | None = None) -> str:
+    """The template sentence for one finding: what to do about it, in its own words (`spec`
+    gives the Business Model's words for a concentration's lead, #348)."""
     title = str((f.get("text") or {}).get("title") or "").rstrip(".")
     det = str(f.get("detector") or "")
     keep = _proper(f)
     low = _low(title, keep)
-    lead = LEADS.get(det, GENERIC)
+    lead = _lead(f, spec)
     if det == "net_hiding_gross":
         open_, paused = _accounts(f)
         m = _FALL.match(title)
@@ -316,7 +331,7 @@ def _finding_action(
             "entities": list(f.get("entities") or []),
             "breakdown_value": f.get("breakdown_value"),
         },
-        "text": finding_text(f),
+        "text": finding_text(f, spec),
         "why": [{"title": it.get("title", ""), "fingerprint": it["fingerprint"]}],
         "status": status,
         "who": _who(spec, f, ask, top),

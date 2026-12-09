@@ -108,7 +108,11 @@ from othor.engine.sweep_text import (
 # book. A keys cross-check between two tables of one source names each once ("107 first premiums
 # have no matching policy after 7 days"), and "not a revenue figure" is said only for a sales
 # amount (orders, invoices, sales, revenue, billing, dispatches). Before, as style 15 wrote them.
-FIGURE_STYLE = "16"
+# 17 (0.55.1, #348): a concentration's action names what its finding names, by the same Business
+# Model words ("Spread the load beyond your biggest branches: four branches now hold …"); a
+# breakdown without words keeps "Win orders beyond your biggest customers". Before, always the
+# customers' line.
+FIGURE_STYLE = "17"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 

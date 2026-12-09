@@ -1,9 +1,10 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {# Home (3a, 3aa, 3b; M10a): a brief card, a question row, a recent row, the chat's progress. #}
+{# `shares`: a small line above the headline when this card's top finding leads an earlier card (9 Dec 2026) #}
 {# `quiet`: the line under the faint Othor AI mark when there's nothing to chart (#21) #}
 {# `chart_svg` (Home review #10, 7 Dec 2026): the card's chart already drawn, kept with the run's
    results (home_view.card_chart), so a visit doesn't draw it again; else `chart_spec` is drawn #}
-{% macro home_card(name, title, meta, href, flag=False, action="Open brief →", chart_spec=None, visual=False, count=0, quiet="", chart_svg=None) -%}
+{% macro home_card(name, title, meta, href, flag=False, action="Open brief →", chart_spec=None, visual=False, count=0, quiet="", chart_svg=None, shares="") -%}
 {% from "components/icons.html" import logo %}
 {% if visual %}<div class="card-stack{{ ' s2' if count > 2 else (' s1' if count == 2 else '') }}">{% endif %}
 <a class="brief-card{{ ' has-visual' if visual else '' }}" href="{{ href }}">
@@ -13,6 +14,7 @@
   {% else %}
   <div class="head"><span class="name">{{ name }}</span><span class="status"><span class="dot {{ 'warn' if flag else 'ok' }}"></span></span></div>
   {% endif %}
+  {% if shares %}<p class="meta"><span>{{ shares }}</span></p>{% endif %}
   {% if title %}<p class="headline">{{ title }}</p>{% endif %}
   <p class="meta"><span>{{ meta }}</span></p>
   <p class="meta"><span class="link">{{ action }}</span></p>

@@ -310,6 +310,23 @@ def _card_meta(head: str, rest: str) -> str:
     return f"{head} · {rest}" if head else rest[:1].upper() + rest[1:]
 
 
+def issue_lead(body: dict[str, Any]) -> str | None:
+    """The finding an issue's headline names (0.55.1): its stored lead (rules 13, 0.51), else, for
+    an issue made before, the item the headline named then (`title.lead_headline`): the first that
+    changed tonight (good news only when nothing else is in the brief), else the top one."""
+    if body.get("lead"):
+        return str(body["lead"])
+    items = body.get("items") or []
+    if not items:
+        return None
+    from othor.briefs.title import CHANGED
+
+    pool = [i for i in items if i.get("reads") != "good_news"] or items
+    top = next((i for i in pool if str(i.get("change") or "").startswith(CHANGED)), items[0])
+    fp = top.get("fingerprint")
+    return str(fp) if fp else None
+
+
 def brief_cards(
     s: Session,
     run: Run | None,
@@ -351,7 +368,7 @@ def brief_cards(
         sent = int(sent_by.get(issue.id) or 0) if issue is not None else 0
         time = body.get("time", "06:00")
         if issue is None:
-            title, meta = "", "No issue yet"
+            title, meta, rest = "", "No issue yet", ""
         else:
             items = len(issue.body.get("items") or [])
             # Home review #9 (owner, 7 Dec 2026): a quiet card's picture says "Quiet day"; its
@@ -359,28 +376,37 @@ def brief_cards(
             head = "" if issue.quiet else f"{N.count(items)} finding{'s' if items != 1 else ''}"
             k = sent or n
             to = f"to {N.count(k)} recipient{'s' if k != 1 else ''}"
-            meta = _card_meta(head, f"{'sent' if sent else 'goes out at'} {fmt.clock(time)} {to}")
+            rest = f"{'sent' if sent else 'goes out at'} {fmt.clock(time)} {to}"
             # a Weekly or Monthly brief's last (a same-day issue after a rerun keeps "sent")
             if run is not None and issue.run_id != run.id and issue.date != run.run_date:
-                meta = _card_meta(head, next_line(body, run))
+                rest = next_line(body, run)
             if issue.status == "rerun" and run is not None:  # Run again now (v0.11)
                 from othor.web.again_view import updated_line
 
-                meta = _card_meta(head, updated_line(s, issue, run))
-                if sent:
-                    meta += f" · sent {to}"
+                rest = (updated_line(s, issue, run) or rest) + (f" · sent {to}" if sent else "")
+            meta = _card_meta(head, rest)
             title = card_title(issue.body, issue.title)
         # amber dot: a stale tile or a breached watch in this brief's scope
         flag = bool(issue and (issue.body.get("stale") or issue.body.get("watching")))
         body_shown = issue.body if issue else None
-        # Same lead as another card (owner, 21 Nov 2026): a brief whose top item already leads an
-        # earlier card says so and shows its own next item; the brief itself keeps its order
+        # A lead shared with another card (owner, 21 Nov 2026): a brief whose lead already leads
+        # an earlier card says so and shows its own next item; the brief itself keeps its order.
+        # 0.55.1 (owner, 9 Dec 2026): "Shares its top finding with Leadership · next: …" and
+        # "2 more findings" (was "Same lead as Leadership"), on the finding each headline names
+        shares = ""
         items_ = (issue.body.get("items") or []) if issue else []
-        lead_fp = items_[0].get("fingerprint") if items_ and not issue.quiet else None
+        lead_fp = issue_lead(issue.body) if items_ and not issue.quiet else None
         if lead_fp and lead_fp in leads and len(items_) > 1:
-            body_shown = {**issue.body, "items": items_[1:]}
-            title = str(items_[1].get("title") or title)
-            meta = f"Same lead as {leads[lead_fp]} · {meta}"
+            others = [i for i in items_ if str(i.get("fingerprint")) != lead_fp]
+            body_shown = {**issue.body, "items": others}
+            nxt = str(others[0].get("title") or "") if others else ""
+            if nxt:
+                # 9 Dec 2026 (owner): the shared lead is a small line above; the headline is the
+                # card's own next finding, whole
+                shares = f"Shares its top finding with {leads[lead_fp]}"
+                title = nxt
+            more = len(others)
+            meta = _card_meta(f"{N.count(more)} more finding{'s' if more != 1 else ''}", rest)
         elif lead_fp:
             leads.setdefault(lead_fp, b.name)
         # Home review #10: the card's chart drawn once and kept (`card_svg`), not on every visit
@@ -410,11 +436,13 @@ def brief_cards(
                 "id": b.id,
                 "name": b.name,
                 "title": title,
+                "shares": shares,
                 "meta": meta,
                 "flag": flag,
                 "chart_svg": card_svg(raw, currency),
                 "chart": None,
-                "count": len(issue.body.get("items") or []) if issue else 0,
+                # the stack counts the items the card shows (a shared lead's card: without it)
+                "count": len((body_shown or {}).get("items") or []),
                 "quiet": bool(issue is None or issue.quiet),
                 "default": bool(b.is_default),
             }

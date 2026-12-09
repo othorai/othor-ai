@@ -41,7 +41,7 @@
   {% call el("section", attrs={"aria-label": "Briefs"}) %}
     {{ section_label("This morning") }}
     {% call el("div", "brief-cards") %}
-      {% for c in briefs.cards %}{{ home_card(c.name ~ " brief" if not c.name.lower().endswith("brief") else c.name, c.title, c.meta, "/brief/" ~ c.id, c.flag, chart_spec=c.chart, visual=True, count=c.count, quiet=("Quiet day" if c.quiet else "Building history to chart"), chart_svg=c.chart_svg) }}{% endfor %}
+      {% for c in briefs.cards %}{{ home_card(c.name ~ " brief" if not c.name.lower().endswith("brief") else c.name, c.title, c.meta, "/brief/" ~ c.id, c.flag, chart_spec=c.chart, visual=True, count=c.count, quiet=("Quiet day" if c.quiet else "Building history to chart"), chart_svg=c.chart_svg, shares=c.shares) }}{% endfor %}
       {% if briefs.more %}{{ brief_more(briefs.more) }}{% endif %}
       {# Home review #2 (owner, 7 Dec 2026): Sweep once, as its table at the end #}
     {% endcall %}

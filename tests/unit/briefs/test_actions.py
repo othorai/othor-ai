@@ -489,3 +489,34 @@ def test_a_run_sealed_before_figure_style_9_keeps_it_ends_at():
         "Find ₹2.8 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹57.2 Cr "
         "against the ₹60 Cr goal."
     )
+
+
+def test_a_concentration_lead_uses_the_findings_own_word():
+    """#348 (figure style 17): the concentration action's lead-in names what the finding names,
+    by the same Business Model words as the finding (#302, `sweep_text.breakdown_plural`).
+    Customers keep today's line, so Indigo's briefs don't change; other words get a neutral lead
+    with no number in it (rule 1); a run sealed before figure style 17 replays its own words."""
+    from othor.briefs.values import figure_style
+
+    title = "Four branches now hold 61% of the claims paid"
+    f = {**_f("c1", "concentration", title), "breakdown": "branch"}
+    spec = {
+        **SPEC,
+        "probes": {"entities": {"branch": {"words": {"noun": "branch", "plural": "branches"}}}},
+    }
+    got = actions.finding_text(f, spec)
+    assert got == (
+        "Spread the load beyond your biggest branches: four branches now hold 61% of the "
+        "claims paid."
+    )
+    assert "customer" not in got and "order" not in got
+    # customers (no words in the Business Model): exactly today's line
+    cust = _f("c2", "concentration", "Four customers now hold 58% of the net revenue")
+    want = (
+        "Win orders beyond your biggest customers: four customers now hold 58% of the net revenue."
+    )
+    assert actions.finding_text(cust, SPEC) == want
+    assert actions.finding_text(cust) == want
+    # a run sealed in figure style 16 keeps the line it wrote
+    with figure_style("16"):
+        assert actions.finding_text(f, spec).startswith("Win orders beyond your biggest customers:")

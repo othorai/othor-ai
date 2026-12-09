@@ -245,9 +245,9 @@ def body(
                 a.get("kind") == "finding"
                 and fps
                 and fps[0] in changed
-                and a.get("text") == actions.finding_text(old[fps[0]])
+                and a.get("text") == actions.finding_text(old[fps[0]], spec)
             ):
-                a["text"] = actions.finding_text(new[fps[0]])
+                a["text"] = actions.finding_text(new[fps[0]], spec)
             for w in a.get("why") or []:
                 _retitle(w, old, new, changed)
         for r in b.get("still_open") or []:
