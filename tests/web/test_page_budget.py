@@ -5,7 +5,6 @@ Server-Timing header on the steady 1 Nov night. Median of 5 after a warm-up. Nee
 
 from __future__ import annotations
 
-import os
 import re
 import statistics
 import warnings
@@ -21,12 +20,10 @@ from tests.web.test_sweep_web import _fp, night  # noqa: F401
 # took 402–554 ms on three pages on 29 Nov 2026 with the same code (othor-ai main, dbf959c): the
 # budget there is twice ours, so a slow runner doesn't fail an outside contributor's pull request
 BUDGET_MS = 300.0 if HAS_SITE else 600.0
-# GitHub's runner runs this beside the rest of the web set in parallel: /home measured 343–364 ms
-# there (0.52, 0.53) while 33 ms on a laptop with the same code (8 Dec 2026). There the budget is
-# 450 ms and the per-page queries below are the strict guard; every page's times are printed as a
-# warning so the runner's numbers stay visible.
-if os.environ.get("GITHUB_ACTIONS") == "true" and HAS_SITE:
-    BUDGET_MS = 450.0
+# The same 300 ms holds on GitHub's runner. A 450 ms budget there (8 Dec, /home 343–364 ms) was
+# never the owner's call and is gone in 0.55: Home was made faster instead (0.53.2 on the runner:
+# slowest page 204 ms, /home 141 ms). Every page's times are printed as a warning so the
+# runner's numbers stay visible.
 pytestmark = pytest.mark.perf
 
 

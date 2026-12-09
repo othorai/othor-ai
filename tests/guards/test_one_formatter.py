@@ -46,8 +46,9 @@ def test_templates_use_the_formatters() -> None:
 
 
 SCALING = re.compile(r"/\s*1e[57]\b|10\s*\*\*\s*[57]\b|\b10_000_000\b|\"10000000\"|\"100000\"")
-# input parsers read "(₹ lakh)" from a sheet header: input, not display
-INPUT_PARSERS = {"connectors/sheets/detect.py"}
+# input parsers read "(₹ lakh)" from a sheet header, and the number guard reads "2 crore" in a
+# model's sentence to check it (PR #83): input, not display
+INPUT_PARSERS = {"connectors/sheets/detect.py", "core/numerals.py"}
 
 
 def test_no_hand_made_lakh_or_crore_scaling() -> None:

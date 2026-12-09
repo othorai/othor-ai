@@ -206,8 +206,8 @@ If the link has expired, sign in at http://othor.localhost:8000/login as
 http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 and 3307; if one is
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
 `OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
-
-On WSL or Linux, `make demo` can stop at the seed step with `PermissionError: ... 'data/sample/sheets'`. Docker created the `data/` folder as root before the seed could write to it. Run `sudo chown -R $USER:$USER data`, then `make demo` again.
+On WSL or Linux, a clone that ran `make demo` before 0.43.4 may have a root-owned `data/` folder;
+if the seed stops with `PermissionError`, run `sudo chown -R $USER:$USER data`, then `make demo`.
 
 ## Quick start
 
@@ -261,8 +261,12 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 
 - Jeswin Christie ([@NIGHTFURY609](https://github.com/NIGHTFURY609)): the Windows (WSL 2) setup note and the first self-host report ([PR #1](https://github.com/othorai/othor-ai/pull/1))
 - Geetansh Goyal ([@geetxnshgoyal](https://github.com/geetxnshgoyal)): `make doctor`, the preflight check before `make demo` ([PR #7](https://github.com/othorai/othor-ai/pull/7)), and the report of the monthly AI-cap tests failing from 1 Dec ([issue #204](https://github.com/othorai/othor-ai/issues/204))
-- [@Pranay2603](https://github.com/Pranay2603): the root-owned data/ folder on WSL and Linux ([PR #12](https://github.com/othorai/othor-ai/pull/12)), fixed by `make dev` creating data/sample
-- [@kekubhai](https://github.com/kekubhai): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44)
+- [@Pranay2603](https://github.com/Pranay2603): the root-owned data/ folder on WSL and Linux and its README note ([PR #12](https://github.com/othorai/othor-ai/pull/12)), fixed by `make dev` creating data/sample
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44), and the number guard's scale check: "₹2 L" in the input no longer lets a model write "2 crore" ([PR #83](https://github.com/othorai/othor-ai/pull/83))
+- Kirubel Sentayehu ([@kira-1011](https://github.com/kira-1011)): `make doctor` reads the port overrides from `.env`, as Docker Compose does ([PR #17](https://github.com/othorai/othor-ai/pull/17))
+- [@anhad005](https://github.com/anhad005): `make doctor` suggests only ports it checked are free ([PR #219](https://github.com/othorai/othor-ai/pull/219)), and an empty `othor_site/` is no longer taken for the website plug-in in tests ([PR #220](https://github.com/othorai/othor-ai/pull/220))
+- [@Swagathreddy08](https://github.com/Swagathreddy08): `make demo` seeds through the sample database ports Compose actually published ([PR #78](https://github.com/othorai/othor-ai/pull/78))
+- [@Aryanssingh6](https://github.com/Aryanssingh6): the WSL 2 Docker socket report behind `make doctor`'s permission guidance ([PR #222](https://github.com/othorai/othor-ai/pull/222))
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
 [Apache-2.0](LICENSE) · "Othor AI" is a registered trademark ([TRADEMARKS.md](TRADEMARKS.md))

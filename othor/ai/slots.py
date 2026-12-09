@@ -20,6 +20,7 @@ from typing import Any
 
 from othor.ai.guards import _word_numbers, numbers_grounded
 from othor.core import meaning
+from othor.core.numerals import scale_at, scale_of
 
 SLOT = re.compile(r"\{n(\d+)\}")
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
@@ -52,7 +53,12 @@ INSTRUCTION = (
 class Slots:
     values: dict[str, str] = field(default_factory=dict)  # "{n1}" -> "2"
     labels: dict[str, str] = field(default_factory=dict)  # "{n1}" -> "Suppressed: 2"
-    _by_value: dict[str, str] = field(default_factory=dict)
+    # one figure, one slot: a value with the scale written after it ("1.2" before "M" is not
+    # "1.2" before "k"), so a model can't move a slot from one scale to another
+    _by_value: dict[tuple[str, str | None], str] = field(default_factory=dict)
+    # the scales written right after each slot in the input ({None} when it stands bare): a
+    # model may write a slot only with one of them ("{n1} crore" on a lakh is refused, PR #83)
+    scales: dict[str, set[str | None]] = field(default_factory=dict)
     # 0.48 F3: the words that carry meaning the input says (a status, a direction), and the
     # status words each figure is always said beside: a model may not add, change or drop one
     meanings: set[str] = field(default_factory=set)
@@ -63,6 +69,8 @@ class Slots:
         key = f"{{n{len(self.values) + 1}}}"
         self.values[key] = value
         self.labels[key] = label
+        at = label.find(value)
+        self.scales[key] = {scale_at(label, at + len(value)) if at >= 0 else None}
         self.meanings |= meaning.words(label)
         return key
 
@@ -82,10 +90,12 @@ class Slots:
                 raw = m.group(0)
                 lead = raw[: len(raw) - len(raw.lstrip())]
                 val = raw.strip()
-                if val not in self._by_value:
-                    self._by_value[val] = self.new(val, val)
-                keys.append(self._by_value[val])
-                return lead + self._by_value[val]
+                after = scale_at(m.string, m.end())
+                if (val, after) not in self._by_value:
+                    self._by_value[val, after] = key = self.new(val, val)
+                    self.scales[key] = {after}
+                keys.append(self._by_value[val, after])
+                return lead + self._by_value[val, after]
 
             out.append(_SPAN.sub(one, part))
             for k in keys:
@@ -153,7 +163,8 @@ def problems(sentence: str, slots: Slots, allowed: str = "", *, meanings: bool =
     """Why one sentence of the model's can't be shown ([] = it can): a slot it wasn't given, a
     digit outside a slot (one the owner typed in `allowed` excepted), a number in words that
     `allowed` doesn't have (#118); from 0.48 a word that carries meaning (a status, a direction)
-    the input doesn't say, or a figure without the status it is always said beside."""
+    the input doesn't say, or a figure without the status it is always said beside; or a scale
+    the figure doesn't wear ("{n1} crore" on a lakh)."""
     out: list[str] = meaning_problems(sentence, slots, allowed) if meanings else []
     _, unknown = slots.fill(sentence)
     if unknown:
@@ -167,7 +178,22 @@ def problems(sentence: str, slots: Slots, allowed: str = "", *, meanings: bool =
             break
     if _word_numbers(bare) - _word_numbers(allowed):
         out.append("number-word")
+    if scale_problem(sentence, slots):
+        out.append("unit")
     return out
+
+
+def scale_problem(sentence: str, slots: Slots) -> bool:
+    """A slot the model wrote with a scale after it that the input never gave that figure: a
+    second scale on one that has its own ("{n1} crore" on ₹2 L), or a scale on a bare figure
+    ("{n1} million" on 5). Checked on the slots, so "${n1}M" written back as given passes."""
+    for m in SLOT.finditer(sentence):
+        after = scale_at(sentence, m.end())
+        if after is None or m.group(0) not in slots.values:
+            continue
+        if scale_of(slots.values[m.group(0)]) or after not in slots.scales.get(m.group(0), ()):
+            return True
+    return False
 
 
 _BREAK = re.compile(r"(?<=[.!?])\s+(?=[\"'(*A-Z{\d])")

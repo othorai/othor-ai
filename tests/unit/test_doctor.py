@@ -52,6 +52,7 @@ def doctor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ModuleType:
     no `.env` yet (a fresh clone)."""
     mod = _doctor()
     monkeypatch.setattr(mod, "ENV_FILE", tmp_path / ".env")  # never the developer's own
+    monkeypatch.setattr(mod, "DATA_DIR", tmp_path / "data")  # none yet, as in a fresh clone
     for var, _, _ in mod.PORTS:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("WSL_INTEROP", raising=False)
@@ -175,6 +176,82 @@ def test_wsl2_passes_and_daemon_fix_names_wsl_integration(
     assert "    (Settings › Resources › WSL integration)." in out
 
 
+SOCKET_DENIED = (
+    "permission denied while trying to connect to the Docker daemon socket at "
+    'unix:///var/run/docker.sock: Get "http://%2Fvar%2Frun%2Fdocker.sock/v1.47/version": '
+    "dial unix /var/run/docker.sock: connect: permission denied"
+)
+
+
+def socket_denied(monkeypatch: pytest.MonkeyPatch, mod: ModuleType) -> None:
+    """`docker version` as a user outside the docker group: the client prints, the server
+    part is missing, and the error is on stderr (othor-ai #222)."""
+
+    def run(cmd: Sequence[str]) -> subprocess.CompletedProcess[str] | None:
+        if tuple(cmd) == ("docker", "version"):
+            return subprocess.CompletedProcess(list(cmd), 1, DOCKER_NO_DAEMON, SOCKET_DENIED)
+        code, out = VERSIONS.get(tuple(cmd), (1, ""))
+        return subprocess.CompletedProcess(list(cmd), code, out, "")
+
+    monkeypatch.setattr(mod, "run", run)
+
+
+def test_socket_permission_on_wsl2_names_wsl_integration(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "wsl_kind", lambda: "wsl2")
+    socket_denied(monkeypatch, doctor)
+    out = lines(doctor)
+    i = out.index("✗ Docker is installed, but this user may not use it (permission denied).")
+    assert out[i + 1 : i + 3] == [
+        "    Turn on WSL integration for this distribution in Docker Desktop",
+        "    (Settings › Resources › WSL integration), then close this terminal and open a new"
+        " one.",
+    ]
+    assert not any("daemon isn't answering" in line for line in out)
+    assert doctor.main() == 1
+
+
+def test_socket_permission_on_linux_adds_the_user_to_the_docker_group(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(doctor, "OS", "linux")
+    socket_denied(monkeypatch, doctor)
+    out = lines(doctor)
+    i = out.index("✗ Docker is installed, but this user may not use it (permission denied).")
+    assert out[i + 1] == "    sudo usermod -aG docker $USER"
+    assert out[i + 2] == "    then log out and back in (or run: newgrp docker)."
+
+
+def test_no_data_folder_yet_is_no_line(doctor: ModuleType) -> None:
+    assert not any("data/" in line for line in lines(doctor))
+
+
+def test_a_writable_data_folder_passes(doctor: ModuleType) -> None:
+    (doctor.DATA_DIR / "sample").mkdir(parents=True)
+    assert "✓ data/ writable for the sample data" in lines(doctor)
+    assert doctor.main() == 0
+
+
+@pytest.mark.parametrize("held", ["data", "data/sample"])
+def test_a_root_owned_data_folder_says_how_to_take_it_back(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, held: str
+) -> None:
+    (doctor.DATA_DIR / "sample").mkdir(parents=True)
+    root_owned = doctor.DATA_DIR.parent / held
+    real = doctor.os.access
+    monkeypatch.setattr(
+        doctor.os, "access", lambda p, mode: False if Path(p) == root_owned else real(p, mode)
+    )
+    monkeypatch.setattr(doctor, "OS", "linux")
+    out = lines(doctor)
+    i = out.index(
+        f"✗ {held}/ isn't writable by you (Docker created it as root), so make seed will fail."
+    )
+    assert out[i + 1] == '    sudo chown -R "$(id -u):$(id -g)" data'
+    assert doctor.main() == 1
+
+
 def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor, "wsl_kind", lambda: "windows")
     assert lines(doctor)[1] == "    Open a WSL 2 terminal and run make doctor there."
@@ -215,6 +292,79 @@ def test_taken_port_suggests_a_free_override(
     assert out[-1] == "1 problem found."
 
 
+def test_suggestions_never_land_on_another_variable_or_each_other(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 5442 and 5443 held by something else; OTHOR_ERP_DB_PORT already moved to 5522, which is
+    # where 5442's suggestion used to land
+    monkeypatch.setenv("OTHOR_ERP_DB_PORT", "5522")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in {5442, 5443})
+    out = lines(doctor)
+    assert "    OTHOR_META_DB_PORT=5523 make demo" in out
+    assert "    OTHOR_SALES_DW_PORT=5524 make demo" in out
+    assert "✓ Port 5522 (OTHOR_ERP_DB_PORT) free for the sample MySQL" in out
+
+
+def test_a_suggestion_is_a_port_it_checked(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # nothing near 8000 is free: say so, rather than offer 8080 unchecked
+    monkeypatch.setattr(doctor, "port_free", lambda port: not 8000 <= port < 8200)
+    out = lines(doctor)
+    i = out.index("✗ Port 8000 is taken, and no free port is near it.")
+    assert out[i + 1] == "    Free it, or set OTHOR_APP_PORT."
+    assert not any(line.startswith("    OTHOR_APP_PORT=") for line in out)
+    assert doctor.main() == 1
+
+
+def test_a_suggestion_is_never_past_65535(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", "65500")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 65500)
+    out = lines(doctor)
+    assert "✗ Port 65500 (OTHOR_APP_PORT) is taken, and no free port is near it." in out
+    assert not any("65580" in line for line in out)  # main offered OTHOR_APP_PORT=65580
+
+
+def test_one_port_is_never_offered_to_two_variables(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 8000 and 8026 held by something else and 8080-8105 too: both searches reach 8106 first
+    # (a run before the merge offered OTHOR_APP_PORT=8106 and OTHOR_MAILPIT_PORT=8106)
+    held = {8000, 8026, *range(8080, 8106)}
+    monkeypatch.setattr(doctor, "port_free", lambda port: port not in held)
+    out = lines(doctor)
+    assert "    OTHOR_APP_PORT=8106 make demo" in out
+    assert "    OTHOR_MAILPIT_PORT=8107 make demo" in out
+    offered = [line.split("=")[1].split()[0] for line in out if line.startswith("    OTHOR_")]
+    assert len(offered) == len(set(offered)) == 2
+
+
+def test_a_suggestion_never_lands_on_a_port_set_in_the_env_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the test mailbox moved to 8080 in .env; the app's 8000 is taken, so 8080 is the first
+    # free port of its search, but the stack will use it
+    doctor.ENV_FILE.write_text("OTHOR_MAILPIT_PORT=8080\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 8000)
+    out = lines(doctor)
+    assert out[out.index("✗ Port 8000 is taken. Free it, or run:") + 1] == (
+        "    OTHOR_APP_PORT=8081 make demo"
+    )
+    assert "✓ Port 8080 (OTHOR_MAILPIT_PORT in .env) free for the test mailbox" in out
+
+
+def test_no_free_port_near_one_set_in_the_env_file_names_the_file(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doctor.ENV_FILE.write_text("OTHOR_APP_PORT=65500\n")
+    monkeypatch.setattr(doctor, "port_free", lambda port: port != 65500)
+    out = lines(doctor)
+    i = out.index("✗ Port 65500 (OTHOR_APP_PORT in .env) is taken, and no free port is near it.")
+    assert out[i + 1] == "    Free it, or change OTHOR_APP_PORT in .env."
+
+
 def test_overrides_are_honoured(doctor: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTHOR_APP_PORT", "9000")
     monkeypatch.setenv("OTHOR_ERP_DB_PORT", "3310")
@@ -239,6 +389,28 @@ def test_bad_overrides(
     monkeypatch.setenv("OTHOR_APP_PORT", value)
     out = "\n".join(lines(doctor))
     assert problem in out
+    assert doctor.main() == 1
+
+
+# str.isdigit() is true for superscripts and full-width digits: int("²") raises, and
+# int("８０００") is 8000, which Compose would refuse. Only ASCII digits are a port number.
+@pytest.mark.parametrize("value", ["²", "８０００", "٨٠٠٠", "8000²"])
+def test_a_non_ascii_digit_is_no_port_number_in_the_shell(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("OTHOR_APP_PORT", value)
+    out = lines(doctor)
+    assert f"✗ OTHOR_APP_PORT={value!r} isn't a port number." in out
+    assert doctor.main() == 1
+
+
+@pytest.mark.parametrize("value", ["²", "８０００"])
+def test_a_non_ascii_digit_is_no_port_number_in_the_env_file(
+    doctor: ModuleType, value: str
+) -> None:
+    doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n", encoding="utf-8")
+    out = lines(doctor)
+    assert f"✗ OTHOR_APP_PORT={value!r} in .env isn't a port number." in out
     assert doctor.main() == 1
 
 

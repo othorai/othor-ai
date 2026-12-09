@@ -4,6 +4,27 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.55.0] - 2026-12-09
+
+### Added
+- `make doctor` reads the `OTHOR_*_PORT` overrides from `.env` as well as from the shell, the way Docker Compose does (the shell wins). A port set in `.env` is checked instead of the default, and a taken or mistyped one names the line in `.env` to change.
+- `make doctor` says when Docker refuses this user (permission denied on its socket) and how to fix it: WSL integration in Docker Desktop on WSL 2, the docker group on Linux. It also checks that `data/` and `data/sample` are yours, and gives the `chown` line when Docker created them as root.
+
+### Fixed
+- `make doctor` suggests only a port it checked is free: never another variable's port, never one it already offered to another variable, never past 65535. When none of the next hundred is free, it says so. A port override is a number only in ASCII digits.
+- `make demo` seeds through the sample database ports Compose actually published, so `OTHOR_ERP_DB_PORT` and `OTHOR_SALES_DW_PORT` set only in `.env` work.
+- `make test-fast` on a public clone after `make demo` no longer runs, and fails, the website plug-in's tests because of the empty `othor_site/` folder Docker leaves there.
+- A model's sentence that puts a figure in a scale the input doesn't give it ("2 crore" when the input says ₹2 L, "5 million" for a plain 5) is dropped, as any other number the input doesn't hold.
+
+### Thanks
+
+- Kirubel Sentayehu ([@kira-1011](https://github.com/kira-1011)): `make doctor` reads the port overrides from `.env` ([PR #17](https://github.com/othorai/othor-ai/pull/17))
+- [@anhad005](https://github.com/anhad005): `make doctor` suggests only ports it checked are free ([PR #219](https://github.com/othorai/othor-ai/pull/219)); an empty `othor_site/` isn't the website plug-in ([PR #220](https://github.com/othorai/othor-ai/pull/220))
+- [@Swagathreddy08](https://github.com/Swagathreddy08): `make demo` seeds through the published sample database ports ([PR #78](https://github.com/othorai/othor-ai/pull/78))
+- [@Pranay2603](https://github.com/Pranay2603): the README note on a root-owned `data/` folder ([PR #12](https://github.com/othorai/othor-ai/pull/12))
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the number guard's scale check ([PR #83](https://github.com/othorai/othor-ai/pull/83))
+- [@Aryanssingh6](https://github.com/Aryanssingh6): the WSL 2 report on Docker socket permissions behind `make doctor`'s new guidance ([PR #222](https://github.com/othorai/othor-ai/pull/222))
+
 ## [0.54.0] - 2026-12-08
 
 ### Changed
@@ -338,7 +359,6 @@ Notable changes for people running Othor AI, newest first. The format follows
 - Six more databases can be connected and read where they are, the same way as PostgreSQL and MySQL: SQL Server, Oracle, Snowflake, BigQuery, Redshift and ClickHouse. Each connect panel shows the exact statements to create a read-only login for that database, and a login that can change data is refused. Snowflake takes an account, warehouse and role, with a password or a private key; BigQuery takes a service account's JSON key, kept encrypted like a password. Every driver is inside the image: nothing extra to install.
 - Enterprise Edition: **Another system (API)**. For a system with a JSON API and no ready connector, say what to read (and, if you like, paste its documentation's address or a sample answer); Othor AI drafts the connector, a quick try shows how many records it finds, and nothing is saved until you apply it. Every call only reads, personal fields are left out, and the connector can reach only that system's own address. Without an AI model you fill in the same form yourself.
 - `make doctor` checks a machine before `make demo`: Docker with its daemon answering and Compose v2, uv, `make`, WSL 2 on Windows, and the six host ports (each `OTHOR_*_PORT` override honoured). It prints one line per check, says the command or setting that fixes each problem, and exits non-zero when it finds one. It needs only Python's standard library, so it runs before anything else is installed.
-- `make doctor` reads the `OTHOR_*_PORT` overrides from `.env` as well as from the shell, the way Docker Compose does (the shell wins). A port set in `.env` is checked instead of the default, and a taken or mistyped one names the line in `.env` to change.
 
 ### Fixed
 - Enter in a Business Model chat shows what you wrote straight away, with a "Working on it…" line under it, while Othor AI drafts the change. Before, nothing moved for several seconds and it looked as if Enter hadn't sent.

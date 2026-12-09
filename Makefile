@@ -13,7 +13,7 @@ CURRENCY ?= USD
 
 demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set up (its own nightly runs paused), the 1 Nov night run, a one-time sign-in link and that brief's link (CURRENCY=INR for rupees)
 	$(MAKE) dev
-	# The host-side seed needs the ports actually published by Compose.
+	@# the host-side seed needs the ports Compose actually published (an override may sit in .env only)
 	@set -e; \
 		erp_address=$$(docker compose port erp-db 3306); \
 		sales_address=$$(docker compose port sales-dw 5432); \

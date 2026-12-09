@@ -19,6 +19,7 @@ from othor.core.numerals import _NUM as _NUM
 from othor.core.numerals import _WORD as _WORD
 from othor.core.numerals import _word_numbers as _word_numbers
 from othor.core.numerals import numerals as numerals
+from othor.core.numerals import units_grounded as units_grounded
 
 _FORBIDDEN_KEYS = {"password", "secret", "token", "access_token", "refresh_token", "rows", "values"}
 
@@ -73,8 +74,13 @@ def meaning_grounded(output: str, inputs: Any) -> bool:
 
 def numbers_grounded(output: str, inputs: Any) -> bool:
     """Every numeral in the output appears in the input JSON (an input date's day, month and
-    year count in any display form)."""
-    return numerals(output) <= allowed_numerals(inputs)
+    year count in any display form), and a scale word is that number's own scale. "2 L" does
+    not allow "2 crore", and a bare 5 does not allow "5 million". The coefficient itself must be
+    in the input too: a model does not turn 200000 into "2 lakh" (code formats every figure)."""
+    text = json.dumps(without_tokens(inputs), ensure_ascii=False, default=str)
+    if not units_grounded(output, text):
+        return False
+    return numerals(output) <= numerals(text) | _date_numerals(text)
 
 
 def check_input(inputs: Any, personal_names: Iterable[str] = ()) -> None:

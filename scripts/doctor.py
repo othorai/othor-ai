@@ -29,6 +29,8 @@ from pathlib import Path
 OS = sys.platform  # "darwin", "linux" or "win32"; a name the tests can swap
 # Compose reads this file for the ${OTHOR_*_PORT:-default} values in docker-compose.yml
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+# the bind-mounted data folder: `make seed` writes the sample's Sheets fixtures under data/sample
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
@@ -103,6 +105,9 @@ def check_docker(kind: str) -> Result:
         return Result(False, "Docker isn't installed.", fix)
     out = run(["docker", "version"])
     text = out.stdout if out else ""
+    said = f"{text}\n{out.stderr if out else ''}".lower()
+    if "permission denied" in said and "docker.sock" in said:
+        return check_socket(kind)
     server = re.search(r"^Server:.*?^\s*Version:\s*(\S+)", text, re.MULTILINE | re.DOTALL)
     if not out or out.returncode != 0 or not server:
         if kind.startswith("wsl"):
@@ -123,6 +128,20 @@ def check_docker(kind: str) -> Result:
             )
         return Result(False, "Docker is installed but its daemon isn't answering.", fix)
     return Result(True, f"Docker {version_in(server.group(1))} · daemon answering")
+
+
+def check_socket(kind: str) -> Result:
+    """Docker answers, but not to this user: its socket refused us (othor-ai #222)."""
+    if kind.startswith("wsl"):
+        fix = (
+            "Turn on WSL integration for this distribution in Docker Desktop\n"
+            "(Settings › Resources › WSL integration), then close this terminal and open a new one."
+        )
+    else:
+        fix = "sudo usermod -aG docker $USER\nthen log out and back in (or run: newgrp docker)."
+    return Result(
+        False, "Docker is installed, but this user may not use it (permission denied).", fix
+    )
 
 
 def check_compose() -> Result | None:
@@ -221,28 +240,76 @@ _FROM = {
 }
 
 
+def port_value(raw: str, default: int) -> int | None:
+    """The port an override asks for (the default when it is empty); None when it isn't a port.
+    isascii: str.isdigit() takes '²' (int() then raises) and '８０００' (Compose refuses it)."""
+    if not raw:
+        return default
+    return int(raw) if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535 else None
+
+
 def check_port(
-    var: str, default: int, what: str, taken: set[int], from_file: Mapping[str, str]
+    var: str,
+    default: int,
+    what: str,
+    taken: set[int],
+    from_file: Mapping[str, str],
+    avoid: set[int] | None = None,
 ) -> Result:
+    """`taken`: the ports checked so far. `avoid`: every port the stack will use or was offered,
+    so a suggestion never lands on another variable's port or on another suggestion."""
+    avoid = set(taken) if avoid is None else avoid
     raw, source = override(var, from_file)
     env, in_file = ENV_FILE.name, source == "file"
-    if raw and not (raw.isdigit() and 1 <= int(raw) <= 65535):
+    port = port_value(raw, default)
+    if port is None:
         if in_file:
             found = f"{var}={raw!r} in {env} isn't a port number."
             return Result(False, found, f"Set it in {env}: {var}=<1-65535>")
         return Result(False, f"{var}={raw!r} isn't a port number.", f"export {var}=<1-65535>")
-    port = int(raw) if raw else default
     label = f"Port {port}" + _FROM[source].format(var=var, env=env)
     if port in taken:
         return Result(False, f"{label} is set twice.", f"Give {var} a port no other variable uses.")
     taken.add(port)
     if port_free(port):
         return Result(True, f"{label} free for {what}")
-    spare = next((p for p in range(port + 80, port + 180) if port_free(p)), port + 80)
+    spare = spare_port(port, avoid)
+    if spare is None:
+        fix = f"Free it, or change {var} in {env}." if in_file else f"Free it, or set {var}."
+        return Result(False, f"{label} is taken, and no free port is near it.", fix, True)
     if in_file:
         found = f"{label} is taken. Free it, or change the line in {env}:"
         return Result(False, found, f"{var}={spare}", True)
     return Result(False, f"{label} is taken. Free it, or run:", f"{var}={spare} make demo", True)
+
+
+def spare_port(port: int, avoid: set[int]) -> int | None:
+    """A port to offer instead, checked free and not one the stack uses or was already offered
+    (added to `avoid`); None when the next hundred ports have none, rather than a guess."""
+    near = range(port + 80, min(port + 180, 65536))
+    spare = next((p for p in near if p not in avoid and port_free(p)), None)
+    if spare is not None:
+        avoid.add(spare)
+    return spare
+
+
+def check_data_dir() -> Result | None:
+    """data/ and data/sample must be yours: Docker creates a missing bind-mount folder as root,
+    and `make seed` then can't write the sample data (othor-ai #222). None when neither exists
+    yet (`make dev` creates data/sample before starting the containers) or on Windows."""
+    if OS == "win32":
+        return None
+    for folder in (DATA_DIR, DATA_DIR / "sample"):
+        if folder.is_dir() and not os.access(folder, os.W_OK | os.X_OK):
+            name = folder.relative_to(DATA_DIR.parent).as_posix()
+            return Result(
+                False,
+                f"{name}/ isn't writable by you (Docker created it as root), so make seed will fail.",
+                'sudo chown -R "$(id -u):$(id -g)" data',
+            )
+    if DATA_DIR.is_dir():
+        return Result(True, "data/ writable for the sample data")
+    return None
 
 
 def checks() -> list[Result]:
@@ -251,11 +318,19 @@ def checks() -> list[Result]:
     results.append(check_tool("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh"))
     make_fix = "xcode-select --install" if OS == "darwin" else "sudo apt install make"
     results.append(check_tool("make", make_fix))
+    data = check_data_dir()
+    if data:
+        results.append(data)
     from_file, problem = read_env_file()
     if problem:
         results.append(problem)
     taken: set[int] = set()
-    results += [check_port(var, default, what, taken, from_file) for var, default, what in PORTS]
+    # every port the stack asks for, so no suggestion lands on one of them
+    asked = (port_value(override(var, from_file)[0], default) for var, default, _ in PORTS)
+    avoid = {p for p in asked if p is not None}
+    results += [
+        check_port(var, default, what, taken, from_file, avoid) for var, default, what in PORTS
+    ]
     return results
 
 
