@@ -1,0 +1,198 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Othor AI · install in one command (docs/self-host.md)
+#
+#   curl -fsSL https://othor.ai/install.sh | sh                      # asks: this computer or a server
+#   curl -fsSL https://othor.ai/install.sh | sh -s -- --local         # try it on this computer
+#   curl -fsSL https://othor.ai/install.sh | sh -s -- --domain othor.example.com --smtp smtp://user:pass@mail.example.com:587
+#   curl -fsSL https://othor.ai/install.sh | sh -s -- --sample        # the Indigo Thread sample company, from source
+#
+# What it does: checks Docker, downloads this release's compose and Caddy files into ./othor,
+# writes .env with fresh secrets (kept private, chmod 600), starts Othor AI and waits until it
+# answers, then prints the address to open. Run it again in the same folder to start an install
+# that already exists; your .env is never overwritten.
+set -eu
+
+REPO="othorai/othor-ai"
+RAW="${OTHOR_RAW:-https://raw.githubusercontent.com/$REPO}"
+DIR="${OTHOR_DIR:-othor}"
+MODE=""
+DOMAIN=""
+SMTP=""
+VERSION="${OTHOR_VERSION:-}"
+EDITION_IMAGE="${OTHOR_IMAGE:-ghcr.io/othorai/othor}"
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+fail() { printf '\nOthor AI install stopped: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+	cat <<'EOF'
+Othor AI installer
+
+  --local            try it on this computer (https://othor.localhost, mail shown at http://localhost:8025)
+  --domain NAME      a server people reach at NAME (its DNS points here; ports 80 and 443 open)
+  --smtp URL         your mail server for a --domain install: smtp://, smtps:// or smtp+starttls://
+  --internal         with --domain: a name only your network reaches (Caddy's own certificate)
+  --sample           the Indigo Thread sample company with a ready brief (from source; needs git, make, uv)
+  --version X.Y.Z    a release other than the latest
+  --dir PATH         where to install (default ./othor)
+EOF
+}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--local) MODE=local ;;
+		--sample) MODE=sample ;;
+		--domain) [ $# -ge 2 ] || fail "--domain needs a name"; DOMAIN="$2"; MODE="${MODE:-server}"; shift ;;
+		--smtp) [ $# -ge 2 ] || fail "--smtp needs a URL"; SMTP="$2"; shift ;;
+		--internal) INTERNAL=1 ;;
+		--version) [ $# -ge 2 ] || fail "--version needs a number"; VERSION="$2"; shift ;;
+		--dir) [ $# -ge 2 ] || fail "--dir needs a path"; DIR="$2"; shift ;;
+		-h|--help) usage; exit 0 ;;
+		*) usage; fail "unknown option $1" ;;
+	esac
+	shift
+done
+
+# Questions read from the terminal, also when the script itself comes through a pipe
+ask() {
+	if [ -r /dev/tty ]; then
+		printf '%s' "$1" > /dev/tty
+		IFS= read -r REPLY < /dev/tty || REPLY=""
+	else
+		REPLY=""
+	fi
+}
+
+need() { command -v "$1" >/dev/null 2>&1; }
+
+step "1/5 Checking this computer"
+need docker || fail "Docker is not installed. Install Docker (https://docs.docker.com/get-docker/), start it, and run this again."
+docker info >/dev/null 2>&1 || fail "Docker is installed but not running (or this user can't use it). Start Docker, or add yourself to the docker group, and run this again."
+docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing. Install the Compose plugin (https://docs.docker.com/compose/install/)."
+cv=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+cmaj=$(printf '%s' "$cv" | cut -d. -f1); cmin=$(printf '%s' "$cv" | cut -d. -f2)
+if [ "${cmaj:-0}" -lt 2 ] || { [ "${cmaj:-0}" -eq 2 ] && [ "${cmin:-0}" -lt 24 ]; }; then
+	fail "Docker Compose $cv is too old; 2.24 or newer is needed."
+fi
+need curl || fail "curl is missing."
+say "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo '?') · Compose $cv"
+
+if [ -z "$MODE" ]; then
+	say ""
+	say "Where will Othor AI run?"
+	say "  1) On this computer, to try it with your own data (https://othor.localhost)"
+	say "  2) On a server people reach at a domain name (othor.yourcompany.com)"
+	say "  3) On this computer, with the Indigo Thread sample company and a ready brief"
+	ask "Choose 1, 2 or 3 [1]: "
+	case "$REPLY" in
+		2) MODE=server ;;
+		3) MODE=sample ;;
+		*) MODE=local ;;
+	esac
+fi
+
+# The sample company is built from the source tree (its generator isn't in the image)
+if [ "$MODE" = sample ]; then
+	step "2/5 The sample company, from source"
+	need git || fail "git is missing (needed for --sample)."
+	need make || fail "make is missing (needed for --sample)."
+	need uv || fail "uv is missing (needed for --sample): https://docs.astral.sh/uv/getting-started/installation/"
+	if [ -d "$DIR/.git" ]; then
+		say "Using the copy in $DIR"
+	else
+		git clone --depth 1 "https://github.com/$REPO.git" "$DIR"
+	fi
+	cd "$DIR"
+	make doctor
+	step "3/5 Building and starting (the first time takes a few minutes)"
+	make demo
+	exit 0
+fi
+
+if [ "$MODE" = server ]; then
+	if [ -z "$DOMAIN" ]; then ask "The address people will open (e.g. othor.yourcompany.com): "; DOMAIN="$REPLY"; fi
+	[ -n "$DOMAIN" ] || fail "a server install needs --domain"
+	if [ -z "$SMTP" ]; then ask "Your mail server for the Morning Brief (smtp://user:password@host:587): "; SMTP="$REPLY"; fi
+	[ -n "$SMTP" ] || fail "a server install needs --smtp: the Morning Brief and sign-in codes go by email"
+	case "$SMTP" in smtp://*|smtps://*|smtp+starttls://*) ;; *) fail "--smtp starts with smtp://, smtps:// or smtp+starttls://" ;; esac
+fi
+
+step "2/5 Getting the release"
+if [ -z "$VERSION" ]; then
+	VERSION=$(curl -fsSL "$RAW/main/.env.selfhost.example" | sed -n 's/^OTHOR_VERSION=//p' | head -1)
+	[ -n "$VERSION" ] || fail "couldn't read the latest release from GitHub. Pass --version X.Y.Z."
+fi
+case "$VERSION" in *[!0-9.]*|"") fail "the version is X.Y.Z, not '$VERSION'" ;; esac
+say "Othor AI $VERSION into $DIR"
+mkdir -p "$DIR/deploy/selfhost" "$DIR/scripts/selfhost" "$DIR/certs"
+cd "$DIR"
+for f in compose.selfhost.yml deploy/selfhost/Caddyfile deploy/selfhost/Caddyfile.internal scripts/selfhost/backup.sh .env.selfhost.example; do
+	curl -fsSL "$RAW/v$VERSION/$f" -o "$f.part" || fail "couldn't download $f for v$VERSION"
+	mv "$f.part" "$f"
+done
+chmod +x scripts/selfhost/backup.sh
+
+step "3/5 Settings"
+secret() {
+	if need openssl; then openssl rand -hex 32; else od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; fi
+}
+# KEY=value in .env, replacing the line if it's there (no sed -i: it differs between Linux and macOS)
+setenv() {
+	tmp=$(mktemp)
+	awk -v k="$1" -v v="$2" 'BEGIN{d=0} index($0, k "=")==1 {print k "=" v; d=1; next} {print} END{if(!d) print k "=" v}' .env > "$tmp"
+	cat "$tmp" > .env
+	rm -f "$tmp"
+}
+if [ -f .env ]; then
+	say "Keeping your .env (it's never overwritten); the release is set to $VERSION"
+	setenv OTHOR_VERSION "$VERSION"
+else
+	umask 077
+	cp .env.selfhost.example .env
+	chmod 600 .env
+	setenv OTHOR_VERSION "$VERSION"
+	setenv OTHOR_IMAGE "$EDITION_IMAGE"
+	setenv OTHOR_SECRET_KEY "$(secret)"
+	setenv POSTGRES_PASSWORD "$(secret)"
+	if [ "$MODE" = local ]; then
+		setenv OTHOR_DOMAIN othor.localhost
+		setenv CADDYFILE Caddyfile.internal
+		setenv OTHOR_SMTP_URL smtp://mailpit:1025
+		setenv COMPOSE_PROFILES local
+	else
+		setenv OTHOR_DOMAIN "$DOMAIN"
+		setenv CADDYFILE "$([ "${INTERNAL:-}" = 1 ] && echo Caddyfile.internal || echo Caddyfile)"
+		setenv OTHOR_SMTP_URL "$SMTP"
+	fi
+	say "Wrote .env with new secrets (only you can read it)"
+fi
+DOMAIN=$(sed -n 's/^OTHOR_DOMAIN=//p' .env | head -1)
+
+step "4/5 Starting Othor AI"
+docker compose -f compose.selfhost.yml pull --quiet
+docker compose -f compose.selfhost.yml up -d
+
+step "5/5 Waiting until it answers"
+i=0
+until docker compose -f compose.selfhost.yml exec -T web python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)" >/dev/null 2>&1; do
+	i=$((i + 1))
+	if [ "$i" -gt 90 ]; then
+		docker compose -f compose.selfhost.yml ps
+		fail "it hasn't answered in 3 minutes. See: docker compose -f compose.selfhost.yml logs web migrate"
+	fi
+	sleep 2
+done
+
+say ""
+say "Othor AI $VERSION is running."
+say ""
+say "  Open      https://$DOMAIN   and sign up: the first person creates the company and owns it."
+if [ "$MODE" = local ]; then
+	say "  Mail      http://localhost:8025   (the sign-up code and the Morning Brief land here)"
+	say "  Your browser warns about the certificate once: it's Caddy's own, made for this computer."
+fi
+say "  Settings  $(pwd)/.env"
+say "  Stop      cd $(pwd) && docker compose -f compose.selfhost.yml down"
+say "  Guide     https://github.com/$REPO/blob/v$VERSION/docs/self-host.md"

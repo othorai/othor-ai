@@ -4,6 +4,16 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.55.2] - 2026-12-09
+
+### Added
+- Install in one command: `curl -fsSL https://othor.ai/install.sh | sh`. It checks Docker, downloads the release's files, writes `.env` with new secrets (readable only by you), starts Othor AI, waits until it answers and prints the address. `--local` tries it on one computer (https://othor.localhost, with the sign-up code and the briefs caught at http://localhost:8025), `--domain` and `--smtp` set up a server, `--internal` uses Caddy's own certificate, and `--sample` builds the Indigo Thread sample company from source. Running it again keeps your `.env`. See docs/self-host.md.
+
+### Fixed
+- The self-host images are published with every release (amd64 and arm64), and `.env.selfhost.example` names the current release. They had stopped at 0.32.0, and the example still named 0.24.0.
+- On the Business Model page, Accept no longer moves the page 18 px: the browser's scroll anchoring is off during an in-place update until you scroll again (#347).
+- The README lists all nine kinds of source, and the Discover row is named Dashboards.
+
 ## [0.55.1] - 2026-12-09
 
 ### Changed

@@ -1105,6 +1105,16 @@ async function inplaceSubmit(form, submitter) {
   const y = window.scrollY;
   const was = document.getElementById("main");
   const tall = was.offsetHeight;
+  // #347: the browser's scroll anchoring moved the page 18 px after the swap (it anchors on a row
+  // the swap replaced); our own scrollTo keeps the place, so anchoring is off until the owner
+  // scrolls again
+  const html = document.documentElement;
+  html.style.overflowAnchor = "none";
+  const anchorBack = () => {
+    html.style.overflowAnchor = "";
+    for (const t of ["wheel", "touchstart", "keydown"]) removeEventListener(t, anchorBack, true);
+  };
+  for (const t of ["wheel", "touchstart", "keydown"]) addEventListener(t, anchorBack, { capture: true, passive: true });
   document.dispatchEvent(new CustomEvent("othor:beforeswap"));  // #324: tab bars keep their place
   was.replaceWith(main);
   mainUrl = landed.pathname + landed.search;

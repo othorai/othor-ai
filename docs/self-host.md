@@ -20,7 +20,34 @@ enterprise licence, which runs several companies on one install).
 - An **SMTP server** for email (your mail provider's, or your own).
 - For each database you connect: a **read-only** login. Othor AI refuses a login that can write.
 
-## Install
+## Install in one command
+
+On the server (or on your own computer, to try it first):
+
+```sh
+curl -fsSL https://othor.ai/install.sh | sh
+```
+
+It checks Docker, downloads this release's files into `./othor`, writes `.env` with new secrets
+(readable only by you), starts Othor AI, waits until it answers and prints the address to open.
+It asks one question, where it runs; or say it up front:
+
+```sh
+# a server people reach at a domain name (DNS points here, ports 80 and 443 open)
+curl -fsSL https://othor.ai/install.sh | sh -s -- --domain othor.yourcompany.com --smtp smtp://user:password@mail.yourcompany.com:587
+# try it on this computer: https://othor.localhost, the sign-up code and briefs at http://localhost:8025
+curl -fsSL https://othor.ai/install.sh | sh -s -- --local
+# the Indigo Thread sample company with a ready brief, built from source (needs git, make and uv)
+curl -fsSL https://othor.ai/install.sh | sh -s -- --sample
+```
+
+`--internal` (with `--domain`) uses a certificate Caddy makes itself, for a name only your network
+reaches; `--version X.Y.Z` installs another release. Read the script first if you like: it is
+`install.sh` in the repository. Running it again in the same folder keeps your `.env`.
+
+The steps below do the same by hand.
+
+## Install by hand
 
 1. Get the files (the compose file, the Caddy files and the backup script):
 

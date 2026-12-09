@@ -157,7 +157,8 @@ backtest; goals are projected against their targets.
 ## Architecture
 
 ```
-sources (PostgreSQL · MySQL · Google Sheets, read-only, incremental)
+sources (9 kinds: PostgreSQL · MySQL · SQL Server · Oracle · Snowflake · BigQuery ·
+         Redshift · ClickHouse · Google Sheets; read-only, incremental)
    │
    ▼
 Ontology (typed, versioned records) ──compile──▶ spec (SQL + rules, hashed)
@@ -212,6 +213,13 @@ if the seed stops with `PermissionError`, run `sudo chown -R $USER:$USER data`, 
 ## Quick start
 
 ```sh
+curl -fsSL https://othor.ai/install.sh | sh             # asks: this computer or a server
+curl -fsSL https://othor.ai/install.sh | sh -s -- --local   # try it here: https://othor.localhost
+```
+
+It checks Docker, writes `.env` with new secrets, starts Othor AI and prints the address. By hand:
+
+```sh
 git clone https://github.com/othorai/othor-ai.git && cd othor-ai
 cp .env.selfhost.example .env        # OTHOR_DOMAIN, OTHOR_SECRET_KEY, POSTGRES_PASSWORD, OTHOR_SMTP_URL
 docker compose -f compose.selfhost.yml up -d
@@ -241,9 +249,9 @@ through the same plug-in entry-point group (`othor.plugins`) this repository exp
 | In every brief: where the headline numbers are heading | ✓ | ✓ |
 | Morning Brief (page, email, PDF), Sweep, Summary, Big Picture | ✓ | ✓ |
 | Business Model, Ask Othor AI | ✓ | ✓ |
-| Sources: PostgreSQL, MySQL, Google Sheets (read-only) | ✓ | ✓ |
+| Sources: PostgreSQL, MySQL, SQL Server, Oracle, Snowflake, BigQuery, Redshift, ClickHouse, Google Sheets (read-only) | ✓ | ✓ |
 | Look back: why a closed period went the way it did | | ✓ |
-| Discover: groups of numbers your business isn't watching yet | | ✓ |
+| Dashboards: groups of numbers your business isn't watching yet, and your own | | ✓ |
 | Forecasts: a page of what’s ahead for every number, and how far it can see | | ✓ |
 | Weekly Digest: your week as a newspaper’s data page, every Monday (page, email, PDF) | | ✓ |
 | External signals: exchange rates, cotton, rainfall, tested against your numbers | | ✓ |
