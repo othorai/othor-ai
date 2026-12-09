@@ -201,7 +201,7 @@
 {%- endmacro %}
 
 {% macro brief_footer(text, unsubscribe) -%}
-<tr><td style="padding:16px 24px;border-top:1px solid {{ RULE }};font-family:{{ FONT }};font-size:12px;line-height:1.6;color:{{ MUTED2 }}">{{ text }} · <a href="{{ unsubscribe }}" style="color:{{ MUTED }};text-decoration:underline">Unsubscribe</a></td></tr>
+<tr><td style="padding:16px 24px;border-top:1px solid {{ RULE }};font-family:{{ FONT }};font-size:12px;line-height:1.6;color:{{ MUTED2 }}">{% if text %}{{ text }} · {% endif %}<a href="{{ unsubscribe }}" style="color:{{ MUTED }};text-decoration:underline">Unsubscribe</a></td></tr>
 {%- endmacro %}
 
 {% macro owner_footer(instance, preferences) -%}

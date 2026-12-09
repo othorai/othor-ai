@@ -65,9 +65,8 @@ def test_two_tables_in_one_source_are_still_named_by_table():
     f["slots"] |= {"right_source": "sales_dw", "right": "invoices in sales_dw"}
     with fmt.money_style("INR"), sweep_text.source_names(NAMES):
         w = sweep_text.words(f, SPEC)
-    assert w["title"] == (
-        "37 orders in fact order have no matching invoice in invoices after 30 days"
-    )
+    # #302 (figure style 16): two tables of one source named once
+    assert w["title"] == "37 orders have no matching invoice after 30 days"
 
 
 @pytest.mark.parametrize("style", ["3", "5", "6"])

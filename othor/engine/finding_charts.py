@@ -576,10 +576,14 @@ def _concentration(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any])
     now, start = float(sl["share_now"]), float(sl["share_start"])
     month = dt.date.fromisoformat(sl["start"]).strftime("%B")
     name = _name(spec, f["metric"])
+    from othor.engine.sweep_text import breakdown_plural
+
+    who = breakdown_plural(spec, f)  # #302 (figure style 16): "Top 4 branches' share"
+    who += "'" if who.endswith("s") else "'s"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="bars_share",
-        title=f"Top {n} customers' share of the {name.lower()}",
+        title=f"Top {n} {who} share of the {name.lower()}",
         unit=PCT,
         x=Axis("category"),
         categories=(
@@ -588,7 +592,7 @@ def _concentration(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any])
         ),
         provenance={"finding": f["fingerprint"], "metric_id": f["metric"]},
         alt_text=(
-            f"Top {n} customers' share of the {name.lower()}: {N.percent(now)} today, "
+            f"Top {n} {who} share of the {name.lower()}: {N.percent(now)} today, "
             f"{N.percent(start)} in {month}."
         ),
     )

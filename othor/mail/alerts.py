@@ -79,7 +79,7 @@ def run_failed(
         company_name=company.name,
         slug=company.slug,
         settings=settings,
-        kicker=f"Run failed · #{run.number:04d} · {_when(company, run.ended_at, run.run_date)}",
+        kicker=f"Run failed · {_when(company, run.ended_at, run.run_date)}",
         lead="The nightly run stopped at " if run.step else "The nightly run stopped.",
         step=step_label(run.step) if run.step else "",
         after=(f"No brief was made, so none goes out at {bt}. Yesterday’s brief stays available."),
@@ -119,7 +119,7 @@ def source_stale(
         slug=company.slug,
         settings=settings,
         kicker=f"Source not read · {source} · {_when(company, ended_at, run_date)}",
-        lead=f"Last night’s run #{run_number:04d} couldn’t read ",
+        lead="Last night’s run couldn’t read ",
         step=source,
         after=(
             f"The run went on. The {bt} brief still goes out, and the numbers that use "
@@ -144,7 +144,6 @@ def run_late(
     bt = _clock(company, brief_time)
     at = local_now(company, now)
     at_t = _clock(company, at.time(), at.date())
-    num = f" · #{run_number:04d}" if run_number else ""
     return owner_email(
         "run_failed",
         to=to,
@@ -153,7 +152,7 @@ def run_late(
         company_name=company.name,
         slug=company.slug,
         settings=settings,
-        kicker=f"Run not finished{num} · {fmt.date_short(at.date())} {at_t}",
+        kicker=f"Run not finished · {fmt.date_short(at.date())} {at_t}",
         lead=(
             f"The nightly run for {fmt.date_short(run_date)} hadn’t finished by {at_t}, "
             f"so the {bt} brief wasn’t sent."

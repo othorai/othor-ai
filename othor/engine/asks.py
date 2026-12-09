@@ -41,8 +41,13 @@ def ask(spec: dict[str, Any], f: dict[str, Any]) -> dict[str, Any] | None:
             sides = [x for x in (lsrc, rsrc) if x]
             noun = slots.get("noun") or "records"
             text = f"Which system is right about these {N.count(slots['count'])} {noun}?"
+            from othor.briefs import values as vals
+
+            # #302 (figure style 16): two tables of one source named once, as the Sweep card
+            once = same and vals.style_at_least(16)
+            lin, rin = ("", "") if once else (f" in {lsrc}", f" in {rsrc}")
             why = (
-                f"{N.count(slots['count'])} {noun} in {lsrc} have no matching {rt} in {rsrc} "
+                f"{N.count(slots['count'])} {noun}{lin} have no matching {rt}{rin} "
                 f"after {slots.get('lag_days')} days."
             )
         else:

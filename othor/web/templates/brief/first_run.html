@@ -9,7 +9,7 @@
 {% block crumb %}Morning Brief{% endblock %}
 {% block main %}
 <div id="brief-first" class="flex flex-col gap-16"{% if view.polling %} hx-get="/brief" hx-trigger="every 2s" hx-select="#main" hx-target="#main" hx-swap="outerHTML"{% endif %}>
-  {{ page_title("Your first run stopped" if view.failed else "Writing your first brief", lede="Every number is computed from your sources, never written by a model.") }}
+  {{ page_title("Your first run stopped" if view.failed else "Writing your first brief") }}
   {% call el('div', 'brief-first') %}{% include "setup/_run_card.html" %}{% endcall %}
   {% if view.failed %}
   {% call el("div", "callout err", layout="flex items-center justify-between gap-12", attrs='role="alert"') %}

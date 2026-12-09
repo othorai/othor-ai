@@ -90,15 +90,12 @@ def test_two_tables_in_one_source_are_named_by_table():
         "collections is right",
         "Not sure, look into it",
     ]
-    assert q["why"] == (
-        "3,872 policies in issuance have no matching collection in collections after 30 days."
-    )
+    # #302 (figure style 16): the two tables named once, in the quick replies, not the words
+    assert q["why"] == "3,872 policies have no matching collection after 30 days."
     assert q["subject"]["same_source"] is True
     # the Sweep card says the same
     card = sweep_text._cross(CROSS, {})
-    assert card["title"] == (
-        "3,872 policies in issuance have no matching collection in collections after 30 days"
-    )
+    assert card["title"] == "3,872 policies have no matching collection after 30 days"
     assert "insurer_db" not in card["title"] + card["line"]
 
 

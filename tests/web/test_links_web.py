@@ -76,7 +76,7 @@ def test_10d_the_link_opens_its_issue_read_only(sent):
         "Priya Menon · priya@indigothread.example",
         "South fell ₹1.4 Cr while West’s growth hid it",
         "Question to ask today",
-        "Every number is computed · details open read-only, without actions",
+        "Details open read-only, without actions",
         "Link for priya@indigothread.example · valid until Sun 8 Nov",
         "Unsubscribe",
     ):

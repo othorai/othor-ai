@@ -218,12 +218,11 @@ def stale_text(body: dict[str, Any]) -> str:
 
 
 def footer_text(m: BriefMail) -> str:
-    out = "Every number is computed from your sources"
-    if m.run_number is not None:
-        out += f" · run #{m.run_number:04d}"
-    if m.spec_version:
-        out += f" · spec v{m.spec_version}"
-    return out + (" · replayable" if m.run_number is not None else "")
+    # no run number and no rule copy in an email's plain copy (owner, 8 Dec 2026): the run and
+    # how a number is made live in the app's provenance
+    parts = [f"spec v{m.spec_version}" if m.spec_version else ""]
+    parts.append("replayable" if m.run_number is not None else "")
+    return " · ".join(x for x in parts if x)
 
 
 # M15.7d (owner, 14 Nov 2026): what changed leads the subject; the date ends it, so each morning

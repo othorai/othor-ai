@@ -4,6 +4,25 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.54.0] - 2026-12-08
+
+### Changed
+- A finding where a few carry most of a number names them in your Business Model's own words: "Four branches now hold 61% of the claims paid", not "Four customers", in its title, why it's easy to miss, its question and its chart. Its consequence reads "most of this number rests on these four" when they aren't customers; customers keep the order book's words.
+- A check between two tables of one source names each side once: "107 first premiums have no matching policy after 7 days", never "first premiums in first premiums … in policies". Two different sources keep their names.
+- A mismatch between two systems says "not a revenue figure" only when the amount is a sales one (orders, invoices, sales, revenue, billing, dispatches); premiums and claims read "This is a mismatch between two systems."
+- Run numbers are no longer printed in plain text: the Dashboards header says when it was updated ("Updated today 6:00 AM"), a collection's write-up and its "This page" line keep the run behind their (i), Smaller changes and the Forecasts band drop it, and emails (the brief, the run alerts, the dashboard email and Big Picture) no longer show it. The run stays in each page's details.
+- The brief email's footer reads "spec v2 · replayable · Unsubscribe"; the brief's full view starts its footer with the run link; a read-only link's footer reads "Details open read-only, without actions"; the first-run screens no longer carry a line under their title; the confirm step says "values from your sources".
+- The brief PDF's page footer reads "spec v3 · replayable", as the email's: no run number and no "Every number is computed from your sources". The appendix keeps the run.
+- A sentence that opens with a source's name starts with a capital: "The ERP has no churn status.", not "the ERP has no churn status.". A name's own casing is kept otherwise.
+- Nights made before the update keep their own words and replay as they did.
+
+### Thanks
+
+- Jeswin Christie ([@NIGHTFURY609](https://github.com/NIGHTFURY609)): the Windows (WSL 2) setup note and the first self-host report ([PR #1](https://github.com/othorai/othor-ai/pull/1))
+- Geetansh Goyal ([@geetxnshgoyal](https://github.com/geetxnshgoyal)): `make doctor`, the preflight check before `make demo` ([PR #7](https://github.com/othorai/othor-ai/pull/7)), and the report of the monthly AI-cap tests failing from 1 Dec ([issue #204](https://github.com/othorai/othor-ai/issues/204))
+- [@Pranay2603](https://github.com/Pranay2603): the root-owned data/ folder on WSL and Linux ([PR #12](https://github.com/othorai/othor-ai/pull/12)), fixed by `make dev` creating data/sample
+- [@kekubhai](https://github.com/kekubhai): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44)
+
 ## [0.53.2] - 2026-12-08
 
 ### Changed

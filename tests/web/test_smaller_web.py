@@ -67,6 +67,10 @@ def test_the_page_lists_what_the_floor_held_back_never_as_a_finding(night):
     assert page.count("How this was worked out") == len(picked)
     assert f"run #{rv.run.number:04d} of 1 Nov" in page
     assert "Problems worth reporting: over ₹5 L" in page and 'href="/ontology#floor-row"' in page
+    # no run number in plain copy (Home review rule, 0.53): the foot says the night; the run is
+    # behind each row's (i) only
+    foot = page[page.index('class="smaller-foot"') :]
+    assert "Night of 1 Nov · Problems worth reporting" in foot and "run #" not in foot[:300]
     sweep = env.client.get(h + "/sweep").text
     more = sweep[sweep.index('class="use top-more"') :]
     assert 'href="/sweep/smaller">Smaller changes<' in more[: more.index("</details>")]

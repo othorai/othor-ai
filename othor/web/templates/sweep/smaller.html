@@ -31,7 +31,7 @@
   {% call el("div", "smaller-held") %}{% call el("p", "hint") %}None of this kind {{ when }}.{% endcall %}{% endcall %}
   {% endif %}
   {% if on_hold %}{{ smaller_held(on_hold, run, csrf_token) }}{% endif %}
-  {% call el("p", "smaller-foot") %}Night of {{ fmt.day_month(night) }} · run #{{ "%04d" | format(run) }} · Problems worth reporting: over {{ floor }} ({{ link("change it on the Business Model", "/ontology#floor-row") }}){% endcall %}
+  {% call el("p", "smaller-foot") %}Night of {{ fmt.day_month(night) }} · Problems worth reporting: over {{ floor }} ({{ link("change it on the Business Model", "/ontology#floor-row") }}){% endcall %}
 {% endcall %}
 {% endif %}
 {% endblock %}

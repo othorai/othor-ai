@@ -253,5 +253,14 @@ through the same plug-in entry-point group (`othor.plugins`) this repository exp
 **Try the Enterprise Edition hosted:** a [14-day free trial on othor.ai](https://othor.ai), no
 credit card needed.
 
+## Thanks
+
+Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md)):
+
+- Jeswin Christie ([@NIGHTFURY609](https://github.com/NIGHTFURY609)): the Windows (WSL 2) setup note and the first self-host report ([PR #1](https://github.com/othorai/othor-ai/pull/1))
+- Geetansh Goyal ([@geetxnshgoyal](https://github.com/geetxnshgoyal)): `make doctor`, the preflight check before `make demo` ([PR #7](https://github.com/othorai/othor-ai/pull/7)), and the report of the monthly AI-cap tests failing from 1 Dec ([issue #204](https://github.com/othorai/othor-ai/issues/204))
+- [@Pranay2603](https://github.com/Pranay2603): the root-owned data/ folder on WSL and Linux ([PR #12](https://github.com/othorai/othor-ai/pull/12)), fixed by `make dev` creating data/sample
+- [@kekubhai](https://github.com/kekubhai): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44)
+
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
 [Apache-2.0](LICENSE) · "Othor AI" is a registered trademark ([TRADEMARKS.md](TRADEMARKS.md))

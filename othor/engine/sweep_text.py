@@ -551,7 +551,11 @@ def _source_shown(spec: dict[str, Any], f: dict[str, Any], start: bool = True) -
     key = _source(spec, f)
     got = (_SOURCE_NAMES.get() or {}).get(key)
     if got:
-        return got
+        from othor.briefs import values as vals
+
+        # a sentence opens with a capital ("The ERP has no churn status."; 100-night run,
+        # 8 Dec 2026); nights made before keep "the ERP" (figure style 16)
+        return fmt.upper_first(got) if start and vals.style_at_least(16) else got
     return "Your data" if start else "your data"
 
 
@@ -694,6 +698,53 @@ def _entity_words(spec: dict[str, Any], f: dict[str, Any]) -> dict[str, Any]:
         "event": w.get("event") or "invoice",
         "own": bool(w),
     }
+
+
+def breakdown_plural(spec: dict[str, Any], f: dict[str, Any]) -> str:
+    """What a finding's breakdown entity is called, plural ("branches"), from the Business Model's
+    entity words; "customers" without words or in a run sealed before figure style 16 (#302)."""
+    return _breakdown_words(spec, f)[0]
+
+
+def _breakdown_words(spec: dict[str, Any], f: dict[str, Any]) -> tuple[str, bool]:
+    """(plural, whether they are the entity's own words) of a finding's breakdown (#302)."""
+    from othor.briefs import values as vals
+
+    if not vals.style_at_least(16):
+        return "customers", False
+    e = spec.get("probes", {}).get("entities", {}).get(str(f.get("breakdown") or ""), {})
+    plural = (e.get("words") or {}).get("plural")
+    return (str(plural), True) if plural else ("customers", False)
+
+
+# #302 (figure style 16, owner 8 Dec 2026): "not a revenue figure" warns that an unmatched amount
+# isn't revenue; it is said only where the amount is a sales one, read from the check's own names
+# (its noun and tables, or the two numbers it compares): never for premiums or claims
+_SALES = ("revenue", "sale", "order", "invoice", "billing", "dispatch")
+
+
+def _sales_amount(f: dict[str, Any], spec: dict[str, Any]) -> bool:
+    from othor.briefs import values as vals
+
+    if not vals.style_at_least(16):
+        return True
+    sl = f.get("slots") or {}
+    said = [sl.get(k) for k in ("noun", "left", "right", "right_table", "a", "b")]
+    for r in spec.get("probes", {}).get("reconcile") or []:
+        if r.get("key") == f.get("metric"):
+            said += [r.get("noun"), r.get("text")]
+            for m in (r.get("a"), r.get("b")):
+                said += [m, (spec.get("metrics", {}).get(str(m)) or {}).get("name")]
+    text = " ".join(str(x) for x in said if x).lower()
+    return any(w in text for w in _SALES)
+
+
+def _mismatch(f: dict[str, Any], spec: dict[str, Any]) -> str:
+    return (
+        "This is a mismatch between two systems, not a revenue figure."
+        if _sales_amount(f, spec)
+        else "This is a mismatch between two systems."
+    )
 
 
 def _missing(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
@@ -968,7 +1019,13 @@ def _cross(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     sl = f["slots"]
     if "count" in sl:
         noun, n = sl.get("noun") or "records", int(sl["count"])
-        lsrc, rsrc, rt, _same = cross_sides(sl)
+        lsrc, rsrc, rt, same = cross_sides(sl)
+        from othor.briefs import values as vals
+
+        # #302 (figure style 16): two tables of one source are named once, by what each holds
+        # ("107 first premiums have no matching policy"), never "in first premiums … in policies"
+        once = same and vals.style_at_least(16)
+        lin, rin = ("", "") if once else (f" in {lsrc}", f" in {rsrc}")
         reasons = [
             f"The {rt} is late. Check the {N.count(n)} {noun} against open drafts in {rsrc}.",
             f"The {noun} were cancelled after the event, and {lsrc} was not updated.",
@@ -981,13 +1038,14 @@ def _cross(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
         ]
         return {
             "title": (
-                f"{N.count(n)} {noun} in {lsrc} have no matching {rt} in {rsrc} after "
+                f"{N.count(n)} {noun}{lin} have no matching {rt}{rin} after "
                 f"{N.count(sl['lag_days'])} days"
             ),
             "line": (
-                f"{money(f['money'])} in {lsrc} with no matching {rt} in {rsrc} after "
-                f"{N.count(sl['lag_days'])} days. This is a mismatch between two systems, not a "
-                "revenue figure."
+                f"{money(f['money'])}"
+                + (f" of {noun}" if once else f" in {lsrc}")
+                + f" with no matching {rt}{rin} after {N.count(sl['lag_days'])} days. "
+                + _mismatch(f, spec)
             ),
             "consequence": "Check in the source system before acting",
             "why_unseen": "Each system is consistent on its own and owned by a different team.",
@@ -1027,10 +1085,7 @@ def _cross(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
         sides = f"{a} and {b}"
     return {
         "title": f"{sides} differ by {_amount(f, spec, f['money'])} for {when}",
-        "line": (
-            f"{_amount(f, spec, f['money'])} between the two for {when}. This is a mismatch "
-            "between two systems, not a revenue figure."
-        ),
+        "line": f"{_amount(f, spec, f['money'])} between the two for {when}. {_mismatch(f, spec)}",
         "consequence": "Check in the source system before acting",
         "why_unseen": "Each system is consistent on its own and owned by a different team.",
         "question": f"Which figure is right for {when}?",
@@ -1107,17 +1162,20 @@ def _concentration(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     names = sl.get("names") or []
     n = int(sl.get("top_n") or len(names))
     words_n = {2: "Two", 3: "Three", 4: "Four", 5: "Five"}.get(n, N.show(N.count(n)))
+    # #302 (figure style 16): the breakdown's own word ("Four branches now hold …")
+    who, own = _breakdown_words(spec, f)
     return {
-        "title": (
-            f"{words_n} customers now hold {N.percent(sl['share_now'])} of the {_lower(metric)}"
-        ),
+        "title": (f"{words_n} {who} now hold {N.percent(sl['share_now'])} of the {_lower(metric)}"),
         "line": (
             f"Up from {N.percent(sl['share_start'])} in {_month(sl['start'])}: {', '.join(names)}."
         ),
-        "consequence": "the order book's next invoices",
-        "why_unseen": f"No report ranks customers by their share of the {_lower(metric)}.",
+        # #302 (owner, 8 Dec 2026): a breakdown with its own words isn't an order book
+        "consequence": f"most of this number rests on these {words_n.lower()}"
+        if own
+        else "the order book's next invoices",
+        "why_unseen": f"No report ranks {who} by their share of the {_lower(metric)}.",
         "question": (
-            f"Is it a plan that {words_n.lower()} customers hold {N.percent(sl['share_now'])} "
+            f"Is it a plan that {words_n.lower()} {who} hold {N.percent(sl['share_now'])} "
             f"of the {_lower(metric)}?"
         ),
     }

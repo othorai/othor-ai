@@ -1,6 +1,6 @@
 Subject: [Othor AI] Last night’s run failed · sales_dw couldn’t be read
 
-Run failed · #0028 · Thu 29 Oct 2:03 AM IST
+Run failed · Thu 29 Oct 2:03 AM IST
 
 The nightly run stopped at reading sales_dw. No brief was made, so none goes out at 6:00 AM IST. Yesterday’s brief stays available.
 

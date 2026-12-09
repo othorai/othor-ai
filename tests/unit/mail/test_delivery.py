@@ -212,7 +212,10 @@ def test_the_full_email_names_the_sources_the_run_read(world):
     # the data runs to, never a source's key or the clock time of its read
     assert "Sources fresh · Data to 31 Oct" in relay.outbox[0].text
     assert "erp_db" not in relay.outbox[0].text and "2:03 AM" not in relay.outbox[0].text
-    assert "run #0001 · spec v2 · replayable" in relay.outbox[0].text
+    # no run number in an email (owner, 8 Dec 2026)
+    # nor rule copy: the footer is the spec and replayable alone
+    assert "spec v2 · replayable" in relay.outbox[0].text and "#0001" not in relay.outbox[0].text
+    assert "computed from your sources" not in relay.outbox[0].text
 
 
 def test_the_sources_line_names_a_source_by_its_plain_name(world):

@@ -64,7 +64,7 @@
     {% elif not c.remaining %}{{ button("Done", "primary", href=cm.close) }}{% endif %}
   </span>
 {% else %}
-  {% call el('span', 'hint', layout='flex flex-col') %}<span>{% if drafting %}Still drafting · you can confirm once it’s done{% else %}{{ (N.count(c.confirmed) | show) }} of {{ (N.count(c.n) | show) }} confirmed · values computed from your sources{% endif %}</span><span>You can change any of these later in the Business Model.</span>{% endcall %}
+  {% call el('span', 'hint', layout='flex flex-col') %}<span>{% if drafting %}Still drafting · you can confirm once it’s done{% else %}{{ (N.count(c.confirmed) | show) }} of {{ (N.count(c.n) | show) }} confirmed · values from your sources{% endif %}</span><span>You can change any of these later in the Business Model.</span>{% endcall %}
   <span class="flex items-center gap-8">
     {% if c.remaining %}{{ button("Done", href=cm.close) }}
     <form method="post" action="{{ cm.all }}" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{% for k in c.remaining %}<input type="hidden" name="key" value="{{ k }}">{% endfor %}{{ button("Confirm the " ~ (N.count(c.remaining | length) | show) ~ " remaining", "primary", type="submit", disabled=drafting) }}</form>

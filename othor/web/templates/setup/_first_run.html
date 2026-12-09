@@ -7,8 +7,7 @@
    place. Every note is computed from the run's steps. #}
 {% set stages = view.stages %}
 {% call el('div', '', layout='flex flex-col', attrs={'id': 'first-run', 'hx-get': ('/setup/first-run/progress' if view.polling else none), 'hx-trigger': ('every 1s' if view.polling else none), 'hx-target': ('#first-run' if view.polling else none), 'hx-swap': ('outerHTML' if view.polling else none)}) %}
-  {% call el('div', 'col-head') %}<h1>{% if view.failed %}Your first run stopped.{% elif view.brief_ready or view.finished %}Your first brief is ready.{% else %}Writing your first brief.{% endif %}</h1>
-  {% call el("p", "lede") %}Every number is computed from your sources, never written by a model.{% endcall %}{% endcall %}
+  {% call el('div', 'col-head') %}<h1>{% if view.failed %}Your first run stopped.{% elif view.brief_ready or view.finished %}Your first brief is ready.{% else %}Writing your first brief.{% endif %}</h1>{% endcall %}
   {% with mt="mt-24" %}{% include "setup/_run_card.html" %}{% endwith %}
   {% if view.failed %}
   {% call el("div", "callout err", layout="flex items-center justify-between gap-12 mt-16", attrs='role="alert"') %}

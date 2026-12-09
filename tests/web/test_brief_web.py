@@ -106,7 +106,7 @@ def test_the_brief_opens_with_p1_first(night):  # noqa: F811
     # 0.28.4: no "from last night's run", no Ask line under the title (Ask stays at the foot)
     assert "from last night’s run" not in page and 'class="ask-line"' not in page
     # the run line is Full detail's (the design drops it from Simple)
-    assert "Every number is computed" not in page
+    assert 'class="brief-footer' not in page
     # cards numbered 01–04, Snooze and Mute returning to this brief
     assert re.findall(r'<span class="n">(\d\d)</span>', page)[:4] == ["01", "02", "03", "04"]
     # (the cards' own: What to do's rows after them have theirs, test_what_to_do_web)
@@ -132,7 +132,9 @@ def test_full_detail_and_the_panel(night):  # noqa: F811
     full = env.client.get(h + f"/brief/{bid}?view=full").text
     assert "Situation" in full and 'Needs attention <span class="hint count">· 4</span>' in full
     assert "Since yesterday’s brief" in full
-    assert 'class="view-switch"' in full and "Every number is computed" in full
+    # the run's provenance link, no rule copy before it (owner, 8 Dec 2026)
+    assert 'class="view-switch"' in full and 'class="brief-footer' in full
+    assert "Every number is computed" not in full
     assert "· replayable" in full and "template prose" in full
     p1 = _fp(svc, cid, rid, "net_hiding_gross")
     panel = env.client.get(h + f"/brief/{bid}/finding/{p1}?date=2026-11-01").text

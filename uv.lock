@@ -1287,7 +1287,7 @@ wheels = [
 
 [[package]]
 name = "othor"
-version = "0.53.2"
+version = "0.54.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

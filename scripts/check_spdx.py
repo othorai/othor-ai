@@ -7,7 +7,8 @@
 The open core (`othor/`, `tests/`, `scripts/`, the self-host files) is Apache-2.0; `othor_ee/`
 is LicenseRef-Othor-Enterprise, and each of its source files also carries the Enterprise notice
 (`NOTICE` below: copyright, proprietary, licensed only by agreement; owner, 7 Dec 2026). Vendored files keep their own licence and are listed in
-docs/licences/assets.yml; data, images, fonts, goldens and Markdown carry no header.
+docs/licences/assets.yml; data, images, fonts, goldens and Markdown carry no header, except othor_ee/'s TOML
+data files, which carry the Enterprise header (8 Dec 2026).
 """
 
 from __future__ import annotations
@@ -52,6 +53,9 @@ def comment(path: str, licence: str) -> str | None:
     if name in ("Dockerfile", "Makefile", "Caddyfile", "Caddyfile.internal") or name.endswith(
         (".py", ".sh", ".yml", ".yaml")
     ):
+        return f"# {TAG} {licence}"
+    if name.endswith(".toml") and path.startswith("othor_ee/"):
+        # the Enterprise data files (External Signals' catalogue, owner 8 Dec 2026); never exported
         return f"# {TAG} {licence}"
     if path.startswith("othor/web/static/") and name.endswith(".html"):
         return f"<!-- {TAG} {licence} -->"  # served as is, not through Jinja

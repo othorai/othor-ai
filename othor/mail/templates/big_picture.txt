@@ -24,7 +24,7 @@ Big Picture · {{ company_name }}
 {% for w in r.words %}{{ plain(w.term) }}: {{ plain(w.meaning) }}
 {% endfor %}{% endif %}
 Open in Othor AI: {{ open_url }}
-{{ r.footer }}
+{{ r.mail_footer }}
 
 —
 Sent by your Othor AI instance at {{ instance }} · Delivery preferences: {{ preferences }}

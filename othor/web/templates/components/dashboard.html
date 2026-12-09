@@ -24,17 +24,16 @@
 {% if chips %}<div class="db-chips" role="group" aria-label="Show">{% for c in chips %}{% call action_form(action, csrf, kind="contents", attrs={"data-keep-focus": true, "data-push-url": push}) %}<input type="hidden" name="name" value="{{ c.name }}"><button class="db-chip{{ ' is-on' if c.on else '' }}" type="submit" name="value" value="{{ c.value }}" aria-pressed="{{ 'true' if c.on else 'false' }}">{{ c.label }}</button>{% endcall %}{% endfor %}</div>{% endif %}
 {%- endmacro %}
 
-{# the night band: sm = {kicker, lead (text), text (a second paragraph, or None), next: [(label, text)], foot: [text], button:
+{# the night band: sm = {kicker, lead (text), text (a second paragraph, or None), next: [(label, text)], foot: [text] (the run, behind the kicker's (i), #341), button:
    {label, action} or None, auto: an address to ask for the write-up as the page opens (the band
    comes back in place) or None} — the write-up; one per page #}
 {% macro db_summary(sm, csrf) -%}
 <section class="db-summary" aria-label="{{ sm.kicker }}" id="db-summary"{% if sm.auto %} hx-post="{{ sm.auto }}" hx-trigger="load" hx-swap="outerHTML" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}' aria-busy="true"{% endif %}>
-  <div class="db-summary-top"><p class="db-summary-k">{{ sm.kicker }}</p>
+  <div class="db-summary-top"><p class="db-summary-k">{{ sm.kicker }}{% if sm.foot %}{{ info(text=sm.foot | join(" · "), id="db-summary-run", label="About this summary") }}{% endif %}</p>
     {% if sm.button %}{% call action_form(sm.button.action, csrf, kind="contents", attrs={"data-busy-say": "Writing…"}) %}<button class="btn sm db-quiet" type="submit" data-busy="Writing…">{{ sm.button.label }}</button>{% endcall %}{% endif %}</div>
   <p class="db-lead">{{ sm.lead }}</p>
   {% if sm.text %}<p class="db-text">{{ sm.text }}</p>{% endif %}
   {% if sm.next %}<div class="db-next">{% for label, text in sm.next %}<div><b>{{ label }}</b>{{ text }}</div>{% endfor %}</div>{% endif %}
-  {% if sm.foot %}<p class="db-foot">{% for f in sm.foot %}<span>{{ f }}</span>{% endfor %}</p>{% endif %}
 </section>
 {%- endmacro %}
 

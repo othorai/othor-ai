@@ -37,5 +37,5 @@ Last 7 days: 9 reported · 0 fixed · 8 still open (4 in today’s items) · lon
 
 Open the brief: https://indigothread.othor.ai/l/OPEN-TOKEN
 
-Every number is computed from your sources · run #0002 · spec v2 · replayable
+spec v2 · replayable
 Unsubscribe: https://indigothread.othor.ai/u/UNSUB-TOKEN

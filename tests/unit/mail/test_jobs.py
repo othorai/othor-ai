@@ -161,7 +161,7 @@ def test_at_10_00_delivery_gives_up_and_the_owner_gets_8c(world):
     (m,) = relay.outbox
     assert m.to == "uk@indigothread.example"
     assert m.subject == "[Othor AI] Last night’s run didn’t finish · no brief this morning"
-    assert "Run not finished · #0001 · Mon 2 Nov 10:00" in m.text
+    assert "Run not finished · Mon 2 Nov 10:00" in m.text
     with world.sf() as s, tenant_scope(world.cid):
         ev = s.scalars(sa.select(Event).where(Event.action == "brief.not_delivered")).one()
         assert ev.after["reason"] == "run_late"
@@ -177,7 +177,7 @@ def test_a_failed_run_sends_8c_once_and_no_brief(world):
     run_pending(ctx)
     (m,) = relay.outbox
     assert m.subject == "[Othor AI] Last night’s run failed · sales_dw couldn’t be read"
-    assert "Run failed · #0001 · Mon 2 Nov 2:04 AM IST" in m.text
+    assert "Run failed · Mon 2 Nov 2:04 AM IST" in m.text
     assert "The nightly run stopped at reading sales_dw." in m.text
     assert "sales_dw · It didn’t answer in time, or refused the connection." in m.text  # #203
     assert "Other sources were read normally." in m.text

@@ -101,7 +101,14 @@ from othor.engine.sweep_text import (
 # every platform (the macOS CI fail of PR #331: '11200607.36341' and '11200607.363410'); a
 # spread chart's line named "average" alone, its end saying its own figure (#336, never
 # 'average 4.3 d · 4.1 d'). Before, the arguments as written and the name held the average.
-FIGURE_STYLE = "15"
+# 16 (0.54, #302): a concentration finding ("A few carry most of it") names its breakdown in the
+# entity's own words from the Business Model ("Four branches now hold 61% of the claims paid",
+# its why, its question and its chart) and says its consequence in general words ("most of this
+# number rests on these four"); a breakdown without words still says customers and the order
+# book. A keys cross-check between two tables of one source names each once ("107 first premiums
+# have no matching policy after 7 days"), and "not a revenue figure" is said only for a sales
+# amount (orders, invoices, sales, revenue, billing, dispatches). Before, as style 15 wrote them.
+FIGURE_STYLE = "16"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 

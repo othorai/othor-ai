@@ -372,6 +372,12 @@ def report(
             )
             if x
         ),
+        # the email's foot: no run number in an email's plain copy (owner, 8 Dec 2026)
+        "mail_footer": " · ".join(
+            x
+            for x in (f"spec v{body['spec']}" if body.get("spec") else "", row.prompt, row.model_id)
+            if x
+        ),
         "made": row.created_at,
     }
 

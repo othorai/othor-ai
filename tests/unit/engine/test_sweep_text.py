@@ -232,3 +232,125 @@ def test_a_spread_in_a_share_gives_the_middle_80_not_the_slowest_tenth() -> None
     assert "slowest" not in line
     # figure style 11 (#294): no '.0'
     assert line == "The middle 80% now runs from 71% to 100%, against 86% to 100% before."
+
+
+def test_a_few_carry_most_of_it_says_the_breakdowns_own_word():
+    """#302 (quality check 5 Dec 2026, a made-up insurer): "Four customers now hold 61% of the
+    claims paid" for four branches. From figure style 16 the concentration finding names its
+    breakdown's entity in that entity's own words (title, why, question and its chart); a
+    breakdown without words still says customers, and a run sealed before reads as it did."""
+    import copy
+
+    from othor.briefs import values
+    from othor.engine import finding_charts
+
+    f = BY[("concentration", None)]
+    spec = copy.deepcopy(SPEC)
+    spec["probes"]["entities"][f["breakdown"]]["words"] = {"noun": "branch", "plural": "branches"}
+    w = sweep_text.words(f, spec)
+    assert w["title"].startswith("Four branches now hold 58% of the ")
+    assert "customer" not in w["title"] + w["why_unseen"] + w["question"]["text"]
+    assert "branches" in w["why_unseen"] and "four branches hold" in w["question"]["text"]
+    chart = finding_charts._concentration(f, None, spec)  # type: ignore[arg-type]
+    assert chart.title.startswith("Top 4 branches' share") and "customer" not in chart.alt_text
+    # without words: as before
+    assert sweep_text.words(f, SPEC)["title"].startswith("Four customers now hold")
+    assert finding_charts._concentration(f, None, SPEC).title.startswith("Top 4 customers'")  # type: ignore[arg-type]
+    # a run sealed in figure style 15 keeps its words
+    with values.figure_style("15"):
+        assert sweep_text.words(f, spec)["title"].startswith("Four customers now hold")
+        assert finding_charts._concentration(f, None, spec).title.startswith("Top 4 customers'")  # type: ignore[arg-type]
+
+
+def _premiums() -> dict[str, Any]:
+    """#302 part 2: a made-up insurer's keys cross-check between two tables of one source."""
+    import copy
+
+    f = copy.deepcopy(BY[("cross_source", None)])
+    f["metric"] = "premium_policy"
+    f["slots"].update(
+        {
+            "count": 107,
+            "checked": 107,
+            "lag_days": 7,
+            "noun": "first premiums",
+            "left": "first_premiums in core_db",
+            "left_source": "core_db",
+            "right": "policies in core_db",
+            "right_source": "core_db",
+            "right_table": "policies",
+        }
+    )
+    return f
+
+
+def test_a_cross_check_in_one_source_names_each_side_once():
+    """#302 part 2 (owner, 8 Dec 2026): "107 first premiums in first premiums have no matching
+    policy in policies after 7 days" read the table name twice. From figure style 16, two tables
+    of one source: "107 first premiums have no matching policy after 7 days"; two sources keep
+    their names; a run sealed before reads as it did."""
+    from othor.briefs import values
+
+    f, spec = _premiums(), {**SPEC, "probes": {**SPEC["probes"], "reconcile": []}}
+    w = sweep_text.words(f, spec)
+    assert w["title"] == "107 first premiums have no matching policy after 7 days"
+    assert " in first premiums" not in w["line"] and " in policies" not in w["line"]
+    # two sources: as before
+    two = sweep_text.words(BY[("cross_source", None)], SPEC)
+    assert (
+        two["title"].startswith("37 orders in ") and " have no matching invoice in " in two["title"]
+    )
+    with values.figure_style("15"):
+        old = sweep_text.words(f, spec)
+    assert old["title"].startswith("107 first premiums in first premiums have no matching")
+
+
+def test_not_a_revenue_figure_only_for_sales_amounts():
+    """#302 (owner, 8 Dec 2026): the mismatch line says "not a revenue figure" only when what it
+    compares is a sales amount (orders, invoices, sales, revenue, billing, dispatches); premiums
+    and claims never read it. A run sealed before keeps it."""
+    from othor.briefs import values
+
+    spec = {**SPEC, "probes": {**SPEC["probes"], "reconcile": []}}
+    w = sweep_text.words(_premiums(), spec)
+    assert "revenue" not in w["line"] and w["line"].endswith(
+        "This is a mismatch between two systems."
+    )
+    sales = sweep_text.words(BY[("cross_source", None)], SPEC)
+    assert sales["line"].endswith("This is a mismatch between two systems, not a revenue figure.")
+    with values.figure_style("15"):
+        assert "not a revenue figure" in sweep_text.words(_premiums(), spec)["line"]
+
+
+def test_a_few_carry_most_of_it_says_its_consequence_in_general_words():
+    """#302 (owner, 8 Dec 2026): a breakdown with its own words isn't an order book: "most of this
+    number rests on these four"; customers keep the order book's words."""
+    import copy
+
+    from othor.briefs import values
+
+    f = BY[("concentration", None)]
+    spec = copy.deepcopy(SPEC)
+    spec["probes"]["entities"][f["breakdown"]]["words"] = {"noun": "branch", "plural": "branches"}
+    assert sweep_text.words(f, spec)["consequence"] == "most of this number rests on these four"
+    assert sweep_text.words(f, SPEC)["consequence"] == "the order book's next invoices"
+    with values.figure_style("15"):
+        assert sweep_text.words(f, spec)["consequence"] == "the order book's next invoices"
+
+
+def test_a_sentence_that_opens_with_a_source_name_starts_with_a_capital():
+    """100-night run, 8 Dec 2026: "the ERP has no churn status." on 86 of 101 nights; the
+    spoken name ("the ERP", "the larkmoor database") opens the sentence with a capital, its own
+    casing otherwise kept. Nights made before (figure style 15) keep their words."""
+    from othor.briefs.values import figure_style
+
+    f = BY[("missing_records", None)]
+    for name, want in (
+        ("the ERP", "The ERP has no churn status."),
+        ("the larkmoor database", "The larkmoor database has no churn status."),
+        ("iERP", "iERP has no churn status."),
+    ):
+        with sweep_text.source_names({"erp_db": name}):
+            assert sweep_text.words(f, SPEC)["why_unseen"].startswith(want), name
+    with figure_style("15"), sweep_text.source_names({"erp_db": "the ERP"}):
+        assert sweep_text.words(f, SPEC)["why_unseen"].startswith("the ERP has no churn status.")
