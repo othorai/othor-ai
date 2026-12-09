@@ -13,7 +13,11 @@ CURRENCY ?= USD
 
 demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set up (its own nightly runs paused), the 1 Nov night run, a one-time sign-in link and that brief's link (CURRENCY=INR for rupees)
 	$(MAKE) dev
-	$(MAKE) seed
+	# The host-side seed needs the ports actually published by Compose.
+	@set -e; \
+		erp_address=$$(docker compose port erp-db 3306); \
+		sales_address=$$(docker compose port sales-dw 5432); \
+		OTHOR_ERP_DB_PORT="$${erp_address##*:}" OTHOR_SALES_DW_PORT="$${sales_address##*:}" $(MAKE) seed
 	docker compose exec -T app othor demo --currency $(CURRENCY)
 
 doctor:  ## before `make demo`: Docker + Compose v2, uv, make, WSL 2 and the six host ports, each with its fix
