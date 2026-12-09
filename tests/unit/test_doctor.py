@@ -586,7 +586,7 @@ class _Socket:
 
 
 @pytest.mark.parametrize("refuse", [False, True])
-def test_port_free_binds_on_all_interfaces_like_docker(
+def test_port_free_binds_on_all_interfaces_and_loopback_like_docker(
     monkeypatch: pytest.MonkeyPatch, refuse: bool
 ) -> None:
     mod = _doctor()
@@ -596,8 +596,27 @@ def test_port_free_binds_on_all_interfaces_like_docker(
     make_socket: Callable[..., _Socket] = lambda *a: _Socket(refuse, bound, opts)  # noqa: E731
     monkeypatch.setattr(mod.socket, "socket", make_socket)
     assert mod.port_free(8000) is not refuse
-    assert bound == [("0.0.0.0", 8000)]  # noqa: S104 - where Docker publishes the port
-    assert opts == [mod.socket.SO_REUSEADDR]  # a socket still closing after `make down` is free
+    expected_hosts = [("0.0.0.0", 8000)] if refuse else [("0.0.0.0", 8000), ("127.0.0.1", 8000)]  # noqa: S104
+    assert bound == expected_hosts
+    expected_opts = [mod.socket.SO_REUSEADDR] * len(expected_hosts)
+    assert opts == expected_opts  # a socket still closing after `make down` is free
+
+
+def test_port_free_catches_loopback_only_listener(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _doctor()
+    monkeypatch.setattr(mod, "OS", "darwin")
+    bound: list[tuple[str, int]] = []
+
+    class _LoopbackBusy(_Socket):
+        def bind(self, addr: tuple[str, int]) -> None:
+            self.bound.append(addr)
+            if addr[0] == "127.0.0.1":
+                raise OSError(48, "Address already in use")
+
+    make_socket: Callable[..., _LoopbackBusy] = lambda *a: _LoopbackBusy(False, bound, [])  # noqa: E731
+    monkeypatch.setattr(mod.socket, "socket", make_socket)
+    assert not mod.port_free(8000)
+    assert bound == [("0.0.0.0", 8000), ("127.0.0.1", 8000)]  # noqa: S104 - bind check order
 
 
 def test_port_free_on_windows_never_reuses_a_port(monkeypatch: pytest.MonkeyPatch) -> None:
