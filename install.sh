@@ -13,6 +13,10 @@
 # that already exists; your .env is never overwritten.
 set -eu
 
+# Everything is inside main, called on the last line: a download cut short runs nothing, and a
+# command that reads stdin can't eat the rest of the script when it comes through `curl | sh`
+main() {
+
 REPO="othorai/othor-ai"
 RAW="${OTHOR_RAW:-https://raw.githubusercontent.com/$REPO}"
 DIR="${OTHOR_DIR:-othor}"
@@ -128,10 +132,25 @@ case "$VERSION" in *[!0-9.]*|"") fail "the version is X.Y.Z, not '$VERSION'" ;; 
 say "Othor AI $VERSION into $DIR"
 mkdir -p "$DIR/deploy/selfhost" "$DIR/scripts/selfhost" "$DIR/certs"
 cd "$DIR"
-for f in compose.selfhost.yml deploy/selfhost/Caddyfile deploy/selfhost/Caddyfile.internal scripts/selfhost/backup.sh .env.selfhost.example; do
-	curl -fsSL "$RAW/v$VERSION/$f" -o "$f.part" || fail "couldn't download $f for v$VERSION"
-	mv "$f.part" "$f"
-done
+FILES="compose.selfhost.yml deploy/selfhost/Caddyfile deploy/selfhost/Caddyfile.internal scripts/selfhost/backup.sh .env.selfhost.example"
+# One archive of the release (one request, ~9 MB) rather than five files: a cold file on GitHub's
+# raw host took over a minute each on 9 Dec 2026. Falls back to the files one by one.
+TARBALL="${OTHOR_TARBALL:-https://codeload.github.com/$REPO/tar.gz/refs/tags/v$VERSION}"
+TMPD=$(mktemp -d)
+say "  the v$VERSION archive"
+if curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "$TARBALL" -o "$TMPD/release.tgz" </dev/null \
+	&& TOP=$(tar -tzf "$TMPD/release.tgz" | head -1 | cut -d/ -f1) && [ -n "$TOP" ] \
+	&& (cd "$TMPD" && tar -xzf release.tgz $(for f in $FILES; do printf '%s/%s ' "$TOP" "$f"; done)); then
+	for f in $FILES; do cp "$TMPD/$TOP/$f" "$f"; done
+else
+	say "  the archive didn't come through; getting the files one by one"
+	for f in $FILES; do
+		say "  $f"
+		curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 "$RAW/v$VERSION/$f" -o "$f.part" </dev/null || fail "couldn't download $f for v$VERSION"
+		mv "$f.part" "$f"
+	done
+fi
+rm -rf "$TMPD"
 chmod +x scripts/selfhost/backup.sh
 
 step "3/5 Settings"
@@ -171,12 +190,12 @@ fi
 DOMAIN=$(sed -n 's/^OTHOR_DOMAIN=//p' .env | head -1)
 
 step "4/5 Starting Othor AI"
-docker compose -f compose.selfhost.yml pull --quiet
-docker compose -f compose.selfhost.yml up -d
+docker compose -f compose.selfhost.yml pull --quiet </dev/null
+docker compose -f compose.selfhost.yml up -d </dev/null
 
 step "5/5 Waiting until it answers"
 i=0
-until docker compose -f compose.selfhost.yml exec -T web python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)" >/dev/null 2>&1; do
+until docker compose -f compose.selfhost.yml exec -T web python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)" </dev/null >/dev/null 2>&1; do
 	i=$((i + 1))
 	if [ "$i" -gt 90 ]; then
 		docker compose -f compose.selfhost.yml ps
@@ -196,3 +215,6 @@ fi
 say "  Settings  $(pwd)/.env"
 say "  Stop      cd $(pwd) && docker compose -f compose.selfhost.yml down"
 say "  Guide     https://github.com/$REPO/blob/v$VERSION/docs/self-host.md"
+}
+
+main "$@"

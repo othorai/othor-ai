@@ -13,6 +13,12 @@
 
 ![A 30-second tour of Othor AI on the sample company: Home, the Morning Brief, a finding's How it's calculated, Sweep, the Action plan and the Business Model](docs/images/readme-tour.webp)
 
+**Try it in one command** (Mac, Linux, or Windows with WSL 2; Docker installed):
+
+```sh
+curl -fsSL https://othor.ai/install.sh | sh -s -- --local
+```
+
 [What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
 
 </div>

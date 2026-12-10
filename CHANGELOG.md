@@ -4,6 +4,15 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.56.0] - 2026-12-10
+
+### Changed
+- The installer gets the release as one archive (one request, with retries), and falls back to the files one by one if the archive doesn't come through. It shows each step's download as it goes.
+- The README opens with the one command to try Othor AI on a laptop (Mac, Linux, or Windows with WSL 2).
+
+### Fixed
+- Through `curl … | sh`, the installer ended after starting Othor AI without printing the address: a `docker compose` call read the rest of the script from the pipe. The script now runs from a function called on its last line, and no `docker compose` call reads standard input.
+
 ## [0.55.2] - 2026-12-09
 
 ### Added

@@ -28,7 +28,7 @@ On the server (or on your own computer, to try it first):
 curl -fsSL https://othor.ai/install.sh | sh
 ```
 
-It checks Docker, downloads this release's files into `./othor`, writes `.env` with new secrets
+It checks Docker, downloads this release's files into `./othor` (one archive from GitHub, or the files one by one if that fails), writes `.env` with new secrets
 (readable only by you), starts Othor AI, waits until it answers and prints the address to open.
 It asks one question, where it runs; or say it up front:
 

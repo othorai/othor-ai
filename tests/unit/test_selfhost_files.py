@@ -27,9 +27,29 @@ def test_the_installer_writes_what_compose_requires() -> None:
     for key in [*required, "OTHOR_SECRET_KEY", "OTHOR_SMTP_URL", "CADDYFILE"]:
         assert f"setenv {key} " in script, key
     # the files it downloads exist at these paths in the release
-    for f in re.search(r"for f in ([^;]+);", script).group(1).split():
-        assert (ROOT / f).is_file(), f
+    files = re.search(r'^FILES="([^"]+)"', script, re.M).group(1).split()
+    assert files and all((ROOT / f).is_file() for f in files), files
+
+
+def test_the_installer_gets_one_archive_and_falls_back() -> None:
+    """One request for the release (9 Dec 2026: a cold raw file took over a minute), then the files
+    one by one if the archive fails; both paths extract the same FILES."""
+    script = (ROOT / "install.sh").read_text()
+    assert "https://codeload.github.com/$REPO/tar.gz/refs/tags/v$VERSION" in script
+    assert 'for f in $FILES; do cp "$TMPD/$TOP/$f" "$f"; done' in script
+    assert '"$RAW/v$VERSION/$f"' in script
 
 
 def test_the_installer_is_valid_posix_sh() -> None:
     subprocess.run(["/bin/sh", "-n", str(ROOT / "install.sh")], check=True)
+
+
+def test_the_installer_survives_curl_pipe_sh() -> None:
+    """`curl … | sh` (9 Dec 2026, live 0.55.2): `docker compose exec` read the rest of the script
+    from stdin, so the install ended without its last lines (the address to open). The script runs
+    from main on its last line, and every docker compose call reads /dev/null."""
+    script = (ROOT / "install.sh").read_text()
+    assert script.rstrip().endswith('main "$@"')
+    for line in script.splitlines():
+        if "docker compose" in line and any(w in line for w in (" exec ", " up ", " pull ")):
+            assert "</dev/null" in line, line
