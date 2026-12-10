@@ -117,6 +117,7 @@ def test_renders_are_limited_per_company(env: Env, monkeypatch: pytest.MonkeyPat
 
 
 def test_the_consent_refusal_escapes_the_company_name() -> None:
+    pytest.importorskip("othor_ee", reason="The consent page is part of the enterprise edition")
     from othor_ee.mcp.oauth import _admins_only
 
     class Co:
