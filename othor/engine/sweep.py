@@ -27,17 +27,24 @@ from othor.engine.store import Point
 # tonight's start, the one its window and money run from, #155); forecast breach 1 (outside its
 # band either way is at risk), 2 (read by the number's good direction, 0.40); broken relationship
 # 1 (the mean of weekly ratios), 2 (total over total, #168, 0.41); missing records 1 (a gap ends
-# the day before the run), 2 (on the newest day the number has data for, 0.42.1).
+# the day before the run), 2 (on the newest day the number has data for, 0.42.1); lead/lag 1
+# (levels, in the night's pool), 2 (week-to-week changes, its own pool; owner, 10 Dec 2026).
 VERSIONED = (
     "changepoint",
     "rising_variance",
     "forecast_breach",
     "broken_relationship",
     "missing_records",
+    "lead_lag",
 )
 # a detector kept in VERSIONED later than the others: a context that named its versions before
 # it was kept was made by its first version
-FIRST_KEPT = {"forecast_breach": "1", "broken_relationship": "1", "missing_records": "1"}
+FIRST_KEPT = {
+    "forecast_breach": "1",
+    "broken_relationship": "1",
+    "missing_records": "1",
+    "lead_lag": "1",
+}
 
 
 def sealed_versions(context: dict[str, Any]) -> dict[str, str]:

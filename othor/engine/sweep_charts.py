@@ -475,7 +475,10 @@ def lead_lag(
         return None
     ps = [ps[i] for i in keep]
     x, y = x[keep], y[keep]
-    measures = {k: pairs.lead_r(x, y, k) for k in range(1, max_lag + 1)}
+    # version 2 (10 Dec 2026) measured the week-to-week changes; the lines still draw the levels
+    v = str(r.get("version") or "1")
+    dx, dy = (np.diff(x), np.diff(y)) if v.isdigit() and int(v) >= 2 else (x, y)
+    measures = {k: pairs.lead_r(dx, dy, k) for k in range(1, max_lag + 1)}
     if abs(measures[lag] - _f(sl["r"])) > 1e-5:
         return None
     na, nb = _name(spec, a), _name(spec, b)

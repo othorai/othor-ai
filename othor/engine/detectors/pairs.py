@@ -35,11 +35,21 @@ the window stay at tonight's break. A run made by 5 or before replays as made.
 Lead/lag: lagged Spearman over lags 1–8 weeks on 26+ weeks; the best lag's r against a seeded
 permutation null of the best r over all lags (so choosing the lag is paid for). No money: an
 insight for the Ontology, never a finding by itself.
+Version 2 (owner, 10 Dec 2026): the test reads week-to-week changes (the last 2 × 26 + 8 changes,
+from one more week of levels), as the pair suggestion does (`ontology.suggest`). On levels, two
+unrelated numbers that drift (random walks) beat the 999 shuffles about 3 nights in 10; on their
+changes about 1 in 100 or fewer. And its tests leave the night's Benjamini–Hochberg pool: a lead
+never reaches the brief (Sweep's quiet "Also found" only), and its smallest p, 0.001, rarely
+survives q 0.01 over the night's ~300 tests. They test in their own pool (`detect`, pool
+`lead_lag`): Benjamini–Hochberg over the night's lead tests alone at the spec's q, and a lead
+must beat every one of the 999 shuffles (p ≤ 0.001, `LEADS_P`). Version 1 (levels, the inside
+pool) replays as made.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from typing import Any
 
 import numpy as np
@@ -67,12 +77,18 @@ LEADLAG = "lead_lag"
 # 5 (0.43.5): the weeks together are the weeks the check tested, not the longest stretch
 # 6 (0.44, #240): the described slots are measured at the date the item reports
 BROKEN_VERSION = "6"
-LEADLAG_VERSION = "1"
-VERSION = LEADLAG_VERSION  # what the two shared before #168
+# lead/lag 2 (owner, 10 Dec 2026): week-to-week changes, and its own pool; 1 (levels) is kept
+LEADLAG_VERSION = "2"
+VERSION = "1"  # what the two shared before #168
 RECENT = 16
 STRONG_DROP = 0.4
 TOGETHER = 0.6  # the rank r a relationship needs before the break (the test's own bar)
 PERMUTATIONS = 999
+# lead/lag 2: the raw p a lead needs in its own pool, beating every one of the 999 shuffles. With
+# changes that are jumpy week to week (white noise, differenced), the shuffles are a little
+# generous: p < 0.01 fired about 5 in 100 unrelated pairs, p ≤ 0.001 about 1 in 100
+LEADS_P = Decimal("0.001")
+LEADS_POOL = "lead_lag"
 
 
 def _aligned(
@@ -109,7 +125,7 @@ def _result(ctx: Context, name: str, pair: dict[str, Any]) -> Result:
     a, b = pair["a"], pair["b"]
     return Result(
         detector=name,
-        version=ctx.version(BROKEN, BROKEN_VERSION) if name == BROKEN else LEADLAG_VERSION,
+        version=ctx.version(name, BROKEN_VERSION if name == BROKEN else LEADLAG_VERSION),
         series=[f"{a}|week||", f"{b}|week||"],
         metric=a,
         breakdown="",
@@ -249,6 +265,48 @@ def together_weeks(x: np.ndarray, y: np.ndarray, least: int) -> int:
     return best
 
 
+def _ranked(a: np.ndarray) -> np.ndarray:
+    """Each row's ranks (ties averaged), centred: Spearman's r is the Pearson r of these."""
+    r = np.asarray(stats.rankdata(a, axis=-1), dtype=float)
+    out: np.ndarray = r - r.mean(axis=-1, keepdims=True)
+    return out
+
+
+def lead_test(
+    x: np.ndarray,
+    y: np.ndarray,
+    rng: np.random.Generator,
+    max_lag: int,
+    min_weeks: int = 26,
+    perms: int = PERMUTATIONS,
+    changes: bool = True,
+) -> tuple[int, float, float]:
+    """Lead/lag version 2's test on two aligned weekly series of levels: the lead (weeks), its
+    Spearman r and its permutation p. It reads the last 2 × `min_weeks` + `max_lag` week-to-week
+    changes (`changes` False: as many levels, the old reading, kept for the simulation test).
+    The best r over leads 1 to `max_lag` (ties: the shorter lead) against the best r of each of
+    `perms` seeded shuffles of the leader's changes, so choosing the lead is paid for."""
+    n = min_weeks * 2 + max_lag
+    if changes:
+        x, y = np.diff(x[-(n + 1) :]), np.diff(y[-(n + 1) :])
+    else:
+        x, y = x[-n:], y[-n:]
+    rows = np.vstack([x, *(rng.permutation(x) for _ in range(perms))])
+    best = np.full(rows.shape[0], -np.inf)
+    lag = 0
+    for k in range(1, max_lag + 1):
+        a, b = _ranked(rows[:, :-k]), _ranked(y[k:])
+        den = np.sqrt((a * a).sum(axis=1) * (b * b).sum())
+        r = np.where(den > 0, (a @ b) / np.where(den > 0, den, 1), -np.inf)
+        if r[0] > best[0]:
+            lag = k
+        best = np.maximum(best, r)
+    if not np.isfinite(best[0]):
+        return 0, float("nan"), 1.0
+    p = (1 + int(np.sum(best[1:] >= best[0]))) / (perms + 1)
+    return lag, float(best[0]), p
+
+
 def lead_lag(ctx: Context) -> tuple[list[Result], Coverage]:
     pairs = _pairs(ctx, "leads")
     if not pairs:
@@ -259,36 +317,54 @@ def lead_lag(ctx: Context) -> tuple[list[Result], Coverage]:
     for pair in pairs:
         r = _result(ctx, LEADLAG, pair)
         ps, x, y = _aligned(ctx, pair["a"], pair["b"])
-        if len(ps) < min_w + max_lag:
+        v2 = r.version.isdigit() and int(r.version) >= 2
+        if len(ps) < min_w + max_lag + (1 if v2 else 0):
             r.eligible, r.reason = False, "insufficient history"
             out.append(r)
             continue
-        x, y = x[-(min_w * 2 + max_lag) :], y[-(min_w * 2 + max_lag) :]
-
-        def best(xx: np.ndarray, yy: np.ndarray = y) -> tuple[int, float]:
-            got = []
-            for lag in range(1, max_lag + 1):
-                got.append((lead_r(xx, yy, lag), -lag))
-            rr, neg = max(got)
-            return -neg, rr
-
-        lag, rbest = best(x)
         rng = ctx.rng(r.series[0] + "|" + r.series[1])
-        null = [best(rng.permutation(x))[1] for _ in range(PERMUTATIONS)]
-        p = (1 + sum(1 for v in null if v >= rbest)) / (PERMUTATIONS + 1)
+        if v2:  # 2 (10 Dec 2026): week-to-week changes, from one more week of levels
+            levels = min(len(ps), min_w * 2 + max_lag + 1)
+            lag, rbest, p = lead_test(x, y, rng, max_lag, min_w)
+            r.window = (ps[-levels], ps[-1])
+        else:  # 1: levels, kept so a run made by it replays as made
+            x, y = x[-(min_w * 2 + max_lag) :], y[-(min_w * 2 + max_lag) :]
+
+            def best(xx: np.ndarray, yy: np.ndarray = y) -> tuple[int, float]:
+                got = []
+                for lag in range(1, max_lag + 1):
+                    got.append((lead_r(xx, yy, lag), -lag))
+                rr, neg = max(got)
+                return -neg, rr
+
+            lag, rbest = best(x)
+            null = [best(rng.permutation(x))[1] for _ in range(PERMUTATIONS)]
+            p = (1 + sum(1 for v in null if v >= rbest)) / (PERMUTATIONS + 1)
+            r.window = (ps[-len(x)], ps[-1])
         r.statistic, r.p_value, r.effect = dec(rbest), pval(p), dec(rbest)
         r.strong = rbest >= 0.6
-        r.window = (ps[-len(x)], ps[-1])
         r.slots = {"lag_weeks": lag, "r": dec(rbest), "leader": pair["a"], "follower": pair["b"]}
         r.params = {
             "max_lag_weeks": max_lag,
             "permutations": PERMUTATIONS,
             "seed": "spec|date|pair",
         }
+        if v2:
+            r.params["reads"] = "week-to-week changes"
+            r.params["night_p"] = str(LEADS_P)
         r.money_basis = "an insight: no money at stake"
         out.append(r)
     return out, Coverage(LEADLAG, "ran", sum(1 for r in out if r.eligible), len(out), "pairs")
 
 
 register(Spec(BROKEN, BROKEN_VERSION, "Broken relationship", broken, needs=("pair",)))
-register(Spec(LEADLAG, LEADLAG_VERSION, "Lead/lag", lead_lag, needs=("pair",)))
+register(
+    Spec(
+        LEADLAG,
+        LEADLAG_VERSION,
+        "Lead/lag",
+        lead_lag,
+        needs=("pair",),
+        pool_from=("2", LEADS_POOL),  # version 2 tests in its own pool, 1 in the inside one
+    )
+)

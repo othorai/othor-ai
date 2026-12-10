@@ -76,11 +76,11 @@ def test_changepoint_4_takes_the_money_off_the_step_the_goal_wants():
 
 def _kept_here(versions):
     """The world has no forecasts, no pairs and no entities: forecast breach, broken
-    relationship and missing records record nothing in it."""
+    relationship, lead/lag and missing records record nothing in it."""
     return {
         k: v
         for k, v in versions.items()
-        if k not in ("forecast_breach", "broken_relationship", "missing_records")
+        if k not in ("forecast_breach", "broken_relationship", "missing_records", "lead_lag")
     }
 
 
@@ -130,6 +130,7 @@ def test_a_context_named_before_forecast_breach_was_kept_runs_its_first_version(
         "forecast_breach": "1",
         "broken_relationship": "1",  # kept from 0.41 (#168): a context named before ran 1
         "missing_records": "1",  # kept from 0.42.1: a context named before ran 1
+        "lead_lag": "1",  # kept from 10 Dec 2026 (levels, the night's pool)
     }
     assert sealed_versions({}) == {}
     assert sealed_versions({"detector_versions": current_versions()}) == current_versions()

@@ -75,7 +75,8 @@ METHOD = {
     "value, Bonferroni across them.",
     "broken_relationship": "Chow test: does the relationship before the break predict the weeks "
     "after it?",
-    "lead_lag": "Cross-correlation at each lag, against a seeded permutation null.",
+    "lead_lag": "Rank correlation of week-to-week changes at each lag, against a seeded "
+    "permutation null.",
     "concentration": "The top customers' share of the total against its own history.",
     "missing_records": "Each customer's invoice intervals as a log-normal; a gap beyond its "
     "95th percentile, or active customers silent for 90 days or more.",

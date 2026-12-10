@@ -20,6 +20,13 @@ with p unchanged and closed open findings; the looser bar to stay open stops tha
 other gate (raw p under 0.01, the floor, known patterns, holds) applies as before. The rule is a
 run input (the context's `fdr_keep`, with last night's findings), so a run sealed before it
 replays unchanged. Only the inside pool keeps: a plug-in's pool tests at its own q.
+
+Lead/lag's own pool (version 2, owner 10 Dec 2026): a lead never reaches the brief (Sweep's quiet
+"Also found" only), and its smallest p (0.001, 999 shuffles) rarely survived q 0.01 over the
+night's ~300 tests, so its tests left the inside pool: Benjamini–Hochberg over the night's lead
+tests alone, at the spec's q, with the money floor as before (no money: "below materiality",
+which "Also found" lists), and a raw p of at most 0.001 (every shuffle beaten) instead of 0.01.
+A version 1 result (a run made before) stays in the inside pool, so it replays as made.
 """
 
 from __future__ import annotations
@@ -54,9 +61,13 @@ class Pool:
     # False: its tests are recorded in the run (with their q-values) but never become Sweep
     # findings or count in Sweep's tests (External Signals' nightly link test, 2.0 step 2)
     report: bool = True
+    # the raw p a result must be under (None: `RAW_P`); lead/lag's pool asks every shuffle beaten
+    raw_p: Decimal | None = None
 
 
-POOLS: dict[str, Pool] = {INSIDE: Pool(INSIDE)}
+# lead/lag 2 (10 Dec 2026): its own pool, at the spec's q, judged on its own (see above)
+LEADS = Pool("lead_lag", None, True, True, Decimal("0.001"))
+POOLS: dict[str, Pool] = {INSIDE: Pool(INSIDE), LEADS.name: LEADS}
 
 
 def register_pool(
@@ -73,7 +84,12 @@ def register_pool(
 
 def pool_of(r: Result) -> Pool:
     spec = REGISTRY.get(r.detector)
-    return POOLS.get(spec.pool if spec is not None else INSIDE) or POOLS[INSIDE]
+    name = spec.pool if spec is not None else INSIDE
+    if spec is not None and spec.pool_from is not None:
+        since, other = spec.pool_from
+        if r.version.isdigit() and int(r.version) >= int(since):
+            name = other
+    return POOLS.get(name) or POOLS[INSIDE]
 
 
 @dataclass
@@ -131,7 +147,9 @@ def run(
         pool = pool_of(r)
         q = inside_q if pool.q is None else pool.q
         keep = keep_q if pool.name == INSIDE and _was_open(r, open_before) else None
-        r.passed, r.reason = _gate(r, floor if pool.materiality else None, ctx, q, keep=keep)
+        r.passed, r.reason = _gate(
+            r, floor if pool.materiality else None, ctx, q, keep=keep, raw_p=pool.raw_p
+        )
         if not pool.report:  # recorded, never a finding: the reason says whether it passed
             ok = r.eligible and r.q_value is not None and Decimal(r.q_value) <= q
             r.passed, r.reason = False, PASSED_UNREPORTED if ok else r.reason
@@ -185,13 +203,21 @@ GOAL_AT_RISK = "goal at risk"
 
 
 def _gate(
-    r: Result, floor: Decimal | None, ctx: Context, q: Decimal, keep: Decimal | None = None
+    r: Result,
+    floor: Decimal | None,
+    ctx: Context,
+    q: Decimal,
+    keep: Decimal | None = None,
+    raw_p: Decimal | None = None,
 ) -> tuple[bool, str | None]:
     """`floor` None: the result's pool has no money (no materiality gate). `keep`: the bar to
-    stay open, for a finding open after the previous detecting run (#142); None otherwise."""
+    stay open, for a finding open after the previous detecting run (#142); None otherwise.
+    `raw_p`: the pool's own raw bar, at most (lead/lag 2: 0.001); None: under `RAW_P`."""
     if not r.eligible:
         return False, r.reason or "not eligible"
-    if r.p_value is None or Decimal(r.p_value) >= RAW_P:
+    if r.p_value is None or (
+        Decimal(r.p_value) >= RAW_P if raw_p is None else Decimal(r.p_value) > raw_p
+    ):
         return False, r.reason or "no signal"
     # a step from 0 whose money can't be sized is reported, saying so (#138, owner 25 Nov 2026)
     unsized = r.money is None and r.slots.get("money_unsized") is True

@@ -190,7 +190,13 @@ fi
 DOMAIN=$(sed -n 's/^OTHOR_DOMAIN=//p' .env | head -1)
 
 step "4/5 Starting Othor AI"
-docker compose -f compose.selfhost.yml pull --quiet </dev/null
+# The image registry can answer "Bad Gateway" for a moment: try the download three times.
+n=1
+until docker compose -f compose.selfhost.yml pull --quiet </dev/null; do
+	[ "$n" -ge 3 ] && fail "couldn't download the images (the registry may be busy). Run the same command again in a few minutes; your settings are kept."
+	say "The image download stopped; trying again ($((n + 1)) of 3)"
+	n=$((n + 1)); sleep $((n * 10))
+done
 docker compose -f compose.selfhost.yml up -d </dev/null
 
 step "5/5 Waiting until it answers"
@@ -204,13 +210,39 @@ until docker compose -f compose.selfhost.yml exec -T web python -c "import urlli
 	sleep 2
 done
 
+# On a Mac, offer once to trust Caddy's own certificate, so the browser opens the page without a warning
+TRUSTED=""
+if [ "$MODE" = local ] && [ "$(uname -s)" = Darwin ] && need security && need openssl; then
+	CA="$(pwd)/caddy-root.crt"
+	j=0
+	until docker compose -f compose.selfhost.yml exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null > "$CA" 2>/dev/null && [ -s "$CA" ]; do
+		j=$((j + 1)); [ "$j" -gt 15 ] && break; sleep 2
+	done
+	if [ -s "$CA" ]; then
+		FP=$(openssl x509 -in "$CA" -noout -fingerprint -sha1 2>/dev/null | sed 's/.*=//; s/://g')
+		if security find-certificate -a -Z -c "Caddy Local Authority" 2>/dev/null | grep -qi "$FP"; then
+			TRUSTED=1
+		elif ( : </dev/tty ) 2>/dev/null; then
+			ask "Trust this install's certificate on this Mac, so the browser doesn't warn? macOS asks for your password once. [Y/n] "
+			case "$REPLY" in
+				n|N|no|No) ;;
+				*) if security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" "$CA" </dev/null; then
+					TRUSTED=1; say "Trusted. Restart the browser if it was open on the page."
+				else
+					say "Not trusted; the browser will warn once."
+				fi ;;
+			esac
+		fi
+	fi
+fi
+
 say ""
 say "Othor AI $VERSION is running."
 say ""
 say "  Open      https://$DOMAIN   and sign up: the first person creates the company and owns it."
 if [ "$MODE" = local ]; then
 	say "  Mail      http://localhost:8025   (the sign-up code and the Morning Brief land here)"
-	say "  Your browser warns about the certificate once: it's Caddy's own, made for this computer."
+	[ -n "$TRUSTED" ] || say "  Your browser warns about the certificate once: it's Caddy's own, made for this computer."
 fi
 say "  Settings  $(pwd)/.env"
 say "  Stop      cd $(pwd) && docker compose -f compose.selfhost.yml down"

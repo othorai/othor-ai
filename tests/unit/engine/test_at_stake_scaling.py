@@ -262,6 +262,7 @@ def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
         "forecast_breach": "2",
         "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44
         "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)
+        "lead_lag": "2",  # week-to-week changes, its own pool (owner, 10 Dec 2026)
     }
     v1 = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "1"}})
     old = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "2"}})

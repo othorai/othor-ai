@@ -170,7 +170,12 @@ def test_lead_lag_keeps_its_version():
 
     lead = 100 + noise(4, 80, 10)
     (r,), _ = lead_lag(_ctx(lead, np.roll(lead, 4) + noise(5, 80, 2), "leads"))
-    assert LEADLAG_VERSION == "1" and r.version == "1"
+    # 2 (owner, 10 Dec 2026): week-to-week changes, its own pool; 1 replays as made
+    assert LEADLAG_VERSION == "2" and r.version == "2"
+    ctx = _ctx(lead, np.roll(lead, 4) + noise(5, 80, 2), "leads")
+    ctx.versions = {"lead_lag": "1"}
+    (old,), _ = lead_lag(ctx)
+    assert old.version == "1"
 
 
 def test_version_5_says_the_weeks_the_check_tested():

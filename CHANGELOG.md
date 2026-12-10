@@ -4,6 +4,15 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.56.1] - 2026-12-10
+
+### Fixed
+- Fewer false "moves ahead" links between numbers that both drift. The nightly lead/lag check (version 2) now compares week-to-week changes instead of levels: on two unrelated numbers that drift, the old check found a lead about 3 nights in 10. A lead is also judged on its own, against the other lead checks of the night, and must beat every one of the 999 shuffles (p ≤ 0.001); it no longer shares the night's false-discovery count with the other checks. Leads still show only in Sweep's "Also found". Nights made before the update keep the old check and replay as they did.
+- The installer tries the image download three times before stopping; once, the image registry answered "Bad Gateway" for a moment and the install stopped at step 4.
+
+### Changed
+- On a Mac, a laptop install (`--local`) offers once to trust its own certificate in your keychain (macOS asks for your password), so the browser opens the page without a warning. Answer n to keep the warning instead.
+
 ## [0.56.0] - 2026-12-10
 
 ### Changed
