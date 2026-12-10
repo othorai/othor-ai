@@ -54,6 +54,7 @@ othor = "othor.cli:app"
 
 [dependency-groups]
 dev = [
+  "filelock==4.4.2",
   "fpdf2==2.9.0",
   "httpx==0.28.1",
   "import-linter==2.15",

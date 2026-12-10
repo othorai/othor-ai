@@ -201,7 +201,7 @@ def _between(log, lo: dt.date, hi: dt.date, detector: str, change: str) -> list[
 def test_every_night_has_a_leadership_issue_and_a_dated_subject(nights):
     _ctx, _cid, _runs, log = nights
     for night, m in log.items():
-        assert m["subject"].endswith(night.strftime("%-d %b")), (night, m["subject"])
+        assert m["subject"].endswith(f"{night.day} {night:%b}"), (night, m["subject"])
         assert " · Leadership · " in m["subject"]
 
 
