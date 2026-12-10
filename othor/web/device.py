@@ -5,10 +5,12 @@ The user agent is shown only to its own user; no IP is ever stored (docs/securit
 
 from __future__ import annotations
 
-# order matters: Edge and Opera also say Chrome; Chrome also says Safari
+# order matters: Edge, Opera and Samsung Browser can also say Chrome; Chrome also says Safari
 BROWSERS = (
     ("Edg/", "Edge"),
+    ("EdgA/", "Edge"),
     ("OPR/", "Opera"),
+    ("SamsungBrowser/", "Samsung Browser"),
     ("Firefox/", "Firefox"),
     ("Chrome/", "Chrome"),
     ("CriOS/", "Chrome"),
