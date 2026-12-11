@@ -33,7 +33,6 @@ env.globals["fmt"] = fmt
 numbers.install(env)  # 0.52: figures print as typed values (`N.x(v) | show`)
 
 ON_PLAN = ("in band", "within its usual range", "on track", "no change")  # as title.ON_PLAN
-STATES = {"measured": "Measured", "assessed": "Assessed", "not_determinable": "Not determinable"}
 
 
 def sender(settings: Settings, company_name: str | None) -> str:
@@ -310,9 +309,7 @@ def brief_email(
             img = images.chart(i.get("chart"), size=images.ITEM if big else None, own=bool(big))
         if img is not None and all(x.cid != img.cid for x in imgs):
             imgs.append(img.image)
-        state = STATES.get(i["state"], i["state"])
-        if i["state"] == "assessed" and i.get("confidence"):
-            state += f" · {str(i['confidence']).capitalize()}"
+        state = fmt.state_word(i["state"], i.get("confidence")) or str(i["state"])
         items.append({**i, "img": img, "state_text": state})
     from othor.briefs.tiles import emphasis
 

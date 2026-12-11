@@ -281,6 +281,7 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 - [@anhad005](https://github.com/anhad005): `make doctor` suggests only ports it checked are free ([PR #219](https://github.com/othorai/othor-ai/pull/219)), and an empty `othor_site/` is no longer taken for the website plug-in in tests ([PR #220](https://github.com/othorai/othor-ai/pull/220))
 - [@Swagathreddy08](https://github.com/Swagathreddy08): `make demo` seeds through the sample database ports Compose actually published ([PR #78](https://github.com/othorai/othor-ai/pull/78))
 - [@Aryanssingh6](https://github.com/Aryanssingh6): the WSL 2 Docker socket report behind `make doctor`'s permission guidance ([PR #222](https://github.com/othorai/othor-ai/pull/222))
+- [@YashChaudhari999](https://github.com/YashChaudhari999): `make doctor` counts a port held only on 127.0.0.1 as taken ([PR #226](https://github.com/othorai/othor-ai/pull/226))
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
 [Apache-2.0](LICENSE) · "Othor AI" is a registered trademark ([TRADEMARKS.md](TRADEMARKS.md))

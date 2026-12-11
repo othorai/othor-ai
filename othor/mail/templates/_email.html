@@ -65,11 +65,13 @@
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>{% for text, href, primary in items %}<td style="padding-right:12px">{{ button(text, href, primary) }}</td>{% endfor %}</tr></table>
 {%- endmacro %}
 
-{# state tag: Measured filled, Assessed outlined, Not determinable dashed (docs/07) #}
+{# state tag: Fact filled, Likely outlined, Unclear dashed (docs/07); the words are the app's
+   (fmt.state_word, #362), the exact term in the title #}
 {% macro state_tag(state, confidence) -%}
-{%- if state == "measured" -%}<span style="display:inline-block;padding:2px 7px;border-radius:4px;background:{{ INK }};border:1px solid {{ INK }};font-family:{{ FONT }};font-size:12px;font-weight:600;color:#FFFFFF">Measured</span>
-{%- elif state == "assessed" -%}<span style="display:inline-block;padding:2px 7px;border-radius:4px;border:1px solid {{ INK }};font-family:{{ FONT }};font-size:12px;font-weight:600;color:{{ INK }}">Assessed{% if confidence %} · {{ confidence | capitalize }}{% endif %}</span>
-{%- elif state == "not_determinable" -%}<span style="display:inline-block;padding:2px 7px;border-radius:4px;border:1px dashed {{ MUTED2 }};font-family:{{ FONT }};font-size:12px;font-style:italic;color:{{ MUTED }}">Not determinable</span>
+{%- set w = fmt.state_word(state, confidence) -%}
+{%- if state == "measured" -%}<span title="{{ fmt.state_term(state) }}" style="display:inline-block;padding:2px 7px;border-radius:4px;background:{{ INK }};border:1px solid {{ INK }};font-family:{{ FONT }};font-size:12px;font-weight:600;color:#FFFFFF">{{ w }}</span>
+{%- elif state == "assessed" -%}<span title="{{ fmt.state_term(state, confidence) }}" style="display:inline-block;padding:2px 7px;border-radius:4px;border:1px solid {{ INK }};font-family:{{ FONT }};font-size:12px;font-weight:600;color:{{ INK }}">{{ w }}</span>
+{%- elif w -%}<span title="{{ fmt.state_term(state) }}" style="display:inline-block;padding:2px 7px;border-radius:4px;border:1px dashed {{ MUTED2 }};font-family:{{ FONT }};font-size:12px;font-style:italic;color:{{ MUTED }}">{{ w }}</span>
 {%- endif -%}
 {%- endmacro %}
 

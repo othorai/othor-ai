@@ -814,5 +814,30 @@ def plural(noun: str) -> str:
 _CHANGE_WORDS = {"Came back": "Back again"}
 
 
+# A finding's state as the owner reads it (Home review #13, owner 7 Dec 2026), one set of words
+# for the app's tags, the brief email and its text part (#362: the email still said "Measured"
+# and "Assessed"). The exact term stays behind the word (a tag's title, the (i)).
+_STATE_WORDS = {
+    "measured": ("Fact", "Measured"),
+    "not_determinable": ("Unclear", "Not determinable"),
+    "needs_confirmation": ("Check this", "Needs confirmation"),
+}
+_LIKELY = {"High": "Very likely", "Medium": "Likely", "Low": "Possible"}
+
+
+def state_word(state: str | None, confidence: str | None = None) -> str:
+    """'Fact', 'Very likely' / 'Likely' / 'Possible', 'Check this', 'Unclear'; '' for no state."""
+    if state == "assessed":
+        return _LIKELY.get(str(confidence or "").capitalize(), "Likely")
+    return _STATE_WORDS.get(str(state or ""), ("", ""))[0]
+
+
+def state_term(state: str | None, confidence: str | None = None) -> str:
+    """The exact term behind the word: 'Measured', 'Assessed · High'."""
+    if state == "assessed":
+        return "Assessed" + (f" · {str(confidence).capitalize()}" if confidence else "")
+    return _STATE_WORDS.get(str(state or ""), ("", ""))[1]
+
+
 def change_word(tag: str | None) -> str:
     return _CHANGE_WORDS.get(str(tag or ""), str(tag or ""))

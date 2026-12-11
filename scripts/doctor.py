@@ -167,15 +167,17 @@ def check_tool(name: str, fix: str) -> Result:
 
 
 def port_free(port: int) -> bool:
-    """True when Docker could publish the port: binds all interfaces with SO_REUSEADDR, as
-    Docker does, so a socket still closing after `make down` doesn't count as taken."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            s.bind(("0.0.0.0", port))  # noqa: S104 - a bind test, closed at once
-        except OSError:
-            return False
+    """True when Docker could publish the port: binds all interfaces and loopback with
+    SO_REUSEADDR (outside Windows), so a process listening only on 127.0.0.1 still counts
+    as taken on macOS while a closing socket after `make down` does not."""
+    for host in ("0.0.0.0", "127.0.0.1"):  # noqa: S104 - a bind test, closed at once
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if OS != "win32":  # on Windows SO_REUSEADDR would let the bind steal a port in use
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((host, port))
+            except OSError:
+                return False
     return True
 
 

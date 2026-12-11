@@ -54,6 +54,13 @@ def _when(g: str, period: dt.date) -> str:
     return fmt.day_month(period)
 
 
+def last_n(name: str, g: str, s: list[tuple[dt.date, Any]]) -> str:
+    """A number's chart in words, its periods and the last one by the one date formatter:
+    "Overdue amount, last 12 days to 11 Oct" (#362: the Business Model page's chart said
+    "to 2026-10-11"; the brief tile and the page now say it one way)."""
+    return f"{name}, last {len(s)} {g}s to {_when(g, s[-1][0])}"
+
+
 def _end(g: str, period: dt.date) -> dt.date:
     if g == "month":
         return (period.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(1)
@@ -271,7 +278,7 @@ def _chart(
         series=(Series(metric, name, role, pts),),  # type: ignore[arg-type]
         band=band,
         alt_text=(
-            f"{name}, last {len(s)} {g}s to {_when(g, s[-1][0])}: {last}"
+            f"{last_n(name, g, s)}: {last}"
             + (
                 (
                     " against its usual range."

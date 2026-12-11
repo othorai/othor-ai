@@ -11,16 +11,16 @@ Sources fresh · erp_db 02:03 · sales_dw 02:04
 Needs attention · 4
 
 1. South fell ₹1.4 Cr; West’s rise hid it · ₹1.4 Cr
-   Assessed · High · New
+   Very likely · New
 
 2. 14 customers still marked active haven’t invoiced in 90+ days · ₹3.6 Cr
-   Measured · New
+   Fact · New
 
 3. Four customers now hold 58% of the order book · ₹91.5 L
-   Assessed · Medium · New
+   Likely · New
 
 4. Receivables over 60 days came in 72% above its forecast for the week of 31 Aug · ₹29.8 L
-   Assessed · High · New
+   Very likely · New
 
 Since yesterday, across the items above and those still open: 4 new.
 5 more in Sweep: https://indigothread.othor.ai/sweep

@@ -170,6 +170,22 @@ def shown(text: str, names: dict[str, str]) -> str:
     return out
 
 
+def shown_all(v: Any, names: dict[str, str]) -> Any:
+    """`shown` over every string of a stored page body (a Weekly Digest issue, its charts'
+    words): the keys a run wrote ("in erp_db") in the page's words for each source (#362)."""
+    if not names:
+        return v
+    if isinstance(v, str):
+        return shown(v, names)
+    if isinstance(v, list):
+        return [shown_all(x, names) for x in v]
+    if isinstance(v, tuple):
+        return tuple(shown_all(x, names) for x in v)
+    if isinstance(v, dict):
+        return {k: shown_all(x, names) for k, x in v.items()}
+    return v
+
+
 def reply_label(reply: str, names: dict[str, str]) -> str:
     """A question's reply as the owner reads it ("Sales database is right"); its value stays
     the key, so the answer still finds its side."""

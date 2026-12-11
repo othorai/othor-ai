@@ -4,6 +4,23 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [0.56.2] - 2026-12-11
+
+### Fixed
+- A Data Spy case opened from a step change now asks about the week the step happened and follows the same amount as its finding: it compares the weeks before the step with the weeks since, as the finding does. It asked about the latest week, with a different amount (#360).
+- Data Spy's words agree when there is one account: "One account carries 74% of the rise", "It closes when Aravika Fashions invoices again", "it hasn't invoiced since 9 Sep". Every count of days says "days", so two figures no longer run together ("never more than 84 days"). "Case opened" shows the day the case was opened (#360).
+- The Morning Brief email names a finding's state in the app's words (Fact, Likely, Unclear, Check this). It still said "Measured" and "Assessed" (#362).
+- Data Spy's example question comes from your own numbers ("Why did receivables over 60 days in North rise in the week of 14 Sep?"), or is a general one. It showed the same sample question about South to every company (#362).
+- The Weekly Digest names your sources as every other page does ("the ERP"), never by their database keys (#362).
+- A new member's first brief is shown at its time in your company's time zone. It always said "6:00 AM IST" (#362).
+- A number's chart on the Business Model page gives its last date as "11 Oct", not "2026-10-11" (#362).
+- When the accounts Data Spy found moved more than the whole change, because others moved the other way, it says so in words, not "carries 120%" (#362).
+- `make doctor` also counts a port as taken when another program listens on it only at 127.0.0.1. On a Mac such a port read as free, and `make dev` then failed to start.
+
+### Thanks
+
+- [@YashChaudhari999](https://github.com/YashChaudhari999): `make doctor` checks the loopback address too ([PR #226](https://github.com/othorai/othor-ai/pull/226))
+
 ## [0.56.1] - 2026-12-10
 
 ### Fixed

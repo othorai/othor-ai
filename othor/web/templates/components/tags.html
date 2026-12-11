@@ -4,11 +4,9 @@
    tag's title and behind the (i) beside a list's Status (TAG_TERMS, components/sweep.html):
    Measured → Fact, Assessed → Likely (High: Very likely, Low: Possible), Needs confirmation →
    Check this, Not determinable → Unclear, Open · day N → Day N #}
-{% set STATE_WORDS = {"measured": ("Fact", "Measured"), "not_determinable": ("Unclear", "Not determinable"), "needs_confirmation": ("Check this", "Needs confirmation")} %}
-{% set LIKELY = {"High": "Very likely", "Medium": "Likely", "Low": "Possible"} %}
+{# the words: fmt.state_word / fmt.state_term, one set for the app and the email (#362) #}
 {% macro state_tag(state, confidence=None) -%}
-{%- if state == "assessed" %}<span class="tag assessed" title="Assessed{{ ' · ' ~ confidence if confidence else '' }}">{{ LIKELY.get(confidence, "Likely") }}</span>
-{%- elif state in STATE_WORDS %}<span class="tag {{ state | replace('_', '-') }}" title="{{ STATE_WORDS[state][1] }}">{{ STATE_WORDS[state][0] }}</span>
+{%- if fmt.state_word(state, confidence) %}<span class="tag {{ state | replace('_', '-') }}" title="{{ fmt.state_term(state, confidence) }}">{{ fmt.state_word(state, confidence) }}</span>
 {%- endif -%}
 {%- endmacro %}
 
