@@ -426,7 +426,7 @@ def company_closed(
         "company_closed",
         to=to,
         subject=f"[Othor AI] {company_name} is deleted",
-        preheader=f"Runs and briefs have stopped. The data is removed for good on {purge_on}.",
+        preheader=f"Runs and briefs have stopped. The data will be removed for good on {purge_on}.",
         company_name=company_name,
         slug=slug,
         settings=settings,
@@ -435,7 +435,7 @@ def company_closed(
             f"{company_name} is deleted. Nightly runs and briefs have stopped, everyone has been "
             "signed out, and the sources' passwords and Google sign-ins are removed."
         ),
-        after=(f"Everything else is removed for good on {purge_on}. {_restore_line(settings)}"),
+        after=f"Everything else will be removed for good on {purge_on}. {_restore_line(settings)}",
     )
 
 
@@ -466,7 +466,8 @@ def trial_reminder(
         kicker="Trial ends in 3 days",
         lead=(
             f"{company_name}'s 14-day free trial ends on {ends_on}. Then nightly runs and briefs "
-            "stop and the company is closed; its data is removed for good 30 days later."
+            "will stop and the company will be closed; its data will be removed for good 30 days "
+            "later."
         ),
         after=(
             f"{_continue_line(settings)} To keep a copy of everything, download it from Settings "
@@ -483,7 +484,7 @@ def trial_ended(
         "company_closed",
         to=to,
         subject=f"[Othor AI] {company_name}'s free trial has ended",
-        preheader=f"Runs and briefs have stopped. The data is removed for good on {purge_on}.",
+        preheader=f"Runs and briefs have stopped. The data will be removed for good on {purge_on}.",
         company_name=company_name,
         slug=slug,
         settings=settings,
@@ -493,7 +494,7 @@ def trial_ended(
             "have stopped, everyone has been signed out, and the sources' passwords and Google "
             "sign-ins are removed."
         ),
-        after=f"Everything else is removed for good on {purge_on}. {_continue_line(settings)}",
+        after=f"Everything else will be removed for good on {purge_on}. {_continue_line(settings)}",
     )
 
 
@@ -512,15 +513,16 @@ def purge_reminder(
     return owner_email(
         "purge_reminder",
         to=to,
-        subject=f"[Othor AI] {company_name} is removed for good on {purge_on}",
+        subject=f"[Othor AI] {company_name} will be removed for good on {purge_on}",
         preheader=_restore_line(settings),
         company_name=company_name,
         slug=slug,
         settings=settings,
         kicker="Removed for good in 7 days",
         lead=(
-            f"{company_name} was deleted. On {purge_on} its data is removed for good: the "
-            "Business Model, briefs, findings, history and every file. This can’t be undone."
+            f"{company_name} was deleted. On {purge_on} its data will be removed for good: the "
+            "Business Model, briefs, findings, history and every file. After that, it can’t be "
+            "undone."
         ),
         after=_restore_line(settings),
     )

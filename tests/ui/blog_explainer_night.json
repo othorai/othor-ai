@@ -1,0 +1,109 @@
+{
+ "night": "2026-11-01",
+ "source": "tests/ui/preview_blog_explainer.py: the sample's night of 1 Nov 2026, no model",
+ "checks": [
+  "bimodal_average",
+  "broken_relationship",
+  "changepoint",
+  "concentration",
+  "cross_source",
+  "forecast_breach",
+  "missing_records",
+  "net_hiding_gross",
+  "process_artefact",
+  "rising_variance"
+ ],
+ "tests": 363,
+ "pool": 360,
+ "no_p": 1,
+ "cleared": 26,
+ "too_small": 8,
+ "same_finding": 5,
+ "known_event": 4,
+ "findings": 9,
+ "brief_items": 4,
+ "in_sweep": 5,
+ "floor": "₹5 L",
+ "example": {
+  "title": "Four customers now hold 58% of the order book",
+  "line": "Up from 40% in April: Tessora EU, Skarfab, Ravira Exports, Merai Apparels.",
+  "word": "Likely",
+  "term": "Assessed · Medium",
+  "money": "₹91.5 L",
+  "money_basis": "value above 50% of order_book in the top 4",
+  "rank": 3,
+  "question": {
+   "text": "Is it a plan that four customers hold 58% of the order book?",
+   "to": [
+    {
+     "name": "Priya Menon",
+     "role": "Head of Sales"
+    }
+   ]
+  },
+  "why_unseen": "No report ranks customers by their share of the order book.",
+  "p": "0.000127656221",
+  "q": "0.002088919980",
+  "one_in_p": 8000,
+  "params": {
+   "grain": "week",
+   "window": 26,
+   "top_n": 4,
+   "share": "0.5"
+  },
+  "start": "2026-04-27",
+  "period": "2026-10-19",
+  "share_start": "0.400156",
+  "share_now": "0.580000",
+  "limit": "0.500000",
+  "top": [
+   {
+    "name": "Tessora EU",
+    "share": "0.202324",
+    "value": "₹2.31 Cr"
+   },
+   {
+    "name": "Skarfab",
+    "share": "0.188789",
+    "value": "₹2.16 Cr"
+   },
+   {
+    "name": "Ravira Exports",
+    "share": "0.157719",
+    "value": "₹1.8 Cr"
+   },
+   {
+    "name": "Merai Apparels",
+    "share": "0.031168",
+    "value": "₹35.6 L"
+   }
+  ],
+  "next": [
+   {
+    "name": "Avonmere Cloth Co",
+    "share": "0.019738"
+   },
+   {
+    "name": "Bhavira Fabrics",
+    "share": "0.014862"
+   },
+   {
+    "name": "Amaravira Apparels",
+    "share": "0.014198"
+   },
+   {
+    "name": "Suruvra Apparels",
+    "share": "0.013174"
+   }
+  ]
+ },
+ "named": {
+  "text": "Have someone call the 14 customers still marked active who haven’t invoiced in 90+ days.",
+  "who": {
+   "name": "Priya Menon",
+   "role": "Head of Sales"
+  },
+  "money": "₹3.6 Cr"
+ },
+ "time": "06:00"
+}

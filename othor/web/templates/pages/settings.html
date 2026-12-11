@@ -77,7 +77,7 @@
   {# v0.18 (M18.2): delete the company: the name, an emailed code, then Delete; the headline red (owner, 15 Nov 2026) #}
   {% call el('section', 'section lines') %}
     {% call el("div", "section-head danger") %}Delete company{% endcall %}
-    {% call el('div', 'section-row') %}<div>{% call el('p', 'title') %}Delete {{ company.name }}{% endcall %}{% call el('p', 'sub') %}Stops runs, briefs and sign-in at once · your data is removed for good 30 days later · {{ link("download everything first", "#export-row") }}{% endcall %}</div>
+    {% call el('div', 'section-row') %}<div>{% call el('p', 'title') %}Delete {{ company.name }}{% endcall %}{% call el('p', 'sub') %}Stops runs, briefs and sign-in at once · your data will be removed for good 30 days later · {{ link("download everything first", "#export-row") }}{% endcall %}</div>
       {% call el("button", "btn sm danger", attrs={"type": "button", "data-dialog-open": "close-dlg"}) %}Delete the company…{% endcall %}{% endcall %}
   {% endcall %}
   {% endif %}

@@ -1,0 +1,164 @@
+{
+ "festive": {
+  "festive_week": {
+   "2024": "2024-10-28",
+   "2025": "2025-10-20"
+  },
+  "pattern_name": "Diwali week: orders spike the week before and drop the week of",
+  "pairs": [
+   {
+    "week": "2025-10-06",
+    "last_year_week": "2024-10-07",
+    "value": 7438449.67,
+    "last_year": 10018086.24,
+    "change": -0.2575,
+    "festive": false,
+    "last_year_festive": false
+   },
+   {
+    "week": "2025-10-13",
+    "last_year_week": "2024-10-14",
+    "value": 12826652.32,
+    "last_year": 7357229.38,
+    "change": 0.7434,
+    "festive": false,
+    "last_year_festive": false
+   },
+   {
+    "week": "2025-10-20",
+    "last_year_week": "2024-10-21",
+    "value": 14765587.32,
+    "last_year": 10228783.68,
+    "change": 0.4435,
+    "festive": true,
+    "last_year_festive": false
+   },
+   {
+    "week": "2025-10-27",
+    "last_year_week": "2024-10-28",
+    "value": 10593014.22,
+    "last_year": 16428043.58,
+    "change": -0.3552,
+    "festive": false,
+    "last_year_festive": true
+   },
+   {
+    "week": "2025-11-03",
+    "last_year_week": "2024-11-04",
+    "value": 10476363.19,
+    "last_year": 9843720.4,
+    "change": 0.0643,
+    "festive": false,
+    "last_year_festive": false
+   }
+  ],
+  "five_weeks": {
+   "this": 56100066.72,
+   "last": 53875863.28,
+   "change": 0.0413
+  },
+  "festive_vs_festive": {
+   "this": 14765587.32,
+   "last": 16428043.58,
+   "change": -0.1012
+  },
+  "lines": {
+   "2025": [
+    {
+     "week": "2025-09-29",
+     "value": 11443598.72
+    },
+    {
+     "week": "2025-10-06",
+     "value": 7438449.67
+    },
+    {
+     "week": "2025-10-13",
+     "value": 12826652.32
+    },
+    {
+     "week": "2025-10-20",
+     "value": 14765587.32
+    },
+    {
+     "week": "2025-10-27",
+     "value": 10593014.22
+    },
+    {
+     "week": "2025-11-03",
+     "value": 10476363.19
+    },
+    {
+     "week": "2025-11-10",
+     "value": 7780027.74
+    },
+    {
+     "week": "2025-11-17",
+     "value": 13561773.29
+    }
+   ],
+   "2024": [
+    {
+     "week": "2024-09-30",
+     "value": 9768262.9
+    },
+    {
+     "week": "2024-10-07",
+     "value": 10018086.24
+    },
+    {
+     "week": "2024-10-14",
+     "value": 7357229.38
+    },
+    {
+     "week": "2024-10-21",
+     "value": 10228783.68
+    },
+    {
+     "week": "2024-10-28",
+     "value": 16428043.58
+    },
+    {
+     "week": "2024-11-04",
+     "value": 9843720.4
+    },
+    {
+     "week": "2024-11-11",
+     "value": 7580587.6
+    },
+    {
+     "week": "2024-11-18",
+     "value": 7644030.78
+    }
+   ]
+  }
+ },
+ "spread": {
+  "run_2_dec": {
+   "end": "2026-12-02",
+   "found": "2026-10-12",
+   "n_since": 47,
+   "n_before": 65,
+   "mean_since": 3.435,
+   "mean_before": 3.514,
+   "sd_since": 0.725,
+   "sd_before": 0.3,
+   "F": 5.853,
+   "p_raw": 9.942252659516677e-11,
+   "p": 7.953802127613341e-10,
+   "held": true,
+   "p10_before": 3.13,
+   "p90_before": 3.89,
+   "p10_since": 2.56,
+   "p90_since": 4.31
+  },
+  "first_found": {
+   "night": "2026-10-17",
+   "week": "2026-10-05"
+  },
+  "settled": {
+   "night": "2026-10-23",
+   "week": "2026-10-12"
+  }
+ }
+}
