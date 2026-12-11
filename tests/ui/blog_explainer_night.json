@@ -97,6 +97,105 @@
    }
   ]
  },
+ "cards": [
+  {
+   "head": "Sweep",
+   "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+   "line": "The slowest tenth now take 4.9 days, up from 4.5 days.",
+   "money": "₹92.8 L at risk",
+   "label": "Rising variance",
+   "chart": "{\"alt_text\":\"Dispatch time at Coimbatore: the spread from the lowest to the highest tenth widened from 14 Sep while the average held at 4.3 days.\",\"annotations\":[{\"at\":\"2026-09-14\",\"from\":null,\"label\":\"14 Sep · spread starts widening\",\"role\":\"negative\",\"style\":\"dashed\",\"to\":null,\"type\":\"vline\",\"value\":null}],\"band\":{\"forecast_run_id\":null,\"label\":\"middle 80%\",\"level\":\"0.800000\",\"lower\":[[\"2026-08-02\",\"3.600000\"],[\"2026-08-09\",\"3.870000\"],[\"2026-08-16\",\"3.800000\"],[\"2026-08-23\",\"3.800000\"],[\"2026-08-30\",\"3.780000\"],[\"2026-09-06\",\"3.720000\"],[\"2026-09-13\",\"3.640000\"],[\"2026-09-20\",\"3.260000\"],[\"2026-09-27\",\"3.110000\"],[\"2026-10-04\",\"3.660000\"],[\"2026-10-11\",\"3.550000\"],[\"2026-10-18\",\"3.460000\"],[\"2026-10-25\",\"3.280000\"]],\"role\":\"negative\",\"series_id\":\"avg\",\"source\":\"p10-p90\",\"upper\":[[\"2026-08-02\",\"4.640000\"],[\"2026-08-09\",\"4.340000\"],[\"2026-08-16\",\"4.340000\"],[\"2026-08-23\",\"4.280000\"],[\"2026-08-30\",\"4.280000\"],[\"2026-09-06\",\"4.590000\"],[\"2026-09-13\",\"4.460000\"],[\"2026-09-20\",\"4.920000\"],[\"2026-09-27\",\"4.960000\"],[\"2026-10-04\",\"4.870000\"],[\"2026-10-11\",\"4.730000\"],[\"2026-10-18\",\"4.700000\"],[\"2026-10-25\",\"4.720000\"]]},\"categories\":[],\"explore\":{},\"id\":\"finding:83f4e966442fc01cd415cf2c\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-02\",\"grain\":\"week\",\"to\":\"2026-10-25\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"83f4e966442fc01cd415cf2c\",\"metric_id\":\"dispatch_time\"},\"series\":[{\"emphasis\":false,\"id\":\"avg\",\"name\":\"average\",\"points\":[[\"2026-08-02\",\"4.110000\"],[\"2026-08-09\",\"4.110000\"],[\"2026-08-16\",\"4.080000\"],[\"2026-08-23\",\"4.090000\"],[\"2026-08-30\",\"4.090000\"],[\"2026-09-06\",\"4.110000\"],[\"2026-09-13\",\"4.120000\"],[\"2026-09-20\",\"4.460000\"],[\"2026-09-27\",\"4.420000\"],[\"2026-10-04\",\"4.210000\"],[\"2026-10-11\",\"4.250000\"],[\"2026-10-18\",\"4.100000\"],[\"2026-10-25\",\"4.450000\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Dispatch time, Coimbatore · 2-week window\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"none\",\"type\":\"days\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "rows": null,
+   "detector": "rising_variance",
+   "plain": "Widening spread",
+   "word": "Very likely",
+   "question": "What changed in dispatch time at Coimbatore in the week of 14 Sep?",
+   "role": "Operations"
+  },
+  {
+   "head": "Morning brief · item 3",
+   "title": "Four customers now hold 58% of the order book",
+   "line": "Up from 40% in April: Tessora EU, Skarfab, Ravira Exports, Merai Apparels.",
+   "money": "₹91.5 L",
+   "label": "Concentration",
+   "chart": "{\"alt_text\":\"Top 4 customers' share of the order book: 58% today, 40% in April.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"Today\",\"label\":\"Top 4 · 58%\",\"role\":\"neutral\",\"total\":false,\"value\":\"0.580000\"},{\"key\":\"April\",\"label\":\"40%\",\"role\":\"muted\",\"total\":false,\"value\":\"0.400156\"}],\"explore\":{},\"id\":\"finding:226703f10328b0ed3ec3e09f\",\"kind\":\"bars_share\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"226703f10328b0ed3ec3e09f\",\"metric_id\":\"order_book\"},\"series\":[],\"spec_version\":1,\"title\":\"Top 4 customers' share of the order book\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"percent\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "rows": null,
+   "detector": "concentration",
+   "plain": "A few carry most of it",
+   "word": "Likely",
+   "question": "Is it a plan that four customers hold 58% of the order book?",
+   "role": "Head of Sales"
+  },
+  {
+   "head": "Morning brief · item 2",
+   "title": "14 customers still marked active haven’t invoiced in 90+ days",
+   "line": "Together ₹3.6 Cr over the last 12 months.",
+   "money": "₹3.6 Cr",
+   "label": "Missing records",
+   "chart": null,
+   "rows": {
+    "headers": [
+     "Account",
+     "Last invoice",
+     "Last 12 m"
+    ],
+    "more": 11,
+    "note": "No chart by design: these accounts produce no rows.",
+    "noun": "accounts",
+    "rows": [
+     [
+      "Shree Varada Textiles",
+      "12 Jul",
+      "₹62 L"
+     ],
+     [
+      "Tidewell Garments",
+      "2 Jul",
+      "₹48 L"
+     ],
+     [
+      "Anvika Knit Works",
+      "28 Jun",
+      "₹41 L"
+     ]
+    ],
+    "total": 14
+   },
+   "detector": "missing_records",
+   "plain": "Records went missing",
+   "word": "Fact",
+   "question": "Who owns an account that hasn’t cancelled but has stopped buying?",
+   "role": "Head of Sales"
+  },
+  {
+   "head": "Morning brief · item 4",
+   "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+   "line": "₹0.94 Cr against the ₹0.55 Cr expected on 30 Aug (likely range ₹0.45–0.64 Cr).",
+   "money": "₹29.8 L",
+   "label": "Forecast breach",
+   "chart": "{\"alt_text\":\"Receivables over 60 days by week with the range expected before each week: the week of 31 Aug came in at ₹0.94 Cr, above its expected ₹0.45–0.64 Cr.\",\"annotations\":[{\"at\":\"2026-08-31\",\"from\":null,\"label\":null,\"role\":\"negative\",\"style\":null,\"to\":null,\"type\":\"point\",\"value\":\"0.941500\"},{\"at\":\"2026-08-31\",\"from\":null,\"label\":\"31 Aug · ₹0.94 Cr\",\"role\":\"negative\",\"style\":\"dashed\",\"to\":null,\"type\":\"vline\",\"value\":null}],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"0.495300\"],[\"2026-08-10\",\"0.453000\"],[\"2026-08-17\",\"0.450300\"],[\"2026-08-24\",\"0.450500\"],[\"2026-08-31\",\"0.451000\"]],\"role\":\"muted\",\"series_id\":\"a\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"0.691100\"],[\"2026-08-10\",\"0.648000\"],[\"2026-08-17\",\"0.644300\"],[\"2026-08-24\",\"0.643600\"],[\"2026-08-31\",\"0.643000\"]]},\"categories\":[],\"explore\":{},\"id\":\"breach:510bbad0f302d7da8c261927:card\",\"kind\":\"line\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-08-31\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"510bbad0f302d7da8c261927\",\"metric_id\":\"receivables_over_60\"},\"series\":[{\"emphasis\":false,\"id\":\"a\",\"name\":\"receivables over 60 days\",\"points\":[[\"2026-08-03\",\"0.547000\"],[\"2026-08-10\",\"0.857700\"],[\"2026-08-17\",\"0.843100\"],[\"2026-08-24\",\"0.861000\"],[\"2026-08-31\",\"0.941500\"]],\"role\":\"neutral\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Receivables over 60 days · weekly, with the range expected before each week\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "rows": null,
+   "detector": "forecast_breach",
+   "plain": "Outside its forecast",
+   "word": "Very likely",
+   "question": "What made receivables over 60 days above its range in the week of 31 Aug?",
+   "role": "Head of Finance"
+  },
+  {
+   "head": "Sweep",
+   "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+   "line": "From 8.4% to 14%, held for 8 weeks.",
+   "money": "₹34 L",
+   "label": "Changepoint",
+   "chart": "{\"alt_text\":\"Share of receivables over 60 days, weekly: a step in the week of 10 Aug that has held since.\",\"annotations\":[{\"at\":\"2026-08-10\",\"from\":null,\"label\":\"week of 10 Aug\",\"role\":\"negative\",\"style\":\"dashed\",\"to\":null,\"type\":\"vline\",\"value\":null}],\"band\":null,\"categories\":[],\"explore\":{},\"id\":\"finding:bf01e35f0d7098c8b6232ed9\",\"kind\":\"step\",\"period\":{\"from\":\"2026-06-01\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"bf01e35f0d7098c8b6232ed9\",\"metric_id\":\"receivables_share_over_60\"},\"series\":[{\"emphasis\":false,\"id\":\"v\",\"name\":\"Share of receivables over 60 days\",\"points\":[[\"2026-06-01\",\"0.061100\"],[\"2026-06-08\",\"0.082500\"],[\"2026-06-15\",\"0.090800\"],[\"2026-06-22\",\"0.109500\"],[\"2026-06-29\",\"0.099300\"],[\"2026-07-06\",\"0.099900\"],[\"2026-07-13\",\"0.096300\"],[\"2026-07-20\",\"0.098300\"],[\"2026-07-27\",\"0.088000\"],[\"2026-08-03\",\"0.082800\"],[\"2026-08-10\",\"0.128500\"],[\"2026-08-17\",\"0.123100\"],[\"2026-08-24\",\"0.119400\"],[\"2026-08-31\",\"0.147400\"],[\"2026-09-07\",\"0.147600\"],[\"2026-09-14\",\"0.164600\"],[\"2026-09-21\",\"0.149000\"],[\"2026-09-28\",\"0.150200\"],[\"2026-10-05\",\"0.139600\"],[\"2026-10-12\",\"0.153600\"],[\"2026-10-19\",\"0.101400\"]],\"role\":\"negative\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Share of receivables over 60 days · weekly\",\"unit\":{\"code\":null,\"decimals\":1,\"scale\":\"none\",\"type\":\"percent\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "rows": null,
+   "detector": "changepoint",
+   "plain": "Step change",
+   "word": "Fact",
+   "question": "What changed in share of receivables over 60 days in the week of 10 Aug?",
+   "role": "Head of Finance"
+  }
+ ],
  "named": {
   "text": "Have someone call the 14 customers still marked active who haven’t invoiced in 90+ days.",
   "who": {

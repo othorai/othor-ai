@@ -7,7 +7,8 @@ for technical readers, 11 Dec 2026). Dev only, run by hand (needs the sample sou
 The sample company's night of 1 Nov 2026, no model. Writes tests/ui/blog_explainer_night.json:
 every test the night ran (DetectorResult rows) by check and by what stopped it, the open
 findings with their grade and money, and the brief issue as stored (title, items), plus the
-brief and Sweep pages' text; full-page screenshots are not taken here."""
+brief and Sweep pages' text; full-page screenshots are not taken here. Also four of the
+night's findings as /data-teams' first-fold cards (CARDS): their words and stored charts."""
 
 from __future__ import annotations
 
@@ -92,6 +93,69 @@ def test_blog_explainer(night) -> None:  # noqa: F811
     OUT.write_text(json.dumps(_compact(out), indent=1, ensure_ascii=False) + "\n")
 
 
+# /data-teams' first fold (founder, 11 Dec 2026): five of the night's findings as cards, the
+# Sweep-only Widening spread on top, three brief items and a Sweep step change; never "South fell"
+CARDS = [
+    ("sweep", "rising_variance"),
+    ("brief", 3),
+    ("brief", 2),
+    ("brief", 4),
+    ("sweep", "changepoint"),
+]
+
+
+def _cards(o: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each card as the night stored it: its head (brief item N, or Sweep), its words with the
+    figures the night wrote, its grade, its question, and its chart exactly as stored (the
+    ChartSpec's canonical JSON, drawn by othor.charts.svg) or, where the app draws no chart by
+    design (missing records), its rows."""
+    from othor.core import fmt
+    from othor.engine.sweep_text import PLAIN_LABELS
+
+    issue = o["issues"][0]["body"]
+    by_fp = {f["fp"]: f for f in o["findings"]}
+    out = []
+    for where, key in CARDS:
+        if where == "sweep":
+            f = next(x for x in o["findings"] if x["detector"] == key)
+            t = f["body"]["text"]
+            item = {
+                "head": "Sweep",
+                "title": t["title"],
+                "line": t["line"],
+                "money": t["money"],
+                "label": t["label"],
+                "chart": f["body"]["chart"],
+                "rows": None,
+            }
+        else:
+            i = next(x for x in issue["items"] if x["rank"] == key)
+            f = by_fp[i["fingerprint"]]
+            t = f["body"]["text"]
+            item = {
+                "head": f"Morning brief · item {i['rank']}",
+                "title": i["title"],
+                "line": i["line"],
+                "money": i["money"],
+                "label": i["label"],
+                "chart": i["chart"],
+                "rows": i["rows"] if not i["chart"] else None,
+            }
+        q = t.get("question") or {}
+        who = (q.get("to") or t.get("owners") or [{}])[0]
+        out.append(
+            {
+                **item,
+                "detector": f["detector"],
+                "plain": PLAIN_LABELS.get(item["label"], item["label"]),
+                "word": fmt.state_word(f["state"], f["confidence"]),
+                "question": q.get("text"),
+                "role": who.get("role"),
+            }
+        )
+    return out
+
+
 def _compact(o: dict[str, Any]) -> dict[str, Any]:
     """What the post and its figures read: the night's counts, the funnel from every test to the
     brief, and the worked example (the order-book concentration finding) as the brief and its
@@ -153,6 +217,7 @@ def _compact(o: dict[str, Any]) -> dict[str, Any]:
             ],
             "next": [{"name": e["name"], "share": e["share"]} for e in body["evidence"][4:8]],
         },
+        "cards": _cards(o),
         "named": {"text": named["text"], "who": named["who"], "money": named["money"]},
         "time": issue["time"],
     }

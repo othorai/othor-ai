@@ -44,11 +44,11 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
 - **Built on two disciplines:** intelligence tradecraft (how agencies collect, grade, connect
   and report signals) and classical signal analysis (noise, detection, changes hidden in
   averages, relationships that lead and lag).
-- **For the owner of a business or a group of companies,** not an analyst: it surfaces what
-  shifts across plants, regions and companies, what teams don't raise, and what the owner never
+- **For the leaders of a business or a group of companies,** not an analyst: it surfaces what
+  shifts across plants, regions and companies, what teams don't raise, and what leaders never
   thought to ask.
-- **Every finding carries its tradecraft:** how sure it is (Measured / Assessed / Not
-  determinable), where it came from, what it means for the business, and one question for a
+- **Every finding carries its tradecraft:** how sure it is (Fact, Very likely, Likely, Possible, Check
+  this or Unclear), where it came from, what it means for the business, and one question for a
   named person.
 - **Othor does the exploring.** It picks what to compare, tests it and reports in plain words.
   The reader never builds the analysis; any data-science term is one click away.
@@ -73,7 +73,7 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   Picture, Weekly Digest stories, write-ups and suggestions), never for the nightly run or a
   number; incremental reads; results stored, not tables copied.
 
-![Morning Brief: a ranked set of findings with computed figures, goals with forecast bands, and sparklines](docs/images/morning-brief.webp)
+![Morning Brief: the headline, computed figures with sparklines, goals with their likely range, and ranked findings with their charts](docs/images/morning-brief.webp)
 <sub>Rendered from Indigo Thread Co., the invented sample company the test suite generates.</sub>
 
 ## The design problem
@@ -90,7 +90,7 @@ Measured on the sample company (≈205k rows, 29 metrics, release 0.19, AWS `t3a
 
 | | Cost | Wall time |
 |---|---|---|
-| **Setup** (model drafts the business model and metrics) | $0.60 in tokens, once | one afternoon of owner review |
+| **Setup** (model drafts the business model and metrics) | $0.60 in tokens, once | one afternoon of review |
 | **Nightly run**: 294 hypothesis tests, 154 SQL queries | **0 model calls** | 28 s (47.9 s cold) |
 | **Replay** of that night | 0 model calls | 15.8 s, byte-identical |
 | **Brief prose** (optional) | about 2¢ per brief a day | pages served in < 140 ms |
@@ -118,7 +118,8 @@ materialised frame to typed results with a p-value, effect size and money at sta
 
 All p-values in a run are corrected together with **Benjamini–Hochberg** (default q = 0.01).
 Survivors pass materiality, known-pattern and dedup gates, then get an analytic grade borrowed
-from intelligence tradecraft (**Measured**, **Assessed · High/Medium**, **Not determinable**),
+from intelligence tradecraft (**Measured**, **Assessed · High/Medium/Low**, **Needs confirmation**,
+**Not determinable**), shown in plain words (Fact, Very likely, Likely, Possible, Check this, Unclear),
 and are ranked by money at stake, urgency and confidence.
 
 ![Sweep: the night's detector coverage, test counts with FDR, and graded findings](docs/images/sweep.webp)
@@ -140,7 +141,7 @@ backtest; goals are projected against their targets.
 - **Provenance on every figure:** definition, compiled SQL, test, parameters, spec version and
   run, one click from the UI.
 
-![A finding's Test tab: the hypothesis, the decomposition chart, the four gates with their statistics, and the run](docs/images/how-it-was-calculated.webp)
+![A finding's How it's calculated view: the hypothesis it tested, the chart of how it moved, and the four gates with their statistics](docs/images/how-it-was-calculated.webp)
 
 ## The model boundary
 
@@ -202,7 +203,7 @@ make demo                            # or: make demo CURRENCY=INR
 ```
 
 This starts the app with its databases, loads Indigo Thread Co. (an invented textile company with
-planted patterns) into a sample MySQL and PostgreSQL, sets it up in the app as an owner would
+planted patterns) into a sample MySQL and PostgreSQL, sets it up in the app as a leader would
 (sources connected read-only, Business Model confirmed, in US dollars and New York time) and runs
 the night of 1 November 2026. It ends by printing a one-time sign-in link: open it within 15
 minutes and you land on Home. Then open the Morning Brief, Sweep and the Business Model. No model
