@@ -274,12 +274,31 @@ def _draft(
                 breakdowns={k: str(b.get("column", "")) for k, b in inp.breakdowns.items()},
                 rules=inp.rules,
             )
-            return by_model, "model", "ok"
+            return _with_sap_pack(inp, by_model), "model", "ok"
         why = "down" if res.guard in ("error", "unavailable") else res.guard
     if mode == "redraft":
         return None, "rules", why  # Redraft needs the model; nothing changes without it
     got = rule_drafts(inp.cat, inp.refs, rules=inp.rules, vocabulary=inp.vocabulary)
     return [drafts.Draft.from_rule(d) for d in got], "rules", why
+
+
+def _with_sap_pack(inp: SetupInputs, by_model: list[drafts.Draft]) -> list[drafts.Draft]:
+    """The SAP pack's drafts first (code, the same as without a model); the model's own drafts
+    for the pack's keys or tables give way to them, the rest stay."""
+    from othor.connectors import sap
+    from othor.setup.rules_draft import sap_pack_drafts
+
+    pack = [drafts.Draft.from_rule(d) for d in sap_pack_drafts(inp.cat, inp.rules)]
+    if not pack:
+        return by_model
+    keys = {d.key for d in pack}
+    tables = sap.drafted_tables(inp.cat)
+
+    def on_pack(d: drafts.Draft) -> bool:
+        t = d.body.get("table") or {}
+        return f"{t.get('source')}.{t.get('schema')}.{t.get('table')}" in tables
+
+    return pack + [d for d in by_model if d.key not in keys and not on_pack(d)]
 
 
 def _flush(

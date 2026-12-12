@@ -31,6 +31,15 @@ _NAMED = (
 )
 
 
+# SAP (the SAP pack, 12 Dec 2026): Business One runs on SQL Server or SAP HANA, and on SQL
+# Server the SQL Server connector reads it. S/4HANA and HANA alone aren't offered yet: reading
+# HANA is the plan's Step B.
+SAP_B1 = "SAP Business One"
+SAP_B1_NOTE = "Business One's SQL Server database, read where it is"
+_SAP_B1 = re.compile(r"\bsap(?: business one| b1)?\b|\bbusiness one\b", re.I)
+_SAP_HANA_ONLY = re.compile(r"\bs/?4|\bs4hana\b|\bhana\b|\becc\b", re.I)
+
+
 @dataclass
 class Suggestion:
     term: str  # what the owner (or a file) called it
@@ -38,6 +47,10 @@ class Suggestion:
     name: str | None  # erp_db, MIS-Weekly
     files: list[str] = field(default_factory=list)
     tables: list[str] = field(default_factory=list)
+    # the SAP pack: a product the owner named ("SAP Business One"), read through a database
+    # connector; the name is the product's, not the database's, so the form doesn't take it
+    note: str = ""
+    product: bool = False
 
     @property
     def title(self) -> str:
@@ -49,6 +62,8 @@ class Suggestion:
         parts = []
         if self.tables:
             parts.append(", ".join(t.replace("_", " ") for t in self.tables[:5]).capitalize() + ".")
+        if self.note and not self.tables:
+            parts.append(self.note + ".")
         if self.files:
             parts.append("Found in " + " and ".join(self.files[:2]) + ".")
         return (
@@ -98,7 +113,16 @@ def suggest(
         if table and table not in sug.tables:
             sug.tables.append(table)
 
+    for text in [*data_lives, message]:  # the SAP pack: SAP named anywhere the owner wrote
+        if (m := _SAP_B1.search(text)) is not None and not _SAP_HANA_ONLY.search(text):
+            key = "sap business one"
+            if key not in {c.lower() for c in connected} and key not in out:
+                out[key] = Suggestion(
+                    m.group(0), "sqlserver", SAP_B1, note=SAP_B1_NOTE, product=True
+                )
     for term in data_lives:
+        if _SAP_B1.search(term):
+            continue
         t = term.strip()
         # the owner's own capitals stay ("MIS-Weekly"); only a lower-case first letter is raised
         name = term if re.fullmatch(r"[a-z0-9_]+", term) else t[:1].upper() + t[1:]
@@ -121,7 +145,7 @@ _KIND_WORDS = {
     "postgres": {"postgresql", "postgres", "pg"},
     "mysql": {"mysql"},
     "gsheets": {"google", "sheets", "sheet", "gsheets"},
-    "sqlserver": {"sql", "server", "sqlserver", "mssql", "azure"},
+    "sqlserver": {"sql", "server", "sqlserver", "mssql", "azure", "sap", "business", "one"},
     "oracle": {"oracle"},
     "snowflake": {"snowflake"},
     "bigquery": {"bigquery", "big", "query"},

@@ -376,6 +376,7 @@ SETUP = "/setup/sources"
 def _sug_line(x: Any) -> tuple[str, str]:
     """A suggestion's sub line and where it was seen (computed from the files and message)."""
     what = ", ".join(x.tables[:3]) if x.tables else ""
+    what = what or getattr(x, "note", "")  # the SAP pack: how a named product connects
     seen = f"seen in {' and '.join(x.files[:2])}" if x.files else "named in your message"
     line = " · ".join(p for p in (what, seen) if p)
     return line[:1].upper() + line[1:], seen[:1].upper() + seen[1:]
@@ -397,6 +398,7 @@ def _suggestions(s: Session, keep: Source | None = None) -> list[dict[str, Any]]
                 "tile": sv.KIND_TILE[x.kind],
                 "title": f"{sv.KIND_NAME[x.kind]} · {name}" if name else sv.KIND_NAME[x.kind],
                 "name": name,
+                "db": "" if getattr(x, "product", False) else name,  # a product isn't a database
                 "line": line,
                 "seen": seen,
                 "href": href,
@@ -570,7 +572,7 @@ def _sql_ctx(
             "host": "",
             "port": DEFAULT_PORT[SQL_KINDS[kind]],
             # the name it was suggested under is usually the database's ("sales_dw")
-            "database": (sug["name"] if sug else ""),
+            "database": (sug["db"] if sug else ""),
             "user": "othor_ro" if kind != "bigquery" else "",
             "ssl": svc.settings.default_ssl,
             "schemas": [],

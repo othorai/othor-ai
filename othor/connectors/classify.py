@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from othor.connectors import sap
+
 Use = Literal["metric_source", "dimension", "ignored", "excluded"]
 # Scan reasons for Ignored (2k); the user's own reasons are in USER_REASONS.
 ScanReason = Literal["empty", "backup", "staging", "log", "old", "not_needed"]
@@ -75,7 +77,8 @@ def is_people_table(name: str) -> bool:
     return bool(_PEOPLE_TABLE.search(name.lower()))
 
 
-def personal_kind(column: str, *, people_table: bool) -> str | None:
+def _shared_kind(column: str, *, people_table: bool) -> str | None:
+    """The shared name rules (every source). The SAP pack only adds to them."""
     c = column.strip().lower().replace(" ", "_").replace("-", "_")
     if _BARE_NAME.match(c):
         return "name" if people_table else None
@@ -83,6 +86,13 @@ def personal_kind(column: str, *, people_table: bool) -> str | None:
         if pat.search(c):
             return kind
     return None
+
+
+def personal_kind(column: str, *, people_table: bool) -> str | None:
+    """A personal column by name: the shared rules first, then SAP's own column names (the SAP
+    pack, 12 Dec 2026). An addition only: what the shared rules call personal stays personal,
+    with the same kind (tests/unit/connectors/test_sap_pack.py checks it can't loosen them)."""
+    return _shared_kind(column, people_table=people_table) or sap.personal_column(column)
 
 
 # --- table use --------------------------------------------------------------------------
@@ -140,12 +150,20 @@ _BARE_CONTACT = re.compile(r"^(phone|mobile|email|e_mail|email_id|phone_no|mobil
 def personal_columns(t: TableFacts) -> tuple[tuple[str, str], ...]:
     # A bare `name` beside a bare phone or email is a person's name; in a customers table with
     # `contact_email` it is the company's name.
-    people = is_people_table(t.name) or any(
-        _BARE_CONTACT.match(c.name.strip().lower()) for c in t.columns
+    names = [c.name for c in t.columns]
+    whole = sap.is_personal_table(t.name, names)  # SAP's tables about people: every column
+    people = (
+        whole
+        or is_people_table(t.name)
+        or any(_BARE_CONTACT.match(c.name.strip().lower()) for c in t.columns)
     )
     found = []
     for c in t.columns:
-        k = personal_kind(c.name, people_table=people)
+        k = (
+            personal_kind(c.name, people_table=people)
+            or sap.personal_in_table(t.name, names, c.name)
+            or ("person" if whole else None)
+        )
         if k:
             found.append((c.name, k))
     return tuple(found)
@@ -158,7 +176,11 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
     kinds = {k for _, k in personal}
     non_key = [c for c in t.columns if not KEYISH.search(c.name.lower())]
     mostly_personal = bool(non_key) and len(personal) * 2 >= len(non_key)
-    if personal and (is_people_table(name) or len(kinds) >= 3 or mostly_personal):
+    # SAP pack: a known SAP document or ledger table (invoices carry the customer's name and
+    # address) is used without its personal columns; they are still never read
+    sap_doc = sap.is_business_table(t.name, [c.name for c in t.columns])
+    people = is_people_table(name) or sap.is_personal_table(t.name)
+    if personal and (people or (not sap_doc and (len(kinds) >= 3 or mostly_personal))):
         return Sorted("excluded", None, personal)
 
     def ignored(reason: str) -> Sorted:
@@ -186,6 +208,8 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
         if c.kind == "text"
         and (_LABEL.search(c.name.lower()) or c.name.lower() in ("code", "label"))
     ]
+    if sap_doc and measures and dated:  # an SAP document or ledger, however few its rows
+        return Sorted("metric_source", None, personal)
     if _DIM.search(name):
         return Sorted("dimension", None, personal)
     if _FACT.search(name) and measures:
@@ -234,6 +258,8 @@ PERSONAL_LABEL = {
     "address": "addresses",
     "dob": "dates of birth",
     "salary": "salaries",
+    "tax_id": "tax numbers",
+    "person": "personal records",
 }
 
 
@@ -324,10 +350,16 @@ def looks_like(t: TableFacts, s: Sorted, base_tables: set[str] | None = None) ->
             return "Log · timestamps and events"
         if s.reason == "old":
             return f"Old data · up to {t.newest_date:%b %Y}" if t.newest_date else "Old data"
-    noun = sentence(_words(_STRIP_PREFIX.sub("", t.name.lower())))
+    sap_noun = sap.plain_table(t.name, [c.name for c in t.columns])
+    noun = sap_noun or sentence(_words(_STRIP_PREFIX.sub("", t.name.lower())))
     personal = {p for p, _ in s.personal}
     words: list[str] = []
     for c in t.columns:
+        if sap_noun is not None:  # SAP's column names in words ("DocTotal" → "amount")
+            w = sap.column_word(c.name) if c.name not in personal else None
+            if w and w not in words:
+                words.append(w)
+            continue
         if c.is_audit or c.name in personal or not _NOTABLE.search(c.name.lower()):
             continue
         w = _column_word(c.name)

@@ -6,6 +6,13 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.57.1] - 2026-12-12
+
+### Added
+- SAP Business One on SQL Server, read in place through the SQL Server connector (no new driver): its tables are recognised by name (OINV, ORIN, ORDR, ORCT, OJDT, OITM …) and the source is suggested the plain name "SAP Business One". S/4HANA and ECC tables are recognised too, read through SQL Server or Oracle where they run there.
+- SAP's personal tables and columns (CardName, E_Mail, LicTradNum, Phone, NAME1, STRAS, TELF1, contacts, addresses, HR) are personal: never queried, sampled or sent to a model. They only add to the shared rules.
+- Business Model drafts for Business One in code: net revenue, invoiced value, credit notes, orders, payments received, money owed, days to get paid and stock value; drafts until applied, the same with or without a model.
+
 ## [0.57.0] - 2026-12-12
 
 ### Added

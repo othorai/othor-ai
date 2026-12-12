@@ -94,6 +94,18 @@ def spoken_names(s: Session, company_id: Any) -> dict[str, str]:
 
 
 def suggest(s: Session, src: Source) -> str:
+    from othor.connectors import sap
+
+    # the SAP pack: a recognised SAP database is named for what it is ("SAP Business One")
+    product = sap.label(
+        s.scalars(
+            sa.select(SourceTable.name).where(
+                SourceTable.source_id == src.id, SourceTable.gone_at.is_(None)
+            )
+        )
+    )
+    if product:
+        return product
     rows = s.scalars(
         sa.select(SourceTable)
         .where(
