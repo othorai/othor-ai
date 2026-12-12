@@ -31,6 +31,7 @@ from othor.mail.messages import (
     company_closed,
     purge_reminder,
     sign_in_code,
+    trial_started,
 )
 from othor.mail.relay import Message
 from tests.unit.mail.world import issue_1nov, quiet_from, weather_1nov
@@ -158,6 +159,15 @@ def emails() -> dict[str, Message]:
             run_date=DAY,
             now=dt.datetime(2026, 11, 1, 4, 30, tzinfo=dt.UTC),
             brief_time="06:00",
+        ),
+        "058_trial_started": trial_started(
+            to="uk@indigothread.example",
+            company_name=CO.name,
+            slug=CO.slug,
+            ends_on="18 Nov 2026",
+            purge_on="18 Dec 2026",
+            days=14,
+            settings=ST.model_copy(update={"public_site": True, "signup": "open"}),
         ),
         "8d_ontology_waiting": alerts.ontology_waiting(
             ST,

@@ -258,3 +258,29 @@ def test_the_forecast_panels_keep_the_method_behind_in_detail() -> None:
     assert 'r[0] != "In detail"' in src and src.count('"prov_detail"') >= 2
     tpl = (ROOT / "othor" / "web" / "templates" / "components" / "weather.html").read_text()
     assert "In detail ›" in tpl and "prov_detail" in tpl
+
+
+def test_the_trial_emails_words_are_plain() -> None:
+    """0.57: the founder's emails to a trial, every key, in plain words."""
+    from othor.core.config import Settings
+    from othor.mail.nurture_emails import KEYS, Facts, nurture_email
+
+    st = Settings(_env_file=None, nurture_from="founder@indigothread.example")  # type: ignore[call-arg]
+    f = Facts(company="Co", name="Rahul", stop_url="https://othor.ai/s", end_date="15 Dec 2026",
+              purge_date="14 Jan 2027")  # fmt: skip
+    texts = []
+    for k in KEYS:
+        m = nurture_email(k, f, to="a@b.example", settings=st)
+        texts += [("subject", m.subject), ("text", m.text)]
+    assert offenders(texts) == []
+
+
+def test_the_trial_started_emails_words_are_plain() -> None:
+    """0.58: the trial-started email, in plain words."""
+    from othor.core.config import Settings
+    from othor.mail.messages import trial_started
+
+    st = Settings(_env_file=None, public_site=True, support_email="support@othor.ai")  # type: ignore[call-arg]
+    m = trial_started(to="a@b.example", company_name="Co", slug="co", ends_on="15 Dec 2026",
+                      purge_on="14 Jan 2027", days=14, settings=st)  # fmt: skip
+    assert offenders([("subject", m.subject), ("text", m.text)]) == []

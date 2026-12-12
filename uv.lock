@@ -513,6 +513,15 @@ wheels = [
 ]
 
 [[package]]
+name = "filelock"
+version = "4.3.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b2/de/99f4266dc2b97503fe35af46d4bf54ea4d434bc322992103145c9de7da95/filelock-4.3.2.tar.gz", hash = "sha256:4f0a21c70447782453c06bb20a9863ee385ead1abaef22049af79289496851b3", size = 744182, upload-time = "2026-11-27T22:58:32.45Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d7/4f/6429bb372197194e65bb33885cd112c7008c2b9cf7496285874aa274e506/filelock-4.3.2-py3-none-any.whl", hash = "sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b", size = 244905, upload-time = "2026-11-27T22:58:31.01Z" },
+]
+
+[[package]]
 name = "fonttools"
 version = "4.68.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1287,7 +1296,7 @@ wheels = [
 
 [[package]]
 name = "othor"
-version = "0.56.2"
+version = "0.57.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -1333,6 +1342,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "filelock" },
     { name = "fpdf2" },
     { name = "httpx" },
     { name = "import-linter" },
@@ -1389,6 +1399,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "filelock", specifier = "==4.3.2" },
     { name = "fpdf2", specifier = "==2.9.0" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "import-linter", specifier = "==2.15" },

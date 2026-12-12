@@ -310,6 +310,40 @@ document.addEventListener("click", (e) => {
   if (r && r.verb && r.path && window.htmx) htmx.ajax(r.verb.toUpperCase(), r.path, { source: r.elt });
   else location.reload();
 });
+// #364 (owner, 11 Dec 2026: in two demos, Why? and other Data Spy tabs sometimes stayed on their
+// loading steps). A part that loads on its own once shown (data-lazy, hx-trigger "load,
+// othor:retry") never waits for ever and is never left blank: a load that fails, drops or runs
+// past its timeout is asked again once by itself; if that fails too, its steps (data-lazy-busy)
+// step aside for one calm line (data-lazy-failed) whose Try again asks once more, in place.
+(function () {
+  const LAZY = "[data-lazy]";
+  const busy = (el, on) => {
+    el.querySelectorAll("[data-lazy-busy]").forEach((x) => { x.hidden = !on; });
+    el.querySelectorAll("[data-lazy-failed]").forEach((x) => { x.hidden = on; });
+    el.setAttribute("aria-busy", on ? "true" : "false");
+  };
+  const ask = (el) => { if (window.htmx && document.contains(el)) htmx.trigger(el, "othor:retry"); };
+  function failed(e) {
+    const el = e.detail && e.detail.elt;
+    if (!el || !el.matches || !el.matches(LAZY) || !document.contains(el)) return;
+    const status = e.detail.xhr ? e.detail.xhr.status : 0;
+    const tries = Number(el.dataset.lazyTries || 0) + 1;
+    el.dataset.lazyTries = String(tries);
+    // a 4xx says the same thing twice (the finding has gone): the line at once
+    if (tries < 2 && !(status >= 400 && status < 500)) { setTimeout(() => ask(el), 1200); return; }
+    busy(el, false);
+  }
+  ["htmx:responseError", "htmx:sendError", "htmx:timeout"].forEach((ev) => document.addEventListener(ev, failed));
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest && e.target.closest("[data-lazy-retry]");
+    const el = btn && btn.closest(LAZY);
+    if (!el) return;
+    e.preventDefault();
+    el.dataset.lazyTries = "0";
+    busy(el, true);
+    ask(el);
+  });
+})();
 // An error toast never stands in the way (bug #68): a click on it (not on Retry) or anywhere
 // else closes it, and the next request clears it; the click itself still goes through.
 document.addEventListener("click", (e) => {

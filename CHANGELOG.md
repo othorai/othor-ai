@@ -4,6 +4,23 @@ Notable changes for people running Othor AI, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are the product's own
 (the same number as the images and `/healthz`).
 
+## [Unreleased]
+
+## [0.57.0] - 2026-12-12
+
+### Added
+- A welcome email when a free trial starts on othor.ai: sent once, at sign-up, to the person who signed up, with the day the trial ends and the day the data is removed unless they continue (both computed from the trial), the sign-in link, where to start, three /demo videos, two pages worth reading and the GitHub link. It is sent only where sign-up is open and trials run (`OTHOR_PUBLIC_SITE`, `OTHOR_SIGNUP=open`, `OTHOR_TRIAL_DAYS`); a refused send is logged and sign-up goes on, and the worker tries a failed one again for a day.
+- The founder's trial emails: eight short plain-text emails during a free trial on othor.ai (days 0 to 16), to the person who signed up only, at most one a day, each once. They send only when `OTHOR_NURTURE_FROM` is set and only to companies created after `OTHOR_NURTURE_SINCE`, with a one-click stop link (`/emails/stop`), `List-Unsubscribe` and the postal address in the footer. `othor admin nurture` lists what is due and stops, holds or blocks them per company (migrations 0051 and 0052). A self-hosted install sends none.
+
+### Fixed
+- The Why?, Is it the data?, What moved first and Explanations tabs in a finding's panel always load on first open. A request that failed, dropped or never answered left the tab on its loading steps for good; it now asks again once by itself, then shows "This didn't load. Try again", which asks once more in place. A tab switched while its trace was being made no longer makes the trace twice (#364).
+- The tests run on Windows: the sample sources' shared lock works on every platform, dates are written without the Unix-only `%-d`, and the sample Sheets files are read and written as UTF-8.
+- The open core's tests skip the one test that needs the Enterprise Edition when it isn't installed.
+
+### Thanks
+
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the tests on Windows ([PR #228](https://github.com/othorai/othor-ai/pull/228)) and the open-core test skip ([PR #229](https://github.com/othorai/othor-ai/pull/229))
+
 ## [0.56.2] - 2026-12-11
 
 ### Fixed

@@ -60,6 +60,13 @@ def last_seen_by_company(s: Session) -> list[tuple[uuid.UUID, datetime | None]]:
     return [(r[0], r[1]) for r in rows]
 
 
+def last_seen(s: Session, company_id: uuid.UUID) -> datetime | None:
+    """When one company was last seen signed in (the trial emails' state, 0.57; read-only)."""
+    return s.scalar(
+        sa.select(sa.func.max(AuthSession.last_seen_at)).where(AuthSession.company_id == company_id)
+    )
+
+
 class AuthError(Exception):
     pass
 

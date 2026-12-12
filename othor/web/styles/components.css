@@ -3668,6 +3668,8 @@ details.spy-how > .kv { margin-top: 8px; }
 .spy-load-steps li:nth-child(3) .spy-load-dot { animation-delay: .4s; }
 .spy-load-steps li:nth-child(4) .spy-load-dot { animation-delay: .6s; }
 .spy-load-steps li:nth-child(5) .spy-load-dot { animation-delay: .8s; }
+/* #364: a part that loads on its own (data-lazy) swaps its steps for one calm line when the load fails */
+[data-lazy] [hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .spy-load-dot { animation: none; } }
 @media (max-width: 640px) {
   .spy-lead { font-size: var(--text-card); }

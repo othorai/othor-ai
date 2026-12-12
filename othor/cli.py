@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
@@ -441,7 +442,8 @@ def _admin_out(doc: object, as_json: bool, show) -> None:  # type: ignore[no-unt
 
 @admin.command("companies")
 def admin_companies(company: _AdminCompany = None, as_json: _AdminJson = False) -> None:
-    """Every company: sign-up, owner, setup step, sources, confirmed metrics, last sign-in."""
+    """Every company: sign-up, owner, setup step, sources, confirmed metrics, last sign-in, and
+    the last trial email the founder sent (0.57)."""
     from othor.admin import report
 
     with _admin_session() as s:
@@ -455,6 +457,11 @@ def admin_companies(company: _AdminCompany = None, as_json: _AdminJson = False) 
                 {
                     **x,
                     "sources": f"{x['sources_connected']}/{x['sources']}",
+                    "last_nurture": (
+                        f"{x['last_nurture']} {_cell(x['last_nurture_at'])}"
+                        if x.get("last_nurture")
+                        else None
+                    ),
                     "state": "deleted" if x["deleted"] else "paused" if x["paused"] else "live",
                 }
                 for x in r
@@ -467,6 +474,7 @@ def admin_companies(company: _AdminCompany = None, as_json: _AdminJson = False) 
                 ("sources", "Sources"),
                 ("metrics_confirmed", "Metrics"),
                 ("last_sign_in", "Last sign-in"),
+                ("last_nurture", "Last trial email"),
                 ("state", "State"),
             ],
         ),
@@ -903,9 +911,15 @@ def admin_trial(
     end_trial: Annotated[
         bool, typer.Option("--end-trial", help="No trial any more (a paying customer)")
     ] = False,
+    founder_led: Annotated[
+        bool,
+        typer.Option("--founder-led", help="The founder is talking to them: no trial emails"),
+    ] = False,
+    off: Annotated[bool, typer.Option("--off", help="With --founder-led: turn it off")] = False,
 ) -> None:
     """Extend a free trial, or end it for a paying customer (open sign-up, owner 16 Nov 2026).
-    A company its trial already closed is reopened too (before its purge date)."""
+    A company its trial already closed is reopened too (before its purge date). `--founder-led`
+    (0.57) marks a trial the founder is already talking to: it gets none of the trial emails."""
     import datetime as dt
 
     import sqlalchemy as sa
@@ -915,8 +929,8 @@ def admin_trial(
     from othor.core.models import Company
     from othor.core.tenancy import system_scope, tenant_scope
 
-    if (extend > 0) == end_trial:
-        typer.echo("Give one of --extend N or --end-trial.", err=True)
+    if sum((extend > 0, end_trial, founder_led)) != 1 or (off and not founder_led):
+        typer.echo("Give one of --extend N, --end-trial or --founder-led [--off].", err=True)
         raise typer.Exit(2)
     now = _admin_now()
     with _admin_session() as s:
@@ -925,6 +939,27 @@ def admin_trial(
         if c is None:
             typer.echo(f"No company {slug!r}.", err=True)
             raise typer.Exit(1)
+        if founder_led:
+            was = bool(c.founder_led)
+            c.founder_led = not off
+            with tenant_scope(c.id):
+                record_event(
+                    s,
+                    actor="operator",
+                    action="company.trial_changed",
+                    object_type="company",
+                    object_id=c.id,
+                    before={"founder_led": was},
+                    after={"founder_led": c.founder_led},
+                    at=now,
+                )
+                s.commit()
+            typer.echo(
+                f"{slug}: founder-led, no trial emails."
+                if c.founder_led
+                else f"{slug}: not founder-led, the trial emails apply."
+            )
+            return
         before = {"trial_ends_at": c.trial_ends_at.isoformat() if c.trial_ends_at else None}
         with tenant_scope(c.id):
             if c.deleted_at is not None:
@@ -956,6 +991,98 @@ def admin_trial(
         if end_trial
         else f"{slug}: trial now ends {c.trial_ends_at:%d %b %Y}."
     )
+
+
+@admin.command("nurture")
+def admin_nurture(
+    due: Annotated[
+        str | None, typer.Option("--due", help="List the trial emails due up to DATE (YYYY-MM-DD)")
+    ] = None,
+    stop: Annotated[str | None, typer.Option("--stop", help="Stop the emails to EMAIL")] = None,
+    hold: Annotated[
+        str | None, typer.Option("--hold", help="Hold the emails to EMAIL (with --until)")
+    ] = None,
+    until: Annotated[
+        str | None, typer.Option("--until", help="With --hold: the last day held (YYYY-MM-DD)")
+    ] = None,
+    dnc: Annotated[
+        Path | None,
+        typer.Option("--dnc", help="Replace the do-not-contact list with FILE (an email a line)"),
+    ] = None,
+) -> None:
+    """The founder's trial emails (0.57): what falls due, and the people they skip. Each command
+    writes an event."""
+    import sqlalchemy as sa
+
+    from othor import nurture
+    from othor.core.events import record_platform_event
+    from othor.core.models import AppUser, Company, Membership
+    from othor.core.tenancy import system_scope
+
+    if sum(x is not None for x in (due, stop, hold, dnc)) != 1 or (until and not hold):
+        typer.echo("Give one of --due DATE, --stop EMAIL, --hold EMAIL --until DATE, --dnc FILE.",
+                   err=True)  # fmt: skip
+        raise typer.Exit(2)
+
+    def day(v: str) -> dt.date:
+        try:
+            return dt.date.fromisoformat(v)
+        except ValueError:
+            typer.echo(f"Not a date: {v!r} (YYYY-MM-DD).", err=True)
+            raise typer.Exit(2) from None
+
+    now = _admin_now()
+    settings = get_settings()
+    with _admin_session() as s, system_scope("cli: the founder's trial emails"):
+        if due is not None:
+            from othor.core.db import make_engine, make_session_factory
+
+            sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+            rows = nurture.due(sf, settings, now, day(due))
+            record_platform_event(
+                s, actor="operator", action="nurture.due_listed", object_type="nurture_block",
+                object_id="due", after={"until": due, "count": len(rows)}, at=now,
+            )  # fmt: skip
+            s.commit()
+            _table(
+                f"Trial emails due by {due} ({len(rows)})",
+                [{**r.__dict__, "name": r.name or ""} for r in rows],
+                [("slug", "Company"), ("name", "Person"), ("email", "Email"),
+                 ("key", "Next"), ("at", "Due")],
+            )  # fmt: skip
+            if not nurture.enabled(settings):
+                typer.echo("(Not sending on this install: OTHOR_NURTURE_FROM or _SINCE is unset.)")
+            return
+        if dnc is not None:
+            n = nurture.replace_dnc(s, dnc.read_text().splitlines(), now)
+            s.commit()
+            typer.echo(f"Do-not-contact list: {n} addresses.")
+            return
+        email = (stop or hold or "").strip().lower()
+        if "@" not in email:
+            typer.echo(f"Not an email address: {email!r}.", err=True)
+            raise typer.Exit(2)
+        if hold is not None and until is None:
+            typer.echo("Give --until DATE with --hold.", err=True)
+            raise typer.Exit(2)
+        cid = s.scalar(
+            sa.select(Membership.company_id)
+            .join(AppUser, AppUser.id == Membership.user_id)
+            .join(Company, Company.id == Membership.company_id)
+            .where(sa.func.lower(AppUser.email) == email, Membership.role == "owner")
+            .order_by(Company.created_at.desc())
+            .limit(1)
+        )
+        if stop is not None:
+            nurture.block(s, email, "stop", now, company_id=cid)
+            what = f"{email}: no more trial emails."
+        else:
+            last = day(until or "")
+            end = dt.datetime.combine(last + dt.timedelta(days=1), dt.time(), tzinfo=dt.UTC)
+            nurture.block(s, email, "hold", now, until=end, company_id=cid)
+            what = f"{email}: held to the end of {last:%d %b %Y}."
+        s.commit()
+    typer.echo(what)
 
 
 @admin.command("ai-cap")

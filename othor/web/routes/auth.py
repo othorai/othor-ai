@@ -1084,6 +1084,9 @@ def signup_address_submit(
             )
             s.commit()
         user_id, company_id = user.id, company.id
+    from othor import trials
+
+    trials.welcome(svc.sf, svc.settings, svc.relay, company_id, data["email"], now)  # 0.58
     handoff = svc.auth.create_handoff(user_id, company_id)
     resp = RedirectResponse(company_url(request, slug, f"/auth/handoff?t={handoff}"), 303)
     clear_cookie(request, resp, SIGNUP_COOKIE)

@@ -1,0 +1,154 @@
+{
+ "night": "2026-11-01",
+ "source": "tests/ui/blog_14dec_night.json (the night of 1 Nov 2026 on 0.56.2); reads: tests/ui/blog_12dec_night.json",
+ "open": 9,
+ "findings": [
+  {
+   "detector": "missing_records",
+   "check": "Records went missing",
+   "kind": "records",
+   "title": "14 customers still marked active haven’t invoiced in 90+ days",
+   "grade": "Fact",
+   "term": "Measured",
+   "money": "35999999.99",
+   "money_text": "₹3.6 Cr",
+   "question": "Who owns an account that hasn’t cancelled but has stopped buying?",
+   "to": [
+    "Head of Sales"
+   ]
+  },
+  {
+   "detector": "cross_source",
+   "check": "Two sources disagree",
+   "kind": "records",
+   "title": "37 orders in sales_dw have no matching invoice in erp_db after 30 days",
+   "grade": "Check this",
+   "term": "Needs confirmation",
+   "money": "19000000.00",
+   "money_text": "₹1.9 Cr",
+   "question": "Which system is right about these 37 orders?",
+   "to": [
+    "Head of Finance",
+    "Head of Sales"
+   ]
+  },
+  {
+   "detector": "missing_records",
+   "check": "Records went missing",
+   "kind": "records",
+   "title": "Ravira Exports stopped invoicing on 9 Oct",
+   "grade": "Unclear",
+   "term": "Not determinable",
+   "money": "3618545.32",
+   "money_text": "₹36.2 L",
+   "question": "Have Ravira Exports’ orders moved elsewhere, or are they on hold?",
+   "to": [
+    "Head of Sales"
+   ]
+  },
+  {
+   "detector": "net_hiding_gross",
+   "check": "One part hid another",
+   "kind": "numbers",
+   "title": "South fell ₹1.4 Cr; West’s rise hid it",
+   "grade": "Very likely",
+   "term": "Assessed · High",
+   "money": "14000001.60",
+   "money_text": "₹1.4 Cr",
+   "question": "What changed for South customers in October?",
+   "to": [
+    "Head of Finance"
+   ]
+  },
+  {
+   "detector": "rising_variance",
+   "check": "Widening spread",
+   "kind": "numbers",
+   "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+   "grade": "Very likely",
+   "term": "Assessed · High",
+   "money": "9275317.23",
+   "money_text": "₹92.8 L",
+   "question": "What changed in dispatch time at Coimbatore in the week of 14 Sep?",
+   "to": [
+    "Operations"
+   ]
+  },
+  {
+   "detector": "concentration",
+   "check": "A few carry most of it",
+   "kind": "numbers",
+   "title": "Four customers now hold 58% of the order book",
+   "grade": "Likely",
+   "term": "Assessed · Medium",
+   "money": "9149238.61",
+   "money_text": "₹91.5 L",
+   "question": "Is it a plan that four customers hold 58% of the order book?",
+   "to": [
+    "Head of Sales"
+   ]
+  },
+  {
+   "detector": "changepoint",
+   "check": "Step change",
+   "kind": "numbers",
+   "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+   "grade": "Fact",
+   "term": "Measured",
+   "money": "3403390.12",
+   "money_text": "₹34 L",
+   "question": "What changed in share of receivables over 60 days in the week of 10 Aug?",
+   "to": [
+    "Head of Finance"
+   ]
+  },
+  {
+   "detector": "forecast_breach",
+   "check": "Outside its forecast",
+   "kind": "numbers",
+   "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+   "grade": "Very likely",
+   "term": "Assessed · High",
+   "money": "2984829.48",
+   "money_text": "₹29.8 L",
+   "question": "What made receivables over 60 days above its range in the week of 31 Aug?",
+   "to": [
+    "Head of Finance"
+   ]
+  },
+  {
+   "detector": "broken_relationship",
+   "check": "Stopped moving together",
+   "kind": "numbers",
+   "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep",
+   "grade": "Likely",
+   "term": "Assessed · Medium",
+   "money": "1799099.43",
+   "money_text": "₹18 L",
+   "question": "What changed in freight expense in the week of 14 Sep?",
+   "to": [
+    "Head of Finance"
+   ]
+  }
+ ],
+ "records": {
+  "count": 3,
+  "money": "58618545.31",
+  "money_text": "₹5.86 Cr"
+ },
+ "numbers": {
+  "count": 6,
+  "money": "40611876.47",
+  "money_text": "₹4.06 Cr"
+ },
+ "roles": [
+  "Head of Finance",
+  "Head of Sales",
+  "Operations"
+ ],
+ "reads": {
+  "sources": 3,
+  "queries": 155,
+  "rows": 18570
+ }
+}

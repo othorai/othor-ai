@@ -1,6 +1,6 @@
 [project]
 name = "othor"
-version = "0.56.2"
+version = "0.57.0"
 description = "Othor AI v0.1"
 requires-python = "==3.12.*"
 # Every dependency is pinned exactly (non-negotiable 2: same inputs, same numbers).
@@ -54,6 +54,7 @@ othor = "othor.cli:app"
 
 [dependency-groups]
 dev = [
+  "filelock==4.3.2",
   "fpdf2==2.9.0",
   "httpx==0.28.1",
   "import-linter==2.15",

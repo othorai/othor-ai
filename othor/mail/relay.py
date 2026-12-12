@@ -69,6 +69,10 @@ class Message:
     sender: str
     reply_to: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
+    # 0.57 (the founder's trial emails): a blind copy, and Postmark's message stream for this
+    # message (None: the relay's own, the transactional stream for briefs and codes)
+    bcc: str | None = None
+    stream: str | None = None
     images: tuple[InlineImage, ...] = ()
     files: tuple[Attachment, ...] = ()
     message_id: str = field(default_factory=lambda: make_msgid(domain="othor.ai"))
@@ -79,10 +83,13 @@ class Message:
         m["Message-ID"] = self.message_id
         if self.reply_to:
             m["Reply-To"] = self.reply_to
+        if self.bcc:
+            m["Bcc"] = self.bcc  # smtplib's send_message sends to it and drops the header
         for k, v in self.headers.items():
             m[k] = v
         m.set_content(self.text)
-        m.add_alternative(self.html, subtype="html")
+        if self.html:  # a plain-text email has no HTML part
+            m.add_alternative(self.html, subtype="html")
         if self.images:
             html_part = m.get_payload()[-1]  # type: ignore[index]
             for img in self.images:
@@ -199,16 +206,19 @@ class PostmarkRelay:
             "From": msg.sender,
             "To": msg.to,
             "Subject": msg.subject,
-            "HtmlBody": msg.html,
             "TextBody": msg.text,
-            "MessageStream": self.stream,
+            "MessageStream": msg.stream or self.stream,
             "TrackOpens": False,
             "TrackLinks": "None",
             "Headers": [{"Name": "Message-ID", "Value": msg.message_id}]
             + [{"Name": k, "Value": v} for k, v in msg.headers.items()],
         }
+        if msg.html:
+            body["HtmlBody"] = msg.html
         if msg.reply_to:
             body["ReplyTo"] = msg.reply_to
+        if msg.bcc:
+            body["Bcc"] = msg.bcc
         if msg.images:
             body["Attachments"] = [
                 {

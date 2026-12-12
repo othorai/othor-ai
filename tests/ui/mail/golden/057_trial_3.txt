@@ -1,0 +1,20 @@
+Subject: Why not just ask ChatGPT?
+
+Hi Uday,
+
+The question I get most: why not just hand the spreadsheet to ChatGPT or Claude?
+
+We tested it. Same company data, 15 runs each, in three ways of asking. Both got the headline right. But asked why, neither said when the fall started, they missed the quietly lost customers in most runs, and every row went to the model.
+
+Othor AI had it ready before anyone asked, and sent no rows to a model. The full test, including what we missed: https://othor.ai/compare/tested
+
+Curious what you'd make of it?
+
+Unni
+https://othor.ai
+
+--
+You're getting these because you started a free trial of Othor AI.
+To stop them, reply "stop" or use this link: https://othor.ai/emails/stop?t=STOP-TOKEN
+Othor AI Private Limited, WeWork Prestige Atlanta, No 10/12, 80 Feet Main Road,
+Koramangala 1A Block, Bengaluru, Karnataka 560034, India

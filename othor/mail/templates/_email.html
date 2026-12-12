@@ -206,8 +206,12 @@
 <tr><td style="padding:16px 24px;border-top:1px solid {{ RULE }};font-family:{{ FONT }};font-size:12px;line-height:1.6;color:{{ MUTED2 }}">{% if text %}{{ text }} · {% endif %}<a href="{{ unsubscribe }}" style="color:{{ MUTED }};text-decoration:underline">Unsubscribe</a></td></tr>
 {%- endmacro %}
 
-{% macro owner_footer(instance, preferences) -%}
-<tr><td style="padding:16px 24px;border-top:1px solid {{ RULE }};font-family:{{ FONT }};font-size:12px;line-height:1.6;color:{{ MUTED2 }}">Sent by your Othor AI instance at {{ instance }} · <a href="{{ preferences }}" style="color:{{ MUTED }};text-decoration:underline">Delivery preferences</a> · This email contains business data; do not forward outside the company.</td></tr>
+{#- business=False (0.58, the trial-started email): an email that carries no business data -#}
+{% macro owner_footer(instance, preferences, business=True) -%}
+<tr><td style="padding:16px 24px;border-top:1px solid {{ RULE }};font-family:{{ FONT }};font-size:12px;line-height:1.6;color:{{ MUTED2 }}">Sent by your Othor AI instance at {{ instance }} · <a href="{{ preferences }}" style="color:{{ MUTED }};text-decoration:underline">Delivery preferences</a>{% if business %} · This email contains business data; do not forward outside the company.{% endif %}</td></tr>
 {%- endmacro %}
+
+{#- a plain text link in the body's blue (0.58) -#}
+{% macro link(text, href) -%}<a href="{{ href }}" style="color:{{ ACCENT_DEEP }};text-decoration:underline">{{ text }}</a>{%- endmacro %}
 
 {% macro spacer(h=16) -%}<tr><td height="{{ h }}" style="height:{{ h }}px;font-size:0;line-height:0">&nbsp;</td></tr>{%- endmacro %}

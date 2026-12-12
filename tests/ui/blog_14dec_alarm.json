@@ -1,0 +1,102 @@
+{
+ "simulation": {
+  "seed": 20261211,
+  "nights": 365,
+  "tests": 300,
+  "base": 0.01,
+  "real_per_night": 2.947945205479452,
+  "rules": {
+   "A": {
+    "per_night": 17.594520547945205,
+    "true_share": 0.16474618498909996,
+    "false_per_night": 14.695890410958905,
+    "true_per_night": 2.8986301369863012,
+    "quiet_nights": 0,
+    "alerts_year": 6422,
+    "true_year": 1058,
+    "caught_if_matched": 0.47753825676292533
+   },
+   "B": {
+    "per_night": 5.764383561643836,
+    "true_share": 0.47861216730038025,
+    "false_per_night": 3.0054794520547947,
+    "true_per_night": 2.758904109589041,
+    "quiet_nights": 0,
+    "alerts_year": 2104,
+    "true_year": 1007,
+    "caught_if_matched": 1.3204450752643369
+   },
+   "C": {
+    "per_night": 1.610958904109589,
+    "true_share": 0.9846938775510204,
+    "false_per_night": 0.024657534246575342,
+    "true_per_night": 1.5863013698630137,
+    "quiet_nights": 103,
+    "alerts_year": 588,
+    "true_year": 579,
+    "caught_if_matched": 1.5620212468549064
+   },
+   "D": {
+    "per_night": 1.3835616438356164,
+    "true_share": 0.998019801980198,
+    "false_per_night": 0.0027397260273972603,
+    "true_per_night": 1.3808219178082193,
+    "quiet_nights": 113,
+    "alerts_year": 505,
+    "true_year": 504,
+    "caught_if_matched": 1.3780876169808762
+   }
+  },
+  "example_night": {
+   "tests": 300,
+   "under_05": 28,
+   "under_01": 10,
+   "kept": 3,
+   "real_in_top": 7,
+   "kept_real": 3,
+   "between_real": 4,
+   "between_false": 3,
+   "steps": [
+    3.3333333333333335e-05,
+    6.666666666666667e-05,
+    9.999999999999999e-05,
+    0.00013333333333333334,
+    0.0001666666666666667
+   ]
+  },
+  "ppv_at_1_in_100": {
+   "fires_5pct": 0.1391304347826087,
+   "fires_1pct": 0.446927374301676
+  },
+  "casscells": 0.019627085377821395
+ },
+ "screening_test": {
+  "0.05": {
+   "false": 14.850000000000001,
+   "true": 2.4000000000000004,
+   "share_real": 0.13913043478260873
+  },
+  "0.01": {
+   "false": 2.97,
+   "true": 2.4000000000000004,
+   "share_real": 0.44692737430167595
+  }
+ },
+ "breakdowns": {
+  "regions": 8,
+  "product_lines": 12,
+  "channels": 4,
+  "region_channel": 32
+ },
+ "sample_night": {
+  "night": "2026-11-01",
+  "tests": 363,
+  "pool": 360,
+  "cleared": 26,
+  "too_small": 8,
+  "same_finding": 5,
+  "known_event": 4,
+  "findings": 9,
+  "brief_items": 4
+ }
+}

@@ -110,6 +110,10 @@ class Company(IdMixin, Base):
     ai_cap_tokens: Mapped[int | None] = mapped_column()
     trial_ends_at: Mapped[datetime | None] = mapped_column()
     trial_reminded_at: Mapped[datetime | None] = mapped_column()
+    # 0.57, the founder's trial emails (othor.nurture): stopped from the footer's link; the
+    # trial is founder-led (a call already), so none go
+    nurture_stopped_at: Mapped[datetime | None] = mapped_column()
+    founder_led: Mapped[bool] = mapped_column(default=False)
     purged_at: Mapped[datetime | None] = mapped_column()  # M18.3: scrubbed to a placeholder
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
@@ -265,6 +269,23 @@ class PlatformEvent(AppendOnly, IdMixin, Base):
     before: Mapped[dict[str, Any] | None] = mapped_column()
     after: Mapped[dict[str, Any] | None] = mapped_column()
     at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class NurtureBlock(IdMixin, Base):
+    """0.57: a person the founder's trial emails skip (othor.nurture), from `othor admin
+    nurture`: `stop` (for good), `hold` (until a date: GTM or the founder is talking to them) or
+    `dnc` (the do-not-contact list, replaced whole by `--dnc <file>`). By email address, lowercased.
+    Instance-level like `platform_event` (no workspace); `company_id` names the trial when known,
+    so the company's purge removes the address with it."""
+
+    __tablename__ = "nurture_block"
+    __table_args__ = (sa.Index("ix_nurture_block_email", "email"),)
+
+    email: Mapped[str] = mapped_column(sa.String(320))
+    kind: Mapped[str] = mapped_column(sa.String(8))  # stop · hold · dnc
+    until: Mapped[datetime | None] = mapped_column()
+    company_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("company.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class PurgeLock(Base):

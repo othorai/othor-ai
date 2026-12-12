@@ -8,6 +8,9 @@
 - `GET /u/<token>`: one click off the brief (10f, decided 6 Nov 2026), with Undo and the other
   briefs this address gets. `POST /u/<token>` is the RFC 8058 one-click from the mail client.
 - `POST /hooks/postmark/<secret>`: bounces and spam complaints (the cloud relay).
+- `GET /emails/stop?t=<token>`: the stop link under the founder's emails to a trial (0.57,
+  othor.nurture), on any host: the signed token names the company. `POST` is the RFC 8058
+  one-click from the mail client.
 
 Every response here is `noindex`, `no-referrer` and `no-store`: a token in a URL must not leak
 through a Referer header or a shared cache.
@@ -538,3 +541,43 @@ async def postmark_hook(request: Request, secret: str) -> Response:
         s.commit()
     log.info("postmark record", extra={"result": got})
     return JSONResponse({"result": got})
+
+
+# --- 0.57: the trial emails' stop link --------------------------------------------------------
+
+
+def _stop(request: Request, t: str, via: str) -> Company | None:
+    from othor import nurture
+    from othor.core.signing import BadSignature
+
+    svc = services(request)
+    now = svc.clock()
+    try:
+        cid = nurture.stop_company(svc.key, t, now)
+    except (BadSignature, ValueError, KeyError):
+        return None
+    with svc.sf() as s, system_scope("trial emails: stop from a signed link"):
+        c = s.scalars(sa.select(Company).where(Company.id == cid)).first()
+        if c is None or c.purged_at is not None:
+            return None
+        nurture.stop(s, c, now, via=via)
+        s.commit()
+        s.expunge(c)
+    return c
+
+
+@router.get("/emails/stop", response_class=HTMLResponse)
+def emails_stop(request: Request, t: str = "") -> Response:
+    c = _stop(request, t, "link")
+    if c is None:
+        return _missing(request, resolve_site(request))
+    return _private(page(request, "pages/emails_stopped.html", {"name": c.name}))
+
+
+@router.post("/emails/stop")
+def emails_one_click(request: Request, t: str = "") -> Response:
+    """RFC 8058: the mail client's Unsubscribe button. No page, no CSRF (the token is the
+    authority)."""
+    if _stop(request, t, "one_click") is None:
+        return _private(PlainTextResponse("This link doesn’t work any more.", status_code=404))
+    return _private(PlainTextResponse("Stopped."))

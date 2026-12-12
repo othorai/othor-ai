@@ -1,0 +1,847 @@
+{
+ "night": "2026-11-01",
+ "source": "tests/ui/preview_blog_14dec_ahead.py: the sample's night of 1 Nov 2026, no model",
+ "briefs": [
+  {
+   "id": "28073328-dad3-4294-9272-7164748edcbf",
+   "rows": [
+    {
+     "metric": "net_revenue",
+     "name": "Net revenue",
+     "grain": "month",
+     "says": "₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value",
+     "weak": null,
+     "why": null,
+     "card": {
+      "at": {
+       "expected": "56.6565",
+       "high": "59.2305",
+       "low": "54.0826",
+       "target": "60.0000"
+      },
+      "expected": "₹56.7 Cr",
+      "high": "₹59.2 Cr",
+      "label": "Net revenue · FY27",
+      "low": "₹54.1 Cr",
+      "target": "₹60 Cr",
+      "tone": "negative",
+      "verdict": "95% likely to miss the ₹60 Cr goal"
+     },
+     "about": [
+      [
+       "How sure",
+       "Tested on its last 11 periods: inside its range 10 times"
+      ],
+      [
+       "How it’s made",
+       "It follows the recent level, 27% more accurate on this number's own past than one that repeats the same period last year."
+      ],
+      [
+       "Its range",
+       "The range held most past values without widening."
+      ],
+      [
+       "What drives it",
+       "Invoiced value: ₹4.83 Cr expected · Credit notes: ₹7.68 L expected · Rebates: ₹1.54 L expected"
+      ],
+      [
+       "In detail",
+       "ETS(A,N,N) · 80% range (P10–P90) · calibration ×1.0 · tested on 11 periods"
+      ]
+     ],
+     "chart": {
+      "alt_text": "Net revenue: actuals to 1 Oct, then the forecast to 1 Mar with its likely range.",
+      "annotations": [],
+      "band": {
+       "forecast_run_id": null,
+       "label": null,
+       "level": "0.800000",
+       "lower": [
+        [
+         "2026-10-01",
+         "4.619824"
+        ],
+        [
+         "2026-11-01",
+         "4.434297"
+        ],
+        [
+         "2026-12-01",
+         "4.307114"
+        ],
+        [
+         "2027-01-01",
+         "4.209523"
+        ],
+        [
+         "2027-02-01",
+         "4.127251"
+        ],
+        [
+         "2027-03-01",
+         "4.054767"
+        ]
+       ],
+       "role": "positive",
+       "series_id": "forecast",
+       "source": "forecast",
+       "upper": [
+        [
+         "2026-10-01",
+         "4.619824"
+        ],
+        [
+         "2026-11-01",
+         "5.048389"
+        ],
+        [
+         "2026-12-01",
+         "5.175571"
+        ],
+        [
+         "2027-01-01",
+         "5.273162"
+        ],
+        [
+         "2027-02-01",
+         "5.355435"
+        ],
+        [
+         "2027-03-01",
+         "5.427918"
+        ]
+       ]
+      },
+      "categories": [],
+      "explore": {},
+      "id": "ahead:net_revenue:month:2027-03-01",
+      "kind": "line",
+      "period": {
+       "from": "2025-11-01",
+       "grain": "month",
+       "to": "2027-03-01",
+       "tz": "Asia/Kolkata"
+      },
+      "provenance": {
+       "metric_id": "net_revenue",
+       "source": "forecast v2"
+      },
+      "series": [
+       {
+        "emphasis": false,
+        "id": "actual",
+        "name": "Actual",
+        "points": [
+         [
+          "2025-11-01",
+          "4.532500"
+         ],
+         [
+          "2025-12-01",
+          "4.717500"
+         ],
+         [
+          "2026-01-01",
+          "4.486250"
+         ],
+         [
+          "2026-02-01",
+          "4.532500"
+         ],
+         [
+          "2026-03-01",
+          "5.226250"
+         ],
+         [
+          "2026-04-01",
+          "4.656000"
+         ],
+         [
+          "2026-05-01",
+          "4.752000"
+         ],
+         [
+          "2026-06-01",
+          "4.896000"
+         ],
+         [
+          "2026-07-01",
+          "4.752000"
+         ],
+         [
+          "2026-08-01",
+          "4.464000"
+         ],
+         [
+          "2026-09-01",
+          "4.810000"
+         ],
+         [
+          "2026-10-01",
+          "4.619824"
+         ]
+        ],
+        "role": "neutral",
+        "style": "line"
+       },
+       {
+        "emphasis": false,
+        "id": "forecast",
+        "name": "Forecast",
+        "points": [
+         [
+          "2026-10-01",
+          "4.619824"
+         ],
+         [
+          "2026-11-01",
+          "4.741343"
+         ],
+         [
+          "2026-12-01",
+          "4.741343"
+         ],
+         [
+          "2027-01-01",
+          "4.741343"
+         ],
+         [
+          "2027-02-01",
+          "4.741343"
+         ],
+         [
+          "2027-03-01",
+          "4.741343"
+         ]
+        ],
+        "role": "muted",
+        "style": "dotted"
+       }
+      ],
+      "spec_version": 1,
+      "title": "Net revenue · what's ahead",
+      "unit": {
+       "code": "INR",
+       "decimals": 2,
+       "scale": "cr",
+       "type": "currency"
+      },
+      "x": {
+       "label": null,
+       "type": "time"
+      },
+      "y": {
+       "label": null,
+       "zero_based": false
+      }
+     }
+    },
+    {
+     "metric": "dso",
+     "name": "DSO",
+     "grain": "month",
+     "says": "44 d expected by Mar 2027 (37–50 d) · 61% likely to stay under 45 d",
+     "weak": null,
+     "why": null,
+     "card": {
+      "at": {
+       "expected": "43.5600",
+       "high": "50.2200",
+       "low": "36.8900",
+       "target": "45.0000"
+      },
+      "expected": "44 d",
+      "high": "50 d",
+      "label": "DSO · by Mar 2027",
+      "low": "37 d",
+      "target": "45 d",
+      "tone": "neutral",
+      "verdict": "61% likely to stay under 45 d"
+     },
+     "about": [
+      [
+       "How sure",
+       "Tested on its last 11 periods: inside its range 9 times"
+      ],
+      [
+       "How it’s made",
+       "It follows the recent level, 12% more accurate on this number's own past than one that repeats the same period last year."
+      ],
+      [
+       "Its range",
+       "The range held most past values without widening."
+      ],
+      [
+       "In detail",
+       "ETS(A,N,N) · 80% range (P10–P90) · calibration ×1.0 · tested on 11 periods"
+      ]
+     ],
+     "chart": {
+      "alt_text": "DSO: actuals to 1 Oct, then the forecast to 1 Mar with its likely range, against the goal 45 d.",
+      "annotations": [
+       {
+        "at": null,
+        "from": null,
+        "label": "goal 45 d",
+        "role": null,
+        "style": null,
+        "to": null,
+        "type": "threshold",
+        "value": "45.000000"
+       }
+      ],
+      "band": {
+       "forecast_run_id": null,
+       "label": null,
+       "level": "0.800000",
+       "lower": [
+        [
+         "2026-10-01",
+         "45.747824"
+        ],
+        [
+         "2026-11-01",
+         "40.577446"
+        ],
+        [
+         "2026-12-01",
+         "39.343405"
+        ],
+        [
+         "2027-01-01",
+         "38.396492"
+        ],
+        [
+         "2027-02-01",
+         "37.598207"
+        ],
+        [
+         "2027-03-01",
+         "36.894904"
+        ]
+       ],
+       "role": "positive",
+       "series_id": "forecast",
+       "source": "forecast",
+       "upper": [
+        [
+         "2026-10-01",
+         "45.747824"
+        ],
+        [
+         "2026-11-01",
+         "46.535924"
+        ],
+        [
+         "2026-12-01",
+         "47.769965"
+        ],
+        [
+         "2027-01-01",
+         "48.716878"
+        ],
+        [
+         "2027-02-01",
+         "49.515162"
+        ],
+        [
+         "2027-03-01",
+         "50.218465"
+        ]
+       ]
+      },
+      "categories": [],
+      "explore": {},
+      "id": "ahead:dso:month:2027-03-01",
+      "kind": "line",
+      "period": {
+       "from": "2025-11-01",
+       "grain": "month",
+       "to": "2027-03-01",
+       "tz": "Asia/Kolkata"
+      },
+      "provenance": {
+       "metric_id": "dso",
+       "source": "forecast v2"
+      },
+      "series": [
+       {
+        "emphasis": false,
+        "id": "actual",
+        "name": "Actual",
+        "points": [
+         [
+          "2025-11-01",
+          "42.544085"
+         ],
+         [
+          "2025-12-01",
+          "42.235082"
+         ],
+         [
+          "2026-01-01",
+          "46.401272"
+         ],
+         [
+          "2026-02-01",
+          "42.703717"
+         ],
+         [
+          "2026-03-01",
+          "42.078624"
+         ],
+         [
+          "2026-04-01",
+          "45.653345"
+         ],
+         [
+          "2026-05-01",
+          "44.583937"
+         ],
+         [
+          "2026-06-01",
+          "44.624571"
+         ],
+         [
+          "2026-07-01",
+          "43.978112"
+         ],
+         [
+          "2026-08-01",
+          "49.008141"
+         ],
+         [
+          "2026-09-01",
+          "41.270425"
+         ],
+         [
+          "2026-10-01",
+          "45.747824"
+         ]
+        ],
+        "role": "neutral",
+        "style": "line"
+       },
+       {
+        "emphasis": false,
+        "id": "forecast",
+        "name": "Forecast",
+        "points": [
+         [
+          "2026-10-01",
+          "45.747824"
+         ],
+         [
+          "2026-11-01",
+          "43.556685"
+         ],
+         [
+          "2026-12-01",
+          "43.556685"
+         ],
+         [
+          "2027-01-01",
+          "43.556685"
+         ],
+         [
+          "2027-02-01",
+          "43.556685"
+         ],
+         [
+          "2027-03-01",
+          "43.556685"
+         ]
+        ],
+        "role": "muted",
+        "style": "dotted"
+       }
+      ],
+      "spec_version": 1,
+      "title": "DSO · what's ahead",
+      "unit": {
+       "code": null,
+       "decimals": 0,
+       "scale": "none",
+       "type": "days"
+      },
+      "x": {
+       "label": null,
+       "type": "time"
+      },
+      "y": {
+       "label": null,
+       "zero_based": false
+      }
+     }
+    },
+    {
+     "metric": "gross_margin_per_metre",
+     "name": "Gross margin per metre",
+     "grain": "week",
+     "says": "₹45.8–59.4 expected this week",
+     "weak": null,
+     "why": null,
+     "card": {
+      "at": {
+       "expected": "52.5850",
+       "high": "59.3846",
+       "low": "45.7854"
+      },
+      "expected": "₹52.6",
+      "high": "₹59.4",
+      "label": "Gross margin per metre · this week",
+      "low": "₹45.8",
+      "target": null,
+      "tone": "neutral",
+      "verdict": null
+     },
+     "about": [
+      [
+       "How sure",
+       "Tested on its last 5 periods: inside its range 4 times"
+      ],
+      [
+       "How it’s made",
+       "It follows the trend, 7% more accurate on this number's own past than one that repeats the last period."
+      ],
+      [
+       "Its range",
+       "The range held most past values without widening."
+      ],
+      [
+       "In detail",
+       "ETS(A,A,N) · 80% range (P10–P90) · calibration ×1.0 · tested on 5 periods"
+      ]
+     ],
+     "chart": {
+      "alt_text": "Gross margin per metre: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.",
+      "annotations": [],
+      "band": {
+       "forecast_run_id": null,
+       "label": null,
+       "level": "0.800000",
+       "lower": [
+        [
+         "2026-10-19",
+         "52.928689"
+        ],
+        [
+         "2026-10-26",
+         "45.785429"
+        ]
+       ],
+       "role": "positive",
+       "series_id": "forecast",
+       "source": "forecast",
+       "upper": [
+        [
+         "2026-10-19",
+         "52.928689"
+        ],
+        [
+         "2026-10-26",
+         "59.384551"
+        ]
+       ]
+      },
+      "categories": [],
+      "explore": {},
+      "id": "ahead:gross_margin_per_metre:week:2026-10-26",
+      "kind": "line",
+      "period": {
+       "from": "2026-08-03",
+       "grain": "week",
+       "to": "2026-10-26",
+       "tz": "Asia/Kolkata"
+      },
+      "provenance": {
+       "metric_id": "gross_margin_per_metre",
+       "source": "forecast v2"
+      },
+      "series": [
+       {
+        "emphasis": false,
+        "id": "actual",
+        "name": "Actual",
+        "points": [
+         [
+          "2026-08-03",
+          "38.762805"
+         ],
+         [
+          "2026-08-10",
+          "46.382268"
+         ],
+         [
+          "2026-08-17",
+          "42.235899"
+         ],
+         [
+          "2026-08-24",
+          "38.709124"
+         ],
+         [
+          "2026-08-31",
+          "47.664007"
+         ],
+         [
+          "2026-09-07",
+          "41.930819"
+         ],
+         [
+          "2026-09-14",
+          "40.846406"
+         ],
+         [
+          "2026-09-21",
+          "41.391285"
+         ],
+         [
+          "2026-09-28",
+          "52.516212"
+         ],
+         [
+          "2026-10-05",
+          "54.195126"
+         ],
+         [
+          "2026-10-12",
+          "53.751665"
+         ],
+         [
+          "2026-10-19",
+          "52.928689"
+         ]
+        ],
+        "role": "neutral",
+        "style": "line"
+       },
+       {
+        "emphasis": false,
+        "id": "forecast",
+        "name": "Forecast",
+        "points": [
+         [
+          "2026-10-19",
+          "52.928689"
+         ],
+         [
+          "2026-10-26",
+          "52.584990"
+         ]
+        ],
+        "role": "muted",
+        "style": "dotted"
+       }
+      ],
+      "spec_version": 1,
+      "title": "Gross margin per metre · what's ahead",
+      "unit": {
+       "code": "INR",
+       "decimals": 1,
+       "scale": "none",
+       "type": "currency"
+      },
+      "x": {
+       "label": null,
+       "type": "time"
+      },
+      "y": {
+       "label": null,
+       "zero_based": false
+      }
+     }
+    },
+    {
+     "metric": "metres_dispatched",
+     "name": "Metres dispatched",
+     "grain": "week",
+     "says": "74,778–1,25,290 m expected this week",
+     "weak": null,
+     "why": null,
+     "card": {
+      "at": {
+       "expected": "100034.0171",
+       "high": "125289.8490",
+       "low": "74778.1853"
+      },
+      "expected": "1,00,034 m",
+      "high": "1,25,290 m",
+      "label": "Metres dispatched · this week",
+      "low": "74,778 m",
+      "target": null,
+      "tone": "neutral",
+      "verdict": null
+     },
+     "about": [
+      [
+       "How sure",
+       "Tested on its last 5 periods: inside its range 4 times"
+      ],
+      [
+       "How it’s made",
+       "It follows the trend, easing off, 17% more accurate on this number's own past than one that repeats the last period."
+      ],
+      [
+       "Its range",
+       "The range held most past values without widening."
+      ],
+      [
+       "In detail",
+       "ETS(A,Ad,N) · 80% range (P10–P90) · calibration ×1.0 · tested on 5 periods"
+      ]
+     ],
+     "chart": {
+      "alt_text": "Metres dispatched: actuals to 19 Oct, then the forecast to 26 Oct with its likely range.",
+      "annotations": [],
+      "band": {
+       "forecast_run_id": null,
+       "label": null,
+       "level": "0.800000",
+       "lower": [
+        [
+         "2026-10-19",
+         "175435.604400"
+        ],
+        [
+         "2026-10-26",
+         "74778.185282"
+        ]
+       ],
+       "role": "positive",
+       "series_id": "forecast",
+       "source": "forecast",
+       "upper": [
+        [
+         "2026-10-19",
+         "175435.604400"
+        ],
+        [
+         "2026-10-26",
+         "125289.849002"
+        ]
+       ]
+      },
+      "categories": [],
+      "explore": {},
+      "id": "ahead:metres_dispatched:week:2026-10-26",
+      "kind": "line",
+      "period": {
+       "from": "2026-08-03",
+       "grain": "week",
+       "to": "2026-10-26",
+       "tz": "Asia/Kolkata"
+      },
+      "provenance": {
+       "metric_id": "metres_dispatched",
+       "source": "forecast v2"
+      },
+      "series": [
+       {
+        "emphasis": false,
+        "id": "actual",
+        "name": "Actual",
+        "points": [
+         [
+          "2026-08-03",
+          "115557.629920"
+         ],
+         [
+          "2026-08-10",
+          "80748.012240"
+         ],
+         [
+          "2026-08-17",
+          "88692.319440"
+         ],
+         [
+          "2026-08-24",
+          "162250.351840"
+         ],
+         [
+          "2026-08-31",
+          "83071.379520"
+         ],
+         [
+          "2026-09-07",
+          "113870.656480"
+         ],
+         [
+          "2026-09-14",
+          "92079.173520"
+         ],
+         [
+          "2026-09-21",
+          "115596.879920"
+         ],
+         [
+          "2026-09-28",
+          "98271.300080"
+         ],
+         [
+          "2026-10-05",
+          "87185.029280"
+         ],
+         [
+          "2026-10-12",
+          "36734.609440"
+         ],
+         [
+          "2026-10-19",
+          "175435.604400"
+         ]
+        ],
+        "role": "neutral",
+        "style": "line"
+       },
+       {
+        "emphasis": false,
+        "id": "forecast",
+        "name": "Forecast",
+        "points": [
+         [
+          "2026-10-19",
+          "175435.604400"
+         ],
+         [
+          "2026-10-26",
+          "100034.017142"
+         ]
+        ],
+        "role": "muted",
+        "style": "dotted"
+       }
+      ],
+      "spec_version": 1,
+      "title": "Metres dispatched · what's ahead",
+      "unit": {
+       "code": null,
+       "decimals": 0,
+       "scale": "none",
+       "type": "metres"
+      },
+      "x": {
+       "label": null,
+       "type": "time"
+      },
+      "y": {
+       "label": null,
+       "zero_based": false
+      }
+     }
+    },
+    {
+     "metric": "receivables_over_60",
+     "name": "Receivables over 60 days",
+     "grain": "week",
+     "says": null,
+     "weak": null,
+     "why": "No trusted forecast yet, as nothing tested did better than repeating its last value",
+     "card": null,
+     "about": [],
+     "chart": null
+    }
+   ]
+  }
+ ]
+}

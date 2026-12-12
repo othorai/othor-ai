@@ -203,6 +203,7 @@ TABLES: dict[str, Rule] = {
     "rate_limit": Rule(skip="internal rate-limit counters"),
     "worker_heartbeat": Rule(skip="the worker's heartbeat, not company data"),
     "platform_event": Rule(skip="the instance's own log, across companies"),
+    "nurture_block": Rule(skip="the instance's own list of people its trial emails skip"),
     # External Signals (Enterprise Edition, named here only): public series, no company data
     "outside_point": Rule(skip="public series (rates, prices, rainfall), not company data"),
     "outside_fetch": Rule(skip="the instance's fetch log of public series"),

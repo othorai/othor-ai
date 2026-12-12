@@ -4,7 +4,8 @@
 Four reports, each a list of plain dicts (one per company, plus extras), so the CLI can print a
 table or JSON:
 
-- companies: sign-ups, owner, setup step, sources, confirmed metrics, last sign-in;
+- companies: sign-ups, owner, setup step, sources, confirmed metrics, last sign-in, the last
+  trial email the founder sent (0.57);
 - runs: last run per company, failed runs and steps in the window, the job queue;
 - delivery: emails by status, brief issues, read-only link opens, bounced recipients;
 - usage: model tokens (per company and prompt), queries against the customer's database, storage.
@@ -29,7 +30,7 @@ from othor.briefs.models import BriefIssue, Recipient
 from othor.connectors.models import RunQuery, Source
 from othor.core.auth import last_seen_by_company
 from othor.core.config import Settings
-from othor.core.models import AppUser, Company, Membership, SetupState
+from othor.core.models import AppUser, Company, Event, Membership, SetupState
 from othor.core.tenancy import system_scope
 from othor.engine.models import Run, RunStep
 from othor.jobs.models import Job
@@ -94,6 +95,13 @@ def companies(s: Session, *, slug: str | None = None) -> list[Row]:
             )
         )
         seen = _by_company(last_seen_by_company(s))
+        nurture: dict[uuid.UUID, tuple[str, dt.datetime]] = {}
+        for cid, action, at in s.execute(
+            sa.select(Event.company_id, Event.action, Event.at)
+            .where(Event.action.like("mail.nurture.%"))
+            .order_by(Event.at)
+        ):
+            nurture[cid] = (action.removeprefix("mail.nurture."), at)  # the latest wins
     return [
         {
             "slug": c.slug,
@@ -105,6 +113,8 @@ def companies(s: Session, *, slug: str | None = None) -> list[Row]:
             "sources": src_total.get(c.id, 0),
             "metrics_confirmed": metrics.get(c.id, 0),
             "last_sign_in": _aware(seen.get(c.id)),
+            "last_nurture": nurture[c.id][0] if c.id in nurture else None,
+            "last_nurture_at": _aware(nurture[c.id][1]) if c.id in nurture else None,
             "paused": c.paused,
             "deleted": c.deleted_at is not None,
         }

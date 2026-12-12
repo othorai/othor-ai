@@ -1,0 +1,2376 @@
+{
+ "run_date": "2026-11-01",
+ "source": "tests/ui/preview_blog_14dec_night.py: the sample night of 1 Nov 2026, no model",
+ "findings": [
+  {
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "measured",
+   "confidence": null,
+   "money": "35999999.99",
+   "money_basis": "their value over the 12 months to 2026-10-31",
+   "text": {
+    "chart": false,
+    "consequence": "",
+    "label": "Missing records",
+    "line": "Together ₹3.6 Cr over the last 12 months.",
+    "measured": [],
+    "money": "₹3.6 Cr",
+    "owners": [
+     {
+      "name": "Priya Menon",
+      "role": "Head of Sales"
+     }
+    ],
+    "question": {
+     "text": "Who owns an account that hasn’t cancelled but has stopped buying?",
+     "to": [
+      {
+       "name": "Priya Menon",
+       "role": "Head of Sales"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": {
+     "headers": [
+      "Account",
+      "Last invoice",
+      "Silent",
+      "Reorder gap",
+      "Last 12 m"
+     ],
+     "note": "No chart by design: these accounts produce no rows.",
+     "noun": "accounts",
+     "rows": [
+      [
+       "Shree Varada Textiles",
+       "12 Jul",
+       "111 d",
+       "9 → 16 days",
+       "₹62 L"
+      ],
+      [
+       "Tidewell Garments",
+       "2 Jul",
+       "121 d",
+       "8 → 14 days",
+       "₹48 L"
+      ],
+      [
+       "Anvika Knit Works",
+       "28 Jun",
+       "125 d",
+       "10 → 21 days",
+       "₹41 L"
+      ],
+      [
+       "Sanvi Weaves",
+       "20 Jul",
+       "103 d",
+       "11 → 17 days",
+       "₹26 L"
+      ],
+      [
+       "Kavira Knitwear",
+       "8 Jul",
+       "115 d",
+       "7 → 14 days",
+       "₹24 L"
+      ],
+      [
+       "Navika Fashions",
+       "30 Jun",
+       "123 d",
+       "8 → 13 days",
+       "₹22.5 L"
+      ],
+      [
+       "Korana Clothing",
+       "25 Jul",
+       "98 d",
+       "8 → 14 days",
+       "₹21 L"
+      ],
+      [
+       "Devana Apparels",
+       "22 Jun",
+       "131 d",
+       "8 → 16 days",
+       "₹19.5 L"
+      ],
+      [
+       "Inara Creations",
+       "16 Jul",
+       "107 d",
+       "7 → 13 days",
+       "₹18 L"
+      ],
+      [
+       "Maravi Linens",
+       "18 Jun",
+       "135 d",
+       "8 → 16 days",
+       "₹17 L"
+      ],
+      [
+       "Tarini Garments",
+       "29 Jul",
+       "94 d",
+       "9 → 18 days",
+       "₹16 L"
+      ],
+      [
+       "Nilavi Exports",
+       "4 Jul",
+       "119 d",
+       "10 → 18 days",
+       "₹15.5 L"
+      ],
+      [
+       "Vihana Textiles",
+       "26 Jun",
+       "127 d",
+       "7 → 11 days",
+       "₹15 L"
+      ],
+      [
+       "Charu Knit Fab",
+       "1 Jul",
+       "122 d",
+       "7 → 11 days",
+       "₹14.5 L"
+      ]
+     ],
+     "total": 14
+    },
+    "settle": [],
+    "title": "14 customers still marked active haven’t invoiced in 90+ days",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        0,
+        4
+       ],
+       "{fig:money.2}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        1,
+        4
+       ],
+       "{fig:money.3}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        2,
+        4
+       ],
+       "{fig:money.4}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        3,
+        4
+       ],
+       "{fig:money.5}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        4,
+        4
+       ],
+       "{fig:money.6}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        5,
+        4
+       ],
+       "{fig:money.7}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        6,
+        4
+       ],
+       "{fig:money.8}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        7,
+        4
+       ],
+       "{fig:money.9}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        8,
+        4
+       ],
+       "{fig:money.10}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        9,
+        4
+       ],
+       "{fig:money.11}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        10,
+        4
+       ],
+       "{fig:money.12}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        11,
+        4
+       ],
+       "{fig:money.13}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        12,
+        4
+       ],
+       "{fig:money.14}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        13,
+        4
+       ],
+       "{fig:money.15}"
+      ],
+      [
+       [
+        "line"
+       ],
+       "Together {fig:money.1} over the last 12 months."
+      ]
+     ],
+     "figs": {
+      "{fig:money.10}": {
+       "args": [
+        {
+         "d": "1800000"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹18 L",
+       "unit": "inr",
+       "value": {
+        "d": "1800000"
+       }
+      },
+      "{fig:money.11}": {
+       "args": [
+        {
+         "d": "1699999.99"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹17 L",
+       "unit": "inr",
+       "value": {
+        "d": "1699999.99"
+       }
+      },
+      "{fig:money.12}": {
+       "args": [
+        {
+         "d": "1599999.98"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹16 L",
+       "unit": "inr",
+       "value": {
+        "d": "1599999.98"
+       }
+      },
+      "{fig:money.13}": {
+       "args": [
+        {
+         "d": "1549999.99"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹15.5 L",
+       "unit": "inr",
+       "value": {
+        "d": "1549999.99"
+       }
+      },
+      "{fig:money.14}": {
+       "args": [
+        {
+         "d": "1500000.01"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹15 L",
+       "unit": "inr",
+       "value": {
+        "d": "1500000.01"
+       }
+      },
+      "{fig:money.15}": {
+       "args": [
+        {
+         "d": "1450000.02"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹14.5 L",
+       "unit": "inr",
+       "value": {
+        "d": "1450000.02"
+       }
+      },
+      "{fig:money.1}": {
+       "args": [
+        "35999999.99"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹3.6 Cr",
+       "unit": "inr",
+       "value": "35999999.99"
+      },
+      "{fig:money.2}": {
+       "args": [
+        {
+         "d": "6200000.01"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹62 L",
+       "unit": "inr",
+       "value": {
+        "d": "6200000.01"
+       }
+      },
+      "{fig:money.3}": {
+       "args": [
+        {
+         "d": "4800000"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹48 L",
+       "unit": "inr",
+       "value": {
+        "d": "4800000"
+       }
+      },
+      "{fig:money.4}": {
+       "args": [
+        {
+         "d": "4099999.98"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹41 L",
+       "unit": "inr",
+       "value": {
+        "d": "4099999.98"
+       }
+      },
+      "{fig:money.5}": {
+       "args": [
+        {
+         "d": "2599999.99"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹26 L",
+       "unit": "inr",
+       "value": {
+        "d": "2599999.99"
+       }
+      },
+      "{fig:money.6}": {
+       "args": [
+        {
+         "d": "2400000.02"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹24 L",
+       "unit": "inr",
+       "value": {
+        "d": "2400000.02"
+       }
+      },
+      "{fig:money.7}": {
+       "args": [
+        {
+         "d": "2249999.99"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹22.5 L",
+       "unit": "inr",
+       "value": {
+        "d": "2249999.99"
+       }
+      },
+      "{fig:money.8}": {
+       "args": [
+        {
+         "d": "2099999.99"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹21 L",
+       "unit": "inr",
+       "value": {
+        "d": "2099999.99"
+       }
+      },
+      "{fig:money.9}": {
+       "args": [
+        {
+         "d": "1950000.02"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹19.5 L",
+       "unit": "inr",
+       "value": {
+        "d": "1950000.02"
+       }
+      }
+     }
+    },
+    "version": "3",
+    "why_unseen": "Your data has no churn status. Customers don’t cancel; they stop ordering, so no row is created."
+   }
+  },
+  {
+   "detector": "cross_source",
+   "metric": "dispatch_invoice",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "needs_confirmation",
+   "confidence": null,
+   "money": "19000000.00",
+   "money_basis": "value of fact_order in sales_dw with no match in invoices in erp_db",
+   "text": {
+    "consequence": "Check in the source system before acting",
+    "gap": {
+     "count": 37,
+     "noun": "orders",
+     "rsrc": "erp_db",
+     "rt": "invoice",
+     "value": "₹1.9 Cr"
+    },
+    "label": "Cross-source contradiction",
+    "line": "₹1.9 Cr in sales_dw with no matching invoice in erp_db after 30 days. This is a mismatch between two systems, not a revenue figure.",
+    "measured": [],
+    "money": "₹1.9 Cr",
+    "owners": [
+     {
+      "name": "Leela Tandon",
+      "role": "Head of Finance"
+     },
+     {
+      "name": "Priya Menon",
+      "role": "Head of Sales"
+     }
+    ],
+    "question": {
+     "text": "Which system is right about these 37 orders?",
+     "to": [
+      {
+       "name": "Leela Tandon",
+       "role": "Head of Finance"
+      },
+      {
+       "name": "Priya Menon",
+       "role": "Head of Sales"
+      }
+     ]
+    },
+    "reasons": [
+     {
+      "ruled_out": false,
+      "settle": "",
+      "text": "The invoice is late. Check the 37 orders against open drafts in erp_db."
+     },
+     {
+      "ruled_out": false,
+      "settle": "",
+      "text": "The orders were cancelled after the event, and sales_dw was not updated."
+     },
+     {
+      "ruled_out": false,
+      "settle": "",
+      "text": "The two systems mean different things by “order”."
+     }
+    ],
+    "rows": {
+     "headers": [
+      "Order",
+      "Customer",
+      "Since",
+      "Value"
+     ],
+     "note": null,
+     "noun": "orders",
+     "rows": [
+      [
+       "SO-26013695",
+       "",
+       "62 d",
+       "₹11.2 L"
+      ],
+      [
+       "SO-26013635",
+       "",
+       "67 d",
+       "₹7.96 L"
+      ],
+      [
+       "SO-26013644",
+       "",
+       "67 d",
+       "₹7.15 L"
+      ],
+      [
+       "SO-26013682",
+       "",
+       "63 d",
+       "₹7.02 L"
+      ],
+      [
+       "SO-26013487",
+       "",
+       "84 d",
+       "₹6.93 L"
+      ],
+      [
+       "SO-26013820",
+       "",
+       "50 d",
+       "₹6.83 L"
+      ],
+      [
+       "SO-26013800",
+       "",
+       "52 d",
+       "₹6.32 L"
+      ],
+      [
+       "SO-26013486",
+       "",
+       "86 d",
+       "₹6.04 L"
+      ],
+      [
+       "SO-26013694",
+       "",
+       "64 d",
+       "₹6.04 L"
+      ],
+      [
+       "SO-26013590",
+       "",
+       "65 d",
+       "₹5.97 L"
+      ],
+      [
+       "SO-26013821",
+       "",
+       "52 d",
+       "₹5.56 L"
+      ],
+      [
+       "SO-26013591",
+       "",
+       "67 d",
+       "₹5.45 L"
+      ],
+      [
+       "SO-26013782",
+       "",
+       "53 d",
+       "₹5.33 L"
+      ],
+      [
+       "SO-26013670",
+       "",
+       "65 d",
+       "₹5.29 L"
+      ],
+      [
+       "SO-26013745",
+       "",
+       "59 d",
+       "₹5.27 L"
+      ],
+      [
+       "SO-26013657",
+       "",
+       "65 d",
+       "₹5.12 L"
+      ],
+      [
+       "SO-26013510",
+       "",
+       "83 d",
+       "₹5.12 L"
+      ],
+      [
+       "SO-26013656",
+       "",
+       "65 d",
+       "₹5.05 L"
+      ],
+      [
+       "SO-26013579",
+       "",
+       "65 d",
+       "₹5.04 L"
+      ],
+      [
+       "SO-26013515",
+       "",
+       "65 d",
+       "₹5.03 L"
+      ],
+      [
+       "SO-26013815",
+       "",
+       "49 d",
+       "₹4.85 L"
+      ],
+      [
+       "SO-26013696",
+       "",
+       "62 d",
+       "₹4.63 L"
+      ],
+      [
+       "SO-26013471",
+       "",
+       "88 d",
+       "₹4.62 L"
+      ],
+      [
+       "SO-26013819",
+       "",
+       "49 d",
+       "₹4.61 L"
+      ],
+      [
+       "SO-26013500",
+       "",
+       "85 d",
+       "₹4.5 L"
+      ],
+      [
+       "SO-26013718",
+       "",
+       "59 d",
+       "₹4.28 L"
+      ],
+      [
+       "SO-26013681",
+       "",
+       "65 d",
+       "₹4.25 L"
+      ],
+      [
+       "SO-26013832",
+       "",
+       "50 d",
+       "₹4.25 L"
+      ],
+      [
+       "SO-26013535",
+       "",
+       "66 d",
+       "₹4.22 L"
+      ],
+      [
+       "SO-26013710",
+       "",
+       "61 d",
+       "₹4.2 L"
+      ],
+      [
+       "SO-26013683",
+       "",
+       "63 d",
+       "₹3.99 L"
+      ],
+      [
+       "SO-26013717",
+       "",
+       "61 d",
+       "₹3.54 L"
+      ],
+      [
+       "SO-26013498",
+       "",
+       "83 d",
+       "₹3.32 L"
+      ],
+      [
+       "SO-26013684",
+       "",
+       "63 d",
+       "₹2.97 L"
+      ],
+      [
+       "SO-26013534",
+       "",
+       "66 d",
+       "₹2.8 L"
+      ],
+      [
+       "SO-26013516",
+       "",
+       "83 d",
+       "₹2.65 L"
+      ],
+      [
+       "SO-26013752",
+       "",
+       "59 d",
+       "₹2.6 L"
+      ]
+     ],
+     "total": 37
+    },
+    "settle": [],
+    "title": "37 orders in sales_dw have no matching invoice in erp_db after 30 days",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        0,
+        3
+       ],
+       "{fig:money.2}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        1,
+        3
+       ],
+       "{fig:money.3}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        2,
+        3
+       ],
+       "{fig:money.4}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        3,
+        3
+       ],
+       "{fig:money.5}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        4,
+        3
+       ],
+       "{fig:money.6}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        5,
+        3
+       ],
+       "{fig:money.7}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        6,
+        3
+       ],
+       "{fig:money.8}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        9,
+        3
+       ],
+       "{fig:money.9}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        10,
+        3
+       ],
+       "{fig:money.10}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        11,
+        3
+       ],
+       "{fig:money.11}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        12,
+        3
+       ],
+       "{fig:money.12}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        13,
+        3
+       ],
+       "{fig:money.13}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        14,
+        3
+       ],
+       "{fig:money.14}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        17,
+        3
+       ],
+       "{fig:money.15}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        18,
+        3
+       ],
+       "{fig:money.16}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        19,
+        3
+       ],
+       "{fig:money.17}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        20,
+        3
+       ],
+       "{fig:money.18}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        21,
+        3
+       ],
+       "{fig:money.19}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        22,
+        3
+       ],
+       "{fig:money.20}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        23,
+        3
+       ],
+       "{fig:money.21}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        24,
+        3
+       ],
+       "{fig:money.22}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        25,
+        3
+       ],
+       "{fig:money.23}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        28,
+        3
+       ],
+       "{fig:money.24}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        29,
+        3
+       ],
+       "{fig:money.25}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        30,
+        3
+       ],
+       "{fig:money.26}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        31,
+        3
+       ],
+       "{fig:money.27}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        32,
+        3
+       ],
+       "{fig:money.28}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        33,
+        3
+       ],
+       "{fig:money.29}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        34,
+        3
+       ],
+       "{fig:money.30}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        35,
+        3
+       ],
+       "{fig:money.31}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        36,
+        3
+       ],
+       "{fig:money.32}"
+      ],
+      [
+       [
+        "line"
+       ],
+       "{fig:money.1} in sales_dw with no matching invoice in erp_db after 30 days. This is a mismatch between two systems, not a revenue figure."
+      ],
+      [
+       [
+        "gap",
+        "value"
+       ],
+       "{fig:money.1}"
+      ]
+     ],
+     "figs": {
+      "{fig:money.10}": {
+       "args": [
+        {
+         "d": "555622.22"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.56 L",
+       "unit": "inr",
+       "value": {
+        "d": "555622.22"
+       }
+      },
+      "{fig:money.11}": {
+       "args": [
+        {
+         "d": "545110.29"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.45 L",
+       "unit": "inr",
+       "value": {
+        "d": "545110.29"
+       }
+      },
+      "{fig:money.12}": {
+       "args": [
+        {
+         "d": "532648.26"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.33 L",
+       "unit": "inr",
+       "value": {
+        "d": "532648.26"
+       }
+      },
+      "{fig:money.13}": {
+       "args": [
+        {
+         "d": "528673.63"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.29 L",
+       "unit": "inr",
+       "value": {
+        "d": "528673.63"
+       }
+      },
+      "{fig:money.14}": {
+       "args": [
+        {
+         "d": "527200.8"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.27 L",
+       "unit": "inr",
+       "value": {
+        "d": "527200.8"
+       }
+      },
+      "{fig:money.15}": {
+       "args": [
+        {
+         "d": "505416.79"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.05 L",
+       "unit": "inr",
+       "value": {
+        "d": "505416.79"
+       }
+      },
+      "{fig:money.16}": {
+       "args": [
+        {
+         "d": "504364.42"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.04 L",
+       "unit": "inr",
+       "value": {
+        "d": "504364.42"
+       }
+      },
+      "{fig:money.17}": {
+       "args": [
+        {
+         "d": "502842.83"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.03 L",
+       "unit": "inr",
+       "value": {
+        "d": "502842.83"
+       }
+      },
+      "{fig:money.18}": {
+       "args": [
+        {
+         "d": "485218.85"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.85 L",
+       "unit": "inr",
+       "value": {
+        "d": "485218.85"
+       }
+      },
+      "{fig:money.19}": {
+       "args": [
+        {
+         "d": "462977.66"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.63 L",
+       "unit": "inr",
+       "value": {
+        "d": "462977.66"
+       }
+      },
+      "{fig:money.1}": {
+       "args": [
+        "19000000.00"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹1.9 Cr",
+       "unit": "inr",
+       "value": "19000000.00"
+      },
+      "{fig:money.20}": {
+       "args": [
+        {
+         "d": "461987.7"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.62 L",
+       "unit": "inr",
+       "value": {
+        "d": "461987.7"
+       }
+      },
+      "{fig:money.21}": {
+       "args": [
+        {
+         "d": "460791.88"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.61 L",
+       "unit": "inr",
+       "value": {
+        "d": "460791.88"
+       }
+      },
+      "{fig:money.22}": {
+       "args": [
+        {
+         "d": "450106.68"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.5 L",
+       "unit": "inr",
+       "value": {
+        "d": "450106.68"
+       }
+      },
+      "{fig:money.23}": {
+       "args": [
+        {
+         "d": "427932.11"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.28 L",
+       "unit": "inr",
+       "value": {
+        "d": "427932.11"
+       }
+      },
+      "{fig:money.24}": {
+       "args": [
+        {
+         "d": "422133.61"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.22 L",
+       "unit": "inr",
+       "value": {
+        "d": "422133.61"
+       }
+      },
+      "{fig:money.25}": {
+       "args": [
+        {
+         "d": "419696.86"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹4.2 L",
+       "unit": "inr",
+       "value": {
+        "d": "419696.86"
+       }
+      },
+      "{fig:money.26}": {
+       "args": [
+        {
+         "d": "399245.83"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹3.99 L",
+       "unit": "inr",
+       "value": {
+        "d": "399245.83"
+       }
+      },
+      "{fig:money.27}": {
+       "args": [
+        {
+         "d": "353987.69"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹3.54 L",
+       "unit": "inr",
+       "value": {
+        "d": "353987.69"
+       }
+      },
+      "{fig:money.28}": {
+       "args": [
+        {
+         "d": "331983.53"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹3.32 L",
+       "unit": "inr",
+       "value": {
+        "d": "331983.53"
+       }
+      },
+      "{fig:money.29}": {
+       "args": [
+        {
+         "d": "297163.67"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹2.97 L",
+       "unit": "inr",
+       "value": {
+        "d": "297163.67"
+       }
+      },
+      "{fig:money.2}": {
+       "args": [
+        {
+         "d": "1120769.68"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹11.2 L",
+       "unit": "inr",
+       "value": {
+        "d": "1120769.68"
+       }
+      },
+      "{fig:money.30}": {
+       "args": [
+        {
+         "d": "279618.69"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹2.8 L",
+       "unit": "inr",
+       "value": {
+        "d": "279618.69"
+       }
+      },
+      "{fig:money.31}": {
+       "args": [
+        {
+         "d": "264696.57"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹2.65 L",
+       "unit": "inr",
+       "value": {
+        "d": "264696.57"
+       }
+      },
+      "{fig:money.32}": {
+       "args": [
+        {
+         "d": "260045.18"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹2.6 L",
+       "unit": "inr",
+       "value": {
+        "d": "260045.18"
+       }
+      },
+      "{fig:money.3}": {
+       "args": [
+        {
+         "d": "796268.58"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹7.96 L",
+       "unit": "inr",
+       "value": {
+        "d": "796268.58"
+       }
+      },
+      "{fig:money.4}": {
+       "args": [
+        {
+         "d": "715429.26"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹7.15 L",
+       "unit": "inr",
+       "value": {
+        "d": "715429.26"
+       }
+      },
+      "{fig:money.5}": {
+       "args": [
+        {
+         "d": "701713.72"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹7.02 L",
+       "unit": "inr",
+       "value": {
+        "d": "701713.72"
+       }
+      },
+      "{fig:money.6}": {
+       "args": [
+        {
+         "d": "692523.74"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹6.93 L",
+       "unit": "inr",
+       "value": {
+        "d": "692523.74"
+       }
+      },
+      "{fig:money.7}": {
+       "args": [
+        {
+         "d": "682874.73"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹6.83 L",
+       "unit": "inr",
+       "value": {
+        "d": "682874.73"
+       }
+      },
+      "{fig:money.8}": {
+       "args": [
+        {
+         "d": "632133.99"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹6.32 L",
+       "unit": "inr",
+       "value": {
+        "d": "632133.99"
+       }
+      },
+      "{fig:money.9}": {
+       "args": [
+        {
+         "d": "597198.09"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹5.97 L",
+       "unit": "inr",
+       "value": {
+        "d": "597198.09"
+       }
+      }
+     }
+    },
+    "version": "3",
+    "why_unseen": "Each system is consistent on its own and owned by a different team."
+   }
+  },
+  {
+   "detector": "net_hiding_gross",
+   "metric": "net_revenue",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "assessed",
+   "confidence": "high",
+   "money": "14000001.60",
+   "money_basis": "the fall in South, 2026-09 to 2026-10",
+   "text": {
+    "consequence": "November close",
+    "label": "Net hiding gross",
+    "line": "Net revenue moved −₹19 L from September to October: South −₹1.4 Cr, West +₹1.21 Cr. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct).",
+    "measured": [],
+    "money": "₹1.4 Cr",
+    "owners": [
+     {
+      "name": "Leela Tandon",
+      "role": "Head of Finance"
+     }
+    ],
+    "question": {
+     "text": "What changed for South customers in October?",
+     "to": [
+      {
+       "name": "Leela Tandon",
+       "role": "Head of Finance"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": {
+     "headers": [
+      "Account",
+      "Change",
+      "Last invoice",
+      "Status"
+     ],
+     "note": null,
+     "noun": "accounts",
+     "rows": [
+      [
+       "Tessora EU",
+       "−₹47.4 L",
+       "8 Oct",
+       ""
+      ],
+      [
+       "Skarfab",
+       "−₹31.6 L",
+       "6 Oct",
+       "Paused · your answer, 30 Oct"
+      ],
+      [
+       "Ravira Exports",
+       "−₹21.7 L",
+       "9 Oct",
+       ""
+      ]
+     ],
+     "total": 27
+    },
+    "settle": [],
+    "title": "South fell ₹1.4 Cr; West’s rise hid it",
+    "tokens": {
+     "at": [
+      [
+       [
+        "rows",
+        "rows",
+        0,
+        1
+       ],
+       "{fig:money.1}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        1,
+        1
+       ],
+       "{fig:money.2}"
+      ],
+      [
+       [
+        "rows",
+        "rows",
+        2,
+        1
+       ],
+       "{fig:money.3}"
+      ],
+      [
+       [
+        "line"
+       ],
+       "Net revenue moved {fig:text.1} from September to October: South {fig:text.2}, West +{fig:text.3}. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct)."
+      ],
+      [
+       [
+        "why_unseen"
+       ],
+       "The headline hides it: the total moved only {fig:text.1}."
+      ]
+     ],
+     "figs": {
+      "{fig:money.1}": {
+       "args": [
+        {
+         "d": "-4742788.75"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "−₹47.4 L",
+       "unit": "inr",
+       "value": {
+        "d": "-4742788.75"
+       }
+      },
+      "{fig:money.2}": {
+       "args": [
+        {
+         "d": "-3161489.15"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "−₹31.6 L",
+       "unit": "inr",
+       "value": {
+        "d": "-3161489.15"
+       }
+      },
+      "{fig:money.3}": {
+       "args": [
+        {
+         "d": "-2168277.16"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "−₹21.7 L",
+       "unit": "inr",
+       "value": {
+        "d": "-2168277.16"
+       }
+      },
+      "{fig:text.1}": {
+       "args": [
+        "inr",
+        "-1901760.300000"
+       ],
+       "kind": "values.text",
+       "kw": {},
+       "text": "−₹19 L",
+       "unit": "inr",
+       "value": "-1901760.300000"
+      },
+      "{fig:text.2}": {
+       "args": [
+        "inr",
+        "-14000001.600000"
+       ],
+       "kind": "values.text",
+       "kw": {},
+       "text": "−₹1.4 Cr",
+       "unit": "inr",
+       "value": "-14000001.600000"
+      },
+      "{fig:text.3}": {
+       "args": [
+        "inr",
+        "12098244.060000"
+       ],
+       "kind": "values.text",
+       "kw": {},
+       "text": "₹1.21 Cr",
+       "unit": "inr",
+       "value": "12098244.060000"
+      }
+     }
+    },
+    "version": "1",
+    "why_unseen": "The headline hides it: the total moved only −₹19 L."
+   }
+  },
+  {
+   "detector": "rising_variance",
+   "metric": "dispatch_time",
+   "breakdown_value": "Coimbatore",
+   "status": "open",
+   "state": "assessed",
+   "confidence": "high",
+   "money": "9275317.23",
+   "money_basis": "22.9% of line_revenue at risk for dispatch_time·Coimbatore since 2026-09-14",
+   "text": {
+    "consequence": "spread usually comes before complaints",
+    "label": "Rising variance",
+    "line": "The slowest tenth now take 4.9 days, up from 4.5 days.",
+    "measured": [],
+    "money": "₹92.8 L at risk",
+    "owners": [
+     {
+      "name": "Aditya Naik",
+      "role": "Operations"
+     }
+    ],
+    "question": {
+     "text": "What changed in dispatch time at Coimbatore in the week of 14 Sep?",
+     "to": [
+      {
+       "name": "Aditya Naik",
+       "role": "Operations"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": null,
+    "settle": [],
+    "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1} at risk"
+      ],
+      [
+       [
+        "title"
+       ],
+       "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at {fig:said.1}"
+      ],
+      [
+       [
+        "line"
+       ],
+       "The slowest tenth now take {fig:member.1}, up from {fig:member.2}."
+      ]
+     ],
+     "figs": {
+      "{fig:member.1}": {
+       "args": [
+        "days",
+        "4.937126",
+        [
+         "4.511132"
+        ]
+       ],
+       "kind": "values.member",
+       "kw": {
+        "decimals": 1,
+        "said": true
+       },
+       "text": "4.9 days",
+       "unit": "days",
+       "value": "4.937126"
+      },
+      "{fig:member.2}": {
+       "args": [
+        "days",
+        "4.511132",
+        [
+         "4.937126"
+        ]
+       ],
+       "kind": "values.member",
+       "kw": {
+        "decimals": 1,
+        "said": true
+       },
+       "text": "4.5 days",
+       "unit": "days",
+       "value": "4.511132"
+      },
+      "{fig:money.1}": {
+       "args": [
+        "9275317.23"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹92.8 L",
+       "unit": "inr",
+       "value": "9275317.23"
+      },
+      "{fig:said.1}": {
+       "args": [
+        "days",
+        "4.325179",
+        1
+       ],
+       "kind": "values.said",
+       "kw": {
+        "whole": null
+       },
+       "text": "4.3 days",
+       "unit": "days",
+       "value": "4.325179"
+      }
+     }
+    },
+    "version": "1",
+    "why_unseen": "Reports show the average, and the average has not moved."
+   }
+  },
+  {
+   "detector": "concentration",
+   "metric": "order_book",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "assessed",
+   "confidence": "medium",
+   "money": "9149238.61",
+   "money_basis": "value above 50% of order_book in the top 4",
+   "text": {
+    "consequence": "the order book's next invoices",
+    "label": "Concentration",
+    "line": "Up from 40% in April: Tessora EU, Skarfab, Ravira Exports, Merai Apparels.",
+    "measured": [],
+    "money": "₹91.5 L",
+    "owners": [
+     {
+      "name": "Priya Menon",
+      "role": "Head of Sales"
+     }
+    ],
+    "question": {
+     "text": "Is it a plan that four customers hold 58% of the order book?",
+     "to": [
+      {
+       "name": "Priya Menon",
+       "role": "Head of Sales"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": null,
+    "settle": [],
+    "title": "Four customers now hold 58% of the order book",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1}"
+      ]
+     ],
+     "figs": {
+      "{fig:money.1}": {
+       "args": [
+        "9149238.61"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹91.5 L",
+       "unit": "inr",
+       "value": "9149238.61"
+      }
+     }
+    },
+    "version": "1",
+    "why_unseen": "No report ranks customers by their share of the order book."
+   }
+  },
+  {
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "breakdown_value": "Ravira Exports",
+   "status": "open",
+   "state": "not_determinable",
+   "confidence": null,
+   "money": "3618545.32",
+   "money_basis": "Ravira Exports's average daily value over 12 months × 22 days without an invoice",
+   "text": {
+    "chart": false,
+    "consequence": "needs deal activity or a call",
+    "label": "Missing records",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "measured": [
+     [
+      "Last invoice",
+      "9 Oct"
+     ],
+     [
+      "Usual rhythm",
+      "Every 7 days, gaps of 5–9 days over 2.5 years"
+     ],
+     [
+      "Gap now",
+      "22 days"
+     ],
+     [
+      "Value at risk",
+      "₹36.2 L"
+     ]
+    ],
+    "money": "₹36.2 L",
+    "owners": [
+     {
+      "name": "Priya Menon",
+      "role": "Head of Sales"
+     }
+    ],
+    "question": {
+     "text": "Have Ravira Exports’ orders moved elsewhere, or are they on hold?",
+     "to": [
+      {
+       "name": "Priya Menon",
+       "role": "Head of Sales"
+      }
+     ]
+    },
+    "reasons": [
+     {
+      "ruled_out": false,
+      "settle": "Needs deal activity or a call",
+      "text": "Moved to a competitor"
+     },
+     {
+      "ruled_out": false,
+      "settle": "Needs an answer from the account’s owner",
+      "text": "On hold"
+     },
+     {
+      "ruled_out": true,
+      "settle": "No new customer with the same GSTIN",
+      "text": "Billing moved to another entity"
+     }
+    ],
+    "rows": null,
+    "settle": [
+     "Ask Priya Menon (the question below)",
+     "Or connect a deal list with activity dates; this finding re-runs tonight",
+     "If it is a known pause, add it; Sweep stops flagging Ravira Exports until the end date"
+    ],
+    "title": "Ravira Exports stopped invoicing on 9 Oct",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1}"
+      ],
+      [
+       [
+        "measured",
+        3,
+        1
+       ],
+       "{fig:money.1}"
+      ]
+     ],
+     "figs": {
+      "{fig:money.1}": {
+       "args": [
+        "3618545.32"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹36.2 L",
+       "unit": "inr",
+       "value": "3618545.32"
+      }
+     }
+    },
+    "version": "3",
+    "why_unseen": "Your data has no status for a customer who stops ordering, so no row shows it."
+   }
+  },
+  {
+   "detector": "changepoint",
+   "metric": "receivables_share_over_60",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "measured",
+   "confidence": null,
+   "money": "3403390.12",
+   "money_basis": "step in receivables_over_60 from 2026-08-10",
+   "text": {
+    "consequence": "it has held since the week of 10 Aug",
+    "label": "Changepoint",
+    "line": "From 8.4% to 14%, held for 8 weeks.",
+    "measured": [],
+    "money": "₹34 L",
+    "owners": [
+     {
+      "name": "Leela Tandon",
+      "role": "Head of Finance"
+     }
+    ],
+    "question": {
+     "text": "What changed in share of receivables over 60 days in the week of 10 Aug?",
+     "to": [
+      {
+       "name": "Leela Tandon",
+       "role": "Head of Finance"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": null,
+    "settle": [],
+    "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1}"
+      ],
+      [
+       [
+        "line"
+       ],
+       "From {fig:member.1} to {fig:member.2}, held for 8 weeks."
+      ]
+     ],
+     "figs": {
+      "{fig:member.1}": {
+       "args": [
+        "percent",
+        "0.083536",
+        [
+         "0.140471"
+        ]
+       ],
+       "kind": "values.member",
+       "kw": {
+        "decimals": 1,
+        "said": true
+       },
+       "text": "8.4%",
+       "unit": "percent",
+       "value": "0.083536"
+      },
+      "{fig:member.2}": {
+       "args": [
+        "percent",
+        "0.140471",
+        [
+         "0.083536"
+        ]
+       ],
+       "kind": "values.member",
+       "kw": {
+        "decimals": 1,
+        "said": true
+       },
+       "text": "14%",
+       "unit": "percent",
+       "value": "0.140471"
+      },
+      "{fig:money.1}": {
+       "args": [
+        "3403390.12"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹34 L",
+       "unit": "inr",
+       "value": "3403390.12"
+      }
+     }
+    },
+    "version": "3",
+    "why_unseen": "Each week looks normal on its own; the step shows only against the weeks before."
+   }
+  },
+  {
+   "detector": "forecast_breach",
+   "metric": "receivables_over_60",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "assessed",
+   "confidence": "high",
+   "money": "2984829.48",
+   "money_basis": "receivables_over_60 week of 2026-08-31 outside its 80% band by the amount shown",
+   "text": {
+    "consequence": "the week of 31 Aug closed outside its expected range",
+    "label": "Forecast breach",
+    "line": "₹0.94 Cr against the ₹0.55 Cr expected on 30 Aug (likely range ₹0.45–0.64 Cr).",
+    "measured": [],
+    "money": "₹29.8 L",
+    "owners": [
+     {
+      "name": "Leela Tandon",
+      "role": "Head of Finance"
+     }
+    ],
+    "question": {
+     "text": "What made receivables over 60 days above its range in the week of 31 Aug?",
+     "to": [
+      {
+       "name": "Leela Tandon",
+       "role": "Head of Finance"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": null,
+    "settle": [],
+    "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1}"
+      ],
+      [
+       [
+        "line"
+       ],
+       "{fig:member.1} against the {fig:member.2} expected on 30 Aug (likely range {fig:member_range.1})."
+      ]
+     ],
+     "figs": {
+      "{fig:member.1}": {
+       "args": [
+        "inr",
+        {
+         "d": "9415179.49"
+        },
+        [
+         {
+          "d": "9415179.49"
+         },
+         {
+          "d": "5470210.747051"
+         },
+         {
+          "d": "4510071.481233"
+         },
+         {
+          "d": "6430350.01287"
+         },
+         {
+          "d": "11200607.36341"
+         }
+        ]
+       ],
+       "kind": "values.member",
+       "kw": {},
+       "text": "₹0.94 Cr",
+       "unit": "inr",
+       "value": {
+        "d": "9415179.49"
+       }
+      },
+      "{fig:member.2}": {
+       "args": [
+        "inr",
+        {
+         "d": "5470210.747051"
+        },
+        [
+         {
+          "d": "9415179.49"
+         },
+         {
+          "d": "5470210.747051"
+         },
+         {
+          "d": "4510071.481233"
+         },
+         {
+          "d": "6430350.01287"
+         },
+         {
+          "d": "11200607.36341"
+         }
+        ]
+       ],
+       "kind": "values.member",
+       "kw": {},
+       "text": "₹0.55 Cr",
+       "unit": "inr",
+       "value": {
+        "d": "5470210.747051"
+       }
+      },
+      "{fig:member_range.1}": {
+       "args": [
+        "inr",
+        {
+         "d": "4510071.481233"
+        },
+        {
+         "d": "6430350.01287"
+        },
+        [
+         {
+          "d": "9415179.49"
+         },
+         {
+          "d": "5470210.747051"
+         },
+         {
+          "d": "4510071.481233"
+         },
+         {
+          "d": "6430350.01287"
+         },
+         {
+          "d": "11200607.36341"
+         }
+        ]
+       ],
+       "kind": "values.member_range",
+       "kw": {},
+       "text": "₹0.45–0.64 Cr",
+       "unit": "inr",
+       "value": {
+        "d": "4510071.481233"
+       }
+      },
+      "{fig:money.1}": {
+       "args": [
+        "2984829.48"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹29.8 L",
+       "unit": "inr",
+       "value": "2984829.48"
+      }
+     }
+    },
+    "version": "1",
+    "why_unseen": "The forecast was stored before the period; reports show the actual alone."
+   }
+  },
+  {
+   "detector": "broken_relationship",
+   "metric": "freight",
+   "breakdown_value": null,
+   "status": "open",
+   "state": "assessed",
+   "confidence": "medium",
+   "money": "1799099.43",
+   "money_basis": "12 months at the excess per month of freight over the old ratio to metres_dispatched",
+   "text": {
+    "consequence": "₹1.5 L a month at the new ratio",
+    "label": "Broken relationship",
+    "line": "Freight expense and metres dispatched moved together less: from closely to hardly at all. Freight expense per metre is up 8%.",
+    "measured": [],
+    "money": "₹1.5 L / month · ₹18 L a year",
+    "owners": [
+     {
+      "name": "Leela Tandon",
+      "role": "Head of Finance"
+     }
+    ],
+    "question": {
+     "text": "What changed in freight expense in the week of 14 Sep?",
+     "to": [
+      {
+       "name": "Leela Tandon",
+       "role": "Head of Finance"
+      }
+     ]
+    },
+    "reasons": [],
+    "rows": null,
+    "settle": [],
+    "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep",
+    "tokens": {
+     "at": [
+      [
+       [
+        "money"
+       ],
+       "{fig:money.1} / month · {fig:money.2} a year"
+      ],
+      [
+       [
+        "consequence"
+       ],
+       "{fig:money.1} a month at the new ratio"
+      ]
+     ],
+     "figs": {
+      "{fig:money.1}": {
+       "args": [
+        "149924.95"
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹1.5 L",
+       "unit": "inr",
+       "value": "149924.95"
+      },
+      "{fig:money.2}": {
+       "args": [
+        {
+         "d": "1799099.43"
+        }
+       ],
+       "kind": "sweep_text.money",
+       "kw": {},
+       "text": "₹18 L",
+       "unit": "inr",
+       "value": {
+        "d": "1799099.43"
+       }
+      }
+     }
+    },
+    "version": "1",
+    "why_unseen": "Freight expense and metres dispatched sit in different places; no report puts them side by side."
+   }
+  }
+ ]
+}

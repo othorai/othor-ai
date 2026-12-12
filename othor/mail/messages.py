@@ -498,6 +498,90 @@ def trial_ended(
     )
 
 
+# 0.58 (owner, 11 Dec 2026): the videos and pages the trial-started email links, on the website
+# (`othor_site`: DEMO_VIDEOS ids and titles, tested.TITLE, the blog post's slug;
+# tests/ui/mail/test_trial_started.py checks them against the site when it is installed)
+TRIAL_VIDEOS = (
+    ("overview", "Othor AI in 2 minutes", "every feature in one tour"),
+    ("setup", "Setup", "connect a source and confirm your numbers"),
+    ("morning-brief", "Morning Brief", "what it says and how sure each line is"),
+)
+TRIAL_READING = (
+    ("/blog/how-othor-ai-works-in-five-minutes", "How Othor AI works, in five minutes"),
+    ("/compare/tested", "We asked Claude, ChatGPT and Othor AI why revenue fell"),
+)
+# Open source (owner, 11 Dec 2026): the core can run on the company's own server
+TRIAL_GITHUB = "https://github.com/othorai/othor-ai"
+TRIAL_OPEN_SOURCE = (
+    "The core of Othor AI is open source. Your team can read the code, or install it on your "
+    "own server."
+)
+
+
+def _help_line(settings: Settings) -> str:
+    """Where to ask: the website's Contact us form and the support address on othor.ai, the
+    support address alone, or whoever runs a self-hosted install."""
+    if settings.public_site and settings.support_email:
+        url = settings.instance_url(None, "/contact?topic=trial")
+        return f"Questions? Write to {settings.support_email} or use {url}."
+    if settings.support_email:
+        return f"Questions? Write to {settings.support_email}."
+    return "Questions? Ask whoever runs this Othor AI."
+
+
+def trial_started(
+    *,
+    to: str,
+    company_name: str,
+    slug: str,
+    ends_on: str,
+    purge_on: str,
+    days: int,
+    settings: Settings,
+) -> Message:
+    """0.58: at sign-up, to the person who signed up, once: what Othor AI does, the trial's dates
+    (computed: its end, and the removal 30 days on), where to start and what to watch or read."""
+
+    def site(path: str) -> str:  # the website (the root host)
+        return settings.instance_url(None, path)
+
+    return owner_email(
+        "trial_started",
+        to=to,
+        subject="[Othor AI] Your trial with Othor AI has started",
+        preheader=f"{company_name}'s {days}-day free trial runs until {ends_on}.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Trial started",
+        intro=(
+            f"Welcome to Othor AI. Every night it reads the numbers of {company_name} and sends a "
+            "Morning Brief: what changed, how sure it is, and who to ask."
+        ),
+        dates=(
+            f"The {days}-day free trial runs until {ends_on}. Briefs stop then, and unless you "
+            f"continue, the data is removed for good on {purge_on}."
+        ),
+        start=(
+            "Sign in to connect a source or upload a report you already have, and confirm the "
+            "numbers Othor AI drafts."
+        ),
+        sign_in=settings.instance_url(slug, "/login"),
+        videos=[(t, why, site(f"/demo#{vid}")) for vid, t, why in TRIAL_VIDEOS],
+        reading=[(t, site(path)) for path, t in TRIAL_READING],
+        open_source=TRIAL_OPEN_SOURCE if settings.public_site else None,
+        github=TRIAL_GITHUB,
+        data_line="You can download a full copy of your data any time from Settings › Your data.",
+        help_line=_help_line(settings),
+        support_email=settings.support_email,
+        contact_url=(
+            site("/contact?topic=trial")
+            if settings.public_site and settings.support_email
+            else None
+        ),
+    )
+
+
 def _restore_line(settings: Settings) -> str:
     """Who restores a deleted company: the install's support address (othor.ai sets its own),
     or the person who runs a self-hosted install (M20.5)."""

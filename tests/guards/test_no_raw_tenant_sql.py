@@ -67,11 +67,22 @@ def test_no_session_get() -> None:
 
 
 def test_every_model_with_company_id_uses_tenant_mixin() -> None:
-    from othor.core.models import AuthSession, Base, Company, LoginCode, PurgeLock, TenantMixin
+    from othor.core.models import (
+        AuthSession,
+        Base,
+        Company,
+        LoginCode,
+        NurtureBlock,
+        PurgeLock,
+        TenantMixin,
+    )
 
     # Read before a company scope exists; only othor.core.auth may touch them (checked below).
     # PurgeLock (M18.3) is the purge's own lock, read by the append-only triggers, never data.
-    pre_scope = {Company, LoginCode, AuthSession, PurgeLock}
+    # NurtureBlock (0.57) is the instance's own list of addresses the trial emails skip, read
+    # across companies by the operator's nurture job; company_id is optional (a do-not-contact
+    # address has none) and only lets a company's purge remove its rows. Owner OK: 12 Dec 2026.
+    pre_scope = {Company, LoginCode, AuthSession, PurgeLock, NurtureBlock}
     for mapper in Base.registry.mappers:
         cls = mapper.class_
         if cls in pre_scope:

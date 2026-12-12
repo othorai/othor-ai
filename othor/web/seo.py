@@ -30,6 +30,7 @@ DISALLOW = (
     "/links",
     "/l/",
     "/u/",
+    "/emails/",
     "/first-run",
     "/hooks",
     "/healthz",
