@@ -108,6 +108,27 @@ jobs:
       - name: Tests
         run: uv run pytest tests/guards tests/web/test_version_bump.py --durations=30 --durations-min=10
 
+  # #369 (owner OK 12 Dec 2026): when no app code changed, the matrix below is skipped and reports
+  # one unexpanded context ("tests · ${{ matrix.area.name }}"), so the ruleset's required test
+  # contexts never appear and a website-only PR stays blocked. This job reports each of them, passing
+  # at once; the website-only job tests the change. Keep the names in step with the matrix below.
+  tests-not-needed:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        area:
+          - unit, detectors, guards, sample company
+          - ui
+          - web
+          - e2e nights, sample run
+          - integration, replay
+    name: tests · ${{ matrix.area }}
+    steps:
+      - run: echo "No app code changed; the website-only tests cover this change."
+
   tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
