@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+- The image is built for linux/arm64 as well as linux/amd64 (#241), so Othor AI runs on AWS Graviton, Apple Silicon servers and a Raspberry Pi 5: the release workflow builds and pushes both architectures in one image, and every compiled dependency in `uv.lock` has an arm64 wheel (nothing builds from source in the image).
+
 ## [0.57.2] - 2026-12-12
 
 ### Changed

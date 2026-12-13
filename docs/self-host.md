@@ -11,7 +11,9 @@ enterprise licence, which runs several companies on one install).
 ## What you need
 
 - A Linux server with **2 CPUs, 8 GB of memory and 40 GB of disk** (more disk if you keep many
-  months of results). Ubuntu 24.04 is what we test on.
+  months of results). Ubuntu 24.04 is what we test on. It runs on **x86-64** and on **arm64** (AWS
+  Graviton, Apple Silicon servers, a Raspberry Pi 5): one image is published for both, and
+  `docker compose` pulls the one for the machine.
 - **Docker** with the Compose plugin (`docker compose version` prints 2.24 or newer).
 - An **address** for it, either:
   - a public domain name (`othor.yourcompany.com`) whose DNS points at the server, with ports
