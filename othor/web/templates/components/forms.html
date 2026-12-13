@@ -113,6 +113,12 @@
 <form{% if kind or layout %} class="{{ (kind ~ ' ' ~ layout) | trim }}"{% endif %} method="post" action="{{ action }}"{% if not nav %} data-inplace{% endif %}{% for k, v in (attrs or {}).items() %}{% if v is sameas true %} {{ k }}{% elif v is not sameas false and v is not none %} {{ k }}="{{ v }}"{% endif %}{% endfor %}><input type="hidden" name="csrf" value="{{ csrf }}">{{ caller() if caller else "" }}</form>
 {%- endmacro %}
 
+{# A field people never see and bots fill (Contact us; sign-up since #375): a form that comes back
+   with it filled is dropped quietly #}
+{% macro honeypot() -%}
+<div class="sr-only" aria-hidden="true"><label for="f-website">Leave this empty</label><input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+{%- endmacro %}
+
 {# Contact us (owner, 17 Nov 2026; Request access in M11d part C): the website's /contact, the
    sign-up page's invitation-only state, and the app's side panel. The topic comes from the link
    (`form.topic`); `pick_topic=False` keeps it hidden. `who=False`: the app knows the sender, so
@@ -145,7 +151,7 @@
 {% endif %}
 {% endif %}
 {{ text_area("message", "Your message", form.message or "", rows=5, error=errors.message) }}
-<div class="sr-only" aria-hidden="true"><label for="f-website">Leave this empty</label><input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+{{ honeypot() }}
 {%- endmacro %}
 
 

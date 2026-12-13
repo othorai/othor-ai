@@ -16,7 +16,7 @@ from othor.core import fmt
 from othor.core.contact import available as contact_available
 from othor.core.events import record_event
 from othor.core.models import AppUser, Company, Event, Membership, SetupState
-from othor.core.names import NOT_A_LINK, looks_like_link
+from othor.core.names import NOT_A_LINK, name_problem
 from othor.core.numbers import N
 from othor.core.tenancy import Repo, system_scope, tenant_scope
 from othor.web.context import Site, Viewer, local_path, resolve_site, services
@@ -565,9 +565,7 @@ def _name_error(name: str) -> str | None:
         return f"Use at least {NAME_MIN} characters."
     if len(name) > NAME_MAX:
         return f"Use {NAME_MAX} characters or fewer."
-    if looks_like_link(name):
-        return NOT_A_LINK
-    return None
+    return name_problem(name)
 
 
 def _address(svc: Any, company: Company) -> str | None:
@@ -1216,7 +1214,11 @@ def account_page(
                 "email": o.viewer.email,
                 "sessions": sessions,
                 "saved": bool(saved),
-                "error": {"name": "Enter your name.", "link": NOT_A_LINK}.get(error or ""),
+                "error": {
+                    "name": "Enter your name.",
+                    "link": NOT_A_LINK,
+                    "symbols": "Use 80 characters or fewer, with no emoji or symbols.",
+                }.get(error or ""),
             },
         },
     )
@@ -1229,8 +1231,10 @@ async def account_name(request: Request, o: Owner = Depends(signed_in)) -> Respo
     name = " ".join(str(form.get("name") or "").split())[:200]
     if not name:
         return RedirectResponse("/account?error=name", 303)
-    if looks_like_link(name):
-        return RedirectResponse("/account?error=link", 303)
+    if problem := name_problem(name):
+        return RedirectResponse(
+            "/account?error=" + ("link" if problem == NOT_A_LINK else "symbols"), 303
+        )
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         user = s.scalars(sa.select(AppUser).where(AppUser.id == o.viewer.id)).one()

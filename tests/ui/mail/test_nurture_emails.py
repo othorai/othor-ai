@@ -112,15 +112,18 @@ def test_the_fills() -> None:
     subjects = [m.subject for m in EMAILS.values()]
     assert subjects == [
         "Quick question",
-        "What would worry you?",
-        "Why not just ask ChatGPT?",
-        "For your data team",
-        "How sure are you?",
-        "Your first week",
-        "This quarter?",
-        "Your trial",
-        "Closing the loop",
+        "The numbers worth watching first",
+        "Othor AI, ChatGPT and Claude on the same data",
+        "How Othor AI works, for your data team",
+        "How each finding says how sure it is",
+        "A walk through your first week of briefs",
+        "Now or later: your call",
+        "Your trial ends on 15 Dec 2026",
+        "One question about your trial",
     ]
+    # plain subjects from email 2 on (owner, 12 Dec 2026): no question bait, no worry hooks
+    for m in list(EMAILS.values())[1:]:
+        assert "?" not in m.subject and "worry" not in m.subject.lower(), m.subject
     assert "https://othor.ai/compare/tested" in EMAILS["3"].text
     assert "https://othor.ai/blog/how-othor-ai-works-in-five-minutes" in EMAILS["4"].text
     assert "Pick a time that suits: https://calendar.app.google/fzq7swvhyp5KQnaw9" in (

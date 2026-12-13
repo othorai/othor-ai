@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from othor.core import auth, fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import AppUser, Company, Membership, SetupState
-from othor.core.names import NOT_A_LINK, looks_like_link
+from othor.core.names import name_problem
 from othor.core.signing import BadSignature
 from othor.core.tenancy import tenant_scope
 from othor.mail.messages import sign_in_code
@@ -757,7 +757,8 @@ def signup_page(request: Request, invite: str = "") -> Response:
         if code != data.get("invite"):  # a new invitation starts a fresh form
             data = {"email": inv.email, "company": inv.company_name or ""}
         data = {**data, "invite": code}
-    return page(request, "pages/signup.html", {"form": data, "errors": {}})
+    shown = int(svc.clock().timestamp())
+    return page(request, "pages/signup.html", {"form": data, "errors": {}, "shown": shown})
 
 
 @router.post(
@@ -771,20 +772,25 @@ def signup_submit(
     email: str = Form(""),
     company: str = Form(""),
     invite: str = Form(""),
+    website: str = Form(""),  # the honeypot: people never see it, bots fill it (#375)
+    t: str = Form(""),  # when the form was shown (epoch seconds), for the fill-time check
 ) -> Response:
     svc = services(request)
+    if website or _too_fast(t, svc.clock()):
+        # a bot (#375): it looks sent, nothing is stored and no email goes out
+        return RedirectResponse("/signup/verify", 303)
     name, email, company = name.strip(), email.strip().lower(), company.strip()
     errors = {}
     if not name:
         errors["name"] = "Enter your name."
-    elif looks_like_link(name):
-        errors["name"] = NOT_A_LINK
+    elif problem := name_problem(name):
+        errors["name"] = problem
     if "@" not in email or "." not in email.split("@")[-1]:
         errors["email"] = "Enter your work email."
     if not company:
         errors["company"] = "Enter the company name."
-    elif looks_like_link(company):
-        errors["company"] = NOT_A_LINK
+    elif problem := name_problem(company):
+        errors["company"] = problem
     form = {"name": name, "email": email, "company": company}
     if svc.settings.signup == "invite":
         form["invite"] = invite
@@ -795,21 +801,39 @@ def signup_submit(
         except auth.WrongInviteEmail:
             errors["email"] = "Use the email address the invitation was sent to."
     if errors:
-        return page(request, "pages/signup.html", {"form": form, "errors": errors}, status=400)
+        return page(
+            request, "pages/signup.html", {"form": form, "errors": errors, "shown": t}, status=400
+        )
     resp = RedirectResponse("/signup/verify", 303)
     _set_signup(request, resp, svc, {**form, "verified": False})
     try:
         issued = svc.auth.issue_code(email, "signup", payload=form)
     except (auth.ResendTooSoon, auth.Locked, auth.TooManyCodes):
         return resp
+    # the address isn't confirmed yet: the email names nothing the visitor typed (#375)
     msg = sign_in_code(
-        to=email, code=issued.code, company_name=company, slug=None, settings=svc.settings
+        to=email, code=issued.code, company_name="", slug=None, settings=svc.settings
     )
     if not _send_code(svc, msg, None, "signup"):
         return page(
-            request, "pages/signup.html", {"form": form, "errors": {"email": UNSENT}}, status=400
+            request,
+            "pages/signup.html",
+            {"form": form, "errors": {"email": UNSENT}, "shown": t},
+            status=400,
         )
     return resp
+
+
+MIN_FILL_SECONDS = 3
+
+
+def _too_fast(shown: str, now: dt.datetime) -> bool:
+    """The sign-up form came back under 3 seconds after it was shown: a person can't type a name,
+    an email and a company that fast (#375). A missing or unreadable time is not judged."""
+    try:
+        return now.timestamp() - float(shown) < MIN_FILL_SECONDS
+    except ValueError:
+        return False
 
 
 @router.get("/signup/verify", response_class=HTMLResponse)

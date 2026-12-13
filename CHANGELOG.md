@@ -6,6 +6,15 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.57.2] - 2026-12-12
+
+### Changed
+- The founder's trial emails from the second on have plain subjects that say what each is about ("The numbers worth watching first", "Othor AI, ChatGPT and Claude on the same data", "Your trial ends on 26 Dec 2026"); no question in a subject to get it opened. The second and third open without a worry or a challenge.
+- "A walk through your first week of briefs" goes only when the company has had a brief made; a trial with no source connected yet gets "Now or later: your call".
+
+### Security
+- The sign-up form can't be used to send spam: the code email to an address not yet confirmed names nothing the visitor typed; a person's or company's name is refused if it looks like a web or email address, runs over 80 characters, or holds emoji or symbols; and the form has a hidden field and a 3-second check that stop bots quietly (#375).
+
 ## [0.57.1] - 2026-12-12
 
 ### Added

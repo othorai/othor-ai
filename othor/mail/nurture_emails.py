@@ -19,6 +19,8 @@ from email.utils import formataddr
 from othor.core.config import Settings
 from othor.mail.relay import Message
 
+# Subjects say plainly what the email is about, no question bait or worry hooks (owner, 12 Dec
+# 2026; email 1 kept). Email 7's subject carries the trial's end date, filled by code.
 # Each email, in one place: its subject and its text between the greeting and the signature
 # (the owner's words, v3.2, 11 Dec 2026). The greeting is code's ("Hi Rahul," or "Hi,");
 # {company}, {end_date}, {purge_date} and {calendar} are filled by code. Email 3's figures are
@@ -34,16 +36,16 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Which number do you look at first when you start the day?",
     ),
     "2": (
-        "What would worry you?",
+        "The numbers worth watching first",
         "Most companies never write down what would worry them. Intelligence desks do it "
         "first, and call it indicators and warnings.\n\n"
-        "If one number moved next month, which would worry you most? Tell me, and I'll "
+        "If one number moved next month, which would matter most to you? Tell me, and I'll "
         "show you how Othor AI watches it.",
     ),
     "3": (
-        "Why not just ask ChatGPT?",
-        "The question I get most: why not just hand the spreadsheet to ChatGPT or Claude?\n\n"
-        "We tested it. Same company data, 15 runs each, in three ways of asking. Both got "
+        "Othor AI, ChatGPT and Claude on the same data",
+        "We compared Othor AI with ChatGPT and Claude on the same company data.\n\n"
+        "Each was given 15 runs, in three ways of asking. ChatGPT and Claude both got "
         "the headline right. But asked why, neither said when the fall started, they missed "
         "the quietly lost customers in most runs, and every row went to the model.\n\n"
         "Othor AI had it ready before anyone asked, and sent no rows to a model. The full "
@@ -51,7 +53,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Curious what you'd make of it?",
     ),
     "4": (
-        "For your data team",
+        "How Othor AI works, for your data team",
         "If someone on your side looks after data or IT, this is the page I'd send them: "
         "how Othor AI works, in five minutes. It reads in place with a read-only login, "
         "never reads personal columns, and code computes every number; the AI only writes "
@@ -60,7 +62,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Worth forwarding?",
     ),
     "5": (
-        "How sure are you?",
+        "How each finding says how sure it is",
         'A good intelligence brief never just says "sales fell". It says how sure it is, '
         "and who can confirm.\n\n"
         "A number without a confidence is a rumour. Othor AI writes every finding that "
@@ -68,24 +70,24 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Worth 20 minutes for me to show you how it reads?",
     ),
     "6": (
-        "Your first week",
+        "A walk through your first week of briefs",
         "You've had a week of briefs. I'd like to walk you through them the way an "
         "intelligence desk would: what moved, how sure we are, and what to ask whom.\n\n"
         "Pick a time that suits: {calendar}",
     ),
     "6b": (
-        "This quarter?",
+        "Now or later: your call",
         "Is this a this-quarter thing for you, or later?\n\n"
         "One word is fine. If it's later, I'll stop writing until then.",
     ),
     "7": (
-        "Your trial",
+        "Your trial ends on {end_date}",
         "The trial for {company} ends on {end_date}.\n\n"
         "If you'd like more time, reply and I'll extend it. Or bring whoever runs sales or "
         "finance to a short call, and I'll show you both what it finds in your numbers.",
     ),
     "8": (
-        "Closing the loop",
+        "One question about your trial",
         "When an operation doesn't land, intelligence teams hold an after-action review. "
         "Mine is one question.\n\n"
         "What would have made Othor AI worth keeping for you? One line is plenty. I read "
@@ -152,7 +154,8 @@ def footer(f: Facts, settings: Settings) -> str:
 def nurture_email(key: str, f: Facts, *, to: str, settings: Settings) -> Message:
     """One founder email (`key` in KEYS) to the person who signed up: plain text only, from the
     founder, Reply-To and BCC the founder's inboxes, on the broadcast stream."""
-    subject = TEXTS[key][0]
+    subject = TEXTS[key][0].format(end_date=f.end_date) if f.end_date else TEXTS[key][0]
+    subject = subject.replace(" ends on {end_date}", "")  # no date known: "Your trial"
     unsub = [f"<{f.stop_url}>"]
     if settings.nurture_reply_to:
         unsub.insert(0, f"<mailto:{settings.nurture_reply_to}?subject=stop>")

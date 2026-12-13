@@ -4,7 +4,7 @@
    and offers Request access; with one, the form, the invited email filled in. #}
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button %}
-{% from "components/forms.html" import text_input, contact_fields %}
+{% from "components/forms.html" import text_input, contact_fields, honeypot %}
 {% block title %}{% if state %}Request access{% else %}Create your company{% endif %} · Othor AI{% endblock %}
 {% block auth_class %}{% if not state %} roomy{% endif %}{% endblock %}
 {% block card %}
@@ -26,6 +26,9 @@
 {% else %}
 {% call el('form', 'auth-card', attrs='method="post" action="/signup" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  {#- #375: a honeypot people never see, and when the form was shown (the 3-second check) #}
+  <input type="hidden" name="t" value="{{ shown or '' }}">
+  {{ honeypot() }}
   {% if form.invite %}<input type="hidden" name="invite" value="{{ form.invite }}">{% endif %}
   <h1>Create your company</h1>
   {% call el("p", "lede") %}{% if install.trial_days %}{{ install.trial_days }}-day free trial · no{% else %}No{% endif %} credit card needed.{% endcall %}

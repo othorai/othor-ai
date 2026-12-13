@@ -107,7 +107,7 @@ def test_first_email_to_the_signer_up_once_then_one_a_day_then_stop(tmp_path: Pa
         assert _tick(env) == 0
         env.clock.tick(days=1)  # day 2
         assert _tick(env) == 1
-        assert _sent(env)[-1].subject == "What would worry you?"
+        assert _sent(env)[-1].subject == "The numbers worth watching first"
         assert {x.to for x in _sent(env)} == {"uk@indigothread.example"}
 
         # the footer's stop link: a page on the root host, and no more
@@ -181,7 +181,10 @@ def test_after_the_close(tmp_path: Path) -> None:
         env.clock.tick(days=1, hours=1)
         assert _tick(env) == 1
         last = _sent(env)[-1]
-        assert last.subject == "Closing the loop" and "Your trial's data stays until " in last.text
+        assert (
+            last.subject == "One question about your trial"
+            and "Your trial's data stays until " in last.text
+        )
 
 
 @contextmanager
@@ -271,5 +274,5 @@ def test_admin_nurture_stop_hold_dnc_and_due(tmp_path: Path, monkeypatch) -> Non
         f.write_text("someone@else.example\n")
         assert run.invoke(cli.app, ["admin", "nurture", "--dnc", str(f)]).exit_code == 0
         env.clock.tick(days=7)  # day 12: email 6
-        assert _tick(env) == 1 and _sent(env)[-1].subject == "Your trial"
+        assert _tick(env) == 1 and _sent(env)[-1].subject.startswith("Your trial ends on ")
         assert len(_platform(env, "nurture.dnc_replaced")) == 2

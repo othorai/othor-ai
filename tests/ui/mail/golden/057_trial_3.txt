@@ -1,10 +1,10 @@
-Subject: Why not just ask ChatGPT?
+Subject: Othor AI, ChatGPT and Claude on the same data
 
 Hi Uday,
 
-The question I get most: why not just hand the spreadsheet to ChatGPT or Claude?
+We compared Othor AI with ChatGPT and Claude on the same company data.
 
-We tested it. Same company data, 15 runs each, in three ways of asking. Both got the headline right. But asked why, neither said when the fall started, they missed the quietly lost customers in most runs, and every row went to the model.
+Each was given 15 runs, in three ways of asking. ChatGPT and Claude both got the headline right. But asked why, neither said when the fall started, they missed the quietly lost customers in most runs, and every row went to the model.
 
 Othor AI had it ready before anyone asked, and sent no rows to a model. The full test, including what we missed: https://othor.ai/compare/tested
 

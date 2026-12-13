@@ -11,16 +11,19 @@ sign-up's date, in the company's zone (the sign-up is day 0):
 | key | subject | when | and |
 |---|---|---|---|
 | 1 | Quick question | an hour after sign-up, within 2 days | |
-| 2 | What would worry you? | days 2–3 | |
-| 3 | Why not just ask ChatGPT? | days 4–5 | |
-| 4 | For your data team | days 6–7 | |
-| 5 | How sure are you? | days 8–9 | |
-| 6 | Your first week | days 10–11 | active: a sign-in or a brief link opened, 4 days |
-| 6b | This quarter? | days 10–11 | quiet: otherwise (no sign-in for 4 days) |
-| 7 | Your trial | day 12 to the trial's end | |
-| 8 | Closing the loop | 2 days after the trial ends, while it is closed | |
+| 2 | The numbers worth watching first | days 2–3 | |
+| 3 | Othor AI, ChatGPT and Claude on the same data | days 4–5 | |
+| 4 | How Othor AI works, for your data team | days 6–7 | |
+| 5 | How each finding says how sure it is | days 8–9 | |
+| 6 | A walk through your first week of briefs | days 10–11 | active and a brief made (below) |
+| 6b | Now or later: your call | days 10–11 | otherwise |
+| 7 | Your trial ends on <date> | day 12 to the trial's end | |
+| 8 | One question about your trial | 2 days after the trial ends, while it is closed | |
 
-Only one of 6/6b goes; nothing depends on the trial's setup (sources, briefs). Nothing goes to a
+Active: a sign-in or a brief link opened in the last 4 days. Only one of 6/6b goes. Email 6
+says "You've had a week of briefs", so it goes only when the company has had a brief made (a
+ready issue; owner, 12 Dec 2026): an active trial with no source connected yet gets 6b. Nothing
+else depends on the trial's setup. Nothing goes to a
 founder-led trial (the founder is already talking to them), to a company created before
 `OTHOR_NURTURE_SINCE`, to a stopped company (its stop link) or to a person on `nurture_block`
 (stopped, held or do-not-contact, from `othor admin nurture`). Nothing at all sends until
@@ -88,6 +91,9 @@ class State:
     purge_after: dt.datetime | None = None
     last_sign_in: dt.datetime | None = None  # anyone at the company
     last_open: dt.datetime | None = None  # a brief opened from its link
+    has_brief: bool = (
+        False  # at least one brief issue made (status ready): email 6's "week of briefs"
+    )
 
 
 def quiet(local: dt.time, brief_time: str) -> bool:
@@ -131,7 +137,7 @@ def pick(st: State) -> str | None:
             return key
     if 10 <= day <= 11 and not sent & {"6", "6b"}:
         active = _recent(st.last_sign_in, now) or _recent(st.last_open, now)
-        return "6" if active else "6b"
+        return "6" if active and st.has_brief else "6b"
     if day >= 12 and "7" not in sent:
         return "7"
     return None
@@ -264,6 +270,7 @@ def signer_up(s: Session) -> Person | None:
 
 def gather(s: Session, c: Company, person: Person, now: dt.datetime) -> State:
     """The trial's state, under its tenant scope, from its own metadata only."""
+    from othor.briefs.models import BriefIssue
     from othor.core.auth import last_seen
 
     keys, last = sent(s)
@@ -284,6 +291,10 @@ def gather(s: Session, c: Company, person: Person, now: dt.datetime) -> State:
         purge_after=_aware(c.purge_after),
         last_sign_in=_aware(seen),
         last_open=_aware(opened),
+        has_brief=s.scalar(
+            sa.select(sa.func.count()).select_from(BriefIssue).where(BriefIssue.status == "ready")
+        )
+        > 0,
     )
 
 

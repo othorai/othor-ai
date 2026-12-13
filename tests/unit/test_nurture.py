@@ -46,8 +46,10 @@ TABLE = [
     ("day 6", st(at(6), sent=upto("3")), "4"),
     ("day 8", st(at(8), sent=upto("4")), "5"),
     ("day 9, all sent so far", st(at(9), sent=upto("5")), None),
-    ("day 10, signed in", st(at(10), sent=upto("5"), last_sign_in=at(8)), "6"),
-    ("day 10, opened a brief", st(at(10), sent=upto("5"), last_open=at(9)), "6"),
+    ("day 10, signed in", st(at(10), sent=upto("5"), last_sign_in=at(8), has_brief=True), "6"),
+    ("day 10, opened a brief", st(at(10), sent=upto("5"), last_open=at(9), has_brief=True), "6"),
+    # no brief made yet (no source connected): "a week of briefs" would be untrue (12 Dec 2026)
+    ("day 10, signed in, no brief", st(at(10), sent=upto("5"), last_sign_in=at(8)), "6b"),
     ("day 10, quiet", st(at(10), sent=upto("5"), last_sign_in=at(1)), "6b"),
     ("only one of 6/6b", st(at(11), sent=upto("5") | {"6"}, last_sign_in=at(1)), None),
     ("day 12", st(at(12), sent=upto("5") | {"6b"}), "7"),
