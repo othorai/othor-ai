@@ -44,6 +44,25 @@ def test_the_installer_is_valid_posix_sh() -> None:
     subprocess.run(["/bin/sh", "-n", str(ROOT / "install.sh")], check=True)
 
 
+def test_the_installer_speaks_before_it_downloads() -> None:
+    """#240: on a network with broken IPv6 to GitHub each request waited 75 seconds before it
+    started, and the installer printed nothing, so it looked frozen. A first line comes before
+    any download, and each file of the fallback gets a short progress line."""
+    script = (ROOT / "install.sh").read_text()
+    lines = script.splitlines()
+    first_download = next(i for i, line in enumerate(lines) if 'download "' in line)
+    assert any("Downloading Othor AI" in line for line in lines[:first_download])
+    assert 'say "  $i/$n  $f"' in script
+
+
+def test_the_installer_prefers_ipv4_after_a_timeout() -> None:
+    """#240: when the first try times out (curl exit 28, or no connection), it tries again over
+    IPv4 instead of waiting on the same broken route."""
+    script = (ROOT / "install.sh").read_text()
+    assert "trying again over IPv4" in script
+    assert "curl -4 " in script
+
+
 def test_the_installer_survives_curl_pipe_sh() -> None:
     """`curl … | sh` (9 Dec 2026, live 0.55.2): `docker compose exec` read the rest of the script
     from stdin, so the install ended without its last lines (the address to open). The script runs

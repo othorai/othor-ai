@@ -30,6 +30,24 @@ say() { printf '%s\n' "$*"; }
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\nOthor AI install stopped: %s\n' "$*" >&2; exit 1; }
 
+# A download that says which file it is fetching first, so it never looks frozen, and that
+# retries over IPv4 when the first try times out: broken IPv6 to GitHub's servers makes each
+# request wait about 75 seconds before it even starts (issue #240).
+download() {  # download URL OUT MAXTIME
+	if curl -fsSL --retry 3 --connect-timeout 15 --max-time "$3" "$1" -o "$2" </dev/null; then
+		return 0
+	else
+		rc=$?
+	fi
+	case "$rc" in
+		28|35|7)  # timed out or couldn't connect: probably the IPv6 route
+			say "  no answer in time; trying again over IPv4"
+			curl -4 -fsSL --retry 3 --connect-timeout 15 --max-time "$3" "$1" -o "$2" </dev/null
+			;;
+		*) return "$rc" ;;
+	esac
+}
+
 usage() {
 	cat <<'EOF'
 Othor AI installer
@@ -125,7 +143,8 @@ fi
 
 step "2/5 Getting the release"
 if [ -z "$VERSION" ]; then
-	VERSION=$(curl -fsSL "$RAW/main/.env.selfhost.example" | sed -n 's/^OTHOR_VERSION=//p' | head -1)
+	say "Downloading Othor AI (reading the latest release)…"
+	VERSION=$(download "$RAW/main/.env.selfhost.example" "/dev/stdout" 60 | sed -n 's/^OTHOR_VERSION=//p' | head -1)
 	[ -n "$VERSION" ] || fail "couldn't read the latest release from GitHub. Pass --version X.Y.Z."
 fi
 case "$VERSION" in *[!0-9.]*|"") fail "the version is X.Y.Z, not '$VERSION'" ;; esac
@@ -137,16 +156,21 @@ FILES="compose.selfhost.yml deploy/selfhost/Caddyfile deploy/selfhost/Caddyfile.
 # raw host took over a minute each on 9 Dec 2026. Falls back to the files one by one.
 TARBALL="${OTHOR_TARBALL:-https://codeload.github.com/$REPO/tar.gz/refs/tags/v$VERSION}"
 TMPD=$(mktemp -d)
+say "Downloading Othor AI $VERSION…"
 say "  the v$VERSION archive"
-if curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "$TARBALL" -o "$TMPD/release.tgz" </dev/null \
+if download "$TARBALL" "$TMPD/release.tgz" 600 \
 	&& TOP=$(tar -tzf "$TMPD/release.tgz" | head -1 | cut -d/ -f1) && [ -n "$TOP" ] \
 	&& (cd "$TMPD" && tar -xzf release.tgz $(for f in $FILES; do printf '%s/%s ' "$TOP" "$f"; done)); then
 	for f in $FILES; do cp "$TMPD/$TOP/$f" "$f"; done
 else
-	say "  the archive didn't come through; getting the files one by one"
+	n=0
+	for f in $FILES; do n=$((n + 1)); done
+	say "  the archive didn't come through; getting the $n files one by one"
+	i=0
 	for f in $FILES; do
-		say "  $f"
-		curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 "$RAW/v$VERSION/$f" -o "$f.part" </dev/null || fail "couldn't download $f for v$VERSION"
+		i=$((i + 1))
+		say "  $i/$n  $f"
+		download "$RAW/v$VERSION/$f" "$f.part" 300 || fail "couldn't download $f for v$VERSION"
 		mv "$f.part" "$f"
 	done
 fi
