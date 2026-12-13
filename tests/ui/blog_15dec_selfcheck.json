@@ -1,0 +1,92 @@
+{
+ "seed": 20261215,
+ "wrong": 0.1,
+ "catch": 0.8,
+ "n": 400000,
+ "blind": [
+  {
+   "c": 0.0,
+   "wrong": 40000,
+   "caught": 31905,
+   "share": 0.7976
+  },
+  {
+   "c": 0.25,
+   "wrong": 40000,
+   "caught": 26331,
+   "share": 0.6583
+  },
+  {
+   "c": 0.5,
+   "wrong": 40000,
+   "caught": 19273,
+   "share": 0.4818
+  },
+  {
+   "c": 0.75,
+   "wrong": 40000,
+   "caught": 10387,
+   "share": 0.2597
+  },
+  {
+   "c": 0.9,
+   "wrong": 40000,
+   "caught": 3424,
+   "share": 0.0856
+  }
+ ],
+ "guard": {
+  "finding": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+  "money_text": "₹29.8 L",
+  "inputs": {
+   "number": "Receivables over 60 days",
+   "finding": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+   "week": "2026-08-31",
+   "at_stake": "₹29.8 L"
+  },
+  "rows": [
+   {
+    "key": "right",
+    "sentence": "Receivables over 60 days came in 72% above forecast for the week of 31 Aug, with ₹29.8 L at stake.",
+    "numbers_ok": true,
+    "contradiction": null,
+    "kept": true
+   },
+   {
+    "key": "digits",
+    "sentence": "Receivables over 60 days came in 27% above forecast for the week of 31 Aug.",
+    "numbers_ok": false,
+    "contradiction": null,
+    "kept": false
+   },
+   {
+    "key": "scale",
+    "sentence": "Receivables over 60 days came in 72% above forecast, with ₹29.8 Cr at stake.",
+    "numbers_ok": false,
+    "contradiction": null,
+    "kept": false
+   },
+   {
+    "key": "rounded",
+    "sentence": "Receivables over 60 days came in 72% above forecast, roughly ₹30 L at stake.",
+    "numbers_ok": false,
+    "contradiction": null,
+    "kept": false
+   },
+   {
+    "key": "direction",
+    "sentence": "Receivables over 60 days fell in the week of 31 Aug.",
+    "numbers_ok": true,
+    "contradiction": "direction",
+    "kept": false
+   },
+   {
+    "key": "reason",
+    "sentence": "Receivables over 60 days came in 72% above forecast because one large customer paid late.",
+    "numbers_ok": true,
+    "contradiction": null,
+    "kept": true
+   }
+  ]
+ }
+}

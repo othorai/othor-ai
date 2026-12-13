@@ -1,0 +1,922 @@
+{
+ "night": "2026-11-01",
+ "source": "tests/ui/preview_blog_15dec_audit.py: the sample night of 1 Nov 2026, no model, then a floor change and a recipient added through the app's routes",
+ "events": 41,
+ "rows": 41,
+ "by_kind": {
+  "Business Model": 17,
+  "Runs": 9,
+  "Sources": 6,
+  "Sweep": 4,
+  "Briefs": 2,
+  "People & sign-in": 2,
+  "Settings": 1
+ },
+ "kinds": [
+  "Sources",
+  "Business Model",
+  "Briefs",
+  "Sweep",
+  "Runs",
+  "People & sign-in",
+  "Othor AI",
+  "Settings",
+  "Your data"
+ ],
+ "sentences": 312,
+ "actions": {
+  "source.read": 6,
+  "proposal.created": 6,
+  "snapshot.backfilled": 5,
+  "watch.started": 4,
+  "question.raised": 3,
+  "ontology.version_created": 2,
+  "spec.compiled": 2,
+  "run.started": 2,
+  "run.finished": 2,
+  "company.created": 1,
+  "user.signup": 1,
+  "onboarding.step_saved": 1,
+  "auth.signed_in": 1,
+  "ontology.draft_changed": 1,
+  "ontology.confirmed": 1,
+  "brief.created": 1,
+  "ontology.floor_changed": 1,
+  "brief.recipient_added": 1
+ },
+ "top": [
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "Briefs",
+   "what": "Added head.finance@indigothread.example to the Leadership brief",
+   "details": [
+    [
+     "Email",
+     "",
+     "head.finance@indigothread.example"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "Business Model",
+   "what": "Got the Business Model ready for tonight's run",
+   "details": [
+    [
+     "Ontology version",
+     "",
+     "3"
+    ],
+    [
+     "Metrics",
+     "",
+     "31"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "Business Model",
+   "what": "Changed when a change is worth telling · version 3",
+   "details": [
+    [
+     "Floor",
+     "500000",
+     "300000"
+    ],
+    [
+     "Owner",
+     "No",
+     "Yes"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "Business Model",
+   "what": "Changed the Business Model: version 3 · version 3",
+   "details": [
+    [
+     "Run",
+     "",
+     "3"
+    ],
+    [
+     "Reason",
+     "",
+     "Problems worth reporting: over ₹3 L"
+    ],
+    [
+     "Changes",
+     "",
+     "1"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Nightly run #0002 finished",
+   "details": [
+    [
+     "Run",
+     "",
+     "2"
+    ],
+    [
+     "Status",
+     "",
+     "Finished"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI suggested a change",
+   "details": [
+    [
+     "Kind",
+     "",
+     "size number"
+    ],
+    [
+     "Run",
+     "",
+     "revenue per active customer"
+    ],
+    [
+     "Status",
+     "",
+     "now"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI suggested a change",
+   "details": [
+    [
+     "Kind",
+     "",
+     "size number"
+    ],
+    [
+     "Run",
+     "",
+     "gross margin pct"
+    ],
+    [
+     "Status",
+     "",
+     "now"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI suggested a change",
+   "details": [
+    [
+     "Kind",
+     "",
+     "size number"
+    ],
+    [
+     "Run",
+     "",
+     "top10_share"
+    ],
+    [
+     "Status",
+     "",
+     "now"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI suggested a change",
+   "details": [
+    [
+     "Kind",
+     "",
+     "duplicate metric"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI suggested a change",
+   "details": [
+    [
+     "Kind",
+     "",
+     "duplicate metric"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI suggested a change",
+   "details": [
+    [
+     "Kind",
+     "",
+     "goal"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI asked: Should these two numbers move together?",
+   "details": [
+    [
+     "Text",
+     "",
+     "Should these two numbers move together?"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI asked: What happened with Ravira Exports?",
+   "details": [
+    [
+     "Text",
+     "",
+     "What happened with Ravira Exports?"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Othor AI asked: Which system is right about these 37 orders?",
+   "details": [
+    [
+     "Text",
+     "",
+     "Which system is right about these 37 orders?"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Briefs",
+   "what": "Made the Leadership brief",
+   "details": [
+    [
+     "Name",
+     "",
+     "Leadership"
+    ],
+    [
+     "Version",
+     "",
+     "1"
+    ],
+    [
+     "Default",
+     "",
+     "Yes"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Sources",
+   "what": "Read a source · sales_dw",
+   "details": [
+    [
+     "Rows read",
+     "",
+     "39,771"
+    ],
+    [
+     "Tables",
+     "",
+     "3"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Sources",
+   "what": "Read a source · erp_db",
+   "details": [
+    [
+     "Rows read",
+     "",
+     "44,657"
+    ],
+    [
+     "Tables",
+     "",
+     "6"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Sources",
+   "what": "Read a source · MIS-Weekly",
+   "details": [
+    [
+     "Rows read",
+     "",
+     "901"
+    ],
+    [
+     "Tabs",
+     "",
+     "2"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Nightly run #0002 started",
+   "details": [
+    [
+     "Run",
+     "",
+     "2"
+    ],
+    [
+     "Kind",
+     "",
+     "nightly"
+    ],
+    [
+     "Run date",
+     "",
+     "2026-11-01"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Nightly run #0001 finished",
+   "details": [
+    [
+     "Run",
+     "",
+     "1"
+    ],
+    [
+     "Status",
+     "",
+     "Finished"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Filled in a number's past values · #0001",
+   "details": [
+    [
+     "Metric",
+     "",
+     "order book"
+    ],
+    [
+     "From",
+     "",
+     "2024-11-03"
+    ],
+    [
+     "To",
+     "",
+     "2026-10-25"
+    ],
+    [
+     "Columns",
+     "",
+     "invoice date, order date"
+    ],
+    [
+     "Points",
+     "",
+     "9,080"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Sources",
+   "what": "Read a source · sales_dw",
+   "details": [
+    [
+     "Rows read",
+     "",
+     "39,771"
+    ],
+    [
+     "Tables",
+     "",
+     "3"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Filled in a number's past values · #0001",
+   "details": [
+    [
+     "Metric",
+     "",
+     "receivables_over_60"
+    ],
+    [
+     "From",
+     "",
+     "2024-11-03"
+    ],
+    [
+     "To",
+     "",
+     "2026-10-25"
+    ],
+    [
+     "Columns",
+     "",
+     "due date, invoice date, paid date"
+    ],
+    [
+     "Points",
+     "",
+     "5,347"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Filled in a number's past values · #0001",
+   "details": [
+    [
+     "Metric",
+     "",
+     "receivables open"
+    ],
+    [
+     "From",
+     "",
+     "2024-11-03"
+    ],
+    [
+     "To",
+     "",
+     "2026-10-25"
+    ],
+    [
+     "Columns",
+     "",
+     "invoice date, paid date"
+    ],
+    [
+     "Points",
+     "",
+     "14,088"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Filled in a number's past values · #0001",
+   "details": [
+    [
+     "Metric",
+     "",
+     "cash balance"
+    ],
+    [
+     "From",
+     "",
+     "2024-11-03"
+    ],
+    [
+     "To",
+     "",
+     "2026-10-25"
+    ],
+    [
+     "Columns",
+     "",
+     "entry date"
+    ],
+    [
+     "Points",
+     "",
+     "312"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Filled in a number's past values · #0001",
+   "details": [
+    [
+     "Metric",
+     "",
+     "active customers"
+    ],
+    [
+     "From",
+     "",
+     "2024-11-03"
+    ],
+    [
+     "To",
+     "",
+     "2026-10-25"
+    ],
+    [
+     "Columns",
+     "",
+     "invoice date"
+    ],
+    [
+     "Points",
+     "",
+     "624"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Sources",
+   "what": "Read a source · erp_db",
+   "details": [
+    [
+     "Rows read",
+     "",
+     "44,657"
+    ],
+    [
+     "Tables",
+     "",
+     "6"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Sources",
+   "what": "Read a source · MIS-Weekly",
+   "details": [
+    [
+     "Rows read",
+     "",
+     "901"
+    ],
+    [
+     "Tabs",
+     "",
+     "2"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Runs",
+   "what": "Run #0001 started",
+   "details": [
+    [
+     "Run",
+     "",
+     "1"
+    ],
+    [
+     "Kind",
+     "",
+     "fixture"
+    ],
+    [
+     "Run date",
+     "",
+     "2026-10-31"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "System",
+   "kind": "Business Model",
+   "what": "Got the Business Model ready for tonight's run",
+   "details": [
+    [
+     "Ontology version",
+     "",
+     "2"
+    ],
+    [
+     "Metrics",
+     "",
+     "31"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Sweep",
+   "what": "Started watching something",
+   "details": [
+    [
+     "Label",
+     "",
+     "Receivables over 60 days, share"
+    ],
+    [
+     "Threshold",
+     "",
+     "0.12"
+    ],
+    [
+     "Direction",
+     "",
+     "above"
+    ],
+    [
+     "Owner",
+     "",
+     "Leela Tandon"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Sweep",
+   "what": "Started watching something",
+   "details": [
+    [
+     "Label",
+     "",
+     "Freight per metre vs 6-month average"
+    ],
+    [
+     "Threshold",
+     "",
+     "0.10"
+    ],
+    [
+     "Direction",
+     "",
+     "above"
+    ],
+    [
+     "Owner",
+     "",
+     "Leela Tandon"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Sweep",
+   "what": "Started watching something",
+   "details": [
+    [
+     "Label",
+     "",
+     "Active customers silent 90+ days"
+    ],
+    [
+     "Threshold",
+     "",
+     "8"
+    ],
+    [
+     "Direction",
+     "",
+     "above"
+    ],
+    [
+     "Owner",
+     "",
+     "Priya Menon"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Sweep",
+   "what": "Started watching something",
+   "details": [
+    [
+     "Label",
+     "",
+     "Dispatch time spread, Coimbatore · 7 days"
+    ],
+    [
+     "Threshold",
+     "",
+     "1.6"
+    ],
+    [
+     "Direction",
+     "",
+     "above"
+    ],
+    [
+     "Owner",
+     "",
+     "Aditya Naik"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Business Model",
+   "what": "Changed the Business Model: version 2 · version 2",
+   "details": [
+    [
+     "Run",
+     "",
+     "2"
+    ],
+    [
+     "Reason",
+     "",
+     "Answered on Home"
+    ],
+    [
+     "Changes",
+     "",
+     "1"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Business Model",
+   "what": "Confirmed the Business Model · version 1",
+   "details": [
+    [
+     "Run",
+     "",
+     "1"
+    ],
+    [
+     "Setup changes",
+     "",
+     "1"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "A former member",
+   "kind": "Business Model",
+   "what": "Changed the Business Model draft",
+   "details": [
+    [
+     "Reason",
+     "",
+     "Sample Ontology"
+    ],
+    [
+     "Changes",
+     "",
+     "Op: add; Type: breakdown, Op: add; Type: breakdown, Op: add; Type: breakdown, Op: add; Type: breakdown, Op: add; Type: breakdown, Op: add; Type: breakdown and 73 more"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "People & sign-in",
+   "what": "Signed in",
+   "details": [],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "Business Model",
+   "what": "Moved on in setup",
+   "details": [
+    [
+     "Step",
+     "company",
+     "upload"
+    ]
+   ],
+   "note": ""
+  },
+  {
+   "when": "13 Dec, 8:31 AM IST",
+   "who": "Uday Kamath",
+   "kind": "People & sign-in",
+   "what": "Signed up",
+   "details": [
+    [
+     "Email domain",
+     "",
+     "indigothread.example"
+    ],
+    [
+     "Role",
+     "",
+     "Super admin"
+    ]
+   ],
+   "note": ""
+  }
+ ],
+ "csv_head": [
+  "When,Who,What,Kind",
+  "2026-12-13T08:31:46+05:30,Uday Kamath,Added head.finance@indigothread.example to the Leadership brief,Briefs",
+  "2026-12-13T08:31:46+05:30,Uday Kamath,Got the Business Model ready for tonight's run,Business Model",
+  "2026-12-13T08:31:46+05:30,Uday Kamath,Changed when a change is worth telling · version 3,Business Model",
+  "2026-12-13T08:31:46+05:30,Uday Kamath,Changed the Business Model: version 3 · version 3,Business Model",
+  "2026-12-13T08:31:42+05:30,System,Nightly run #0002 finished,Runs"
+ ],
+ "csv_rows": 41
+}
