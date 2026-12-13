@@ -571,6 +571,53 @@ def _month_ticks(points: list[Point]) -> list[tuple[int, str]]:
     return seen
 
 
+def _even_month_ticks(ticks: list[tuple[int, str]], xs: _Scale, w: int) -> list[tuple[int, str]]:
+    """One even month step for the x axis (#243): the smallest step (1, 2 or 3 months; more
+    only when even those still crowd) whose labels fit at this width, so a year-long forecast
+    never reads "Dec Jan Feb Apr Jun Aug Sep Nov". A step over one month starts on the first
+    quarter month in the span when there is one (Jan/Apr/Jul/Oct), so a 3-month step lands on
+    quarters. The same spec at the same size always picks the same step (replay)."""
+    if len(ticks) <= 1:
+        return ticks
+    months = []
+    for o, _label in ticks:
+        day = dt.date.fromordinal(o)
+        months.append(day.year * 12 + day.month - 1)
+
+    def selected(step: int) -> list[tuple[int, str]]:
+        anchor = months[0]
+        if step > 1:
+            anchor = next((m for m in months if m % 3 == 0), months[0])
+        return [
+            t
+            for t, m in zip(ticks, months, strict=True)
+            if m >= anchor and (m - anchor) % step == 0
+        ]
+
+    def fits(sel: list[tuple[int, str]]) -> bool:
+        prev: Box | None = None
+        for o, label in sel:
+            x, where = xs(o), "start"
+            if _box(x, 0, label, 10, "start")[2] > w - 1:
+                x, where = w - 1, "end"  # the last month at the right edge (as drawn)
+            box = _box(x, 0, label, 10, where)
+            if prev is not None and box[0] < prev[2] + 4:
+                return False
+            prev = box
+        return True
+
+    for step in (1, 2, 3, 4, 6, 12):
+        sel = selected(step)
+        if fits(sel):
+            return sel
+    step = 24
+    while True:
+        sel = selected(step)
+        if fits(sel) or len(sel) <= 1:
+            return sel
+        step *= 2
+
+
 def _week_ticks(points: list[Point]) -> list[tuple[int, str]]:
     """Dated ticks for a chart over days, labelled "27 Oct": a week apart over three weeks or
     more, else every second day (a few days: every day), so a short history still reads."""
@@ -645,7 +692,14 @@ def _frame(
     # 0.28.5: a step chart over days ("Since last week", 30 nights) is dated a week apart
     # ("27 Oct · 3 Nov"); every other chart keeps its month row
     by_day = spec.kind == "step" and spec.period.grain == "day"
-    for o, label in (_week_ticks if by_day else _month_ticks)(sorted(allpts)):
+    # #243: months are one even step that fits the width, never the greedy skip below (which
+    # read "Dec Jan Feb Apr Jun"); the skip stays as the week axis's guard.
+    axis_ticks = (
+        _week_ticks(sorted(allpts))
+        if by_day
+        else _even_month_ticks(_month_ticks(sorted(allpts)), xs, w)
+    )
+    for o, label in axis_ticks:
         x, anchor = xs(o), "start"
         if _box(x, h - 5, label, 10, "start")[2] > w - 1:
             x, anchor = w - 1, "end"  # the last month at the right edge isn't cut off (6a2)
