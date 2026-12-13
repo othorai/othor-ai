@@ -181,6 +181,10 @@ class Plugin:
     middleware: tuple[Any, ...] = ()
     # 0.45: tabs of the finding panel (Data Spy's Why? and Is it the data?)
     finding_tabs: tuple[FindingTab, ...] = ()
+    # 13 Dec 2026 (othor.ai's sample company): a first step of its own for /signup on the root
+    # host, (request) -> a response, or None for the core's form (never with an invitation, or
+    # with ?own=1)
+    signup_start: Callable[[Any], Any] | None = None
 
 
 _loaded: tuple[Plugin, ...] | None = None
@@ -314,6 +318,10 @@ def connectors() -> tuple[Any, ...]:
 
 def root_page() -> Callable[[Any], Any] | None:
     return next((p.root_page for p in loaded() if p.root_page is not None), None)
+
+
+def signup_start() -> Callable[[Any], Any] | None:
+    return next((p.signup_start for p in loaded() if p.signup_start is not None), None)
 
 
 def indexable_paths() -> list[str]:

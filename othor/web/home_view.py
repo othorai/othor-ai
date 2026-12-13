@@ -307,7 +307,9 @@ def _sent(s: Session, issue_ids: list[Any]) -> dict[Any, int]:
 def _card_meta(head: str, rest: str) -> str:
     """ "4 findings · goes out at 6:00 AM IST …"; a quiet card's line starts with its time, its
     picture already says "Quiet day" (Home review #9)."""
-    return f"{head} · {rest}" if head else rest[:1].upper() + rest[1:]
+    if head and rest:
+        return f"{head} · {rest}"
+    return head or rest[:1].upper() + rest[1:]
 
 
 def issue_lead(body: dict[str, Any]) -> str | None:
@@ -325,6 +327,15 @@ def issue_lead(body: dict[str, Any]) -> str | None:
     top = next((i for i in pool if str(i.get("change") or "").startswith(CHANGED)), items[0])
     fp = top.get("fingerprint")
     return str(fp) if fp else None
+
+
+def _first_day(company: Company, now: dt.datetime | None) -> bool:
+    """A visitor's sample copy on the day it was made: its brief emails start the next morning
+    (owner, 13 Dec 2026), so that day's card doesn't say one goes out."""
+    from othor.core.models import utcnow
+
+    today = local_now(company, now or utcnow()).date()
+    return local_now(company, company.created_at).date() >= today
 
 
 def brief_cards(
@@ -377,6 +388,8 @@ def brief_cards(
             k = sent or n
             to = f"to {N.count(k)} recipient{'s' if k != 1 else ''}"
             rest = f"{'sent' if sent else 'goes out at'} {fmt.clock(time)} {to}"
+            if company.origin == "sample" and not sent and _first_day(company, now):
+                rest = ""  # a sample's first day: its brief emails start the next morning
             # a Weekly or Monthly brief's last (a same-day issue after a rerun keeps "sent")
             if run is not None and issue.run_id != run.id and issue.date != run.run_date:
                 rest = next_line(body, run)

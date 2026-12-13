@@ -1132,8 +1132,15 @@ def admin_invite(
         str | None, typer.Option("--company-name", help="Fills in the company name")
     ] = None,
     revoke: Annotated[str | None, typer.Option(help="Revoke this invitation id instead")] = None,
+    nurture: Annotated[
+        bool,
+        typer.Option(
+            "--nurture", help="Send the trial emails to the company it sets up (off: founder-led)"
+        ),
+    ] = False,
 ) -> None:
-    """Create a sign-up invitation and print its link (shown once), or revoke one."""
+    """Create a sign-up invitation and print its link (shown once), or revoke one. The company
+    it sets up is founder-led (no trial emails) unless --nurture is given (13 Dec 2026)."""
     import uuid
 
     service = _admin_auth()
@@ -1148,7 +1155,9 @@ def admin_invite(
         typer.echo("Give --email, or --revoke <id>.", err=True)
         raise typer.Exit(2)
     try:
-        info, code = service.create_invitation(email, days=days, company_name=company_name)
+        info, code = service.create_invitation(
+            email, days=days, company_name=company_name, nurture=nurture
+        )
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e

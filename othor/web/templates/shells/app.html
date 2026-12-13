@@ -33,6 +33,7 @@
     {{ account_menu(user, csrf_token) }}
   </nav>
   <div>
+    {{ slot("shell.banner") }}
     {% if request.cookies.get("othor_first_run") %}<div hx-get="/first-run/strip" hx-trigger="load" hx-swap="outerHTML"></div>{% endif %}
     {% if user and user.previewing %}<div class="view-as-bar" role="status"><span class="dot accent"></span><span><b>Viewing as {{ user.name }}</b> · {{ user.covers }}</span><form method="post" action="/people/view-as/exit" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="link-plain" type="submit">Exit</button></form></div>{% endif %}
     <header class="app-header"><div class="flex items-center gap-10 min-w-0"><p class="crumbs"><span id="crumb-company">{{ company.name }}</span><span>/</span><span class="here">{% block crumb %}{% endblock %}</span></p>{% block crumb_after %}{% endblock %}</div><div class="app-header-end">{% if company and not ask_in_title %}{% from "components/buttons.html" import ai_button %}{{ ai_button("Ask Othor AI", state="quiet", href=request.url.path ~ "?panel=othor&subject=ask", attrs={"data-panel": true}, icon_only=True) }}{% endif %}<div id="app-actions">{# Members 2.0: the top bar's menus are admins' steps #}{% if not (user and user.is_member) %}{% block actions %}{% endblock %}{% endif %}</div></div></header>
@@ -48,5 +49,5 @@
     <template id="main-skeleton"><div class="skel" aria-busy="true" aria-label="Loading"><div class="skel-title"></div><div class="skel-tiles"><div></div><div></div><div></div><div></div></div><div class="skel-rows"><div></div><div></div><div></div><div></div><div></div></div></div></template>
   </div>
 </div>
-<div id="overlay">{% block overlay %}{% endblock %}{% if contact_panel %}{% from "components/panels.html" import contact_panel as _contact %}{{ _contact(contact_panel, csrf_token) }}{% endif %}{% if othor_panel %}{% from "components/othor_chat.html" import othor_chat %}{{ othor_chat(othor_panel, csrf_token) }}{% endif %}</div>
+<div id="overlay">{% block overlay %}{% endblock %}{% if contact_panel %}{% from "components/panels.html" import contact_panel as _contact %}{{ _contact(contact_panel, csrf_token) }}{% endif %}{% if othor_panel %}{% from "components/othor_chat.html" import othor_chat %}{{ othor_chat(othor_panel, csrf_token) }}{% endif %}{{ slot("shell.overlay") }}</div>
 {% endblock %}

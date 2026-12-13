@@ -146,3 +146,97 @@ def test_no_name_or_a_handle_is_just_hi() -> None:
     for name in (None, "", "uday.k", "uday_87"):
         f = Facts(company="Co", name=name, stop_url=STOP)
         assert nurture_email("1", f, to="a@b.example", settings=ST).text.startswith("Hi,\n\n")
+
+
+# --- the sample track (owner, 13 Dec 2026; the approved texts in docs/plans/sample-signup.md) ---
+
+from othor.mail.nurture_emails import SAMPLE_KEYS  # noqa: E402
+
+SAMPLE_FACTS = Facts(
+    company="Indigo Thread Co.",
+    name="rahul",
+    stop_url=STOP,
+    end_date="12 Jan 2027",
+    url="https://indigo-3f9a1c.othor.ai",
+    tests="294",
+    bill="2¢",
+)
+SAMPLE_EMAILS = {
+    k: nurture_email(k, SAMPLE_FACTS, to="rahul@example.com", settings=ST) for k in SAMPLE_KEYS
+}
+
+
+def test_seven_sample_emails() -> None:
+    assert list(SAMPLE_EMAILS) == ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
+
+
+@pytest.mark.parametrize("key", SAMPLE_KEYS)
+def test_sample_golden(key: str) -> None:
+    msg = SAMPLE_EMAILS[key]
+    got = f"Subject: {msg.subject}\n\n{msg.text}"
+    path = GOLDEN / f"sample_{key}.txt"
+    if os.environ.get("OTHOR_UPDATE_GOLDEN") == "1" or not path.exists():
+        path.write_text(got)
+    assert got == path.read_text(), f"{path.name} changed; review it, then OTHOR_UPDATE_GOLDEN=1"
+
+
+@pytest.mark.parametrize("key", SAMPLE_KEYS)
+def test_sample_emails_follow_the_same_rules(key: str) -> None:
+    msg = SAMPLE_EMAILS[key]
+    assert msg.html == "" and msg.images == () and msg.files == ()
+    assert msg.sender == "Asha Varma <founder@indigothread.example>" and msg.stream == "broadcast"
+    assert msg.headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    top = body(key, SAMPLE_FACTS, ST)
+    assert top.startswith("Hi Rahul,\n\n") and top.endswith("\nhttps://othor.ai")
+    head, foot = msg.text.split("\n--\n", 1)
+    assert head.rstrip() == top
+    assert STOP in foot and ST.nurture_postal_address in foot
+    assert "signed up to explore a sample company on Othor AI." in foot
+    assert ("Founder, Othor AI" in top) is (key == "S1")
+    words = (msg.subject + " " + msg.text).lower()
+    for bad in ("owner", "computed by code", "automated", "demo", "{"):
+        assert bad not in words, bad
+
+
+def test_sample_fills() -> None:
+    subjects = [m.subject for m in SAMPLE_EMAILS.values()]
+    assert subjects == [
+        "Quick question",
+        "Three things to look at in Indigo Thread Co.",
+        "Othor AI, ChatGPT and Claude on the same data",
+        "How sure is a finding?",
+        "What it takes to see your own numbers",
+        "Your sample closes on 12 Jan 2027",
+        "One question about the sample",
+    ]
+    assert (
+        "You're looking around Indigo Thread Co., a company we invented" in SAMPLE_EMAILS["S1"].text
+    )
+    assert "\nhttps://indigo-3f9a1c.othor.ai\n" in SAMPLE_EMAILS["S2"].text
+    assert "the same Indigo Thread you've been exploring" in SAMPLE_EMAILS["S3"].text
+    assert "Othor AI runs 294 statistical tests on the sample" in SAMPLE_EMAILS["S4"].text
+    assert "costs about 2¢ a day in AI" in SAMPLE_EMAILS["S5"].text
+    assert "walk you through it: https://calendar.app.google/" in SAMPLE_EMAILS["S5"].text
+    assert "Your copy of Indigo Thread Co. closes on 12 Jan 2027." in SAMPLE_EMAILS["S6"].text
+
+
+def test_the_trial_track_changes_of_13_dec() -> None:
+    """Emails 4 and 6b, one sentence each (owner, 13 Dec 2026); the others word for word."""
+    assert (
+        "The methods and the statistics behind every finding are on https://othor.ai/engineering"
+        in EMAILS["4"].text
+    )
+    assert (
+        "Meanwhile you can see a full week of briefs on our sample company, from the menu in "
+        "Othor AI." in EMAILS["6b"].text
+    )
+
+
+def test_sunny_oaks_emails_name_sunny_oak() -> None:
+    """S3's test was on Indigo Thread: for Sunny Oak it names the other sample company."""
+    f = Facts(**{**SAMPLE_FACTS.__dict__, "company": "Sunny Oak Snacks",
+                 "url": "https://sunnyoak-3f9a1c.othor.ai"})  # fmt: skip
+    got = {k: nurture_email(k, f, to="jo@example.com", settings=ST) for k in SAMPLE_KEYS}
+    assert "The company in that test is Indigo Thread, our other sample company." in got["S3"].text
+    assert "Indigo" not in "".join(m.subject + m.text for k, m in got.items() if k != "S3")
+    assert got["S2"].subject == "Three things to look at in Sunny Oak Snacks"

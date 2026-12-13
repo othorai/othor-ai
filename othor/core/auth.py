@@ -459,7 +459,12 @@ class AuthService:
     # invitations and requests for access (M11d part C) ---------------------------------------
 
     def create_invitation(
-        self, email: str, *, days: int = INVITE_TTL.days, company_name: str | None = None
+        self,
+        email: str,
+        *,
+        days: int = INVITE_TTL.days,
+        company_name: str | None = None,
+        nurture: bool = False,
     ) -> tuple[InvitationInfo, str]:
         """A new invitation; returns it and the plain code, which is shown once and never stored."""
         email = email.strip().lower()
@@ -474,6 +479,7 @@ class AuthService:
                 company_name=(company_name or "").strip() or None,
                 expires_at=now + timedelta(days=days),
                 created_at=now,
+                nurture=nurture,
             )
             s.add(row)
             s.flush()
@@ -483,7 +489,7 @@ class AuthService:
                 action="invitation.created",
                 object_type="invitation",
                 object_id=row.id,
-                after={"email_domain": email.split("@")[-1], "days": days},
+                after={"email_domain": email.split("@")[-1], "days": days, "nurture": nurture},
                 at=now,
             )
             return _info(row), code
@@ -539,9 +545,10 @@ class AuthService:
                 raise WrongInviteEmail()
             return _info(row)
 
-    def use_invitation(self, s: Session, code: str, email: str, company_id: uuid.UUID) -> None:
+    def use_invitation(self, s: Session, code: str, email: str, company_id: uuid.UUID) -> bool:
         """Mark the invitation used by `company_id`, in the caller's transaction (the one that
-        creates the company), so a second use fails and a failed sign-up leaves it open."""
+        creates the company), so a second use fails and a failed sign-up leaves it open. Returns
+        whether the company gets the trial emails (the invitation's `--nurture`)."""
         now = self.now()
         row = self._usable(s, code, now)
         if row.email != email.strip().lower():
@@ -557,6 +564,7 @@ class AuthService:
             after={"company_id": str(company_id)},
             at=now,
         )
+        return bool(row.nurture)
 
     def request_access(
         self,

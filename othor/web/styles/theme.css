@@ -121,6 +121,9 @@
   --color-site-violet-ink: #5B3FD6;
   --color-site-violet-line: #DCD3FF;
   --color-site-violet-soft: #B7A8FF;  /* the tag on dark */
+  /* the sample company's own colours, on its brochure (othor.ai's sample sign-up, 13 Dec 2026) */
+  --color-sample-night: #1E1B4B;
+  --color-sample-indigo: #4F46E5;
 
   /* type: Inter for everything, Geist Mono for SQL and code; tabular numbers everywhere */
   --font-sans: "Inter", system-ui, sans-serif;

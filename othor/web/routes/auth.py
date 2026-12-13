@@ -735,7 +735,7 @@ def _single_taken(request: Request, site: Site) -> Response | None:
 
 
 @router.get("/signup", response_class=HTMLResponse)
-def signup_page(request: Request, invite: str = "") -> Response:
+def signup_page(request: Request, invite: str = "", own: str = "") -> Response:
     site = resolve_site(request)
     if (taken := _single_taken(request, site)) is not None:
         return taken
@@ -746,6 +746,13 @@ def signup_page(request: Request, invite: str = "") -> Response:
         return RedirectResponse(root_url(request, "/signup" + q), 303)
     svc = services(request)
     data = _signup(request, svc) or {}
+    if svc.settings.signup == "open" and not invite and not own:
+        from othor.core import plugins
+
+        # a plug-in's own first step (othor.ai: explore a sample company, or set up your own)
+        start = plugins.signup_start()
+        if start is not None and (got := start(request)) is not None:
+            return got  # type: ignore[no-any-return]
     if svc.settings.signup == "invite":
         code = invite or data.get("invite", "")
         if not code:
@@ -757,6 +764,14 @@ def signup_page(request: Request, invite: str = "") -> Response:
         if code != data.get("invite"):  # a new invitation starts a fresh form
             data = {"email": inv.email, "company": inv.company_name or ""}
         data = {**data, "invite": code}
+    elif invite:
+        # open sign-up (13 Dec 2026): an `othor admin invite` link still marks the company it
+        # sets up (founder-led unless made with --nurture); an unusable one is a plain sign-up
+        try:
+            inv = svc.auth.check_invitation(invite)
+            data = {"email": inv.email, "company": inv.company_name or "", "invite": invite}
+        except auth.BadInvitation:
+            pass
     shown = int(svc.clock().timestamp())
     return page(request, "pages/signup.html", {"form": data, "errors": {}, "shown": shown})
 
@@ -800,6 +815,12 @@ def signup_submit(
             return _invite_only(request, "bad_invite", status=400)
         except auth.WrongInviteEmail:
             errors["email"] = "Use the email address the invitation was sent to."
+    elif invite:
+        try:
+            svc.auth.check_invitation(invite, email if "email" not in errors else None)
+            form["invite"] = invite
+        except (auth.BadInvitation, auth.WrongInviteEmail):
+            pass  # open sign-up: a plain sign-up without it
     if errors:
         return page(
             request, "pages/signup.html", {"form": form, "errors": errors, "shown": t}, status=400
@@ -886,7 +907,9 @@ async def signup_verify_submit(request: Request) -> Response:
         return code_page(request, **common, state="locked", status=429)
     except (auth.Expired, auth.NoCode):
         return code_page(request, **common, state="expired", status=400)
-    resp = RedirectResponse("/signup/address", 303)
+    # a plug-in's sign-up may go on elsewhere after the code (othor.ai's sample company)
+    then = data.get("then") if str(data.get("then", "")).startswith("/signup/") else None
+    resp = RedirectResponse(then or "/signup/address", 303)
     _set_signup(request, resp, svc, {**data, "verified": True})
     return resp
 
@@ -1055,15 +1078,30 @@ def signup_address_submit(
         if svc.settings.signup == "open" and svc.settings.trial_days > 0:
             # open sign-up's free trial (owner, 16 Nov 2026): closed at its end, purged 30 days on
             company.trial_ends_at = now + dt.timedelta(days=svc.settings.trial_days)
+        invited = False  # set up from an `othor admin invite` invitation
+        nurture = True
         if svc.settings.signup == "invite":
             # used in this transaction: a second use fails, and a failed sign-up leaves it open
             try:
-                svc.auth.use_invitation(s, data.get("invite", ""), data["email"], company.id)
+                nurture = svc.auth.use_invitation(
+                    s, data.get("invite", ""), data["email"], company.id
+                )
+                invited = True
             except (auth.BadInvitation, auth.WrongInviteEmail):
                 s.rollback()
                 refused = _invite_only(request, "bad_invite", status=400)
                 clear_cookie(request, refused, SIGNUP_COOKIE)
                 return refused
+        elif data.get("invite"):
+            try:
+                with s.begin_nested():
+                    nurture = svc.auth.use_invitation(s, data["invite"], data["email"], company.id)
+                invited = True
+            except (auth.BadInvitation, auth.WrongInviteEmail):
+                pass
+        if invited and not nurture:
+            # a manually onboarded customer (owner, 13 Dec 2026): no trial emails
+            company.founder_led = True
         with tenant_scope(company.id):
             s.add(Membership(company_id=company.id, user_id=user.id, role="owner"))
             s.add(
@@ -1097,6 +1135,16 @@ def signup_address_submit(
                 object_id=user.id,
                 after={"email_domain": data["email"].split("@")[-1], "role": "owner"},
             )
+            if company.founder_led:
+                record_event(
+                    s,
+                    actor=SYSTEM_ACTOR,
+                    action="company.founder_led",
+                    object_type="company",
+                    object_id=company.id,
+                    before={"founder_led": False},
+                    after={"founder_led": True, "why": "invitation"},
+                )
             record_event(
                 s,
                 actor=user.id,

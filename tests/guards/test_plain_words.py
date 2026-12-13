@@ -263,13 +263,14 @@ def test_the_forecast_panels_keep_the_method_behind_in_detail() -> None:
 def test_the_trial_emails_words_are_plain() -> None:
     """0.57: the founder's emails to a trial, every key, in plain words."""
     from othor.core.config import Settings
-    from othor.mail.nurture_emails import KEYS, Facts, nurture_email
+    from othor.mail.nurture_emails import KEYS, SAMPLE_KEYS, Facts, nurture_email
 
     st = Settings(_env_file=None, nurture_from="founder@indigothread.example")  # type: ignore[call-arg]
     f = Facts(company="Co", name="Rahul", stop_url="https://othor.ai/s", end_date="15 Dec 2026",
-              purge_date="14 Jan 2027")  # fmt: skip
+              purge_date="14 Jan 2027", url="https://co-1.othor.ai", tests="294",
+              bill="2¢")  # fmt: skip
     texts = []
-    for k in KEYS:
+    for k in KEYS + SAMPLE_KEYS:  # the trial track and the sample track (13 Dec 2026)
         m = nurture_email(k, f, to="a@b.example", settings=st)
         texts += [("subject", m.subject), ("text", m.text)]
     assert offenders(texts) == []

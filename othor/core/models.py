@@ -115,6 +115,11 @@ class Company(IdMixin, Base):
     nurture_stopped_at: Mapped[datetime | None] = mapped_column()
     founder_led: Mapped[bool] = mapped_column(default=False)
     purged_at: Mapped[datetime | None] = mapped_column()  # M18.3: scrubbed to a placeholder
+    # 13 Dec 2026: "sample" for a visitor's copy of a sample company (a website plug-in makes
+    # it; the founder's emails give it the sample track), closed at `sample_ends_at`; None for a
+    # company set up by its owner
+    origin: Mapped[str | None] = mapped_column(sa.String(16))
+    sample_ends_at: Mapped[datetime | None] = mapped_column()
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
 
@@ -228,6 +233,9 @@ class Invitation(IdMixin, Base):
     expires_at: Mapped[datetime] = mapped_column()
     used_at: Mapped[datetime | None] = mapped_column()
     used_by_company: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("company.id"))
+    # 13 Dec 2026: the company it sets up gets the trial emails only when made with --nurture;
+    # otherwise it is founder-led (a manually onboarded customer)
+    nurture: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
     revoked_at: Mapped[datetime | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 

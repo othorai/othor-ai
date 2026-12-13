@@ -193,6 +193,8 @@ def remind(s: Session, settings: Settings, relay: Any, c: Company, now: dt.datet
 
     if _sent(s, "mail.purge_reminder", c.id):
         return 0
+    if c.origin == "sample":  # a visitor's sample copy: deleted 3 days after it closes, unasked
+        return 0
     assert c.purge_after is not None
     on = fmt.day_month_year(local_date(c, c.purge_after))
     with tenant_scope(c.id):

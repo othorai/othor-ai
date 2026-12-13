@@ -54,6 +54,9 @@ _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
     ("aadhaar", re.compile(r"(^|_)(aadhaar|aadhar|uid)(_no|_number)?$")),
     ("bank_account", re.compile(r"(^|_)(bank_)?(account|acct|ac)_(no|number|num)$|^bank_account")),
     ("ifsc", re.compile(r"(^|_)ifsc(_code)?$")),
+    # US identifiers (the US sample company, 13 Dec 2026): a social security number, often kept
+    # as its last four digits, and the individual taxpayer number
+    ("ssn", re.compile(r"(^|_)(ssn|social_security|itin)(_no|_number|_last_?4)?$")),
     ("address", re.compile(r"(^|_)(address|addr|street)(_line)?(_?\d)?$|^(home|residential)_")),
     ("dob", re.compile(r"(^|_)(dob|date_of_birth|birth_date|birthday)$")),
     ("salary", re.compile(r"(^|_)(salary|ctc|wage|wages|basic_pay|gross_pay)$")),
@@ -62,6 +65,8 @@ _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"^(full|first|last|middle|given|family|person|contact|employee|emp|staff|"
             r"father|mother|spouse|nominee)_?name$"
+            # a person's name kept under a role: buyer_contact_name, sales_rep_name (US sample)
+            r"|(^|_)(contact|buyer|rep)_name$"
         ),
     ),
 ]

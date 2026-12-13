@@ -1,0 +1,100 @@
+{
+ "findings": [
+  {
+   "pattern": "U1",
+   "detector": "net_hiding_gross",
+   "metric": "net_revenue",
+   "breakdown": "channel",
+   "state": "assessed",
+   "money_k": "1023"
+  },
+  {
+   "pattern": "U1",
+   "detector": "net_hiding_gross",
+   "metric": "orders_value",
+   "breakdown": "channel",
+   "state": "assessed",
+   "money_k": "1249"
+  },
+  {
+   "pattern": "U10a",
+   "detector": "cross_source",
+   "metric": "shipped_invoiced",
+   "breakdown": "",
+   "state": "needs_confirmation",
+   "money_k": "257"
+  },
+  {
+   "pattern": "U2",
+   "detector": "changepoint",
+   "metric": "on_time_shipping",
+   "breakdown": "",
+   "state": "measured",
+   "money_k": "966"
+  },
+  {
+   "pattern": "U3",
+   "detector": "rising_variance",
+   "metric": "transit_days",
+   "breakdown": "plant",
+   "state": "assessed",
+   "money_k": "544"
+  },
+  {
+   "pattern": "U5",
+   "detector": "broken_relationship",
+   "metric": "freight",
+   "breakdown": "",
+   "state": "assessed",
+   "money_k": "1826"
+  },
+  {
+   "pattern": "U5",
+   "detector": "changepoint",
+   "metric": "freight",
+   "breakdown": "plant",
+   "state": "measured",
+   "money_k": "122"
+  },
+  {
+   "pattern": "U7",
+   "detector": "changepoint",
+   "metric": "collections",
+   "breakdown": "",
+   "state": "measured",
+   "money_k": null
+  },
+  {
+   "pattern": "U7",
+   "detector": "concentration",
+   "metric": "receivables_open",
+   "breakdown": "customer",
+   "state": "assessed",
+   "money_k": "1663"
+  },
+  {
+   "pattern": "U8a",
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "breakdown": "customer",
+   "state": "not_determinable",
+   "money_k": "80"
+  },
+  {
+   "pattern": "U8b",
+   "detector": "missing_records",
+   "metric": "invoiced_value",
+   "breakdown": "customer",
+   "state": "measured",
+   "money_k": "338"
+  }
+ ],
+ "insights": [
+  "bimodal_average",
+  "lead_lag",
+  "process_artefact"
+ ],
+ "goal_at_risk": [
+  "net_revenue"
+ ]
+}

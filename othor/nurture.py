@@ -30,6 +30,23 @@ founder-led trial (the founder is already talking to them), to a company created
 `OTHOR_NURTURE_FROM` and `OTHOR_NURTURE_SINCE` are set (othor.ai only; a self-hosted install
 leaves them blank).
 
+The sample track (owner, 13 Dec 2026; docs/plans/sample-signup.md), for a visitor exploring a
+sample company (`company.origin == "sample"`, closed at `sample_ends_at`, 30 days after):
+
+| key | subject | when | and |
+|---|---|---|---|
+| S1 | Quick question | an hour after sign-up, within 2 days | |
+| S2 | Three things to look at in <sample> | days 2–3 | |
+| S3 | Othor AI, ChatGPT and Claude on the same data | days 4–5 | |
+| S4 | How sure is a finding? | days 6–7 | a night sealed (its test count) |
+| S5 | What it takes to see your own numbers | days 9–10 | |
+| S6 | Your sample closes on <date> | days 25–27 | |
+| S7 | One question about the sample | 2 days after it closes, before it is deleted | |
+
+Once the visitor sets up their own company the sample track stops (`State.own`), and the trial
+track starts for the new company from that day; its email 1 is skipped if S1 went
+(`State.sample_first`, from the platform event `mail.nurture.sample_first`).
+
 No model, no customer rows: the state is the company's own metadata (sign-in times, brief link
 opens, the trial's dates). "Already sent" is the event log (`mail.nurture.<key>`).
 """
@@ -94,6 +111,10 @@ class State:
     has_brief: bool = (
         False  # at least one brief issue made (status ready): email 6's "week of briefs"
     )
+    track: str = "trial"  # "trial" | "sample"
+    own: bool = False  # sample: the visitor has set up a company of their own
+    tests: int | None = None  # sample: the statistical tests of its newest sealed night (S4)
+    sample_first: bool = False  # trial: S1 went to this person from their sample
 
 
 def quiet(local: dt.time, brief_time: str) -> bool:
@@ -114,7 +135,7 @@ def _recent(t: dt.datetime | None, now: dt.datetime) -> bool:
 
 
 def pick(st: State) -> str | None:
-    """The one email due for this trial now, or None."""
+    """The one email due for this trial (or sample) now, or None."""
     now = st.now
     if st.stopped or st.founder_led:
         return None
@@ -122,7 +143,9 @@ def pick(st: State) -> str | None:
         return None
     if st.last_sent is not None and now - st.last_sent < ONE_A_DAY:
         return None
-    sent = st.sent
+    if st.track == "sample":
+        return _pick_sample(st)
+    sent = st.sent | ({"1"} if st.sample_first else set())
     if st.closed:
         late = st.purge_after is not None and now >= st.purge_after
         due = now >= st.trial_ends + CLOSING_AFTER and not late
@@ -140,6 +163,28 @@ def pick(st: State) -> str | None:
         return "6" if active and st.has_brief else "6b"
     if day >= 12 and "7" not in sent:
         return "7"
+    return None
+
+
+def _pick_sample(st: State) -> str | None:
+    """The sample track (`trial_ends` is the day the sample closes)."""
+    now, sent = st.now, st.sent
+    if st.own:
+        return None  # their own company's trial track has started
+    if st.closed:
+        late = st.purge_after is not None and now >= st.purge_after
+        due = now >= st.trial_ends + CLOSING_AFTER and not late
+        return "S7" if due and "S7" not in sent else None
+    if now >= st.trial_ends:
+        return None
+    day = _day(st, now)
+    if "S1" not in sent and FIRST_AFTER <= now - st.signed_up < FIRST_UNTIL:
+        return "S1"
+    for key, first in (("S2", 2), ("S3", 4), ("S4", 6), ("S5", 9), ("S6", 25)):
+        if key == "S4" and st.tests is None:
+            continue  # no sealed night yet: nothing to count
+        if first <= day <= first + (2 if key == "S6" else 1) and key not in sent:
+            return key
     return None
 
 
@@ -268,12 +313,95 @@ def signer_up(s: Session) -> Person | None:
     return Person(str(row[0]), row[1]) if row else None
 
 
-def gather(s: Session, c: Company, person: Person, now: dt.datetime) -> State:
-    """The trial's state, under its tenant scope, from its own metadata only."""
+SAMPLE = "sample"  # company.origin of a visitor's copy of a sample company
+SAMPLE_FIRST = "mail.nurture.sample_first"  # a platform event: S1 went to this person
+
+
+def own_company(s: Session, email: str) -> bool:
+    """The person has a company of their own (not a sample), open: their sample track stops.
+    Run with no tenant scope."""
+    from othor.core.models import AppUser, Membership
+
+    return (
+        s.scalar(
+            sa.select(sa.func.count())
+            .select_from(Membership)
+            .join(AppUser, AppUser.id == Membership.user_id)
+            .join(Company, Company.id == Membership.company_id)
+            .where(
+                AppUser.email == email.strip().lower(),
+                sa.or_(Company.origin.is_(None), Company.origin != SAMPLE),
+                Company.deleted_at.is_(None),
+            )
+        )
+        or 0
+    ) > 0
+
+
+def _user_id(s: Session, email: str) -> uuid.UUID | None:
+    from othor.core.models import AppUser
+
+    return s.scalar(sa.select(AppUser.id).where(AppUser.email == email.strip().lower()))
+
+
+def _sample_first(s: Session, email: str) -> bool:
+    from othor.core.models import PlatformEvent
+
+    uid = _user_id(s, email)
+    if uid is None:
+        return False
+    return (
+        s.scalar(
+            sa.select(sa.func.count())
+            .select_from(PlatformEvent)
+            .where(PlatformEvent.action == SAMPLE_FIRST, PlatformEvent.object_id == str(uid))
+        )
+        or 0
+    ) > 0
+
+
+def night_tests(s: Session) -> int | None:
+    """The statistical tests of the newest sealed night of the company in scope (the run's own
+    count), or None before one."""
+    from othor.engine.models import Run
+
+    for summary in s.scalars(
+        sa.select(Run.summary)
+        .where(Run.status.in_(("done", "partial")))
+        .order_by(Run.number.desc())
+        .limit(5)
+    ):
+        got = ((summary or {}).get("sweep") or {}).get("tests")
+        if got is not None:
+            return int(got)
+    return None
+
+
+def gather(s: Session, c: Company, person: Person, now: dt.datetime, *, own: bool = False) -> State:
+    """The trial's (or sample's) state, under its tenant scope, from its own metadata only.
+    `own`: a sample's visitor has a company of their own (`own_company`, read unscoped)."""
     from othor.briefs.models import BriefIssue
     from othor.core.auth import last_seen
 
     keys, last = sent(s)
+    if c.origin == SAMPLE:
+        assert c.sample_ends_at is not None
+        return State(
+            now=now,
+            signed_up=_aware(c.created_at) or now,
+            trial_ends=_aware(c.sample_ends_at) or now,
+            tz=c.timezone or "Asia/Kolkata",
+            brief_time=c.brief_time or "06:00",
+            sent=keys,
+            last_sent=last,
+            stopped=c.nurture_stopped_at is not None or blocked(s, person.email, now),
+            founder_led=bool(c.founder_led),
+            closed=c.deleted_at is not None and c.closed_by == SAMPLE,
+            purge_after=_aware(c.purge_after),
+            track=SAMPLE,
+            own=own,
+            tests=night_tests(s),
+        )
     seen = last_seen(s, c.id)
     opened = s.scalar(sa.select(sa.func.max(Event.at)).where(Event.action == "brief.link_opened"))
     assert c.trial_ends_at is not None
@@ -291,15 +419,26 @@ def gather(s: Session, c: Company, person: Person, now: dt.datetime) -> State:
         purge_after=_aware(c.purge_after),
         last_sign_in=_aware(seen),
         last_open=_aware(opened),
-        has_brief=s.scalar(
-            sa.select(sa.func.count()).select_from(BriefIssue).where(BriefIssue.status == "ready")
+        has_brief=(
+            s.scalar(
+                sa.select(sa.func.count())
+                .select_from(BriefIssue)
+                .where(BriefIssue.status == "ready")
+            )
+            or 0
         )
         > 0,
+        sample_first=_sample_first(s, person.email),
     )
 
 
 def facts(
-    settings: Settings, key: InstanceKey, c: Company, person: Person, now: dt.datetime
+    settings: Settings,
+    key: InstanceKey,
+    c: Company,
+    person: Person,
+    now: dt.datetime,
+    s: Session | None = None,
 ) -> Facts:
     from othor.core import fmt
     from othor.core.localtime import local_date
@@ -308,6 +447,19 @@ def facts(
     def on(t: dt.datetime | None) -> str:
         return fmt.day_month_year(local_date(c, t)) if t else ""
 
+    if c.origin == SAMPLE:
+        from othor.core.numbers import N
+
+        tests = night_tests(s) if s is not None else None  # the caller holds c's scope
+        return Facts(
+            company=c.name,
+            name=person.name,
+            stop_url=stop_url(settings, key, c.id, now),
+            end_date=on(_aware(c.sample_ends_at)),
+            url=settings.instance_url(c.slug, ""),
+            tests=N.show(N.count(tests)) if tests is not None else "",
+            bill=morning_bill() or "",
+        )
     return Facts(
         company=c.name,
         name=person.name,
@@ -315,6 +467,23 @@ def facts(
         end_date=on(_aware(c.trial_ends_at)),
         purge_date=on(_aware(c.purge_after)),
     )
+
+
+# the measured morning bill ("2¢"), for S5: given by the website plug-in from its measurement
+# (the same figure as the site's "about 2¢ a day"); none on an install without it
+BILL: list[Any] = []
+
+
+def morning_bill() -> str | None:
+    for fn in BILL:
+        try:
+            got = fn()
+        except Exception:  # the email waits rather than say a wrong figure
+            log.exception("the morning bill")
+            continue
+        if got:
+            return str(got)
+    return None
 
 
 # --- sending ----------------------------------------------------------------------------------
@@ -329,7 +498,7 @@ def send(
     from othor.mail.nurture_emails import nurture_email
     from othor.mail.relay import Bounced, MailSendError
 
-    msg = nurture_email(email, facts(settings, key, c, person, now), to=person.email,
+    msg = nurture_email(email, facts(settings, key, c, person, now, s), to=person.email,
                         settings=settings)  # fmt: skip
     bounced = False
     try:
@@ -342,6 +511,12 @@ def send(
         s, actor=ACTOR, action=ACTION + email, object_type="company", object_id=c.id,
         after={"bounced": bounced}, at=now,
     )  # fmt: skip
+    if email == "S1" and (uid := _user_id(s, person.email)) is not None:
+        # their own company's trial track skips its email 1 (the same "Quick question")
+        record_platform_event(
+            s, actor=ACTOR, action=SAMPLE_FIRST, object_type="user", object_id=uid,
+            after={"company_id": str(c.id)}, at=now,
+        )  # fmt: skip
     return True
 
 
@@ -357,8 +532,8 @@ def enabled(settings: Settings) -> bool:
 
 
 def candidates(s: Session, settings: Settings) -> list[uuid.UUID]:
-    """Trials that entered: created at or after the cut-over, not purged, not stopped, not
-    founder-led, open or closed by their trial's end."""
+    """Trials (and samples) that entered: created at or after the cut-over, not purged, not
+    stopped, not founder-led, open or closed by their trial's (sample's) end."""
     since = settings.nurture_since
     if since is None:
         return []
@@ -366,12 +541,21 @@ def candidates(s: Session, settings: Settings) -> list[uuid.UUID]:
         s.scalars(
             sa.select(Company.id)
             .where(
-                Company.trial_ends_at.is_not(None),
+                sa.or_(
+                    sa.and_(
+                        Company.trial_ends_at.is_not(None),
+                        sa.or_(Company.deleted_at.is_(None), Company.closed_by == "trial"),
+                    ),
+                    sa.and_(
+                        Company.origin == SAMPLE,
+                        Company.sample_ends_at.is_not(None),
+                        sa.or_(Company.deleted_at.is_(None), Company.closed_by == SAMPLE),
+                    ),
+                ),
                 Company.created_at >= since,
                 Company.purged_at.is_(None),
                 Company.nurture_stopped_at.is_(None),
                 Company.founder_led.is_(False),
-                sa.or_(Company.deleted_at.is_(None), Company.closed_by == "trial"),
             )
             .order_by(Company.created_at)
         )
@@ -395,9 +579,11 @@ def tick(
                 c = s.scalars(sa.select(Company).where(Company.id == cid)).one()
                 with tenant_scope(c.id):
                     person = signer_up(s)
-                    if person is None:
-                        continue
-                    email = pick(gather(s, c, person, now))
+                if person is None:
+                    continue
+                own = c.origin == SAMPLE and own_company(s, person.email)
+                with tenant_scope(c.id):
+                    email = pick(gather(s, c, person, now, own=own))
                     if email is None:
                         continue
                     if send(s, settings, relay, key, c, person, email, now):
@@ -431,9 +617,11 @@ def due(
             c = s.scalars(sa.select(Company).where(Company.id == cid)).one()
             with tenant_scope(c.id):
                 person = signer_up(s)
-                if person is None:
-                    continue
-                st = gather(s, c, person, now)
+            if person is None:
+                continue
+            own = c.origin == SAMPLE and own_company(s, person.email)
+            with tenant_scope(c.id):
+                st = gather(s, c, person, now, own=own)
             t = now
             while t <= end:
                 k = pick(replace(st, now=t))

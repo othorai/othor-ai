@@ -77,6 +77,7 @@ ICONS = {
     "eye-off": "eye-off",
     "flag": "flag",  # the Action plan in the side menu (owner, 22 Nov 2026)
     "clock": "clock",
+    "play": "circle-play",  # Watch tutorials in the sample company's bar (owner, 13 Dec 2026)
     "audit": "clock",  # the Audit log's menu icon (0.35.0; kept when the sprite is rebuilt)
     "chat": "message-square",
     "satellite": "satellite-dish",  # External Signals: its menu item and Home cards (owner, 25 Nov 2026)
