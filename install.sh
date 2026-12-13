@@ -123,9 +123,26 @@ if [ "$MODE" = server ]; then
 	case "$SMTP" in smtp://*|smtps://*|smtp+starttls://*) ;; *) fail "--smtp starts with smtp://, smtps:// or smtp+starttls://" ;; esac
 fi
 
+# Try the normal network route once, then prefer IPv4 after a timeout.
+download() {
+	if curl -fsSL --connect-timeout 5 "$@" </dev/null; then
+		return 0
+	else
+		rc=$?
+	fi
+	if [ "$rc" -eq 28 ]; then
+		printf '  Download timed out; retrying with IPv4.\n' >&2
+		curl -4 -fsSL --retry 3 --connect-timeout 5 "$@" </dev/null
+	else
+		curl -fsSL --retry 3 --connect-timeout 5 "$@" </dev/null
+	fi
+}
+
 step "2/5 Getting the release"
+say "Downloading Othor AI (5 files)..."
 if [ -z "$VERSION" ]; then
-	VERSION=$(curl -fsSL "$RAW/main/.env.selfhost.example" | sed -n 's/^OTHOR_VERSION=//p' | head -1)
+	say "  Checking the latest release"
+	VERSION=$(download --max-time 30 "$RAW/main/.env.selfhost.example" | sed -n 's/^OTHOR_VERSION=//p' | head -1)
 	[ -n "$VERSION" ] || fail "couldn't read the latest release from GitHub. Pass --version X.Y.Z."
 fi
 case "$VERSION" in *[!0-9.]*|"") fail "the version is X.Y.Z, not '$VERSION'" ;; esac
@@ -138,15 +155,18 @@ FILES="compose.selfhost.yml deploy/selfhost/Caddyfile deploy/selfhost/Caddyfile.
 TARBALL="${OTHOR_TARBALL:-https://codeload.github.com/$REPO/tar.gz/refs/tags/v$VERSION}"
 TMPD=$(mktemp -d)
 say "  the v$VERSION archive"
-if curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "$TARBALL" -o "$TMPD/release.tgz" </dev/null \
+if download --max-time 600 "$TARBALL" -o "$TMPD/release.tgz" </dev/null \
 	&& TOP=$(tar -tzf "$TMPD/release.tgz" | head -1 | cut -d/ -f1) && [ -n "$TOP" ] \
 	&& (cd "$TMPD" && tar -xzf release.tgz $(for f in $FILES; do printf '%s/%s ' "$TOP" "$f"; done)); then
-	for f in $FILES; do cp "$TMPD/$TOP/$f" "$f"; done
+	for f in $FILES; do
+		say "  Extracting $f"
+		cp "$TMPD/$TOP/$f" "$f"
+	done
 else
 	say "  the archive didn't come through; getting the files one by one"
 	for f in $FILES; do
-		say "  $f"
-		curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 "$RAW/v$VERSION/$f" -o "$f.part" </dev/null || fail "couldn't download $f for v$VERSION"
+		say "  Downloading $f"
+		download --max-time 300 "$RAW/v$VERSION/$f" -o "$f.part" </dev/null || fail "couldn't download $f for v$VERSION"
 		mv "$f.part" "$f"
 	done
 fi
