@@ -121,9 +121,6 @@
   --color-site-violet-ink: #5B3FD6;
   --color-site-violet-line: #DCD3FF;
   --color-site-violet-soft: #B7A8FF;  /* the tag on dark */
-  /* the sample company's own colours, on its brochure (othor.ai's sample sign-up, 13 Dec 2026) */
-  --color-sample-night: #1E1B4B;
-  --color-sample-indigo: #4F46E5;
 
   /* type: Inter for everything, Geist Mono for SQL and code; tabular numbers everywhere */
   --font-sans: "Inter", system-ui, sans-serif;
@@ -151,6 +148,7 @@
   /* the public website only (M11d, design/site); its look is reviewed after v0.2 (owner) */
   --text-site-15: 15px;   /* nav, buttons */
   --text-site-18: 18px;   /* lede, hero pillars, large body */
+  --text-site-19: 19px;   /* the home hero's two buttons (owner, 13 Dec 2026) */
   --text-site-24: 24px;   /* card titles */
   --text-site-28: 28px;   /* large card titles */
   --text-site-32: 32px;

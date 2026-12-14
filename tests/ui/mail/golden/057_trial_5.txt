@@ -13,6 +13,6 @@ https://othor.ai
 
 --
 You're getting these because you started a free trial of Othor AI.
-To stop them, reply "stop" or use this link: https://othor.ai/emails/stop?t=STOP-TOKEN
+To stop them, reply "stop" or unsubscribe: https://othor.ai/emails/stop?t=STOP-TOKEN
 Othor AI Private Limited, WeWork Prestige Atlanta, No 10/12, 80 Feet Main Road,
 Koramangala 1A Block, Bengaluru, Karnataka 560034, India

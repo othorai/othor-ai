@@ -57,6 +57,57 @@ def good_news(f: dict[str, Any]) -> bool:
     return bool((f.get("slots") or {}).get("good_news"))
 
 
+def _story(f: dict[str, Any]) -> tuple[Any, ...] | None:
+    """What a finding says, apart from the number it says it on (rules 16): its detector,
+    breakdown, part, parts and window, and for a part hidden by another, which fell and which
+    rose. None: a finding that tells its own story only (no parts named)."""
+    if not f.get("entities"):
+        return None
+    sl = f.get("slots") or {}
+    sides = tuple(str((sl.get(k) or {}).get("name") or "") for k in ("fall", "rise"))
+    return (
+        f["detector"],
+        f.get("breakdown"),
+        f.get("breakdown_value"),
+        tuple(f.get("entities") or ()),
+        tuple(f.get("window") or ()),
+        sides,
+        bool(sl.get("good_news")),
+    )
+
+
+def twins(
+    findings: list[dict[str, Any]],
+    spec: dict[str, Any],
+    run_date: dt.date,
+    keep: set[str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """Rules 16 (owner, 14 Dec 2026): two open findings that tell one story on two numbers take
+    one place. Returns the findings left (in their order) and, for each one kept, the
+    fingerprints that ride with it, the higher score first. `keep`: fingerprints never folded
+    (a finding the owner added to the brief). Rules 1–15: every finding, nothing folded."""
+    if not rules.at_least(16):
+        return findings, {}
+    keep = keep or set()
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for f in findings:
+        k = _story(f)
+        if k is not None and eligible(f) and f["fingerprint"] not in keep:
+            groups.setdefault(k, []).append(f)
+    also: dict[str, list[str]] = {}
+    gone: set[str] = set()
+    for group in groups.values():
+        if len({f.get("metric") for f in group}) < 2:
+            continue
+        group = sorted(group, key=lambda f: (-score(f, spec, run_date), f["fingerprint"]))
+        head, *rest = group
+        rest = [f for f in rest if f.get("metric") != head.get("metric")]
+        if rest:
+            also[head["fingerprint"]] = [f["fingerprint"] for f in rest]
+            gone |= {f["fingerprint"] for f in rest}
+    return [f for f in findings if f["fingerprint"] not in gone], also
+
+
 def eligible(f: dict[str, Any]) -> bool:
     return f.get("status") == "open" and f.get("state") != "needs_confirmation"
 

@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The founder's trial emails carry a plain HTML copy beside the text, so their links sit on short words: the footer's stop link reads "unsubscribe" and the signature "othor.ai", in place of full addresses. Still no images, no styling and no tracking; the text part keeps the full addresses.
+
 ## [0.57.2] - 2026-12-12
 
 ### Changed

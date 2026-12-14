@@ -340,6 +340,9 @@ def record(
         still = [str(r["fingerprint"]) for r in body.get("still_open") or []]
         for n, fp in enumerate(items, 1):
             place.setdefault(fp, {})[bid] = {"item": n}
+        for n, i in enumerate(body.get("items") or [], 1):  # rules 16: riding with item n
+            for a in i.get("also") or []:
+                place.setdefault(str(a["fingerprint"]), {})[bid] = {"item": n}
         for fp in still:
             place.setdefault(fp, {})[bid] = {"still_open": True}
         lead = body.get("lead") or (items[0] if items else None)

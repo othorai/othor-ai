@@ -95,7 +95,7 @@ def test_first_email_to_the_signer_up_once_then_one_a_day_then_stop(tmp_path: Pa
         assert (
             m.bcc == "founder+sent@indigothread.example"
             and m.stream == "broadcast"
-            and m.html == ""
+            and '">unsubscribe</a>' in m.html  # the HTML twin's stop link sits on words (14 Dec)
         )
         assert _tick(env) == 0  # once, and one a day
         ev = env.events("mail.nurture.1")
@@ -111,7 +111,7 @@ def test_first_email_to_the_signer_up_once_then_one_a_day_then_stop(tmp_path: Pa
         assert {x.to for x in _sent(env)} == {"uk@indigothread.example"}
 
         # the footer's stop link: a page on the root host, and no more
-        url = re.search(r"use this link: (\S+)", _sent(env)[-1].text).group(1)
+        url = re.search(r"or unsubscribe: (\S+)", _sent(env)[-1].text).group(1)
         path = "/emails/" + url.split("/emails/", 1)[1]
         r = env.client.get(ROOT + path)
         assert r.status_code == 200 and "Emails stopped" in r.text

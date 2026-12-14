@@ -1,0 +1,90 @@
+{
+ "pvm": {
+  "after": "3740000",
+  "average": {
+   "price": "370000",
+   "volume": "-630000"
+  },
+  "before": "4000000",
+  "change": "-260000",
+  "interaction": "-60000",
+  "p": [
+   "400",
+   "440"
+  ],
+  "price_first": {
+   "price": "400000",
+   "volume": "-660000"
+  },
+  "product": {
+   "at": null,
+   "change": "-260000.000000",
+   "kind": "pvm",
+   "metric": "revenue",
+   "mix": null,
+   "mix_by": null,
+   "p": [
+    "400.000000",
+    "440.000000"
+   ],
+   "price": "340000.000000",
+   "q": [
+    "10000.000000",
+    "8500.000000"
+   ],
+   "quantity": "metres",
+   "quantity_unit": "metres",
+   "rate": "price_per_metre",
+   "rest": null,
+   "status": "ok",
+   "volume": "-600000.000000"
+  },
+  "q": [
+   "10000",
+   "8500"
+  ],
+  "volume_first": {
+   "price": "340000",
+   "volume": "-600000"
+  }
+ },
+ "regions": {
+  "gross": 26098250,
+  "net": -1901760,
+  "night": "2026-11-01",
+  "oct": 46198243,
+  "rows": [
+   {
+    "move": 1,
+    "oct": 4211001,
+    "region": "North",
+    "sep": 4211000
+   },
+   {
+    "move": 0,
+    "oct": 3393001,
+    "region": "East",
+    "sep": 3393001
+   },
+   {
+    "move": -14000002,
+    "oct": 14262000,
+    "region": "South",
+    "sep": 28262002
+   },
+   {
+    "move": 12098244,
+    "oct": 19124244,
+    "region": "West",
+    "sep": 7026000
+   },
+   {
+    "move": -3,
+    "oct": 5207997,
+    "region": "Export",
+    "sep": 5208000
+   }
+  ],
+  "sep": 48100003
+ }
+}

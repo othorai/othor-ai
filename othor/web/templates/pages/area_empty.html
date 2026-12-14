@@ -8,4 +8,6 @@
 {% block main %}
 {% set heading = heading or title %}{% if trial %}{% call page_title(heading, lede=page_ledes.get(nav)) %}{{ trial_chip(trial) }}{% endcall %}{% else %}{{ page_title(heading, lede=page_ledes.get(nav)) }}{% endif %}
 {% call el("div", "card board") %}{{ empty_state(None, empty, text, "Continue setup" if resume else None, resume or "#", primary=True) }}{% endcall %}
+{# before the first brief, Home's plug-in card (othor.ai's tutorials, owner 14 Dec 2026) #}
+{% if nav == "home" %}{% set beside = slot("home.beside_briefs") %}{% if beside %}{% call el("div", "brief-cards", layout="mt-16") %}{{ beside }}{% endcall %}{% endif %}{% endif %}
 {% endblock %}

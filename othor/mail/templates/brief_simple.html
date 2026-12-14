@@ -15,6 +15,7 @@
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td valign="top" style="font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif">
       <p style="margin:0;font-size:15px;line-height:1.4;font-weight:500;color:#1F2A37">{{ i.title }}</p>
+      {%- for a in i.get("also") or [] %}<p style="margin:2px 0 0;font-size:13px;line-height:1.4;color:#5B6B7B">Also on {{ a.metric }}: {{ a.title }}</p>{% endfor %}
       {% if i.consequence.text %}<p style="margin:4px 0 8px;font-size:13px;line-height:1.4;color:#5B6B7B">{{ i.consequence.text }}</p>
       <p style="margin:0">{% else %}<p style="margin:6px 0 0">{% endif %}{{ e.state_tag(i.state, i.confidence) }}{% if i.change %} {{ e.change_tag(fmt.change_word(i.change)) }}{% endif %}</p></td>
     {% if i.img %}<td valign="middle" width="{{ i.img.width }}" style="width:{{ i.img.width }}px;padding:0 12px"><img src="cid:{{ i.img.cid }}" width="{{ i.img.width }}" height="{{ i.img.height }}" alt="{{ i.img.alt }}" style="display:block;border:0;width:{{ i.img.width }}px;height:{{ i.img.height }}px"></td>{% endif %}

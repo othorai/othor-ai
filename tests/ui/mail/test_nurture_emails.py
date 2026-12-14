@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """0.57 · the founder's emails to a trial (othor.mail.nurture_emails), as goldens for the sample
-company, and what every one of them must be: plain text only (no HTML, no images), from the
-founder with Reply-To and BCC his inboxes, on the broadcast stream, under 100 words above the
-footer, ending with https://othor.ai before the footer, the stop link and the postal address
-under it, a List-Unsubscribe header, and none of the words the owner ruled out.
+company, and what every one of them must be: plain text with a minimal HTML twin whose links
+sit on short words (no images, no styling), from the founder with Reply-To and BCC his
+inboxes, on the broadcast stream, under 100 words above the footer, ending with
+https://othor.ai before the footer, the stop link and the postal address under it, a
+List-Unsubscribe header, and none of the words the owner ruled out.
 
 Regenerate on purpose: OTHOR_UPDATE_GOLDEN=1 uv run pytest tests/ui/mail/test_nurture_emails.py
 """
@@ -11,6 +12,7 @@ Regenerate on purpose: OTHOR_UPDATE_GOLDEN=1 uv run pytest tests/ui/mail/test_nu
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -46,6 +48,25 @@ def emails() -> dict[str, Message]:
 EMAILS = emails()
 
 
+def assert_twin(msg: Message) -> None:
+    """The HTML twin (owner, 14 Dec 2026): the footer's stop link sits on "unsubscribe", no address
+    is shown in full (each link's words drop the scheme and query), no image or style."""
+    h = msg.html
+    assert f'or <a href="{STOP}">unsubscribe</a>.' in h and "this link" not in h
+    assert '<a href="https://othor.ai">othor.ai</a>' in h
+    shown = re.findall(r">([^<]*)</a>", h)
+    assert shown and not any(w.startswith("http") or "?" in w for w in shown), shown
+    assert "<img" not in h and "style=" not in h and "<style" not in h
+
+
+def test_the_html_twin_says_what_the_text_says() -> None:
+    msg = EMAILS["2"]
+    words = re.sub(r"<[^>]+>", " ", msg.html.replace("&#x27;", "'").replace("&quot;", '"'))
+    for line in msg.text.split("\n"):
+        for w in re.sub(r"https?://\S+", " ", line).split():
+            assert w.rstrip(":") in words, w
+
+
 def test_seven_emails() -> None:
     assert list(EMAILS) == ["1", "2", "3", "4", "5", "6", "6b", "7", "8"]
 
@@ -63,7 +84,8 @@ def test_golden(key: str) -> None:
 @pytest.mark.parametrize("key", KEYS)
 def test_plain_text_from_the_founder(key: str) -> None:
     msg = EMAILS[key]
-    assert msg.html == "" and msg.images == () and msg.files == ()
+    assert msg.images == () and msg.files == ()
+    assert_twin(msg)
     assert msg.sender == "Asha Varma <founder@indigothread.example>"
     assert msg.reply_to == "founder+replies@indigothread.example"
     assert msg.bcc == "founder+sent@indigothread.example"
@@ -74,7 +96,8 @@ def test_plain_text_from_the_founder(key: str) -> None:
     assert msg.headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
     eml = msg.to_email()
     assert (
-        eml["Bcc"] == "founder+sent@indigothread.example" and eml.get_content_type() == "text/plain"
+        eml["Bcc"] == "founder+sent@indigothread.example"
+        and eml.get_content_type() == "multipart/alternative"
     )
 
 
@@ -183,7 +206,8 @@ def test_sample_golden(key: str) -> None:
 @pytest.mark.parametrize("key", SAMPLE_KEYS)
 def test_sample_emails_follow_the_same_rules(key: str) -> None:
     msg = SAMPLE_EMAILS[key]
-    assert msg.html == "" and msg.images == () and msg.files == ()
+    assert msg.images == () and msg.files == ()
+    assert_twin(msg)
     assert msg.sender == "Asha Varma <founder@indigothread.example>" and msg.stream == "broadcast"
     assert msg.headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
     top = body(key, SAMPLE_FACTS, ST)

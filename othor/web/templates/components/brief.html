@@ -36,6 +36,8 @@
   <div class="tags">{{ state_tag(i.state, i.confidence | capitalize if i.confidence else None) }}{% if i.change_tag[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(i.change_tag[0], i.change_tag[1]) }}{% endif %}{% if i.stale %}<span class="stale-mark">stale</span>{% endif %}</div>
   <a class="title" href="{{ href }}">{{ i.title }}</a>
   {% if i.line %}<p class="line">{{ i.line }}</p>{% endif %}
+  {# rules 16 (owner, 14 Dec 2026): the same story on another number rides with the item and opens its own finding #}
+  {% for a in i.get("also") or [] %}<p class="also">Also on {{ a.metric }}: <a href="{{ href | replace(i.fingerprint, a.fingerprint) }}">{{ a.title }}</a></p>{% endfor %}
   {% if i.consequence and i.consequence.text %}<p class="consequence">{{ i.consequence.text }}</p>{% endif %}
   <div class="actions">
     {# 0.28.4 (owner, 19 Nov 2026): no More info; the title opens the finding #}

@@ -512,7 +512,27 @@ def now_words(
     if old is None or new is None:
         return stored
     got = merge(stored, old, new)
-    return got if isinstance(got, dict) else stored
+    return lead_kept(got, stored, old, new) if isinstance(got, dict) else stored
+
+
+# the sentences that name an issue's lead or count what it shows (rules 16, 14 Dec 2026)
+LEAD_WORDS = ("title", "situation", "ask", "lead", "since", "more_in_sweep", "more")
+
+
+def lead_kept(
+    got: dict[str, Any], stored: dict[str, Any], old: dict[str, Any], new: dict[str, Any]
+) -> dict[str, Any]:
+    """Today's rules can choose or order a night's items otherwise (rules 16 folds one story on
+    two numbers into one item and dates a holding step): the stored items stand, so the
+    sentences that name the lead or count what is shown stay the issue's own too, never today's
+    words about another item."""
+
+    def order(b: dict[str, Any]) -> list[Any]:
+        return [i.get("fingerprint") for i in b.get("items") or []]
+
+    if order(old) == order(new):
+        return got
+    return {**got, **{k: stored[k] for k in LEAD_WORDS if k in stored}}
 
 
 def _made(

@@ -73,6 +73,16 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   its own again came back (`night_facts`, from the stored nights): rules 13–14 knew only the
   night before and tagged it New.
 
+- **16** (Sunny Oak's Leadership brief of 14 Dec 2026, owner): a step change the bad
+  way with no goal, still holding, is due at the close of the month now running ("December
+  close in 18 days"), so it ranks by the month like the other findings that cost money each
+  month; before, it had no date and ranked as beyond 90 days, so a measured $1.2M step came
+  4th behind two Likely items. And two findings that tell one story on two numbers (the same
+  detector, breakdown, parts and window: a part's fall hidden by another's rise on order value
+  and on net revenue) take one place: the higher-scoring is the item, the other rides with it
+  (`also`: its number, title and money, opening its own finding). Rules 1–15 ranked both;
+  their issues keep that.
+
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
 10 from 0.48: 9 the one formatter, 10 its figures kept as tokens), which the brief step seals
@@ -87,7 +97,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "15"
+BRIEF_RULES = "16"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

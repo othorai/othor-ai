@@ -12,6 +12,7 @@ counted from a customer's data and no model writes a word.
 
 from __future__ import annotations
 
+import html as _h
 import re
 from dataclasses import dataclass
 from email.utils import formataddr
@@ -178,7 +179,7 @@ SAMPLE_KEYS = tuple(SAMPLE_TEXTS)
 SIGN = "Unni\nhttps://othor.ai"
 SIGN_FIRST = "Unni\nFounder, Othor AI\nhttps://othor.ai"  # email 1 only
 
-FOOTER = '--\n{why}\nTo stop them, reply "stop" or use this link: {stop}\n{postal}'
+FOOTER = '--\n{why}\nTo stop them, reply "stop" or unsubscribe: {stop}\n{postal}'
 
 WHY = "You're getting these because you started a free trial of Othor AI."
 WHY_SAMPLE = "You're getting these because you signed up to explore a sample company on Othor AI."
@@ -263,9 +264,49 @@ def footer(f: Facts, settings: Settings, key: str = "1") -> str:
     return FOOTER.format(why=why, stop=f.stop_url, postal=settings.nurture_postal_address)
 
 
+_URL = re.compile(r"https?://[^\s<>\"]+")
+FOOTER_HTML = (
+    "--<br>{why}<br>To stop them, reply &quot;stop&quot; or "
+    '<a href="{stop}">unsubscribe</a>.<br>{postal}'
+)
+
+
+def _shown(url: str) -> str:
+    """A link's words in the HTML twin: the address without its scheme, query or trailing
+    slash ("https://othor.ai/compare/tested" → "othor.ai/compare/tested")."""
+    return re.sub(r"^https?://", "", url).split("?", 1)[0].rstrip("/")
+
+
+def _linked(text: str) -> str:
+    """Plain text as HTML: escaped, each address a link under its short words, lines kept."""
+    out, at = [], 0
+    for m in _URL.finditer(text):
+        out.append(_h.escape(text[at : m.start()]))
+        url = m.group(0)
+        out.append(f'<a href="{_h.escape(url)}">{_h.escape(_shown(url))}</a>')
+        at = m.end()
+    out.append(_h.escape(text[at:]))
+    return "".join(out).replace("\n", "<br>")
+
+
+def html_twin(key: str, f: Facts, settings: Settings) -> str:
+    """The same email as minimal HTML (owner, 14 Dec 2026: "the url in footer should be a url on
+    the text, not the full url"): no images, no styling beyond the reader's own, every address a
+    link under short words, the stop link under "unsubscribe" (14 Dec). The text part keeps
+    full addresses for mail readers without HTML."""
+    why = WHY_SAMPLE if key in SAMPLE_TEXTS else WHY
+    foot = FOOTER_HTML.format(
+        why=_h.escape(why),
+        stop=_h.escape(f.stop_url),
+        postal=_h.escape(settings.nurture_postal_address).replace("\n", "<br>"),
+    )
+    return f"<div>{_linked(body(key, f, settings))}<br><br>{foot}</div>\n"
+
+
 def nurture_email(key: str, f: Facts, *, to: str, settings: Settings) -> Message:
     """One founder email (`key` in KEYS) to the person who signed up: plain text only, from the
-    founder, Reply-To and BCC the founder's inboxes, on the broadcast stream."""
+    founder, Reply-To and BCC the founder's inboxes, on the broadcast stream; plain text with a
+    minimal HTML twin whose links sit on short words."""
     raw = (SAMPLE_TEXTS[key] if key in SAMPLE_TEXTS else TEXTS[key])[0]
     raw = raw.replace(" ends on {end_date}", "") if not f.end_date else raw  # "Your trial"
     subject = raw.format(**_fills(f, settings))
@@ -275,7 +316,7 @@ def nurture_email(key: str, f: Facts, *, to: str, settings: Settings) -> Message
     return Message(
         to=to,
         subject=subject,
-        html="",
+        html=html_twin(key, f, settings),
         text=f"{body(key, f, settings)}\n\n{footer(f, settings, key)}\n",
         sender=formataddr((settings.nurture_from_name, settings.nurture_from)),
         reply_to=settings.nurture_reply_to or None,

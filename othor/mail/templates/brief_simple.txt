@@ -12,7 +12,8 @@
 {% endif %}
 {% for i in items %}
 {{ i.rank }}. {{ i.title }} · {{ i.money }}
-   {% if i.consequence.text %}{{ i.consequence.text }} · {% endif %}{{ i.state_text }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
+{% for a in i.get("also") or [] %}   Also on {{ a.metric }}: {{ a.title }}
+{% endfor %}   {% if i.consequence.text %}{{ i.consequence.text }} · {% endif %}{{ i.state_text }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
 {% endfor %}{% if good_news %}
 Good news · {{ (N.count(good_news | length) | show) }}
 {% for i in good_news %}

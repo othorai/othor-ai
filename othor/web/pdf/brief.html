@@ -101,7 +101,7 @@ table.actions { break-inside: avoid; page-break-inside: avoid; }
 {% if b.get("quiet") and b.get("ordinary") %}<p class="caps">{{ b["ordinary"].intro }}</p>
 <ul class="updates">{% for x in b["ordinary"].lines %}<li>{{ x.text }}</li>{% endfor %}</ul>{% endif %}
 
-{% macro item_rows(rows) %}<table>{% for i in rows %}<tr><td style="width:22px" class="muted">{{ i.rank }}</td><td>{{ i.title }}<br><span class="tag">{{ state_text(i.state, i.confidence) }}</span>{% if i.change %}<span class="tag soft">{{ fmt.change_word(i.change) }}</span>{% endif %}{% if i.consequence and i.consequence.text %}<span class="small muted">{{ i.consequence.text }}</span>{% endif %}</td><td class="num"><b>{{ i.money }}</b></td></tr>{% endfor %}</table>{% endmacro %}
+{% macro item_rows(rows) %}<table>{% for i in rows %}<tr><td style="width:22px" class="muted">{{ i.rank }}</td><td>{{ i.title }}<br>{% for a in i.get("also") or [] %}<span class="small muted">Also on {{ a.metric }}: {{ a.title }}</span><br>{% endfor %}<span class="tag">{{ state_text(i.state, i.confidence) }}</span>{% if i.change %}<span class="tag soft">{{ fmt.change_word(i.change) }}</span>{% endif %}{% if i.consequence and i.consequence.text %}<span class="small muted">{{ i.consequence.text }}</span>{% endif %}</td><td class="num"><b>{{ i.money }}</b></td></tr>{% endfor %}</table>{% endmacro %}
 {# fixes 0.42.1: good news is not something that needs attention; its own group follows #}
 {% if items %}<p class="caps">Needs attention · {{ (N.count(items | length) | show) }}</p>
 {{ item_rows(items) }}{% endif %}
@@ -114,6 +114,7 @@ table.actions { break-inside: avoid; page-break-inside: avoid; }
 <section class="finding">
   <p class="caps">{{ "%02d" | format(f.rank) if f.rank is number else f.rank }} · {{ f.label }}</p>
   <div class="finding-head"><h2 style="margin-top:0">{{ f.title }}</h2><span class="money">{{ f.money }}</span></div>
+  {% for a in f.also or [] %}<p class="small muted">Also on {{ a.metric }}: {{ a.title }}</p>{% endfor %}
   <p><span class="tag">{{ f.state }}</span>{% if f.change %}<span class="tag soft">{{ fmt.change_word(f.change) }}</span>{% endif %}{% if f.consequence %}<span class="small muted">{{ f.consequence }}</span>{% endif %}</p>
   {% set st = f.story %}
   {% if st.line %}<p>{{ st.line }}</p>{% endif %}

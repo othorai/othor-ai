@@ -131,6 +131,7 @@ def context(
                 "state": _state(f["state"], f.get("confidence")),
                 "change": f.get("change") or "",
                 "consequence": (i.get("consequence") or {}).get("text"),
+                "also": i.get("also") or [],  # rules 16: the same story on another number
                 "story": story,
                 "chart": _svg(chart, (560, 200)),
                 "test": sv.test_tab(rv, s, f) if appendix else None,

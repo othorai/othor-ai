@@ -142,6 +142,17 @@ def _item(
     }
 
 
+def _also(f: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    """A finding riding with an item (rules 16): the number it is on, its title and money, and
+    its fingerprint, so the item opens it (its own provenance)."""
+    return {
+        "fingerprint": f["fingerprint"],
+        "metric": names.get(f["metric"], f["metric"]),
+        "title": (f.get("text") or {}).get("title", ""),
+        "money": money_tag(f),
+    }
+
+
 def breach_chart(
     f: dict[str, Any], spec: dict[str, Any], record: list[dict[str, Any]], points: list[Point]
 ) -> str | None:
@@ -355,6 +366,7 @@ def _on_page(
     if not rules.at_least(13):
         return found
     on = {str(i["fingerprint"]) for i in items} | {str(r["fingerprint"]) for r in still_open}
+    on |= {str(a["fingerprint"]) for i in items for a in i.get("also") or []}  # rules 16
     return [f for f in found if f["status"] != "open" or str(f["fingerprint"]) in on]
 
 
@@ -599,6 +611,10 @@ def assemble(
         if not period and (run_date - d).days >= SETTLED_DAYS and fp not in kept
     }
     live = [f for f in found if f["fingerprint"] not in settled]
+    # rules 16 (owner, 14 Dec 2026): one story on two numbers takes one place; the other rides
+    # with the item (`also`), never folded away when the owner added it to the brief
+    held = {f["fingerprint"] for f in live if pinned and pattern_of(f) in pinned}
+    live, also = rank.twins(live, spec, run_date, keep=held)
     ranked = rank.rank(live, spec, run_date, previous=version.get("previous") or [])
     picked = {str(m) for m in version.get("headline") or []}
     if scope.focus(spec, version) is not None and picked:
@@ -622,6 +638,10 @@ def assemble(
         {**_item(f, i + 1, spec, run_date, stale), "since": since[f["fingerprint"]].isoformat()}
         for i, f in enumerate(ranked)
     ]
+    by_fp = {f["fingerprint"]: f for f in found}
+    for it in items:
+        if also.get(it["fingerprint"]):
+            it["also"] = [_also(by_fp[fp], names) for fp in also[it["fingerprint"]]]
     if rules.at_least(4):  # 0.41: a forecast breach item carries its own chart
         for it, f in zip(items, ranked, strict=True):
             if f["detector"] == "forecast_breach" and not it.get("chart"):
@@ -700,7 +720,9 @@ def assemble(
         else:
             got = title.ask_today(ranked, spec.get("owners") or [], spec)
             ask = {**got, "to": version["ask_owner"], "role": ""} if got else None
-    shown = {i["fingerprint"] for i in items}
+    shown = {i["fingerprint"] for i in items} | {
+        a["fingerprint"] for i in items for a in i.get("also") or []
+    }
     in_sweep = sweep_counts.get("findings", 0)
     drill = ((ranked[0].get("slots") or {}).get("drill") or {}) if ranked else {}
     pause = title.pause_sentence(drill)

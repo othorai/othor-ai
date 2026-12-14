@@ -48,6 +48,9 @@ in this repository; the code and its tests are the reference here.
 
 ## Sending a change
 
+Looking for a place to start? See the issues labelled [`help wanted`](https://github.com/othorai/othor-ai/labels/help%20wanted) and [`good first issue`](https://github.com/othorai/othor-ai/labels/good%20first%20issue), or share an idea in [Ideas](https://github.com/othorai/othor-ai/discussions/246).
+
+
 - Open an issue first for anything bigger than a small fix, so we can agree on the approach.
 - Keep pull requests small, with tests. Engine code gets its tests first.
 - Every source file starts with its SPDX line (`make spdx` checks; `python scripts/check_spdx.py --fix` adds it).
