@@ -59,7 +59,7 @@ def test_old_changes_and_short_history():
     (r,), _ = run(context(sp, points("rec", "week", W, x)))
     # version 6 (0.43.3): the age the code tests (RECENT_WEEKS = 13), not the old "26 weeks"
     assert float(r.p_value) == 1 and r.reason == "the change is older than 13 weeks"
-    assert r.version == "9" and common.RECENT_WEEKS == 13
+    assert r.version == "10" and common.RECENT_WEEKS == 13
     ctx = context(sp, points("rec", "week", W, x))
     ctx.versions = {"changepoint": "5"}  # a run made before replays as made
     (old,), _ = run(ctx)
@@ -161,7 +161,7 @@ def test_a_step_through_carry_over_is_still_found_with_its_week():
     x = 5_800_000 + _ar(11, 52, 0.6, 300_000)
     x[-11:] += 1_800_000  # six level-noise sds, 11 weeks ago
     (r,), _ = run(_stock(x))
-    assert r.version == "9" and r.window[0] == W[-11] and float(r.p_value) < 0.001
+    assert r.version == "10" and r.window[0] == W[-11] and float(r.p_value) < 0.001
     assert 0.3 <= float(r.params["carry_over_phi"]) <= 0.9
     assert r.params["test"] == "Welch's t at effective sizes n·(1−φ)/(1+φ)"
 
@@ -251,7 +251,7 @@ def test_a_step_on_a_yearly_swing_is_found():
     for seed in (0, 2, 3, 4, 5, 6):
         x = _seasonal(40_000 + seed, 2.0, 5.0)
         r = _count(x)
-        assert r.version == "9" and _found_at_step(r), (seed, r.window[0], r.p_value)
+        assert r.version == "10" and _found_at_step(r), (seed, r.window[0], r.p_value)
 
 
 def test_an_r3_shaped_step_after_a_swing_is_found():

@@ -275,18 +275,17 @@ def test_u10b_the_flash_typo() -> None:
     assert abs(typed - true) > 100 and sorted(f"{typed:.1f}"[:2]) == sorted(f"{true:.1f}"[:2])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="product: the Sheets reader doesn't know US dates (M/D/YYYY); when it does, set "
-    "ontology.FLASH_READABLE = True and add U10b to the nights' golden",
-)
 def test_the_sheets_reader_reads_the_flash_week_as_dates(c: UsCompany) -> None:
+    """#385 (14 Dec 2026): US dates and "($K)" are read. The Flash stays out of the Business
+    Model until the owner turns U10b on (ontology.FLASH_READABLE)."""
     from othor.connectors.sheets.detect import detect
 
     (flash,) = c.sheets.values()
     shape = detect(flash["sheets"][0], today=co.GOLDEN)
     week = next(col for col in shape.data_columns if col.header == "Week ending")
-    assert week.kind == "date"
+    assert week.kind == "date" and week.date_formats == ("mm/dd/yyyy",)
+    sales = next(col for col in shape.data_columns if col.header == "Sales ($K)")
+    assert sales.unit == "thousand"
 
 
 # --- the sign-up's facts ------------------------------------------------------------------

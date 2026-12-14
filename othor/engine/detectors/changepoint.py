@@ -8,11 +8,12 @@ two-sample test, before vs after. Snapshot metrics use their daily points rolled
 back-filled weeks included; a change seen only on reconstructed weeks is Assessed, never
 Measured.
 
-Money: for a stock (a snapshot, or a share of stocks) the step in ₹ of its ₹ part; for a flow,
-the step × the weeks it has held. A number with no ₹ part puts at risk the share of its
-`at_stake` ₹ since the change that the size of the step says, capped (`common.at_stake_of_change`);
-for a stock (a snapshot) with no ₹ part, the size is how far the new level sits outside the usual
-range before the change (mean ± 2 sd), none inside it (#158, version 4).
+Money: for a stock (a snapshot, or a share of stocks) or an average (₹ per order, version 10)
+the step in ₹ of its ₹ part; for a flow, the step × the weeks it has held. A number with no ₹
+part puts at risk the share of its `at_stake` ₹ since the change that the size of the step
+says, capped (`common.at_stake_of_change`); for a stock (a snapshot) with no ₹ part, the size is
+how far the new level sits outside the usual range before the change (mean ± 2 sd), none inside
+it (#158, version 4).
 
 Version 7 (0.44, #238 item 5, owner 2 Dec 2026): weekly business numbers carry over week to week
 (AR(1)), and versions up to 6 read every week as independent, so a series with no real step "moved"
@@ -102,9 +103,10 @@ NAME = "changepoint"
 # age the code tests, not "26 weeks"; 7 (0.44, #238): weeks that carry over (AR(1)) are allowed
 # for in the split and the test (above); 8 (0.48, #289): a share's money from its ₹ numerator; 9
 # (0.49.1, #297): the split from two starts, chosen by the modified BIC, to a new level only
-# (above). The earlier versions stay in the code: a run replays as the version it was made with
-# (`Context.versions`)
-VERSION = "9"
+# (above); 10 (#397, 14 Dec 2026): an average (₹ per order) moves by its step, never step × weeks
+# held ("Up $39K" for a $3.6K step in average order value). The earlier versions stay in the
+# code: a run replays as the version it was made with (`Context.versions`)
+VERSION = "10"
 WINDOW = 52
 MIN_SEGMENT = 4
 STRONG_SIGMAS = 3.0
@@ -470,7 +472,9 @@ def _money(
     if not before or not after:
         return None, ""
     step = abs(float(np.mean(after)) - float(np.mean(before)))
-    if common.is_snapshot(ctx, rupee):
+    if common.is_snapshot(ctx, rupee) or (
+        v.isdigit() and int(v) >= 10 and common.is_average(ctx, rupee)
+    ):
         amount, basis = step, f"step in {rupee} from {change.isoformat()}"
     else:
         amount, basis = (

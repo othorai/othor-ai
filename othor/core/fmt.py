@@ -624,6 +624,11 @@ def _zone() -> str:
     return (box[0] if box and box[0] else None) or _DEFAULT_TZ
 
 
+def display_zone() -> str:
+    """The display zone of the current render (`_zone`), for code outside this module."""
+    return _zone()
+
+
 def set_display_tz(tz: str | None) -> None:
     """Set the zone for the rest of this render (a request's thread, an email's build)."""
     _DISPLAY_TZ.set(tz or _DEFAULT_TZ)

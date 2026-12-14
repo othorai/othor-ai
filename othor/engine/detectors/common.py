@@ -73,6 +73,16 @@ def is_snapshot(ctx: Context, metric: str) -> bool:
     return bool(comps) and all(ctx.metric(c).get("kind") == "snapshot" for c in comps)
 
 
+def is_average(ctx: Context, metric: str) -> bool:
+    """A ₹ number that is ₹ per something (average order value: order value ÷ orders): a derived
+    ₹ number with a part that isn't ₹. Its step is a step per order, never ₹ that flows each week,
+    so it is never multiplied by the weeks it held (#397, changepoint 10)."""
+    m = ctx.metric(metric)
+    if m.get("type") != "derived" or unit(ctx, metric) != "inr":
+        return False
+    return any(unit(ctx, str(c)) != "inr" for c in m.get("components") or [])
+
+
 def low_card_breakdowns(ctx: Context, metric: str, grain: str) -> list[str]:
     out = []
     for b in ctx.series.breakdowns(metric, grain):

@@ -127,6 +127,18 @@ def is_good_news(item: Mapping[str, Any]) -> bool:
     return item.get("reads") == "good_news"
 
 
+def is_open_problem(f: Mapping[str, Any]) -> bool:
+    """A finding counted as still open, in every place that counts or lists what is open (the
+    brief's "N still open" line and list, its quiet headline): open, not a question waiting for
+    the owner's confirmation, and not good news (rules 3, 0.40; the quiet headline from rules
+    17, #398)."""
+    return (
+        f.get("status") == "open"
+        and f.get("state") != "needs_confirmation"
+        and not (f.get("slots") or {}).get("good_news")
+    )
+
+
 def _bucket(change: str) -> str | None:
     if change in ("New", "Worse", "Better"):
         return change.lower()

@@ -134,9 +134,31 @@ def test_people_table_with_personal_columns_is_excluded():
     assert {c for c, _ in got.personal} == {"name", "phone"}
 
 
-def test_three_personal_kinds_exclude_any_table():
+def test_a_table_of_three_personal_kinds_and_little_else_is_excluded():
     cols = (Col("id", "int"), Col("email", "text"), Col("phone", "text"), Col("pan", "text"))
     assert classify(TableFacts("x", "leads", cols, 10, None), TODAY).use == "excluded"
+
+
+def test_a_customer_list_with_three_personal_kinds_keeps_its_other_columns():
+    """#393 (Sunny Oak): a customer list with the buyer's name, email and phone was excluded
+    whole, losing region and channel. Only its personal columns are left out."""
+    cols = (
+        Col("customer_id", "text"),
+        Col("customer_name", "text"),
+        Col("channel", "text"),
+        Col("region", "text"),
+        Col("ship_state", "text"),
+        Col("status", "text"),
+        Col("payment_terms", "text"),
+        Col("credit_limit", "decimal"),
+        Col("buyer_contact_name", "text"),
+        Col("buyer_email", "text"),
+        Col("buyer_phone", "text"),
+    )
+    got = classify(TableFacts("erp", "customers", cols, 240, None), TODAY)
+    assert got.use == "dimension"
+    assert {c for c, _ in got.personal} == {"buyer_contact_name", "buyer_email", "buyer_phone"}
+    assert len({k for _, k in got.personal}) == 3
 
 
 def test_looks_like_rules(all_tables):

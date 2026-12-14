@@ -37,8 +37,9 @@ def replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
     style, as the night wrote them."""
     from othor.briefs.rules import brief_rules
     from othor.briefs.values import figure_style
+    from othor.charts.spec import chart_tz
     from othor.core import fmt
-    from othor.engine.orchestrator import run_currency
+    from othor.engine.orchestrator import run_currency, run_timezone
 
     with ctx.sf() as s:
         run = s.scalars(sa.select(Run).where(Run.id == run_id)).one()
@@ -47,6 +48,7 @@ def replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
         fmt.money_style(run_currency(ctx, run_id)),
         figure_style(sealed_style(ctx.settings, run)),
         brief_rules(sealed_rules(ctx.settings, run)),
+        chart_tz(run_timezone(ctx, run_id)),
     ):
         return _replay(ctx, run_id)
 

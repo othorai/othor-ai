@@ -950,8 +950,13 @@ def _variance(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def _pair(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    from othor.briefs import values as vals
+
     sl = f["slots"]
     a, b = (f.get("entities") or [f["metric"], ""])[:2]
+    if vals.style_at_least(18) and f.get("metric") in (a, b):
+        # #390: the pair's own order; a finding stores its entities sorted by name
+        a, b = f["metric"], (b if f["metric"] == a else a)
     na, nb = _name(spec, a), _name(spec, b)
     v3 = "weeks_together" in sl  # broken relationship 3 (0.43.1); 1 and 2 keep their words
     when = (sl.get("since") or sl.get("break")) if v3 else sl["break"]

@@ -791,10 +791,12 @@ def mis() -> list[Change]:
     ]
 
 
-# The Weekly Flash's dates are Google Sheets' en_US default, M/D/YYYY ("11/21/2026"). The Sheets
-# reader knows day-first and ISO dates only, so its "Week ending" column reads as text and the
-# tab can't be materialised (BinderException: the run goes partial). Until the reader knows US
-# dates, the Business Model leaves the Flash out (U10b waits on it); the source stays connected.
+# The Weekly Flash's dates are Google Sheets' en_US default, M/D/YYYY ("11/21/2026"). Since #385
+# (14 Dec 2026) the Sheets reader reads them, and "Sales ($K)" is scaled × 1,000 by the reader
+# itself. Turning U10b on is the owner's call (docs/plans/sample-us.md): set this True, drop the
+# `flash_thousands` rule in `mis()` (the reader already scales $K; the rule would scale twice),
+# and add U10b to the nights' golden. Until then the Business Model leaves the Flash out; the
+# source stays connected.
 FLASH_READABLE = False
 
 

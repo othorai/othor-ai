@@ -149,6 +149,15 @@ def _folded_before(history: Mapping[str, Any] | None) -> dict[str, str]:
     }
 
 
+def _tells_its_story(m: Mapping[str, Any], home_first: str) -> bool:
+    """#388 (brief rules 17): a finding takes the age of one folded into it only when it began
+    the night that one was folded in (a total that tells what a breakdown told, #296). Folded
+    into a finding already open on its own (New on 1 Dec, another folded in on 2 Dec), or carried
+    over from a fold before the finding began, it keeps its own age: "day 2", not "day 7"."""
+    folded_on = str((m.get("merged") or {}).get("date") or "")
+    return not folded_on or folded_on == home_first
+
+
 def finding_facts(
     findings: list[dict[str, Any]],
     previous: list[dict[str, Any]],
@@ -158,6 +167,8 @@ def finding_facts(
     """Each finding's facts tonight, by fingerprint (see the module's words). `previous`: the
     findings the night compared with (the context's `previous_findings`); `history`: the stored
     nights (the context's `history`), for a finding folded into another before last night."""
+    from othor.briefs import rules
+
     day = run_date.isoformat()
     prev = {str(p["fingerprint"]): p for p in previous}
     folded_before = _folded_before(history)
@@ -177,6 +188,7 @@ def finding_facts(
         if tag is None:
             continue
         first = _first(f) or day
+        own_first = first
         before = prev.get(fp)
         was = before if before is not None and before.get("status") in LIVE else None
         money_before: Any = was.get("money") if was is not None else None
@@ -189,6 +201,8 @@ def finding_facts(
                 tag, first = BACK, folded_before[fp] or first
             for m in sorted(folded.get(fp, []), key=lambda x: str(x["fingerprint"])):
                 span = (m.get("merged") or {}).get("open_from") or _first(m)
+                if rules.at_least(17) and not _tells_its_story(m, own_first):
+                    span = None  # #388: folded into a finding already open on its own
                 if span and str(span) < first:
                     first = str(span)
                 mb = prev.get(str(m["fingerprint"]))

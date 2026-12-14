@@ -136,7 +136,7 @@ def _stock(after: float, version: str | None = None, sd: float = 1_500.0):
 
 def test_a_stock_step_puts_at_risk_only_how_far_it_fell_outside_its_usual_range():
     r, x, _, _ = _stock(21_500.0)
-    assert r.version == "9" and r.direction == "down"
+    assert r.version == "10" and r.direction == "down"
     before = x[-34:-8]  # the 26 weeks before the change the test compares
     mean, sd = float(np.mean(before)), float(np.std(before, ddof=1))
     after = float(np.mean(x[-8:]))
@@ -184,7 +184,7 @@ def test_a_flow_with_no_rupees_still_prices_its_move():
 
 def test_new_runs_name_the_new_versions_and_old_ones_replay():
     assert current_versions() == {
-        "changepoint": "9",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297
+        "changepoint": "10",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297; 10: #397
         "rising_variance": "4",  # 4: 0.44, the ×8 always
         "forecast_breach": "2",
         "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44

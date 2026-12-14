@@ -178,14 +178,16 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
     """Default use. Excluded is set only here (only the scan can exclude)."""
     name = t.name.lower()
     personal = personal_columns(t)
-    kinds = {k for _, k in personal}
     non_key = [c for c in t.columns if not KEYISH.search(c.name.lower())]
     mostly_personal = bool(non_key) and len(personal) * 2 >= len(non_key)
     # SAP pack: a known SAP document or ledger table (invoices carry the customer's name and
     # address) is used without its personal columns; they are still never read
     sap_doc = sap.is_business_table(t.name, [c.name for c in t.columns])
     people = is_people_table(name) or sap.is_personal_table(t.name)
-    if personal and (people or (not sap_doc and (len(kinds) >= 3 or mostly_personal))):
+    # #393 (14 Dec 2026): three kinds of personal data no longer exclude a business table whole
+    # (a customer list with the buyer's name, email and phone keeps its region and channel);
+    # its personal columns are still never read. A table that is mostly personal still is.
+    if personal and (people or (not sap_doc and mostly_personal)):
         return Sorted("excluded", None, personal)
 
     def ignored(reason: str) -> Sorted:

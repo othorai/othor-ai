@@ -170,7 +170,7 @@ def test_the_steady_state_night_of_1_nov(night, sample):
 
     # P2: the week the share stepped (the week of 10 Aug; the day itself, 14 Aug, from the dailies)
     assert seen["P2"]["slots"]["change_week"] == "2026-08-10"
-    assert seen["P2"]["version"] == "9" and seen["P2"]["direction"] == "up"
+    assert seen["P2"]["version"] == "10" and seen["P2"]["direction"] == "up"
     # P1: South's drop, the three accounts
     p1 = seen["P1"]
     assert abs(Decimal(p1["money"]) - Decimal("14000000")) / Decimal("14000000") < Decimal("0.02")

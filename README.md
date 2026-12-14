@@ -284,5 +284,14 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 - [@Aryanssingh6](https://github.com/Aryanssingh6): the WSL 2 Docker socket report behind `make doctor`'s permission guidance ([PR #222](https://github.com/othorai/othor-ai/pull/222))
 - [@YashChaudhari999](https://github.com/YashChaudhari999): `make doctor` counts a port held only on 127.0.0.1 as taken ([PR #226](https://github.com/othorai/othor-ai/pull/226))
 
+### Community
+
+People who tell others about Othor AI, write about it, give talks, record videos or point us to
+the right places (📣 promotion · 📝 writing · 📢 talk · 📹 video · 🤔 ideas). No CLA is needed for
+these. Take part through the [promotion issue](https://github.com/othorai/othor-ai/issues/256),
+or talk with us on [Discord](https://discord.gg/yp5zKwQhhR).
+
+No one yet: the first post, talk or video checked against the promotion issue's rules goes here.
+
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
 [Apache-2.0](LICENSE) · "Othor AI" is a registered trademark ([TRADEMARKS.md](TRADEMARKS.md))

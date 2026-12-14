@@ -8,6 +8,9 @@ Values are copied from computed results with their provenance; the renderers nev
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Literal
 
@@ -75,12 +78,39 @@ class Unit:
     decimals: int = 0
 
 
+# the company's time zone for the charts a run or a request makes (#394): set around a night and
+# its replay from the run's spec (`orchestrator.execute`, `replay.replay`); a web request's comes
+# from the display zone (`fmt`)
+_TZ: ContextVar[str | None] = ContextVar("othor_chart_tz", default=None)
+INDIA = "Asia/Kolkata"
+
+
+@contextmanager
+def chart_tz(tz: str | None) -> Iterator[None]:
+    token = _TZ.set(tz or None)
+    try:
+        yield
+    finally:
+        _TZ.reset(token)
+
+
+def default_tz() -> str:
+    """A new chart's zone: the company's from brief rules 17 (#394: a US company's charts said
+    Asia/Kolkata); before, always India's, so a run made then replays as made."""
+    from othor.briefs import rules
+    from othor.core import fmt
+
+    if not rules.at_least(17):
+        return INDIA
+    return _TZ.get() or fmt.display_zone()
+
+
 @dataclass(frozen=True)
 class Period:
     grain: Literal["day", "week", "month", "quarter", "year"] = "month"
     from_: str | None = None
     to: str | None = None
-    tz: str = "Asia/Kolkata"
+    tz: str = field(default_factory=default_tz)
 
 
 @dataclass(frozen=True)

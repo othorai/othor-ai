@@ -32,14 +32,25 @@ _UNITS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\(\s*₹\s*(cr|crore|crores)\s*\)", re.I), "crore"),
     (re.compile(r"\(\s*₹\s*(k|thousand)\s*\)", re.I), "thousand"),
     (re.compile(r"\(\s*(₹|inr|rs\.?)\s*\)", re.I), "inr"),
+    # en_US sheets (#385): "Sales ($K)", "($M)", "($ thousands)"
+    (re.compile(r"\(\s*\$\s*(k|thousands?)\s*\)", re.I), "thousand"),
+    (re.compile(r"\(\s*\$\s*(m|mm|millions?)\s*\)", re.I), "million"),
     (re.compile(r"\(\s*%\s*\)"), "percent"),
 ]
-UNIT_FACTOR = {"lakh": 100_000, "crore": 10_000_000, "thousand": 1_000, "inr": 1}
+UNIT_FACTOR = {
+    "lakh": 100_000,
+    "crore": 10_000_000,
+    "thousand": 1_000,
+    "million": 1_000_000,
+    "inr": 1,
+}
 _MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
 _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("dd-mm-yyyy", re.compile(r"^\d{2}-\d{2}-\d{4}$"), "%d-%m-%Y"),
     ("yyyy-mm-dd", re.compile(r"^\d{4}-\d{2}-\d{2}$"), "%Y-%m-%d"),
-    ("dd/mm/yyyy", re.compile(r"^\d{2}/\d{2}/\d{4}$"), "%d/%m/%Y"),
+    ("dd/mm/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%d/%m/%Y"),
+    # en_US (#385): month first, "11/21/2026"; a column is one or the other (`slash_order`)
+    ("mm/dd/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%m/%d/%Y"),
     ("d mmm yyyy", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w* \d{{4}}$", re.I), "%d %b %Y"),
     ("mmm yyyy", re.compile(rf"^({_MONTHS})\w* \d{{4}}$", re.I), "%b %Y"),
     ("ddd d mmm", re.compile(rf"^\w{{3}} \d{{1,2}} ({_MONTHS})\w*$", re.I), "%a %d %b"),
@@ -76,12 +87,39 @@ def parse_number(v: str) -> float | None:
     return -n if neg else n
 
 
+SLASH = ("dd/mm/yyyy", "mm/dd/yyyy")
+
+
 def date_format(v: str) -> str | None:
+    """A cell's own date format. A slash date is day-first unless it can only be month-first
+    ("11/21/2026"); a column settles the ones that could be either (`column_formats`)."""
     t = v.strip()
-    for name, pat, _ in _DATE_FORMATS:
+    for name, pat, spec in _DATE_FORMATS:
         if pat.match(t):
+            if name in SLASH:
+                try:
+                    dt.datetime.strptime(t, spec)
+                except ValueError:
+                    continue
             return name
     return None
+
+
+def column_formats(found: Sequence[str | None]) -> tuple[str, ...]:
+    """A column's date formats: when any slash date can only be month-first and none can only be
+    day-first, every slash date in it is month-first (a column keeps one order)."""
+    got = {f for f in found if f}
+    if "mm/dd/yyyy" in got and "dd/mm/yyyy" in got:
+        got.discard("dd/mm/yyyy")
+    return tuple(sorted(got))
+
+
+def cell_format(v: str, formats: Sequence[str]) -> str | None:
+    """A cell's format read in its column: a slash date takes the column's order."""
+    f = date_format(v)
+    if f in SLASH and "mm/dd/yyyy" in formats and "dd/mm/yyyy" not in formats:
+        return "mm/dd/yyyy"
+    return f
 
 
 def parse_date(v: str, fmt: str, *, year: int | None = None) -> dt.date | None:
@@ -354,9 +392,9 @@ def detect(
             found = [date_format(v) for v in present]
             if sum(1 for f in found if f) >= 0.8 * len(present):
                 kind = "date"
-                fmts = tuple(sorted({f for f in found if f}))
-                for v, f in zip(present, found, strict=True):
-                    if f:
+                fmts = column_formats(found)
+                for v in present:
+                    if f := cell_format(v, fmts):
                         d = parse_date(v, f, year=year)
                         if d and f not in _YEARLESS and (newest is None or d > newest):
                             newest = d
@@ -365,11 +403,7 @@ def detect(
         kept = (kinds or {}).get(head)
         if kept in ("date", "number", "text") and kept != kind:
             kind = kept
-            fmts = (
-                tuple(sorted({f for v in present if (f := date_format(v))}))
-                if kept == "date"
-                else ()
-            )
+            fmts = column_formats([date_format(v) for v in present]) if kept == "date" else ()
         # merged cells count as present after fill-down
         merged_blanks = sum(1 for (L, r) in filled_down if letter == L)
         cols.append(

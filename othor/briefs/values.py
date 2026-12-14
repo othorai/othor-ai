@@ -112,7 +112,12 @@ from othor.engine.sweep_text import (
 # Model words ("Spread the load beyond your biggest branches: four branches now hold …"); a
 # breakdown without words keeps "Win orders beyond your biggest customers". Before, always the
 # customers' line.
-FIGURE_STYLE = "17"
+# 18 (#390, 14 Dec 2026): a broken link names its two numbers in the pair's own order (the rule's
+# "Freight moves with cases shipped"): the title, the "per" line and the question are about the
+# first number, the one whose ratio to the other moved ("What changed in freight …?"). Before,
+# the stored finding's entities in name order: "Cases shipped tracked freight …", "What changed
+# in cases shipped …?" beside a freight-per-case figure.
+FIGURE_STYLE = "18"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 

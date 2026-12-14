@@ -58,8 +58,34 @@ def _compiled(kind: str, *, limit: object = "500000", band: object = "50000") ->
     return _threshold("approval_limit", body, c, Rules(), _from, _table)
 
 
-def test_the_compiled_threshold_query_is_unchanged():
-    assert _compiled("postgres")["sql"] == BEFORE_PG
+# #386 (14 Dec 2026, owner OK 13 Dec): the limit and band are numbers, not quoted text, which
+# PostgreSQL refuses ('25000' - '2500'); a spec compiled before keeps its bins (replay)
+AFTER_PG = BEFORE_PG.replace("'500000'", "500000").replace("'50000'", "50000")
+
+
+def test_the_compiled_threshold_query_writes_numbers():
+    assert _compiled("postgres")["sql"] == AFTER_PG
+    assert "'" not in AFTER_PG.partition("FROM")[0]
+
+
+def test_a_spec_compiled_before_386_still_gives_its_bins():
+    from othor.ontology.compiler.catalog import DIALECT
+
+    t = _compiled("postgres")
+    old = threshold_bins(BEFORE_PG, DIALECT["postgres"], t["limit"], t["band"])
+    new = threshold_bins(t["sql"], DIALECT["postgres"], t["limit"], t["band"])
+    assert old is not None and new is not None
+    assert old[1:] == new[1:]  # the same bands
+    assert old[0].partition("\nFROM ")[0] == new[0].partition("\nFROM ")[0]  # same counts
+
+
+def test_string_limits_run_on_duckdb_now():
+    t = _compiled("gsheets")  # "500000" and "50000" as text, as the Business Model stores them
+    con = duckdb.connect()
+    con.execute("create table approvals (discount_amount decimal(12,2), approved_at date)")
+    con.execute("insert into approvals values (460000, '2026-06-01'), (510000, '2026-06-01')")
+    params = {"from": dt.date(2025, 11, 1), "to": dt.date(2026, 11, 1)}
+    assert con.execute(t["sql"], params).fetchall() == [(1, 1, 2)]
 
 
 @pytest.mark.parametrize("kind", ["postgres", "mysql", "gsheets"])
@@ -104,7 +130,7 @@ def test_bins_count_what_the_threshold_counts_on_duckdb():
 
 def test_a_query_that_does_not_rebuild_exactly_gives_no_bins():
     t = _compiled("postgres")
-    bent = t["sql"].replace("'50000'", "'40000'", 1)
+    bent = t["sql"].replace("50000", "40000", 1)
     assert threshold_bins(bent, "postgres", t["limit"], t["band"]) is None
     assert threshold_bins("SELECT 1", "postgres", "1", "1") is None
     assert threshold_bins(t["sql"], "postgres", t["limit"], "0") is None

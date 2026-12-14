@@ -24,7 +24,7 @@ from othor.connectors.sheets.detect import (
     _grid,
     _year_hint,
     blankish,
-    date_format,
+    cell_format,
     order_years,
     parse_date,
     parse_number,
@@ -106,7 +106,7 @@ def extract_counted(
             if blankish(raw):
                 v: Any = None
             elif c.kind == "date":
-                f = date_format(raw)
+                f = cell_format(raw, c.date_formats)
                 v = parse_date(raw, f, year=row_year.get(r, year)) if f else None
                 if v is None:
                     unread[c.header] = unread.get(c.header, 0) + 1

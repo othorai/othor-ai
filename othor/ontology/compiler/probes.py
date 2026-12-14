@@ -286,8 +286,24 @@ def _count_between(amount: exp.Expr, lo: exp.Expr, hi: exp.Expr) -> exp.Expr:
     return exp.Sum(this=exp.Case(ifs=[exp.If(this=cond, true=lit(1))], default=lit(0)))
 
 
-def _threshold_select(amount: exp.Expr, limit_v: Any, band_v: Any) -> exp.Select:
-    limit, band = lit(limit_v), lit(band_v)
+_NUMBER = re.compile(r"-?\d+(\.\d+)?")
+
+
+def _number(v: Any) -> exp.Expr:
+    """A limit or band as a number, never quoted text: PostgreSQL and DuckDB refuse
+    '25000' - '2500' (#386, 14 Dec 2026, owner OK 13 Dec)."""
+    if isinstance(v, str) and _NUMBER.fullmatch(v.strip()):
+        return exp.Literal.number(v.strip())
+    return lit(v)
+
+
+def _threshold_select(
+    amount: exp.Expr, limit_v: Any, band_v: Any, *, quoted: bool = False
+) -> exp.Select:
+    """quoted: the select list as compiled before #386 ('500000' - '50000'), so a stored spec
+    from then still gives its bins (replay)."""
+    as_lit = lit if quoted else _number
+    limit, band = as_lit(limit_v), as_lit(band_v)
     below = _count_between(amount, exp.Sub(this=limit.copy(), expression=band.copy()), limit.copy())
     above = _count_between(amount, limit.copy(), exp.Add(this=limit.copy(), expression=band.copy()))
     return exp.select(
@@ -324,7 +340,10 @@ def threshold_bins(
         amount = sqlglot.parse_one(m.group(1), read=dialect)
     except sqlglot.errors.ParseError:
         return None
-    if to_sql(_threshold_select(amount, limit, band), dialect) != head:
+    if all(
+        to_sql(_threshold_select(amount, limit, band, quoted=q), dialect) != head
+        for q in (False, True)
+    ):
         return None
     lim, b = Decimal(str(limit)), Decimal(str(band))
     if b <= 0:

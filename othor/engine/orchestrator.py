@@ -244,21 +244,31 @@ def _info(ctx: EngineContext, s: Session, run: Run) -> tuple[RunInfo, Spec]:
     return info, spec
 
 
-def run_currency(ctx: EngineContext, run_id: uuid.UUID) -> str:
-    """The currency a run writes its words in: its spec's company settings (M15.6), so the night
-    and its replay format money the same way."""
+def _run_company(ctx: EngineContext, run_id: uuid.UUID) -> dict[str, Any]:
     with ctx.sf() as s:
         spec_id = s.scalar(sa.select(Run.spec_id).where(Run.id == run_id))
         compiled = s.scalar(sa.select(Spec.compiled).where(Spec.id == spec_id)) if spec_id else None
-    return str(((compiled or {}).get("company") or {}).get("currency") or "INR")
+    return dict((compiled or {}).get("company") or {})
+
+
+def run_currency(ctx: EngineContext, run_id: uuid.UUID) -> str:
+    """The currency a run writes its words in: its spec's company settings (M15.6), so the night
+    and its replay format money the same way."""
+    return str(_run_company(ctx, run_id).get("currency") or "INR")
+
+
+def run_timezone(ctx: EngineContext, run_id: uuid.UUID) -> str | None:
+    """The company's time zone from the run's spec, for its charts (#394)."""
+    return _run_company(ctx, run_id).get("timezone") or None
 
 
 def execute(ctx: EngineContext, run_id: uuid.UUID) -> str:
     """Run (or resume) every step not done. Inside the company's tenant scope; money is written
     in the run's currency."""
+    from othor.charts.spec import chart_tz
     from othor.core import fmt
 
-    with fmt.money_style(run_currency(ctx, run_id)):
+    with fmt.money_style(run_currency(ctx, run_id)), chart_tz(run_timezone(ctx, run_id)):
         return _execute(ctx, run_id)
 
 

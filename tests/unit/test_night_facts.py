@@ -212,3 +212,40 @@ def test_the_record_is_the_same_bytes_from_the_same_files():
     a = _f("a")
     args = (D, {"previous_findings": [a]}, [a], [_issue("one", ["a"])], {"tests": 3})
     assert canonical(nf.make(*args)) == canonical(nf.make(*args))
+
+
+# --- #388 (brief rules 17): folded into a finding already open on its own -----------------------
+
+
+def test_folded_into_a_finding_already_open_keeps_its_own_age():
+    """Sunny Oak: the order-value item New on 1 Dec read "Still open, day 7" on 2 Dec, when an
+    older finding was folded into it. It began before the fold, so it keeps its own age."""
+    day2 = dt.date(2026, 12, 2)
+    aov_prev = _f("aov", change="New", first="2026-12-01")
+    older_prev = {**_f("older", first="2026-11-26"), "metric": "orders_value"}
+    aov = {**aov_prev, "change": "Open · day 2"}
+    older = {
+        **older_prev,
+        "status": "merged",
+        "change": "Merged",
+        "merged": {"date": "2026-12-02", "fingerprint": "aov", "open_from": "2026-11-26"},
+    }
+    got = nf.finding_facts([aov, older], [aov_prev, older_prev], day2)["aov"]
+    assert (got["first_night"], got["nights_open"]) == ("2026-12-01", 2)
+    with rules.brief_rules("16"):  # an issue made before keeps the age it showed
+        old = nf.finding_facts([aov, older], [aov_prev, older_prev], day2)["aov"]
+    assert (old["first_night"], old["nights_open"]) == ("2026-11-26", 7)
+
+
+def test_a_fold_from_before_the_finding_began_gives_it_no_age():
+    day2 = dt.date(2026, 12, 2)
+    aov_prev = _f("aov", change="New", first="2026-12-01")
+    aov = {**aov_prev, "change": "Open · day 2"}
+    long_ago = {
+        **_f("older", first="2026-11-10"),
+        "status": "merged",
+        "change": "Merged",
+        "merged": {"date": "2026-11-20", "as": "scans_away_share (changepoint)"},
+    }
+    got = nf.finding_facts([aov, long_ago], [aov_prev, long_ago], day2)["aov"]
+    assert got["nights_open"] == 2

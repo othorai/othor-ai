@@ -63,7 +63,7 @@ def _login(ctx):
 def test_the_pilot_case_a_fall_an_at_most_goal_wants_has_no_money():
     _, _, ctx = _pilot([_goal("at_most")])
     r = _login(ctx)
-    assert r.direction == "down" and r.version == "9"
+    assert r.direction == "down" and r.version == "10"
     assert r.money is None and r.money_basis == ""
     assert r.params["at_risk_direction"] == "good: down, as the goal issue_time wants"
     assert r.params["linked_metric"] == "premium"  # provenance keeps the link
@@ -134,5 +134,5 @@ def test_a_run_made_with_changepoint_3_replays_with_its_money():
 
 def test_a_new_run_names_changepoint_5():
     assert (
-        current_versions()["changepoint"] == "9"
-    )  # 5, 6 (0.43.3), 7 (0.44: carry-over), 8 (0.48: #289), 9 (0.49.1: #297)
+        current_versions()["changepoint"] == "10"
+    )  # 5, 6 (0.43.3), 7 (0.44: carry-over), 8 (0.48: #289), 9 (0.49.1: #297), 10 (#397)

@@ -656,7 +656,13 @@ def assemble(
             else (run_date - since[f["fingerprint"]]).days,
         }
         for f in sorted(
-            (f for f in found if f["fingerprint"] in settled and rank.eligible(f)),
+            (
+                f
+                for f in found
+                if f["fingerprint"] in settled
+                # rules 17 (#398): good news isn't still open, as in the "Still open" list
+                and (figures.is_open_problem(f) if rules.at_least(17) else rank.eligible(f))
+            ),
             key=lambda f: (-Decimal(str(f.get("money") or 0)), f["fingerprint"]),
         )
     ]

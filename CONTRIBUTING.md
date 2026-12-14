@@ -58,6 +58,16 @@ Looking for a place to start? See the issues labelled [`help wanted`](https://gi
   [CLA](CLA.md) (a bot asks on the pull request). It lets Othor AI Private Limited license your
   contribution under the project's licences, including future ones.
 
+## Contributing without code
+
+Telling people about Othor AI where it genuinely helps, writing about it, giving a talk, recording
+a walkthrough or pointing us to a community we've missed are contributions too. Pick a place in
+the [promotion issue](https://github.com/othorai/othor-ai/issues/256), or suggest one in
+[the discussion](https://github.com/othorai/othor-ai/discussions/257). Never ask anyone for votes,
+stars or likes, write in your own words, and always say you contribute to Othor AI. Once we've
+checked a post, you're credited under Community in the README; no CLA is needed, since nothing
+you make enters the code.
+
 ## Questions
 
-Ask in a GitHub issue. Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).
+Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/yp5zKwQhhR). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).

@@ -82,6 +82,12 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   and on net revenue) take one place: the higher-scoring is the item, the other rides with it
   (`also`: its number, title and money, opening its own finding). Rules 1–15 ranked both;
   their issues keep that.
+- **17** (Sunny Oak's 100 nights, 13 Dec 2026): a quiet day's headline counts what is still
+  open by the rule the "Still open" list counts it (`figures.is_open_problem`: good news isn't
+  still open), so "3 items are still open" no longer sits over a list of 2 (#398). And a finding
+  takes the age of one folded into it only when it began the night that one was folded in (#296);
+  folded into a finding already open on its own, it keeps its own age, so an item New on 1 Dec
+  reads "day 2" on 2 Dec, not "day 7" (#388). Rules 1–16 keep their counts and ages.
 
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
@@ -97,7 +103,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "16"
+BRIEF_RULES = "17"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

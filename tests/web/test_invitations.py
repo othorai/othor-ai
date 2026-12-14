@@ -343,6 +343,9 @@ def test_the_cli_creates_lists_and_revokes(tmp_path: Path, monkeypatch: pytest.M
         "OTHOR_BASE_DOMAIN": "othor.ai",
     }.items():
         monkeypatch.setenv(k, v)
+    # a developer's .env (make dev writes one: http, port 8000) must not reach the test: Settings
+    # reads .env from the working folder (#234 on othor-ai, ASURAA777, 14 Dec 2026)
+    monkeypatch.chdir(tmp_path)
     get_settings.cache_clear()
     try:
         run = CliRunner().invoke

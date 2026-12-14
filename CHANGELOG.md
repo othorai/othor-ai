@@ -6,6 +6,16 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+- The README's Thanks has a Community list for contributions that aren't code (posts, writing, talks, videos, ideas), and CONTRIBUTING has a "Contributing without code" section; no CLA is needed for these ([#255](https://github.com/othorai/othor-ai/issues/255)). Both link our Discord.
+
+### Fixed
+- `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
+
+### Thanks
+
+- [@ASURAA777](https://github.com/ASURAA777): the report and diagnosis of the test that read a developer's `.env` ([#234](https://github.com/othorai/othor-ai/issues/234))
+
 ### Changed
 - The founder's trial emails carry a plain HTML copy beside the text, so their links sit on short words: the footer's stop link reads "unsubscribe" and the signature "othor.ai", in place of full addresses. Still no images, no styling and no tracking; the text part keeps the full addresses.
 

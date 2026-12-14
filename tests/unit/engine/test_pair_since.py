@@ -113,3 +113,28 @@ def test_0435_a_run_sealed_before_figure_style_7_keeps_its_header():
     }
     with figure_style("6"):
         assert money_tag(f) == "₹81,437 / month · ₹9.77 L a year"
+
+
+def test_a_pair_is_named_in_its_own_order_390():
+    """#390 (Sunny Oak): "Freight moves with cases shipped" broke when freight moved, and the
+    item asked "What changed in cases shipped …?": the stored finding keeps its entities sorted
+    by name, and the words took the first. Figure style 18: the pair's own order."""
+    from othor.briefs.values import figure_style
+
+    spec = {
+        "metrics": {
+            "freight": {"name": "Freight", "unit": "inr"},
+            "cases_shipped": {"name": "Cases shipped", "unit": "count"},
+        }
+    }
+    r = _pair("3", "2026-09-14")
+    r.entities = ["freight", "cases_shipped"]
+    (f,) = findings.build([r], [], D(2026, 10, 18))
+    assert f["entities"] == ["cases_shipped", "freight"]  # stored by name
+    w = words(f, spec)
+    assert w["title"] == "Freight tracked cases shipped for 33 weeks, then decoupled on 14 Sep"
+    assert w["question"]["text"] == "What changed in freight in the week of 14 Sep?"
+    assert "Freight per unit is up" in w["line"]
+    with figure_style("17"):  # a run made before keeps its words
+        old = words(f, spec)
+    assert old["question"]["text"] == "What changed in cases shipped in the week of 14 Sep?"

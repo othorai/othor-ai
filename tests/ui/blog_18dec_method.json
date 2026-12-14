@@ -1,0 +1,726 @@
+{
+ "seed": 20261218,
+ "lakh": 100000.0,
+ "one": {
+  "weeks": [
+   3124630.0,
+   2638050.0,
+   2642410.0,
+   2453230.0,
+   2713440.0,
+   2523850.0,
+   2899960.0,
+   2915980.0,
+   2521390.0,
+   2690980.0,
+   2853380.0,
+   2534900.0,
+   3083320.0,
+   2857310.0,
+   2955480.0,
+   2646530.0,
+   3017220.0,
+   2848330.0,
+   2523150.0,
+   2824210.0,
+   2557210.0,
+   3019840.0,
+   2858660.0,
+   3024460.0,
+   2938070.0,
+   3236950.0,
+   3015060.0,
+   3284210.0,
+   2502870.0,
+   2992090.0,
+   2791640.0,
+   2643230.0,
+   2853050.0,
+   2328000.0,
+   3053610.0,
+   2553580.0,
+   3093350.0,
+   2994740.0,
+   2450150.0,
+   2804840.0,
+   2340200.0,
+   2412860.0,
+   2428920.0,
+   2286330.0,
+   2249150.0,
+   2237360.0,
+   2806770.0,
+   2752200.0,
+   2143760.0,
+   2786280.0,
+   1809930.0,
+   2450170.0
+  ],
+  "first26_mean": 2803960.0,
+  "first26_sd": 216816.0,
+  "range": [
+   2370330.0,
+   3237590.0
+  ],
+  "inside26": 26,
+  "week26": 3236950.0
+ },
+ "quiet": {
+  "weeks": [
+   2808240.0,
+   2505350.0,
+   2765430.0,
+   2650630.0,
+   2871670.0,
+   2767960.0,
+   3451300.0,
+   3208030.0,
+   2385060.0,
+   3029180.0,
+   2411170.0,
+   2864650.0,
+   2901420.0,
+   2938380.0,
+   2925930.0,
+   2689060.0,
+   2482070.0,
+   3064230.0,
+   2710310.0,
+   2972460.0,
+   3095740.0,
+   2769170.0,
+   2921600.0,
+   2277060.0,
+   2636120.0,
+   2433000.0,
+   2914130.0,
+   2762920.0,
+   2780250.0,
+   2881720.0,
+   2705130.0,
+   2799110.0,
+   2623360.0,
+   3147110.0,
+   2720660.0,
+   3022050.0,
+   2740550.0,
+   2857020.0,
+   2712380.0,
+   2743770.0,
+   3019010.0,
+   2790910.0,
+   2818480.0,
+   2928910.0,
+   2838390.0,
+   2879340.0,
+   2905230.0,
+   2864800.0,
+   2711190.0,
+   2642240.0,
+   3014080.0,
+   2591700.0
+  ],
+  "range": [
+   2376960.0,
+   3236490.0
+  ],
+  "outside": [
+   6,
+   23
+  ],
+  "years": 10000,
+  "mean_outside_per_year": 2.2,
+  "share_years_with_one": 97
+ },
+ "step": {
+  "split": 40,
+  "before_from": 14,
+  "phi": 0.0,
+  "p": 0.000190711,
+  "nb": 26.0,
+  "na": 12.0,
+  "before": 2838870.0,
+  "after": 2391990.0,
+  "sd_before": 247699.0,
+  "sd_after": 289360.0,
+  "held": 12,
+  "money": 5362470.0,
+  "money_basis": "weekly step in rev × 12 weeks since 2026-08-10",
+  "gap": -446873.0,
+  "se_before": 48577.7,
+  "se_after": 83531.0,
+  "one_in": 5200
+ },
+ "carry": {
+  "phi": 0.6,
+  "weeks": 26,
+  "effective": 6.5,
+  "example": [
+   2680140.0,
+   2802440.0,
+   2783700.0,
+   2882610.0,
+   2612940.0,
+   2373400.0,
+   2699210.0,
+   2902250.0,
+   3343250.0,
+   3441620.0,
+   2994300.0,
+   2721630.0,
+   2555370.0,
+   2580060.0,
+   2559400.0,
+   2544290.0,
+   2877850.0,
+   2541700.0,
+   2700560.0,
+   2824230.0,
+   2711980.0,
+   2478360.0,
+   2254420.0,
+   2816900.0,
+   2853670.0,
+   2680800.0,
+   2957300.0,
+   3078060.0,
+   3181020.0,
+   3061090.0,
+   2970270.0,
+   2874980.0,
+   2975590.0,
+   2551160.0,
+   2878250.0,
+   2824190.0,
+   2675850.0,
+   2762690.0,
+   2895780.0,
+   3091050.0,
+   2857970.0,
+   2539680.0,
+   2688580.0,
+   2972760.0,
+   2992600.0,
+   3043410.0,
+   3114760.0,
+   3480410.0,
+   3267970.0,
+   3064970.0,
+   2705650.0,
+   2791440.0
+  ],
+  "series": 1000,
+  "plain_pct": 24.8,
+  "honest_pct": 3.8
+ },
+ "night": {
+  "tests": 360,
+  "real": 12,
+  "noise": 348,
+  "added": {
+   "1": 0,
+   "10": 0,
+   "100": 2,
+   "348": 6
+  },
+  "noise_flagged": [
+   42,
+   92,
+   145,
+   171,
+   274,
+   289
+  ],
+  "noise_first_p": 0.100465,
+  "noise_first_one_in": 10,
+  "smallest": [
+   {
+    "p": 1.06406e-21,
+    "q": 0.0,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 8.80808e-12,
+    "q": 1.44e-09,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 1.19844e-11,
+    "q": 1.44e-09,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 1.38636e-10,
+    "q": 1.251e-08,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 7.3749e-09,
+    "q": 5.31e-07,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 6.5777e-08,
+    "q": 3.94662e-06,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 3.92896e-07,
+    "q": 2.02061e-05,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 1.16898e-05,
+    "q": 0.000526042,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 4.62178e-05,
+    "q": 0.00184871,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 0.000142233,
+    "q": 0.00512038,
+    "real": true,
+    "kept": true,
+    "region": false
+   },
+   {
+    "p": 0.000190711,
+    "q": 0.00624144,
+    "real": true,
+    "kept": true,
+    "region": true
+   },
+   {
+    "p": 0.00193937,
+    "q": 0.0539443,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.00194799,
+    "q": 0.0539443,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.00217431,
+    "q": 0.0559109,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.00463917,
+    "q": 0.11134,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.00685112,
+    "q": 0.15415,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.00790323,
+    "q": 0.167362,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0118867,
+    "q": 0.237734,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0135366,
+    "q": 0.250278,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0139043,
+    "q": 0.250278,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0207649,
+    "q": 0.35597,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0252246,
+    "q": 0.393298,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0255991,
+    "q": 0.393298,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0265456,
+    "q": 0.393298,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0273124,
+    "q": 0.393298,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0291982,
+    "q": 0.404283,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0321977,
+    "q": 0.424836,
+    "real": true,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0330428,
+    "q": 0.424836,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0366943,
+    "q": 0.455515,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0386688,
+    "q": 0.464026,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0414105,
+    "q": 0.480896,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.046102,
+    "q": 0.518648,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0511524,
+    "q": 0.525158,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0518414,
+    "q": 0.525158,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0533612,
+    "q": 0.525158,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0542158,
+    "q": 0.525158,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0553473,
+    "q": 0.525158,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0554333,
+    "q": 0.525158,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0589736,
+    "q": 0.544372,
+    "real": false,
+    "kept": false,
+    "region": false
+   },
+   {
+    "p": 0.0608519,
+    "q": 0.547667,
+    "real": false,
+    "kept": false,
+    "region": false
+   }
+  ],
+  "under_01": 17,
+  "under_01_real": 11,
+  "under_01_false": 6,
+  "kept": 11,
+  "kept_real": 11,
+  "kept_false": 0,
+  "real_missed": 1
+ },
+ "two": {
+  "p": [
+   0.000190711,
+   0.100465
+  ],
+  "bars": [
+   0.005,
+   0.01
+  ],
+  "kept": [
+   true,
+   false
+  ]
+ },
+ "money": {
+  "floor": 500000.0,
+  "kept": [
+   {
+    "money": 5362470.0,
+    "real": true,
+    "region": true,
+    "over": true
+   },
+   {
+    "money": 2907070.0,
+    "real": true,
+    "region": false,
+    "over": true
+   },
+   {
+    "money": 1911010.0,
+    "real": true,
+    "region": false,
+    "over": true
+   },
+   {
+    "money": 1115220.0,
+    "real": true,
+    "region": false,
+    "over": true
+   },
+   {
+    "money": 978412.0,
+    "real": true,
+    "region": false,
+    "over": true
+   },
+   {
+    "money": 971843.0,
+    "real": true,
+    "region": false,
+    "over": true
+   },
+   {
+    "money": 891072.0,
+    "real": true,
+    "region": false,
+    "over": true
+   },
+   {
+    "money": 436730.0,
+    "real": true,
+    "region": false,
+    "over": false
+   },
+   {
+    "money": 434587.0,
+    "real": true,
+    "region": false,
+    "over": false
+   },
+   {
+    "money": 418895.0,
+    "real": true,
+    "region": false,
+    "over": false
+   },
+   {
+    "money": 322705.0,
+    "real": true,
+    "region": false,
+    "over": false
+   }
+  ],
+  "over": 7,
+  "under": 4
+ },
+ "forecast": {
+  "weeks": 40,
+  "method": "ETS(A,N,N)",
+  "point": 2785840.0,
+  "lower": 2484000.0,
+  "upper": 3087690.0,
+  "actual": 2340200.0,
+  "p": 0.0584788,
+  "one_in": 17,
+  "money": 143801.0,
+  "kept_alone": false
+ },
+ "rank": {
+  "items": 4,
+  "findings": [
+   {
+    "name": "North",
+    "money": 5362470.0,
+    "days": 30,
+    "urgency": 1.0,
+    "word": "Fact",
+    "weight": 1.0,
+    "score": 5362470.0,
+    "place": 1,
+    "brief": true
+   },
+   {
+    "name": "C",
+    "money": 1911010.0,
+    "days": 30,
+    "urgency": 1.0,
+    "word": "Very likely",
+    "weight": 1.0,
+    "score": 1911010.0,
+    "place": 2,
+    "brief": true
+   },
+   {
+    "name": "F",
+    "money": 971843.0,
+    "days": 30,
+    "urgency": 1.0,
+    "word": "Very likely",
+    "weight": 1.0,
+    "score": 971843.0,
+    "place": 3,
+    "brief": true
+   },
+   {
+    "name": "B",
+    "money": 2907070.0,
+    "days": null,
+    "urgency": 0.3,
+    "word": "Very likely",
+    "weight": 1.0,
+    "score": 872121.0,
+    "place": 4,
+    "brief": true
+   },
+   {
+    "name": "D",
+    "money": 1115220.0,
+    "days": 60,
+    "urgency": 0.6,
+    "word": "Very likely",
+    "weight": 1.0,
+    "score": 669134.0,
+    "place": 5,
+    "brief": false
+   },
+   {
+    "name": "G",
+    "money": 891072.0,
+    "days": 60,
+    "urgency": 0.6,
+    "word": "Very likely",
+    "weight": 1.0,
+    "score": 534643.0,
+    "place": 6,
+    "brief": false
+   },
+   {
+    "name": "E",
+    "money": 978412.0,
+    "days": null,
+    "urgency": 0.3,
+    "word": "Very likely",
+    "weight": 1.0,
+    "score": 293524.0,
+    "place": 7,
+    "brief": false
+   }
+  ],
+  "run_date": "2026-12-01"
+ },
+ "sample_night": {
+  "night": "2026-11-01",
+  "tests": 363,
+  "pool": 360,
+  "no_p": 1,
+  "cleared": 26,
+  "too_small": 8,
+  "same_finding": 5,
+  "known_event": 4,
+  "findings": 9,
+  "brief_items": 4,
+  "in_sweep": 5,
+  "floor": "₹5 L",
+  "checks": 10
+ },
+ "replay": {
+  "hash": "b4a6e720e55db8e9"
+ }
+}
