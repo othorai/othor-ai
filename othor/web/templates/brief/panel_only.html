@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# A finding panel over a brief, alone (the finding panel review, owner 7 Dec 2026, item 20): what
+   a panel or tab request gets, so the brief under it isn't sent again. The owner's brief, its
+   read-only preview and a recipient's link (`readonly`). The panel's script swaps #overlay only. #}
+<!doctype html>
+<title>{{ page_title }}</title>
+{% set close = base ~ "?" ~ q %}{% set fbase = base ~ "/finding/" %}{% set fq = q %}
+<div id="overlay">{% include "sweep/_panel.html" %}</div>

@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from othor.connectors import sap
 from othor.connectors.classify import AUDIT, KEYISH, _stem
 from othor.ontology.compiler.catalog import Catalog, TableInfo
 from othor.setup.parse import Ref
@@ -322,6 +323,22 @@ def _pick(
     return sorted(cands, key=score)[0]
 
 
+def sap_pack_drafts(cat: Catalog, rules: list[tuple[str, dict[str, Any]]]) -> list[RuleDraft]:
+    """The SAP pack's drafts for a recognised Business One database (othor/connectors/sap.py),
+    with the Ontology's confirmed table rules applied as for any rule draft. Code only: the same
+    with or without a model (rule 4). Each stays a draft until the owner applies it (rule 6)."""
+    out = []
+    for i, x in enumerate(sap.b1_drafts(cat)):
+        d = RuleDraft(
+            x["key"], x["body"], {"by": "rules", "rule": x["rule"]}, [], "high", rank=(-1, i, "")
+        )
+        for t in cat.tables.values():
+            if d.body.get("table") == _table_ref(t):
+                _apply_rules(d, t, rules)
+        out.append(d)
+    return out
+
+
 def rule_drafts(
     cat: Catalog,
     refs: list[tuple[str, Ref]],
@@ -342,8 +359,16 @@ def rule_drafts(
     drafts: dict[str, RuleDraft] = {}
     used_tables: set[str] = set()
 
+    # the SAP pack (12 Dec 2026): a recognised Business One database gets its known metrics,
+    # first; its other tables are left to the pack, not drafted one by one
+    for d in sap_pack_drafts(cat, rules):
+        drafts[d.key] = d
+    used_tables |= sap.drafted_tables(cat)
+
     # (a) upload columns and document text → concepts
     for c in CONCEPTS:
+        if c.key in drafts:
+            continue
         words = set(c.words)
         for w, means in extra.items():
             if means & words:

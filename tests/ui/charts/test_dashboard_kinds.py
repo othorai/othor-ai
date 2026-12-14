@@ -101,3 +101,54 @@ def test_a_line_without_a_horizon_is_drawn_as_before() -> None:
     svg = render_svg(plain, (760, 260))
     assert "can see to here" not in svg
     assert re.findall(rf'fill="{ROLE["positive"]}" fill-opacity="([\d.]+)"', svg)[:1] == ["0.22"]
+
+
+# #219 (30 Nov 2026): a label at the chart's edge stays inside it ------------------------------
+
+
+def _text_boxes(svg: str) -> list[tuple[str, float, float]]:
+    """Each label's text and its estimated left and right edges (the placement's own width)."""
+    from othor.charts.svg import TEXT_W
+
+    out = []
+    for m in re.finditer(
+        r'<text x="([\d.-]+)" y="[\d.-]+" font-size="(\d+)"[^>]*text-anchor="(\w+)"'
+        r'[^>]*font-weight="(\d+)">([^<]*)</text>',
+        svg,
+    ):
+        x, size, anchor, weight, s = float(m[1]), int(m[2]), m[3], int(m[4]), m[5]
+        w = len(s) * size * TEXT_W * (1.1 if weight >= 600 else 1.0)
+        x0 = {"start": x, "middle": x - w / 2, "end": x - w}[anchor]
+        out.append((s, x0, x0 + w))
+    return out
+
+
+def _range(kind: str, goal: float, label: str):
+    from othor.charts.spec import Annotation, Category
+
+    return ChartSpec(
+        id=f"t:{kind}",
+        kind=kind,
+        title="Net revenue",
+        alt_text="Net revenue",
+        categories=(
+            Category("low", 520.0, "positive", label="$520M"),
+            Category("high", 570.0, "positive", label="$570M"),
+            Category("expected", 545.0, "neutral", label="$545M"),
+        ),
+        annotations=(Annotation("threshold", value=goal, label=label),),
+    )
+
+
+@pytest.mark.parametrize("kind", ["range_bar", "bullet"])
+@pytest.mark.parametrize("goal", [600.0, 470.0])
+def test_the_goal_label_stays_inside_the_chart(kind: str, goal: float) -> None:
+    """The brief email's What's ahead range bar (236 × 56) cut 'Goal $600M' at the right edge: a
+    goal beyond the range sits near the edge and its label was centred on it."""
+    w, h = 236, 56
+    svg = render_svg(_range(kind, goal, "Goal $600M"), (w, h))
+    boxes = _text_boxes(svg)
+    assert any(s == "Goal $600M" for s, _a, _b in boxes)
+    for s, x0, x1 in boxes:
+        assert x0 >= 0 and x1 <= w, (s, x0, x1)
+    assert render_png(_range(kind, goal, "Goal $600M"), (w, h))[:4] == b"\x89PNG"

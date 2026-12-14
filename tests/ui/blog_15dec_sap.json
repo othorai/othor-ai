@@ -1,0 +1,382 @@
+{
+ "message": "Our accounts are in SAP Business One.",
+ "suggest": {
+  "title": "SQL Server · SAP Business One",
+  "text": "Business One's SQL Server database, read where it is.",
+  "kind": "sqlserver"
+ },
+ "today": "2026-12-02",
+ "tables": [
+  {
+   "table": "OINV",
+   "plain": "Sales invoices",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "DocEntry",
+    "DocNum",
+    "DocDate",
+    "CardCode",
+    "CardName",
+    "Address",
+    "LicTradNum",
+    "DocTotal",
+    "VatSum",
+    "PaidToDate",
+    "DocStatus",
+    "CANCELED",
+    "SlpCode"
+   ],
+   "personal": [
+    "CardName",
+    "Address",
+    "LicTradNum"
+   ],
+   "business": true
+  },
+  {
+   "table": "ORIN",
+   "plain": "Customer credit notes",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "DocEntry",
+    "DocDate",
+    "CardCode",
+    "CardName",
+    "Address",
+    "LicTradNum",
+    "DocTotal",
+    "VatSum",
+    "CANCELED"
+   ],
+   "personal": [
+    "CardName",
+    "Address",
+    "LicTradNum"
+   ],
+   "business": true
+  },
+  {
+   "table": "ORDR",
+   "plain": "Sales orders",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "DocEntry",
+    "DocDate",
+    "CardCode",
+    "CardName",
+    "Address",
+    "LicTradNum",
+    "DocTotal",
+    "VatSum",
+    "CANCELED"
+   ],
+   "personal": [
+    "CardName",
+    "Address",
+    "LicTradNum"
+   ],
+   "business": true
+  },
+  {
+   "table": "ORCT",
+   "plain": "Payments received",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "DocEntry",
+    "DocDate",
+    "CardCode",
+    "CardName",
+    "Address",
+    "DocTotal",
+    "Canceled",
+    "DocType"
+   ],
+   "personal": [
+    "CardName",
+    "Address"
+   ],
+   "business": true
+  },
+  {
+   "table": "OJDT",
+   "plain": "Journal entries",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "TransId",
+    "RefDate",
+    "TransType"
+   ],
+   "personal": [],
+   "business": true
+  },
+  {
+   "table": "JDT1",
+   "plain": "Journal lines",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "TransId",
+    "Line_ID",
+    "Account",
+    "ShortName",
+    "Debit",
+    "Credit",
+    "RefDate",
+    "TransType"
+   ],
+   "personal": [],
+   "business": true
+  },
+  {
+   "table": "OINM",
+   "plain": "Stock movements",
+   "status": "metric_source",
+   "reason": null,
+   "columns": [
+    "TransNum",
+    "DocDate",
+    "ItemCode",
+    "Warehouse",
+    "InQty",
+    "OutQty",
+    "TransValue"
+   ],
+   "personal": [],
+   "business": true
+  },
+  {
+   "table": "OCRD",
+   "plain": "Business partners",
+   "status": "excluded",
+   "reason": null,
+   "columns": [
+    "CardCode",
+    "CardName",
+    "CardType",
+    "Phone1",
+    "Phone2",
+    "Cellular",
+    "Fax",
+    "E_Mail",
+    "Address",
+    "City",
+    "ZipCode",
+    "MailAddres",
+    "CntctPrsn",
+    "LicTradNum",
+    "Balance",
+    "GroupCode"
+   ],
+   "personal": [
+    "CardName",
+    "Phone1",
+    "Phone2",
+    "Cellular",
+    "Fax",
+    "E_Mail",
+    "Address",
+    "City",
+    "ZipCode",
+    "MailAddres",
+    "CntctPrsn",
+    "LicTradNum"
+   ],
+   "business": false
+  },
+  {
+   "table": "OCPR",
+   "plain": null,
+   "status": "excluded",
+   "reason": null,
+   "columns": [
+    "CntctCode",
+    "CardCode",
+    "Name",
+    "Tel1",
+    "E_MailL"
+   ],
+   "personal": [
+    "CntctCode",
+    "CardCode",
+    "Name",
+    "Tel1",
+    "E_MailL"
+   ],
+   "business": false
+  },
+  {
+   "table": "OHEM",
+   "plain": null,
+   "status": "excluded",
+   "reason": null,
+   "columns": [
+    "empID",
+    "firstName",
+    "lastName",
+    "salary"
+   ],
+   "personal": [
+    "empID",
+    "firstName",
+    "lastName",
+    "salary"
+   ],
+   "business": false
+  },
+  {
+   "table": "OSLP",
+   "plain": "Sales staff",
+   "status": "excluded",
+   "reason": null,
+   "columns": [
+    "SlpCode",
+    "SlpName",
+    "Mobil",
+    "Email"
+   ],
+   "personal": [
+    "SlpName",
+    "Mobil",
+    "Email"
+   ],
+   "business": false
+  },
+  {
+   "table": "OITM",
+   "plain": "Items",
+   "status": "dimension",
+   "reason": null,
+   "columns": [
+    "ItemCode",
+    "ItemName",
+    "OnHand",
+    "AvgPrice"
+   ],
+   "personal": [],
+   "business": true
+  }
+ ],
+ "counts": {
+  "tables": 12,
+  "used": 8,
+  "excluded": 4,
+  "personal_columns": 35,
+  "statements": 20,
+  "personal_named_in_sql": []
+ },
+ "drafts": [
+  {
+   "key": "invoiced_value",
+   "name": "Invoiced sales",
+   "description": "Sales invoices before tax, by invoice date. Cancelled invoices are left out.",
+   "area": "Sales",
+   "rule": "sales invoices before tax by invoice date, cancelled ones left out",
+   "state": "needs_confirmation",
+   "from": [
+    "OINV"
+   ]
+  },
+  {
+   "key": "credit_note_value",
+   "name": "Credit notes",
+   "description": "Credit notes to customers before tax, by date. Cancelled ones are left out.",
+   "area": "Sales",
+   "rule": "customer credit notes before tax by date, cancelled ones left out",
+   "state": "needs_confirmation",
+   "from": [
+    "ORIN"
+   ]
+  },
+  {
+   "key": "net_revenue",
+   "name": "Net revenue",
+   "description": "Invoiced sales minus credit notes, before tax",
+   "area": "Sales",
+   "rule": "invoiced sales minus credit notes",
+   "state": "needs_confirmation",
+   "from": [
+    "OINV",
+    "ORIN"
+   ]
+  },
+  {
+   "key": "receivables_open",
+   "name": "Open receivables",
+   "description": "What customers owe on the day: their invoices, less credit notes and payments received",
+   "area": "Collections",
+   "rule": "customers' journal lines from invoices, credit notes and payments received",
+   "state": "needs_confirmation",
+   "from": [
+    "JDT1"
+   ]
+  },
+  {
+   "key": "days_to_get_paid",
+   "name": "Days to get paid",
+   "description": "Open receivables ÷ net revenue × days in the period",
+   "area": "Collections",
+   "rule": "open receivables ÷ net revenue × days in the month",
+   "state": "needs_confirmation",
+   "from": [
+    "JDT1",
+    "OINV",
+    "ORIN"
+   ]
+  },
+  {
+   "key": "collections",
+   "name": "Collections",
+   "description": "Payments received from customers, by date",
+   "area": "Collections",
+   "rule": "payments received from customers by date, cancelled ones left out",
+   "state": "needs_confirmation",
+   "from": [
+    "ORCT"
+   ]
+  },
+  {
+   "key": "orders_value",
+   "name": "Orders booked",
+   "description": "Sales orders before tax, by order date. Cancelled orders are left out.",
+   "area": "Sales",
+   "rule": "sales orders before tax by order date, cancelled ones left out",
+   "state": "needs_confirmation",
+   "from": [
+    "ORDR"
+   ]
+  },
+  {
+   "key": "stock_value",
+   "name": "Stock value",
+   "description": "Value of stock on hand on the day, from every stock movement",
+   "area": "Operations",
+   "rule": "every stock movement's value up to the day",
+   "state": "needs_confirmation",
+   "from": [
+    "OINM"
+   ]
+  }
+ ],
+ "sql": {
+  "invoiced_value": "SELECT\n  DATEFROMPARTS(YEAR(CAST([t].[DocDate] AS DATE)), MONTH(CAST([t].[DocDate] AS DATE)), 1) AS [period],\n  SUM([t].[DocTotal] - COALESCE([t].[VatSum], 0)) AS [value]\nFROM [dbo].[OINV] AS [t]\nWHERE\n  (\n    [t].[CANCELED] = 'N' AND [t].[DocDate] >= CAST(:from AS DATE)\n  )\n  AND [t].[DocDate] < CAST(:to AS DATE)\nGROUP BY\n  DATEFROMPARTS(YEAR(CAST([t].[DocDate] AS DATE)), MONTH(CAST([t].[DocDate] AS DATE)), 1)",
+  "receivables_open": "SELECT\n  SUM([t].[Debit] - [t].[Credit]) AS [value]\nFROM [dbo].[JDT1] AS [t]\nWHERE\n  (\n    [t].[RefDate] <= CAST(:as_of AS DATE) AND [t].[ShortName] <> [t].[Account]\n  )\n  AND [t].[TransType] IN ('13', '14', '24')"
+ },
+ "values": {
+  "invoiced_value": 280000.0,
+  "credit_note_value": 20000.0,
+  "net_revenue": 260000.0,
+  "receivables_open": 229400.0,
+  "days_to_get_paid": 23.746153846153845,
+  "collections": 100000.0,
+  "orders_value": 500000.0,
+  "stock_value": 460000.0
+ },
+ "b1_tables_known": 27,
+ "s4_tables_known": 23,
+ "personal_names_known": 54
+}

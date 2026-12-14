@@ -21,7 +21,8 @@ def test_reconnect_lists_what_the_source_feeds(night_world) -> None:  # noqa: F8
     for col in ("Number", "Last good value", "Used in"):
         assert f"<th>{col}</th>" in html, col
     home = w.env.client.get(w.host + "/home").text
-    assert "Net revenue (MIS)" in home and "Net revenue (MIS)" in html
+    # Home review (0.53): the banner says it inside its sentence, lower-cased ("net revenue (MIS)")
+    assert "net revenue (MIS) is from" in home and "Net revenue (MIS)" in html
 
 
 def test_the_brief_names_the_stale_number_and_where_to_reconnect(night_world) -> None:  # noqa: F811

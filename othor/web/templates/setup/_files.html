@@ -4,7 +4,7 @@
 {% if error %}{% call el("div", "callout err", layout="mt-16") %}{{ error }}{% endcall %}{% endif %}
 {% if files %}
 {% call el('div', 'card flush files', layout='mt-16') %}
-  {% call el("div", "box-head") %}{% call el("span", "hint") %}Added · {{ fmt.num(files | length) }} · {{ fmt.num(read) }} read{% endcall %}{% call el("span", "hint") %}What we found{% endcall %}{% endcall %}
+  {% call el("div", "box-head") %}{% call el("span", "hint") %}Added · {{ (N.count(files | length) | show) }} · {{ (N.count(read) | show) }} read{% endcall %}{% call el("span", "hint") %}What we found{% endcall %}{% endcall %}
   {% for f in files %}
   {% call el('div', 'file-row') %}
     <span class="flex-1 min-w-0">{{ f.name }}</span>

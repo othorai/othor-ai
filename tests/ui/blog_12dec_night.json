@@ -1,0 +1,98 @@
+{
+ "night": "2026-11-01",
+ "reads": {
+  "queries": 155,
+  "rows": 18570,
+  "by_source": {
+   "MIS-Weekly": {
+    "kind": "gsheets",
+    "queries": 3,
+    "rows": 14,
+    "grouped": 3
+   },
+   "erp_db": {
+    "kind": "mysql",
+    "queries": 93,
+    "rows": 12107,
+    "grouped": 79
+   },
+   "sales_dw": {
+    "kind": "postgres",
+    "queries": 59,
+    "rows": 6449,
+    "grouped": 55
+   }
+  },
+  "naming_personal": 0,
+  "aggregate": 153,
+  "personal_map": {
+   "employee": [
+    "address",
+    "bank_account",
+    "email",
+    "name",
+    "pan",
+    "phone"
+   ],
+   "crm_contacts": [
+    "email",
+    "name",
+    "phone"
+   ],
+   "invoice_contacts": [
+    "email",
+    "name",
+    "phone"
+   ],
+   "customers": [
+    "contact_email",
+    "contact_phone"
+   ]
+  },
+  "not_select": 0,
+  "sources": [
+   "gsheets:MIS-Weekly",
+   "mysql:erp_db",
+   "postgres:sales_dw"
+  ]
+ },
+ "findings": 9,
+ "tabs_before": {
+  "Findings": 9,
+  "Watching": 4,
+  "Suppressed": 2,
+  "Resolved": 0
+ },
+ "snoozed": {
+  "fp": "317748fe74417267983c0570",
+  "detector": "missing_records",
+  "metric": "invoiced_value",
+  "value": null,
+  "money": "35999999.99",
+  "change": "New",
+  "days_open": 1,
+  "title": "14 customers still marked active haven\u2019t invoiced in 90+ days"
+ },
+ "muted": {
+  "fp": "83f4e966442fc01cd415cf2c",
+  "detector": "rising_variance",
+  "metric": "dispatch_time",
+  "value": "Coimbatore",
+  "money": "9275317.23",
+  "change": "New",
+  "days_open": 1,
+  "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+ },
+ "source_ids": {
+  "erp_db": "dda04e58-751a-48c8-ac92-98b587ba67f4",
+  "sales_dw": "ee6333e6-642a-4374-aa45-68563676618b",
+  "MIS-Weekly": "e0219c6a-a53e-4aa0-898d-9f5162207a3a"
+ },
+ "tabs_after": {
+  "Findings": 7,
+  "Watching": 4,
+  "Suppressed": 4,
+  "Resolved": 0
+ },
+ "snoozed_line": true
+}

@@ -1,0 +1,116 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# The Ask Othor AI page and the quick panel's start (Chat 2.0, 0.43; docs/plans/chat-2.0.md 6c,
+   6d; previews 03–14). A question goes through the one chat route (/othor/reply, subject "ask")
+   and lands back with its conversation open, in place. #}
+{% from "components/icons.html" import icon %}
+{% from "components/buttons.html" import button %}
+{% from "components/forms.html" import action_form %}
+{% from "components/blocks.html" import toast %}
+{% from "components/ask_answer.html" import answer_body %}
+
+{# one "Try asking" question: it starts a new conversation with it as the first line #}
+{% macro ask_try(text, back, csrf) -%}
+{% call action_form("/othor/reply", csrf, kind="ask-try-form") %}<input type="hidden" name="subject" value="ask"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="text" value="{{ text }}"><button class="ask-try" type="submit" data-busy="Thinking…">{{ text }}</button>{% endcall %}
+{%- endmacro %}
+
+{# "Or ask me to" (first visit): a capability, asked as its question #}
+{% macro ask_cap(c, back, csrf) -%}
+{% call action_form("/othor/reply", csrf, kind="ask-try-form") %}<input type="hidden" name="subject" value="ask"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="text" value="{{ c.text }}"><button class="ask-cap" type="submit">{{ icon(c.icon) }}{{ c.label }}</button>{% endcall %}
+{%- endmacro %}
+
+{# the empty Ask: a title, (first visit) one line on what it does, Your last conversation, All
+   conversations (quick panel), Try asking, (first visit) Or ask me to #}
+{% macro ask_start(csrf, back, title, last=None, all_url=None, suggestions=(), capabilities=(), intro=None, panel=False) -%}
+<div class="ask-start">
+  <h2 class="ask-welcome">{{ title }}</h2>
+  {% if intro %}<p class="ask-intro">{{ intro }}</p>{% endif %}
+  {% if last %}<p class="caps-title">Your last conversation</p>
+  <a class="ask-continue" href="{{ last.url }}" data-panel><span class="ask-continue-k">Continue</span><span class="ask-continue-t">{{ last.title }}</span>{{ icon("arrow-right") }}</a>{% endif %}
+  {% if all_url and last %}<a class="link ask-all" href="{{ all_url }}">All conversations →</a>{% endif %}
+  {% if suggestions %}<p class="caps-title">Try asking</p>
+  <div class="ask-tries{{ ' one-col' if panel else '' }}">{% for q in suggestions %}{{ ask_try(q, back, csrf) }}{% endfor %}</div>{% endif %}
+  {% if capabilities %}<p class="caps-title">Or ask me to</p>
+  <div class="ask-caps">{% for c in capabilities %}{{ ask_cap(c, back, csrf) }}{% endfor %}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# the conversations column: New conversation, search, Today / Yesterday / Earlier; folds to a strip #}
+{% macro ask_convs(a) -%}
+<aside class="ask-convs" id="ask-convs" aria-label="Your conversations">
+  <div class="ask-strip">
+    <button class="ask-icon" type="button" data-ask-fold-toggle aria-expanded="false" aria-label="Show your conversations">{{ icon("columns") }}{% if a.waiting %}<span class="dot warn" aria-label="A draft is waiting"></span>{% endif %}</button>
+    <a class="ask-icon" href="/ask" data-panel aria-label="New conversation">{{ icon("plus") }}</a>
+    {% if not a.first_time %}<button class="ask-icon" type="button" data-ask-fold-toggle data-ask-search aria-label="Search your conversations">{{ icon("search") }}</button>{% endif %}
+  </div>
+  <div class="ask-convs-head"><p class="caps-title">Your conversations</p><button class="ask-icon" type="button" data-ask-fold-toggle aria-expanded="true" aria-controls="ask-convs" aria-label="Fold your conversations">{{ icon("columns") }}</button></div>
+  <div class="ask-convs-body">
+    <a class="btn primary ask-new" href="/ask" data-panel>{{ icon("plus") }}New conversation</a>
+    {% if a.first_time %}<p class="ask-first">{{ a.first_line }}</p>
+    {% else %}
+    <form class="ask-search" role="search" action="/ask" method="get" hx-get="/ask" hx-target="#ask-list" hx-select="#ask-list" hx-swap="outerHTML">
+      {{ icon("search") }}<label class="sr-only" for="ask-q">Search your conversations</label>
+      <input class="ask-search-input" id="ask-q" type="search" name="q" value="{{ a.q }}" placeholder="Search your conversations" autocomplete="off" hx-get="/ask" hx-trigger="input changed delay:250ms, search" hx-target="#ask-list" hx-select="#ask-list" hx-swap="outerHTML" hx-include="closest form">
+      {% if a.current %}<input type="hidden" name="c" value="{{ a.current.id }}">{% endif %}
+    </form>
+    <nav class="ask-list" id="ask-list" aria-label="Conversations">
+      {% for g in a.groups %}<p class="ask-group">{{ g.label }}</p>
+      {% for r in g.rows %}<a class="ask-conv{{ ' is-on' if r.on else '' }}" href="{{ r.url }}" data-panel{% if r.on %} aria-current="page"{% endif %}><span class="ask-conv-t">{{ r.title }}</span><span class="ask-conv-m">{{ r.meta }}{% if r.waiting %}<span class="ask-waiting"><span class="dot warn"></span>Draft waiting</span>{% endif %}</span></a>{% endfor %}
+      {% else %}<p class="ask-first">No conversations match “{{ a.q }}”.</p>{% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+</aside>
+{%- endmacro %}
+
+{# the typing box at the chat's foot #}
+{% macro ask_composer(a, csrf) -%}
+{% call action_form("/othor/reply", csrf, kind="composer ask-reply") %}
+  <input type="hidden" name="subject" value="ask"><input type="hidden" name="back" value="/ask">{% if a.c %}<input type="hidden" name="c" value="{{ a.c }}">{% endif %}
+  <label class="sr-only" for="ask-reply">Ask Othor AI</label>
+  <textarea class="input" id="ask-reply" name="text" rows="2"{% if a.first_time %} autofocus placeholder="Ask a question in your own words, e.g. “How did October go?”"{% else %} placeholder="Ask about your business, or how to do something"{% endif %}></textarea>
+  <div class="flex items-center justify-end gap-8">{{ button("Send", "primary", type="submit", attrs={"data-busy": "Thinking…"}) }}</div>
+{% endcall %}
+{%- endmacro %}
+
+{# the whole page #}
+{% macro ask_page(a, csrf) -%}
+{% if a.deleted %}{% call toast("Conversation deleted", sub=a.deleted.title) %}{% call action_form("/ask/" ~ a.deleted.id ~ "/restore", csrf) %}{{ button("Undo", type="submit") }}{% endcall %}{% endcall %}{% endif %}
+<div class="ask-page" data-ask-fold>
+  {% if not a.first_time %}<input class="sr-only ask-history-toggle" type="checkbox" id="ask-history" tabindex="-1" aria-hidden="true">{% endif %}
+  <div class="ask-phone-head">
+    <a class="ask-icon" href="{{ a.back }}" aria-label="Back">{{ icon("arrow-left") }}</a>
+    <p class="ask-phone-title">Ask Othor AI</p>
+    {% if not a.first_time %}<span><label class="ask-history-btn" for="ask-history" data-ask-history role="button" tabindex="0">{% if a.waiting %}<span class="dot warn" aria-label="A draft is waiting"></span>{% endif %}History</label></span>{% else %}<span></span>{% endif %}
+  </div>
+  {{ ask_convs(a) }}
+  {% if not a.first_time %}<label class="ask-sheet-scrim" for="ask-history" aria-hidden="true"></label>{% endif %}
+  <section class="ask-chat" aria-label="Ask Othor AI">
+    {% set cur = a.current %}
+    <header class="ask-chat-head">
+      <div><h1 class="ask-h1">{{ cur.title if cur else "Ask Othor AI" }}</h1>{% if cur %}<p class="hint">{{ cur.sub }}</p>{% endif %}</div>
+      {% if cur and not cur.read_only %}{% call action_form(cur.delete_url, csrf) %}{{ button("Delete", "quiet", size="sm", type="submit") }}{% endcall %}{% endif %}
+    </header>
+    <div class="ask-scroll"{% if cur %} data-at-end{% endif %}>
+      <div class="ask-read">
+        {% if cur %}
+          {% if cur.read_only %}<p class="ask-band">{{ cur.band }}</p>{% endif %}
+          {% for m in cur.messages %}
+            {% if m.role == "user" %}<p class="msg-user">{{ m.text }}</p>
+            {% else %}<div class="msg-ai">{{ answer_body(m, {"subject": "ask", "c": cur.id, "here": "/ask?c=" ~ cur.id, "page": True}, csrf) }}</div>{% endif %}
+          {% endfor %}
+        {% elif a.first_time %}
+          {{ ask_start(csrf, back="/ask", title="Ask Othor AI anything about your business", intro="I answer from last night's results for " ~ a.company ~ ", show you what's behind each figure, draft changes for you to apply, and show you around the app.", suggestions=a.suggestions, capabilities=a.capabilities) }}
+        {% else %}
+          {{ ask_start(csrf, back="/ask", title="What would you like to know?", last=a.last, suggestions=a.suggestions) }}
+        {% endif %}
+      </div>
+    </div>
+    <footer class="ask-foot"><div class="ask-read">
+      {% if cur and cur.read_only %}
+      <div class="ask-ro"><p class="hint">Ask more and I'll use last night's numbers.</p>
+        <div class="flex items-center gap-8">{% call action_form(cur.delete_url, csrf) %}{{ button("Delete", type="submit") }}{% endcall %}{{ button("Continue", "primary", href=cur.continue_url, attrs={"data-panel": true}) }}</div></div>
+      {% else %}{{ ask_composer(a, csrf) }}{% endif %}
+    </div></footer>
+  </section>
+</div>
+{%- endmacro %}

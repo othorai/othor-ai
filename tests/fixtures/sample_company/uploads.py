@@ -175,7 +175,7 @@ GROUP BY c.region;
 
 
 def write_sql(path: Path) -> Path:
-    path.write_text(RECEIVABLES_SQL)
+    path.write_text(RECEIVABLES_SQL, encoding="utf-8")
     return path
 
 

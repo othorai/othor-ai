@@ -9,6 +9,7 @@ payload: {"source_id": str, "scan_id": str, "mode": "scan" | "test", "tabs": {..
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import sqlalchemy as sa
@@ -36,6 +37,7 @@ from othor.connectors.sheets.access import client_for
 from othor.connectors.sheets.client import AccessRemoved, TokenRevoked
 from othor.connectors.sheets.detect import detect, needs_check, tab_use
 from othor.connectors.sheets.extract import header_fingerprint
+from othor.connectors.sheets.read import FIXED, confirmed_kinds, fixed_last_row
 from othor.connectors.sql.engine import SqlCreds, creds_from_source
 from othor.connectors.sql.query_log import QueryLog
 from othor.connectors.sql.scan import Catalog, TableScan, check_connection, scan
@@ -48,7 +50,6 @@ from othor.ontology import service as ontology
 from othor.ontology import table_use
 from othor.setup.discover import offer_splits
 
-DIALECT = {"postgres": "postgresql", "mysql": "mysql"}
 PREVIEW_HEAD = 6  # rows shown on the 10c check grid from the top of the tab
 PREVIEW_TAIL = 2
 
@@ -199,6 +200,24 @@ def _apply_table(
 
 def _scan_sql(ctx: WorkerContext, src: Source, secret: dict[str, Any], scan_id: uuid.UUID) -> None:
     creds = sql_creds(src, secret)
+    scan_tables(
+        ctx,
+        src,
+        scan_id,
+        lambda log, today, skip, on_catalog, done: scan(
+            creds, log=log, today=today, skip=skip, on_catalog=on_catalog, done=done
+        ),
+    )
+
+
+Scanner = Callable[..., Iterator[TableScan]]
+
+
+def scan_tables(ctx: WorkerContext, src: Source, scan_id: uuid.UUID, scanner: Scanner) -> None:
+    """A table scan's bookkeeping (tables queued, each applied as it comes, the scan finished):
+    `scanner(log, today, skip, on_catalog, done)` yields one TableScan per table. A database's
+    scanner is `connectors.sql.scan.scan`; a plug-in kind that reads tables of its own (an API's
+    endpoints) gives its own, so the same rules sort, exclude and record them."""
     today = ctx.clock().date()
     with ctx.sf() as s:
         sc = s.scalars(sa.select(Scan).where(Scan.id == scan_id)).one()
@@ -278,7 +297,7 @@ def _scan_sql(ctx: WorkerContext, src: Source, secret: dict[str, Any], scan_id: 
             return row is not None and row.scan_id == scan_id and row.state == "done"
 
     facts: list[TableFacts] = []
-    for t in scan(creds, log=log, today=today, skip=skipped, on_catalog=on_catalog, done=done):
+    for t in scanner(log, today, skipped, on_catalog, done):
         durations.append(t.duration_ms)
         facts.append(t.facts)
         with ctx.sf() as s:
@@ -495,7 +514,11 @@ def _scan_sheets(
                     s.add(tab)
                 o = overrides.get(name, {})
                 hr = o.get("header_row") or (tab.header_row if tab.status != "unchecked" else None)
-                lr = o.get("last_row") or (tab.last_row if tab.status != "unchecked" else None)
+                # only a last row the owner chose stays fixed; else the tab is read to its last
+                # filled row, so rows added since are found (#202)
+                lr = o.get("last_row") or (
+                    fixed_last_row(s, tab) if tab.status != "unchecked" else None
+                )
                 un = o.get("units") or (tab.units if tab.status != "unchecked" else None)
                 shape = detect(
                     sheet,
@@ -504,6 +527,7 @@ def _scan_sheets(
                     header_row=hr,
                     last_row=lr,
                     units=un,
+                    kinds=confirmed_kinds(tab),  # a confirmed column keeps its kind (#203)
                 )
                 use = tab_use(shape)
                 fp = header_fingerprint(shape) if shape.kind == "table" else None
@@ -518,7 +542,7 @@ def _scan_sheets(
                 tab.date_formats = {
                     c.header: list(c.date_formats) for c in shape.columns if c.date_formats
                 }
-                tab.shape = _shape_json(shape, use.use)
+                tab.shape = {**_shape_json(shape, use.use), FIXED: lr}
                 if shape.kind == "table" and use.use != "excluded":
                     tab.shape = {**tab.shape, "totals": _column_totals(sheet, shape)}
                 if new_tab:

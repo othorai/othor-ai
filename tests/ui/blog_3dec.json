@@ -1,0 +1,79 @@
+{
+  "night": "2026-11-01",
+  "regions": [
+    {
+      "region": "North",
+      "sep": 4211000,
+      "oct": 4211001
+    },
+    {
+      "region": "East",
+      "sep": 3393001,
+      "oct": 3393001
+    },
+    {
+      "region": "South",
+      "sep": 28262002,
+      "oct": 14262000
+    },
+    {
+      "region": "West",
+      "sep": 7026000,
+      "oct": 19124244
+    },
+    {
+      "region": "Export",
+      "sep": 5208000,
+      "oct": 5207997
+    }
+  ],
+  "total": {
+    "sep": 48100003,
+    "oct": 46198243
+  },
+  "south_parts": {
+    "invoiced": {
+      "2026-09": 28926768,
+      "2026-10": 15377775
+    },
+    "credit_notes": {
+      "2026-09": 583041,
+      "2026-10": 1064906
+    },
+    "rebates": {
+      "2026-09": 81725,
+      "2026-10": 50869
+    }
+  },
+  "south_change": -14000002,
+  "accounts": {
+    "top": [
+      {
+        "name": "Tessora EU",
+        "change": -4742789,
+        "share": 33.9,
+        "last_invoice": "2026-10-08",
+        "days_since": 23
+      },
+      {
+        "name": "Skarfab",
+        "change": -3161489,
+        "share": 22.6,
+        "last_invoice": "2026-10-06",
+        "days_since": 25
+      },
+      {
+        "name": "Ravira Exports",
+        "change": -2168277,
+        "share": 15.5,
+        "last_invoice": "2026-10-09",
+        "days_since": 22
+      }
+    ],
+    "top_share": 71.9,
+    "others_n": 59,
+    "others_fall": -6973920,
+    "others_rise": 3046473,
+    "others_net": -3927447
+  }
+}

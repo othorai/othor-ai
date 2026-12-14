@@ -43,6 +43,10 @@ WINDOW = dt.timedelta(minutes=15)
 LOOKUP = Limit("lookup", 30, WINDOW)  # company addresses (1a) and address checks (2a)
 CODES = Limit("codes", 20, WINDOW)  # sending and checking sign-in and signup codes
 LIMITED_TEXT = "Too many attempts from this network. Try again in 15 minutes."
+# PDFs, documents, CSVs and data exports, per company (VAPT L8, 28 Nov 2026): each render costs
+# seconds of the server; a person reading never comes near 60 an hour
+RENDERS = Limit("renders", 60, dt.timedelta(hours=1))
+RENDERS_TEXT = "That's a lot of downloads in an hour. Try again in a little while."
 
 
 def key_hash(secret: bytes, key: str) -> str:

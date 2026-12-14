@@ -12,7 +12,9 @@ import re
 from decimal import Decimal
 from typing import Any
 
-from othor.briefs import outlook, weather
+import pytest
+
+from othor.briefs import outlook, rules, weather
 from othor.engine.store import Point
 from othor.ontology.compiler.api import canonical
 from tests.unit.briefs.test_weather import RUN, _days, _f, _goal, _near, _outputs, _spec
@@ -20,6 +22,16 @@ from tests.unit.briefs.test_weather import RUN, _days, _f, _goal, _near, _output
 # RUN is Fri 13 Nov: the next 28 days from the morning after, 14–20 Nov, 21–27 Nov,
 # 28 Nov – 4 Dec, 5–11 Dec (owner, 12 Nov 2026); a weekly forecast sits where its Sunday is
 WEEK1 = dt.date(2026, 11, 9)
+
+
+@pytest.fixture(autouse=True)
+def _rules_10() -> Any:
+    """These tests are the rolling 7-day weeks of rules 1–10 (issues made before 0.47.2 replay
+    with them); rules 11's calendar weeks are tested at the end, under their own rules."""
+    with rules.brief_rules("10"):
+        yield
+
+
 PLAN = Decimal("70000000")  # (₹240 Cr − ₹89 Cr to date) over 151 days, × 7 = ₹7 Cr a week
 
 
@@ -134,14 +146,16 @@ def test_likely_could_on_plan_and_limited_view() -> None:
     assert lines[0] == "Net revenue likely ₹1 Cr short of plan"
     assert lines[1] == "Net revenue could be ₹40 L short of plan"
     assert lines[2] == "Net revenue on plan: ₹7.5 Cr against ₹7 Cr"
-    assert lines[3] == "Too uncertain to call · bands too wide this far out"
+    assert lines[3] == "Too uncertain to call · the likely range is too wide this far out"
     assert [x["label"] for x in w["outlook"]["weeks"]][3] == "Limited view"
     fog = w["outlook"]["weeks"][3]["items"][0]
-    assert fog["verdict"] == "wide" and fog["why"].startswith("The band is ₹4.0–10.0 Cr wide")
+    assert fog["verdict"] == "wide" and fog["why"].startswith(
+        "The likely range is ₹4.0–10.0 Cr wide"
+    )
     # the worst week, and the Ahead line with its band and the days to it
     assert w["outlook"]["worst"] == 1
     assert w["outlook"]["ahead_line"] == (
-        "Net revenue this week likely ₹1 Cr short of plan (80% band ₹0.5–1.5 Cr) · in 2 days."
+        "Net revenue this week likely ₹1 Cr short of plan (likely range ₹0.5–1.5 Cr) · in 2 days."
     )
 
 
@@ -154,7 +168,7 @@ def test_could_reads_the_band_against_the_plan() -> None:
     w = make(ahead=_rows(("66000000", "58000000", "74000000")))
     assert w["outlook"]["ahead_line"] == (
         "Net revenue this week could be ₹40 L short of plan "
-        "(80% band ₹5.8–7.4 Cr against ₹7 Cr) · in 2 days."
+        "(likely range ₹5.8–7.4 Cr against ₹7 Cr) · in 2 days."
     )
 
 
@@ -208,7 +222,8 @@ def test_a_watch_projected_to_cross() -> None:
     }
     w = make(ahead=ahead, goals=[], spec=spec, watches=[watch])
     assert _scenes(w)[:2] == ["clear", "light_rain"]
-    assert w["outlook"]["weeks"][1]["line"] == "DSO likely to cross 45.0"
+    # no ".0" (#157); in its unit (0.48)
+    assert w["outlook"]["weeks"][1]["line"] == "DSO likely to cross 45 days"
     # one already breached is today's matter
     w = make(
         ahead=ahead,
@@ -242,7 +257,7 @@ def test_same_input_same_bytes_and_order_free() -> None:
 
 
 def test_no_number_is_typed_in_a_template() -> None:
-    for key, text in outlook.LINES.items():
+    for key, text in {**outlook.LINES, **outlook.LINES_11}.items():
         assert not re.search(r"\d", text), key
     for key, text in weather.RULES.items():
         assert not re.search(r"\d", text), key
@@ -334,3 +349,52 @@ def test_the_spec_overrides_a_threshold() -> None:
     w = make(findings=f, goals=[], ahead=None, spec=_spec(weather={"material_share": "0.02"}))
     assert w["scene"] == "partly_cloudy" and w["settings"]["material_share"] == "0.02"
     assert "2% of a month’s revenue" in w["rule"]
+
+
+def test_0472_one_week_everywhere_the_calendar_weeks_of_the_forecasts() -> None:
+    """The ABG demo run #0329: the brief said ₹6.25 Cr "this week" for 23–29 Nov (the selected
+    forecast), the outlook's This week was 25 Nov–1 Dec at ₹5.52 Cr (the forecast of record).
+    Rules 11: the outlook's weeks are the forecasts' calendar weeks, the first the week the run
+    date falls in, and it reads the selected forecast (`v2`), as the brief and Forecasts do."""
+    ahead = _rows(
+        ("60000000", "55000000", "65000000"),
+        ("66000000", "58000000", "74000000"),
+        ("75000000", "69000000", "81000000"),
+        ("70000000", "40000000", "100000000"),
+    )
+    # the selected forecast says on plan for week one, where the forecast of record said short
+    ahead["rows"][0]["v2"] = {"p10": "71000000", "p50": "75000000", "p90": "79000000"}
+    with rules.brief_rules("11"):
+        o = make(ahead)["outlook"]
+    assert o["reads"] == "selected"
+    assert [w["dates"] for w in o["weeks"]] == [
+        "9–15 Nov",
+        "16–22 Nov",
+        "23–29 Nov",
+        "30 Nov – 6 Dec",
+    ]
+    assert [w["name"] for w in o["weeks"]] == ["This week", "Next week", "Week 3", "Week 4"]
+    first = o["weeks"][0]["items"][0]
+    assert first["point"] == "75000000" and first["verdict"] == "on_plan"
+    assert o["weeks"][0]["line"] == "Net revenue on plan: ₹7.5 Cr against ₹7 Cr"
+    # a row the selected forecast has no value for keeps its own (week two: could be short)
+    assert o["weeks"][1]["line"] == "Net revenue could be ₹40 L short of plan"
+    # the brief's What's ahead calls the first forecast week "this week" on the run's day
+    from othor.briefs import ahead as ah
+
+    assert ah._period_word("week", WEEK1, RUN) == "this week"
+    # an issue made by rules 10 keeps its rolling weeks and the forecast of record (replay)
+    old = make(ahead)["outlook"]
+    assert "reads" not in old and old["weeks"][0]["dates"] == "14–20 Nov"
+
+
+def test_0472_a_week_is_named_from_the_day_the_page_is_opened() -> None:
+    """Home on 4 Dec said "This week 25 Nov–1 Dec" from the run of 24 Nov."""
+    run = dt.date(2026, 11, 24)
+    w1 = (dt.date(2026, 11, 23), dt.date(2026, 11, 29))
+    assert outlook.shown_name(1, *w1, run, run) == "This week"
+    assert outlook.shown_name(1, *w1, run, None) == "This week"
+    assert outlook.shown_name(1, *w1, run, dt.date(2026, 12, 4)) == "Week of 23 Nov"
+    w2 = (dt.date(2026, 11, 30), dt.date(2026, 12, 6))
+    assert outlook.shown_name(2, *w2, run, dt.date(2026, 12, 4)) == "This week"
+    assert outlook.shown_name(2, *w2, run, dt.date(2026, 11, 27)) == "Next week"

@@ -1,7 +1,7 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button %}
-{% from "components/othor_chat.html" import oc_shell, oc_ai, oc_user, oc_list, oc_one, oc_options, oc_actions, oc_composer %}
+{% from "components/othor_chat.html" import oc_shell, oc_ai, oc_user, oc_list, oc_one, oc_options, oc_actions, oc_composer, ba_rows %}
 {# Fix a metric with Othor AI (2nb Where is it?, 2nc Connect, 2nd Edit) as the one chat works
    (Chat 1.1, owner 18 Nov 2026): Othor AI's pick by default (code's best candidate) with
    Apply (drafted with its value computed by SQL, then applied, one click); the other
@@ -40,10 +40,11 @@
   {% endcall %}
   {% for m in panel.messages %}
     {% if m.role == "user" %}{{ oc_user(m.text) }}
-    {% elif m.role == "ai" %}{% call oc_ai() %}<p>{{ m.text }}</p>
+    {% elif m.role == "ai" %}{% call oc_ai() %}{{ el("p", "oc-lead" if m.card else "", text=m.text) }}
       {% if m.card %}{% call oc_list() %}{% call oc_one(1, "", "Draft", "pick") %}
         {% for line in m.card.lines %}{% call el("p", "strong") %}{{ line }}{% endcall %}{% endfor %}
-        {% if m.card.now %}{% call el("p", "hint", layout="mt-4") %}Today · computed{% endcall %}{% call el("p", "option-v") %}{{ m.card.now.split(" · ")[-1] }}{% endcall %}{% call el("p", "hint") %}{{ m.card.now }}{% if m.card.before %} (was {{ m.card.before.split(" · ")[-1] }}){% endif %}{% endcall %}{% endif %}
+        {# 0.43.3: today's value before → after, the side panel's draft rows #}
+        {% if m.card.now %}{{ ba_rows([("Today · computed", m.card.before.split(" · ")[-1] if m.card.before else "", m.card.now.split(" · ")[-1])]) }}{% call el("p", "hint") %}{{ m.card.now }}{% endcall %}{% endif %}
       {% endcall %}{% endcall %}
       {% if not m.applied %}{% call oc_actions() %}<form class="flex items-center gap-8" method="post" action="{{ base }}/apply/{{ m.id }}" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{{ back }}{{ button("Apply", "primary", type="submit", attrs={"data-busy": "Applying…"}) }}</form>{% endcall %}
       {% else %}{% call el("p", "hint") %}Applied{% endcall %}{% endif %}

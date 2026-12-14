@@ -1,7 +1,7 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button %}
-{% from "components/othor_chat.html" import oc_shell, oc_ai, oc_user, oc_list, oc_one, oc_options, oc_actions, oc_composer %}
+{% from "components/othor_chat.html" import oc_shell, oc_ai, oc_user, oc_list, oc_one, oc_options, oc_actions, oc_composer, figures %}
 {# A metric with two definitions (the Conflict) as the one chat works (Chat 1.1, owner 18 Nov
    2026): both values computed by SQL side by side; Othor AI's pick by default (the database,
    the book of record) with what it writes, Apply in one click; the other choices
@@ -11,9 +11,7 @@
 {% if part == "body" %}
   {% call oc_ai() %}
     <p><b>{{ panel.name }}</b> has two definitions in your data. {{ panel.question.split(". Which")[0] }}. Here is {{ panel.month.split(" ")[0] }} both ways:</p>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-      {% for o in panel.options %}{% call el("div", "option") %}{% call el("p", "hint") %}{{ o.label }}{% endcall %}{% call el("p", "option-v") %}{{ o.shown }}{% endcall %}{% call el("p", "hint") %}{{ o.where }}{% endcall %}{% endcall %}{% endfor %}
-    </div>
+    {{ figures(panel.options | map(attribute="label") | list, panel.options | map(attribute="shown") | list, panel.options | map(attribute="where") | list) }}
     {% call oc_list() %}{% call oc_one(1, "Which should every brief use?", "My suggestion" if panel.by_ai else ("Changed" if p else ""), "pick" if panel.by_ai else "changed") %}
       {% if p %}{% call el("p", "strong") %}{{ p.text }}{% endcall %}{% endif %}
       {# no choice buttons (owner, 18 Nov 2026): the other definition, or both, through Suggest edits #}

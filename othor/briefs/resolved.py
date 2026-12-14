@@ -12,6 +12,7 @@ import datetime as dt
 from dataclasses import dataclass
 
 from othor.core import fmt
+from othor.core.numbers import N
 
 WINDOW = 30  # days
 
@@ -204,4 +205,4 @@ def open_for(r: Resolved) -> str:
         if r.first == r.on
         else f"{fmt.day_month(r.first)}–{fmt.day_month(r.on)}"
     )
-    return f"{fmt.num(days)} day{'' if days == 1 else 's'} · {span}"
+    return f"{N.count(days)} day{'' if days == 1 else 's'} · {span}"

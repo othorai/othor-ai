@@ -1,0 +1,103 @@
+{
+ "source": "othor_site/scripts/blog_14dec_accuracy_numbers.py (Wilson score interval, 95%)",
+ "z": 1.959963984540054,
+ "at90": [
+  {
+   "n": 10,
+   "right": 9,
+   "score": 0.9,
+   "lo": 0.5958499732047615,
+   "hi": 0.9821237869049271
+  },
+  {
+   "n": 20,
+   "right": 18,
+   "score": 0.9,
+   "lo": 0.6989663547715128,
+   "hi": 0.9721335187862319
+  },
+  {
+   "n": 50,
+   "right": 45,
+   "score": 0.9,
+   "lo": 0.7863976856252035,
+   "hi": 0.9565242350681096
+  },
+  {
+   "n": 100,
+   "right": 90,
+   "score": 0.9,
+   "lo": 0.8256343384950865,
+   "hi": 0.9447708629393249
+  },
+  {
+   "n": 150,
+   "right": 135,
+   "score": 0.9,
+   "lo": 0.8415651883318529,
+   "hi": 0.9384586161736859
+  },
+  {
+   "n": 300,
+   "right": 270,
+   "score": 0.9,
+   "lo": 0.8608335376153785,
+   "hi": 0.9290520854049847
+  },
+  {
+   "n": 500,
+   "right": 450,
+   "score": 0.9,
+   "lo": 0.8705780903680599,
+   "hi": 0.9233224372626984
+  },
+  {
+   "n": 1000,
+   "right": 900,
+   "score": 0.9,
+   "lo": 0.8798480368046516,
+   "hi": 0.9170905564069044
+  },
+  {
+   "n": 2000,
+   "right": 1800,
+   "score": 0.9,
+   "lo": 0.8860755875933475,
+   "hi": 0.9123907745816502
+  }
+ ],
+ "apart_85_95": 130,
+ "apart_90_95": 405,
+ "published": [
+  {
+   "who": "Snowflake",
+   "what": "Cortex Analyst, internal benchmark",
+   "n": 150,
+   "score": 0.9,
+   "plus": true,
+   "url": "https://www.snowflake.com/en/engineering-blog/cortex-analyst-text-to-sql-accuracy-bi/",
+   "lo": 0.8415651883318529,
+   "hi": 0.9384586161736859
+  },
+  {
+   "who": "AtScale",
+   "what": "one of seven models with its semantic layer, BIRD-Interact business questions",
+   "n": 317,
+   "score": 0.93,
+   "before": 0.46,
+   "url": "https://www.businesswire.com/news/home/20261015215972/en/",
+   "lo": 0.8971621252791375,
+   "hi": 0.9537254158866977
+  },
+  {
+   "who": "dbt Labs",
+   "what": "semantic layer, ACME Insurance benchmark (11 questions, 20 runs each)",
+   "n": 11,
+   "score": 1.0,
+   "other": 0.982,
+   "url": "https://docs.getdbt.com/blog/semantic-layer-vs-text-to-sql-2026",
+   "lo": 0.7411670330319684,
+   "hi": 1.0
+  }
+ ]
+}

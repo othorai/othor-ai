@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import html
 import io
 import re
 import uuid
@@ -317,3 +318,38 @@ def test_a_code_request_shows_under_people_only(env: Env) -> None:
     assert "Entered a wrong sign-in code" in everyone  # failed codes stay visible
     people = _get(env, "/audit?kind=people&days=all")
     assert "Asked for a sign-in code" in people
+
+
+def test_each_send_names_its_recipient(env: Env) -> None:
+    """#300: one send to two people read as "Sent the Leadership brief" twice. The event keeps
+    the recipient's id only (never the address); the page names who each row went to."""
+    from othor.briefs.models import Brief, Recipient
+
+    signup(env)
+    cid, _uid = _ids(env)
+    svc = env.app.state.services  # type: ignore[attr-defined]
+    with svc.sf() as s, tenant_scope(cid):
+        b = Brief(company_id=cid, workspace_id=cid, name="Leadership")
+        s.add(b)
+        s.flush()
+        rs = [
+            Recipient(company_id=cid, workspace_id=cid, brief_id=b.id, email=e, added_by="t")
+            for e in ("asha@indigothread.example", "ravi@indigothread.example")
+        ]
+        s.add_all(rs)
+        s.commit()
+        ids = [r.id for r in rs]
+    _add(
+        env,
+        cid,
+        [
+            {
+                "actor": "system",
+                "action": "brief.delivered",
+                "after": {"recipient": str(i), "status": "sent"},
+            }
+            for i in ids
+        ],
+    )
+    page = html.unescape(_get(env, "/audit?days=all"))
+    assert "to asha@indigothread.example" in page and "to ravi@indigothread.example" in page

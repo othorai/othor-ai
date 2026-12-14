@@ -5,6 +5,7 @@ regenerated (from M8, a brief's prose rewrite sits outside replay; its issues ar
 
 from __future__ import annotations
 
+import functools
 import json
 import uuid
 from dataclasses import dataclass, field
@@ -32,12 +33,58 @@ class Replay:
 
 
 def replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
-    """Inside the run's company scope; money in the run's currency, as the night wrote it."""
+    """Inside the run's company scope; money in the run's currency, and figures in the run's
+    style, as the night wrote them."""
+    from othor.briefs.rules import brief_rules
+    from othor.briefs.values import figure_style
     from othor.core import fmt
     from othor.engine.orchestrator import run_currency
 
-    with fmt.money_style(run_currency(ctx, run_id)):
+    with ctx.sf() as s:
+        run = s.scalars(sa.select(Run).where(Run.id == run_id)).one()
+        s.expunge_all()
+    with (
+        fmt.money_style(run_currency(ctx, run_id)),
+        figure_style(sealed_style(ctx.settings, run)),
+        brief_rules(sealed_rules(ctx.settings, run)),
+    ):
         return _replay(ctx, run_id)
+
+
+def _sealed(settings: Any, run: Run, key: str) -> str | None:
+    """A rule a run sealed in its context; a context sealed before names none: "1". A run with no
+    stored context (none was written) runs as tonight (None)."""
+    from othor.engine.orchestrator import CONTEXT
+
+    path = RunFiles(settings.runs_dir(run.company_id), run.id).inputs / CONTEXT
+    try:
+        st = path.stat()
+    except OSError:
+        return None  # no stored context, as `read_json` reads it
+    return _sealed_rules(str(path), st.st_mtime_ns, st.st_size).get(key)
+
+
+@functools.lru_cache(maxsize=256)
+def _sealed_rules(path: str, mtime_ns: int, size: int) -> dict[str, str | None]:
+    """The rules a stored context names, read once per file as it is on disk (Home speed, 8 Dec
+    2026: Home asked 17–33 times per view, each a read of the whole context, 11 ms each on
+    othor.ai). Keyed by the file's time and size, so a context written again is read again."""
+    from pathlib import Path
+
+    from othor.briefs.rules import sealed_in
+
+    context = read_json(Path(path))
+    return {k: sealed_in(context, k) for k in ("figure_style", "brief_rules")}
+
+
+def sealed_style(settings: Any, run: Run) -> str | None:
+    """The figure style a run sealed in its context (#157)."""
+    return _sealed(settings, run, "figure_style")
+
+
+def sealed_rules(settings: Any, run: Run) -> str | None:
+    """The rules its brief issues were made by (`brief_rules`, 0.39.2)."""
+    return _sealed(settings, run, "brief_rules")
 
 
 def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
@@ -67,6 +114,7 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
         from othor.engine.orchestrator import (
             CONTEXT,
             brief_headlines,
+            forecast_prev,
             forecast_summary,
             prev_forecasts,
         )
@@ -74,10 +122,13 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
         with ctx.sf() as s:
             before = last_sealed(s, before=run.number)
         first = before is None
-        prev = (
-            prev_forecasts(RunFiles(ctx.settings.runs_dir(run.company_id), before.id))
-            if before
-            else None
+        # #153: the run its context recorded (by date); a run made before: by number, as then
+        prev = prev_forecasts(
+            forecast_prev(
+                files,
+                read_json(files.inputs / CONTEXT) or {},
+                RunFiles(ctx.settings.runs_dir(run.company_id), before.id) if before else None,
+            )
         )
         fdoc, ahead = fstore.tonight(
             spec.compiled,
@@ -93,6 +144,15 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
         out.doc["forecast"] = forecast_summary(fdoc)
         goals = fdoc["goals"]
         diff += _same_file(files.outputs / AHEAD, ahead, "forecasts ahead")
+        # Members 3.0 (0.50): the covered parts, only where the context sealed them
+        from othor.engine.orchestrator import PARTS, parts_doc, parts_summary
+
+        pdoc = parts_doc(
+            spec.compiled, inputs.run_date, out.points, read_json(files.inputs / CONTEXT) or {}
+        )
+        if pdoc is not None:
+            out.doc["forecast_parts"] = parts_summary(pdoc)
+            diff += _same_file(files.outputs / PARTS, pdoc, "forecasts for covered parts")
     if run.kind not in ("manual", "fixture"):  # neither runs Sweep
         from othor.engine.orchestrator import sweep_inputs
         from othor.engine.sweep import run_sweep, stored_versions
@@ -128,13 +188,23 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
                 out.doc,
             )
             out.doc["briefs"] = brief_step.summary(bdoc)
+            # 0.51: the night's facts record, where its rules made one (brief rules 13)
+            from othor import night_facts
+            from othor.engine.orchestrator import night_facts_doc
+
+            facts = night_facts_doc(
+                read_json(files.inputs / CONTEXT), inputs.run_date, bdoc, out.doc, sw.findings
+            )
+            if facts is not None:
+                out.doc["facts"] = night_facts.summary(facts)
+                diff += _same_file(files.outputs / night_facts.FILE, facts, "night facts")
             diff += _weather(
                 ctx,
                 run,
                 spec.compiled,
                 inputs.run_date,
                 sw.findings,
-                goals,
+                weather_goals(fdoc),
                 out,
                 ahead=ahead,
                 watches=extra["context"].get("watches") or [],
@@ -147,6 +217,13 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
         diff += _diff(json.loads(stored), json.loads(new))
     h = sha(new)
     return Replay(run.number, not diff and h == run.output_hash, run.output_hash, h, diff)
+
+
+def weather_goals(fdoc: dict[str, Any]) -> list[Any]:
+    """The goals the run's weather read (#170: the brief's one source from rules 4)."""
+    from othor.briefs.weather import goals_of
+
+    return goals_of(fdoc)
 
 
 def _weather(
@@ -168,14 +245,14 @@ def _weather(
     brief's own (part 1c) against `weather_briefs.json`. A run sealed before either has none,
     and nothing to compare."""
     from othor.briefs import weather
-    from othor.engine.orchestrator import previous_brief
+    from othor.engine.orchestrator import CONTEXT, brief_prev
 
     outputs = RunFiles(ctx.settings.runs_dir(run.company_id), run.id).outputs
     path, per_brief = outputs / weather.WEATHER, outputs / weather.BRIEFS
     if not path.exists() and not per_brief.exists():
         return []
     with ctx.sf() as s:
-        prev = previous_brief(s, run.number)
+        prev = brief_prev(s, run.number, read_json(outputs.parent / "inputs" / CONTEXT) or {})
         s.expunge_all()
     same: dict[str, Any] = {
         "kind": run.kind,

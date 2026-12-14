@@ -1,0 +1,2143 @@
+{
+ "nights": {
+  "2026-10-23": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "13 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "34369874.78",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10310962.4340",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9238975.47",
+     "when": "2026-12-22",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "5543385.2820",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d5c1780e654705e140fd29c4",
+     "title": "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+     "detector": "forecast_breach",
+     "metric": "metres_dispatched",
+     "money": "5300182.98",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3710128.0860",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "7352490.41",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2205747.1230",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "2600730.73",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1820511.5110",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1332863.74",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "319887.2976",
+     "good_news": false
+    },
+    {
+     "fingerprint": "388e06fc35897e38d3e219f6",
+     "title": "Korana Clothing stopped invoicing on 25 Jul",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "541447.29",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "129947.3496",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d5c1780e654705e140fd29c4",
+    "83f4e966442fc01cd415cf2c"
+   ],
+   "item_titles": [
+    "13 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "13 customers still marked active haven’t invoiced in 90+ days.",
+   "lead": "317748fe74417267983c0570",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "New",
+    "bed399a0cd8aabc1e89a3948": "New",
+    "226703f10328b0ed3ec3e09f": "New",
+    "83f4e966442fc01cd415cf2c": "New",
+    "d5c1780e654705e140fd29c4": "New",
+    "bf01e35f0d7098c8b6232ed9": "New",
+    "b7f229a33df8c44eb13dc757": "New",
+    "510bbad0f302d7da8c261927": "New",
+    "c302fc0ea1746099ed70db43": "New",
+    "388e06fc35897e38d3e219f6": "New"
+   }
+  },
+  "2026-10-24": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "36517023.79",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10955107.1370",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9238975.47",
+     "when": "2026-12-23",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "5543385.2820",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d5c1780e654705e140fd29c4",
+     "title": "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+     "detector": "forecast_breach",
+     "metric": "metres_dispatched",
+     "money": "5300182.98",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3710128.0860",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "7807575.17",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2342272.5510",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "2600730.73",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1820511.5110",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "2327524.57",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "558605.8968",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1416167.73",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "339880.2552",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d5c1780e654705e140fd29c4",
+    "83f4e966442fc01cd415cf2c"
+   ],
+   "item_titles": [
+    "14 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "Still open, day 2: 14 customers still marked active haven’t invoiced in 90+ days.",
+   "lead": "317748fe74417267983c0570",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 2",
+    "bed399a0cd8aabc1e89a3948": "Open · day 2",
+    "226703f10328b0ed3ec3e09f": "Open · day 2",
+    "83f4e966442fc01cd415cf2c": "Open · day 2",
+    "d5c1780e654705e140fd29c4": "Open · day 2",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 2",
+    "b7f229a33df8c44eb13dc757": "Open · day 2",
+    "d25c7394616f11c4ad91460b": "New",
+    "510bbad0f302d7da8c261927": "Open · day 2",
+    "c302fc0ea1746099ed70db43": "Open · day 2"
+   }
+  },
+  "2026-10-25": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "36388999.26",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10916699.7780",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9238975.47",
+     "when": "2026-12-24",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "5543385.2820",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d5c1780e654705e140fd29c4",
+     "title": "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+     "detector": "forecast_breach",
+     "metric": "metres_dispatched",
+     "money": "5300182.98",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3710128.0860",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "7756380.37",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2326914.1110",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "2600730.73",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1820511.5110",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "2493776.32",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "598506.3168",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1499471.71",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "359873.2104",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d5c1780e654705e140fd29c4",
+    "83f4e966442fc01cd415cf2c"
+   ],
+   "item_titles": [
+    "14 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "Still open, day 3: 14 customers still marked active haven’t invoiced in 90+ days.",
+   "lead": "317748fe74417267983c0570",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 3",
+    "bed399a0cd8aabc1e89a3948": "Open · day 3",
+    "226703f10328b0ed3ec3e09f": "Open · day 3",
+    "83f4e966442fc01cd415cf2c": "Open · day 3",
+    "d5c1780e654705e140fd29c4": "Open · day 3",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 3",
+    "b7f229a33df8c44eb13dc757": "Open · day 3",
+    "d25c7394616f11c4ad91460b": "Open · day 2",
+    "510bbad0f302d7da8c261927": "Open · day 3",
+    "c302fc0ea1746099ed70db43": "Open · day 3"
+   }
+  },
+  "2026-10-26": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "36388999.26",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10916699.7780",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-25",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d5c1780e654705e140fd29c4",
+     "title": "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+     "detector": "forecast_breach",
+     "metric": "metres_dispatched",
+     "money": "5300182.98",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3710128.0860",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9282378.64",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2784713.5920",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "2493776.32",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "598506.3168",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1499471.71",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "359873.2104",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "83f4e966442fc01cd415cf2c",
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d5c1780e654705e140fd29c4"
+   ],
+   "item_titles": [
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+    "14 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days.",
+   "lead": "83f4e966442fc01cd415cf2c",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 4",
+    "bed399a0cd8aabc1e89a3948": "Open · day 4",
+    "83f4e966442fc01cd415cf2c": "Worse",
+    "226703f10328b0ed3ec3e09f": "Open · day 4",
+    "d5c1780e654705e140fd29c4": "Open · day 4",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 4",
+    "d25c7394616f11c4ad91460b": "Open · day 3",
+    "510bbad0f302d7da8c261927": "Open · day 4",
+    "c302fc0ea1746099ed70db43": "Open · day 4",
+    "b7f229a33df8c44eb13dc757": "Better",
+    "5e65c99a22714fd460030a32": "New"
+   }
+  },
+  "2026-10-27": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "36076037.87",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10822811.3610",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-26",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d5c1780e654705e140fd29c4",
+     "title": "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+     "detector": "forecast_breach",
+     "metric": "metres_dispatched",
+     "money": "5300182.98",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3710128.0860",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9305356.40",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2791606.9200",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "2826279.83",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "678307.1592",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1666079.68",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "399859.1232",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "83f4e966442fc01cd415cf2c",
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d5c1780e654705e140fd29c4"
+   ],
+   "item_titles": [
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+    "14 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "Still open, day 5: Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days.",
+   "lead": "83f4e966442fc01cd415cf2c",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 5",
+    "bed399a0cd8aabc1e89a3948": "Open · day 5",
+    "83f4e966442fc01cd415cf2c": "Open · day 5",
+    "226703f10328b0ed3ec3e09f": "Open · day 5",
+    "d5c1780e654705e140fd29c4": "Open · day 5",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 5",
+    "d25c7394616f11c4ad91460b": "Worse",
+    "510bbad0f302d7da8c261927": "Open · day 5",
+    "c302fc0ea1746099ed70db43": "Worse",
+    "b7f229a33df8c44eb13dc757": "Open · day 5",
+    "5e65c99a22714fd460030a32": "Open · day 2"
+   }
+  },
+  "2026-10-28": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "15 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "37609730.57",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "11282919.1710",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-27",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9330449.44",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2799134.8320",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "2960627.99",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "710550.7176",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1749383.66",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "419852.0784",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "83f4e966442fc01cd415cf2c",
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "510bbad0f302d7da8c261927"
+   ],
+   "item_titles": [
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+    "15 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "Still open, day 6: Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days.",
+   "lead": "83f4e966442fc01cd415cf2c",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 6",
+    "bed399a0cd8aabc1e89a3948": "Open · day 6",
+    "83f4e966442fc01cd415cf2c": "Open · day 6",
+    "226703f10328b0ed3ec3e09f": "Open · day 6",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 6",
+    "d25c7394616f11c4ad91460b": "Open · day 5",
+    "510bbad0f302d7da8c261927": "Open · day 6",
+    "c302fc0ea1746099ed70db43": "Open · day 6",
+    "b7f229a33df8c44eb13dc757": "Open · day 6",
+    "5e65c99a22714fd460030a32": "Open · day 3"
+   }
+  },
+  "2026-10-29": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "15 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "37289437.32",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "11186831.1960",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-28",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9218685.45",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2765605.6350",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "3125107.32",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "750025.7568",
+     "good_news": false
+    },
+    {
+     "fingerprint": "c302fc0ea1746099ed70db43",
+     "title": "Skarfab stopped invoicing on 6 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "1832687.65",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "439845.0360",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "83f4e966442fc01cd415cf2c",
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "510bbad0f302d7da8c261927"
+   ],
+   "item_titles": [
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+    "15 customers still marked active haven’t invoiced in 90+ days",
+    "Four customers now hold 58% of the order book",
+    "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug"
+   ],
+   "still_open": [],
+   "quiet": false,
+   "title": "Still open, day 7: Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days.",
+   "lead": "83f4e966442fc01cd415cf2c",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 7",
+    "bed399a0cd8aabc1e89a3948": "Open · day 7",
+    "83f4e966442fc01cd415cf2c": "Open · day 7",
+    "226703f10328b0ed3ec3e09f": "Open · day 7",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 7",
+    "d25c7394616f11c4ad91460b": "Open · day 6",
+    "510bbad0f302d7da8c261927": "Open · day 7",
+    "c302fc0ea1746099ed70db43": "Open · day 7",
+    "b7f229a33df8c44eb13dc757": "Open · day 7",
+    "5e65c99a22714fd460030a32": "Open · day 4"
+   }
+  },
+  "2026-10-30": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "15 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "37059366.09",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "11117809.8270",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-29",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9233699.37",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2770109.8110",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "3289586.65",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "789500.7960",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "83f4e966442fc01cd415cf2c",
+    "d25c7394616f11c4ad91460b"
+   ],
+   "item_titles": [
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+    "Ravira Exports stopped invoicing on 9 Oct"
+   ],
+   "still_open": [
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "bf01e35f0d7098c8b6232ed9",
+    "510bbad0f302d7da8c261927",
+    "b7f229a33df8c44eb13dc757"
+   ],
+   "quiet": false,
+   "title": "Still open, day 8: Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days.",
+   "lead": "83f4e966442fc01cd415cf2c",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 8",
+    "bed399a0cd8aabc1e89a3948": "Open · day 8",
+    "83f4e966442fc01cd415cf2c": "Open · day 8",
+    "226703f10328b0ed3ec3e09f": "Open · day 8",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 8",
+    "d25c7394616f11c4ad91460b": "Open · day 7",
+    "510bbad0f302d7da8c261927": "Open · day 8",
+    "b7f229a33df8c44eb13dc757": "Open · day 8",
+    "5e65c99a22714fd460030a32": "Open · day 5"
+   }
+  },
+  "2026-10-31": {
+   "pool": [
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "15 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "36981750.80",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "11094525.2400",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-30",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9201615.97",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2760484.7910",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-10-31",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "3454065.99",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "828975.8376",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "83f4e966442fc01cd415cf2c"
+   ],
+   "item_titles": [
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days"
+   ],
+   "still_open": [
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d25c7394616f11c4ad91460b",
+    "bf01e35f0d7098c8b6232ed9",
+    "510bbad0f302d7da8c261927",
+    "b7f229a33df8c44eb13dc757"
+   ],
+   "quiet": false,
+   "title": "Still open, day 9: Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.4 days.",
+   "lead": "83f4e966442fc01cd415cf2c",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 9",
+    "bed399a0cd8aabc1e89a3948": "Open · day 9",
+    "83f4e966442fc01cd415cf2c": "Open · day 9",
+    "226703f10328b0ed3ec3e09f": "Open · day 9",
+    "d25c7394616f11c4ad91460b": "Open · day 8",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 9",
+    "510bbad0f302d7da8c261927": "Open · day 9",
+    "b7f229a33df8c44eb13dc757": "Open · day 9",
+    "5e65c99a22714fd460030a32": "Open · day 6"
+   }
+  },
+  "2026-11-01": {
+   "pool": [
+    {
+     "fingerprint": "2b7b32c5f8a79322b25382aa",
+     "title": "South fell ₹1.4 Cr; West’s rise hid it",
+     "detector": "net_hiding_gross",
+     "metric": "net_revenue",
+     "money": "14000001.60",
+     "when": "2026-11-30",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "14000001.6000",
+     "good_news": false
+    },
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "35999999.99",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10799999.9970",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 58% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "9149238.61",
+     "when": "2026-12-31",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "3842680.2162",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9275317.23",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2782595.1690",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-11-30",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3403390.12",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "1021017.0360",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "3618545.32",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "868450.8768",
+     "good_news": false
+    },
+    {
+     "fingerprint": "b7f229a33df8c44eb13dc757",
+     "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+     "detector": "broken_relationship",
+     "metric": "freight",
+     "money": "1233701.43",
+     "when": "2026-11-30",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "863591.0010",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "2b7b32c5f8a79322b25382aa",
+    "83f4e966442fc01cd415cf2c"
+   ],
+   "item_titles": [
+    "South fell ₹1.4 Cr; West’s rise hid it",
+    "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+   ],
+   "still_open": [
+    "317748fe74417267983c0570",
+    "226703f10328b0ed3ec3e09f",
+    "d25c7394616f11c4ad91460b",
+    "bf01e35f0d7098c8b6232ed9",
+    "510bbad0f302d7da8c261927",
+    "b7f229a33df8c44eb13dc757"
+   ],
+   "quiet": false,
+   "title": "South fell ₹1.4 Cr while West’s growth hid it; three accounts carry 72% of the drop and none has invoiced since 9 Oct; one is Skarfab’s known pause to 1 Dec.",
+   "lead": "2b7b32c5f8a79322b25382aa",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 10",
+    "bed399a0cd8aabc1e89a3948": "Open · day 10",
+    "2b7b32c5f8a79322b25382aa": "New",
+    "83f4e966442fc01cd415cf2c": "Open · day 10",
+    "226703f10328b0ed3ec3e09f": "Open · day 10",
+    "d25c7394616f11c4ad91460b": "Open · day 9",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 10",
+    "510bbad0f302d7da8c261927": "Open · day 10",
+    "b7f229a33df8c44eb13dc757": "Open · day 10"
+   }
+  },
+  "2026-11-04": {
+   "pool": [
+    {
+     "fingerprint": "2b7b32c5f8a79322b25382aa",
+     "title": "South fell ₹1.4 Cr; West’s rise hid it",
+     "detector": "net_hiding_gross",
+     "metric": "net_revenue",
+     "money": "14000001.60",
+     "when": "2026-11-30",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "14000001.6000",
+     "good_news": false
+    },
+    {
+     "fingerprint": "317748fe74417267983c0570",
+     "title": "14 customers still marked active haven’t invoiced in 90+ days",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "35878882.85",
+     "when": null,
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "10763664.8550",
+     "good_news": false
+    },
+    {
+     "fingerprint": "226703f10328b0ed3ec3e09f",
+     "title": "Four customers now hold 62% of the order book",
+     "detector": "concentration",
+     "metric": "order_book",
+     "money": "17476290.15",
+     "when": "2027-01-03",
+     "urgency": "0.6",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "7340041.8630",
+     "good_news": false
+    },
+    {
+     "fingerprint": "83f4e966442fc01cd415cf2c",
+     "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+     "detector": "rising_variance",
+     "metric": "dispatch_time",
+     "money": "9454960.31",
+     "when": null,
+     "urgency": "0.3",
+     "state": "assessed",
+     "confidence": "high",
+     "sure": "1.0",
+     "score": "2836488.0930",
+     "good_news": false
+    },
+    {
+     "fingerprint": "510bbad0f302d7da8c261927",
+     "title": "Receivables over 60 days came in 55% above its forecast for the week of 10 Aug",
+     "detector": "forecast_breach",
+     "metric": "receivables_over_60",
+     "money": "2045890.39",
+     "when": "2026-11-30",
+     "urgency": "1.0",
+     "state": "assessed",
+     "confidence": "medium",
+     "sure": "0.7",
+     "score": "1432123.2730",
+     "good_news": false
+    },
+    {
+     "fingerprint": "d25c7394616f11c4ad91460b",
+     "title": "Ravira Exports stopped invoicing on 9 Oct",
+     "detector": "missing_records",
+     "metric": "invoiced_value",
+     "money": "4047408.80",
+     "when": null,
+     "urgency": "0.3",
+     "state": "not_determinable",
+     "confidence": null,
+     "sure": "0.8",
+     "score": "971378.1120",
+     "good_news": false
+    },
+    {
+     "fingerprint": "bf01e35f0d7098c8b6232ed9",
+     "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+     "detector": "changepoint",
+     "metric": "receivables_share_over_60",
+     "money": "3217386.71",
+     "when": "2027-03-31",
+     "urgency": "0.3",
+     "state": "measured",
+     "confidence": null,
+     "sure": "1.0",
+     "score": "965216.0130",
+     "good_news": false
+    }
+   ],
+   "items": [
+    "226703f10328b0ed3ec3e09f",
+    "2b7b32c5f8a79322b25382aa",
+    "d25c7394616f11c4ad91460b"
+   ],
+   "item_titles": [
+    "Four customers now hold 62% of the order book",
+    "South fell ₹1.4 Cr; West’s rise hid it",
+    "Ravira Exports stopped invoicing on 9 Oct"
+   ],
+   "still_open": [
+    "317748fe74417267983c0570",
+    "83f4e966442fc01cd415cf2c",
+    "bf01e35f0d7098c8b6232ed9",
+    "510bbad0f302d7da8c261927"
+   ],
+   "quiet": false,
+   "title": "Four customers now hold 62% of the order book.",
+   "lead": "226703f10328b0ed3ec3e09f",
+   "more": null,
+   "changes": {
+    "317748fe74417267983c0570": "Open · day 13",
+    "bed399a0cd8aabc1e89a3948": "Open · day 13",
+    "226703f10328b0ed3ec3e09f": "Worse",
+    "2b7b32c5f8a79322b25382aa": "Open · day 4",
+    "83f4e966442fc01cd415cf2c": "Open · day 13",
+    "d25c7394616f11c4ad91460b": "Worse",
+    "bf01e35f0d7098c8b6232ed9": "Open · day 13",
+    "510bbad0f302d7da8c261927": "Open · day 13"
+   }
+  }
+ },
+ "hundred": {
+  "source": "tests/ui/brief_100_nights.py, the daily 100-night check run 7 Dec 2026 on main (brief rules 13), 25 Jul – 1 Nov and 4 Nov: the Leadership brief of each night",
+  "nights": [
+   {
+    "date": "2026-07-25",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-07-26",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-07-27",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-07-28",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-07-29",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-07-30",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-07-31",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-01",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-02",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-03",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-04",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-05",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-06",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-07",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-08",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-09",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-10",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-11",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-12",
+    "items": 0,
+    "quiet": true
+   },
+   {
+    "date": "2026-08-13",
+    "items": 0,
+    "quiet": true
+   },
+   {
+    "date": "2026-08-14",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-15",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-16",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-17",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-18",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-19",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-20",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-21",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-22",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-23",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-24",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-25",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-26",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-27",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-28",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-29",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-30",
+    "items": 1,
+    "quiet": false
+   },
+   {
+    "date": "2026-08-31",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-01",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-02",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-03",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-04",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-05",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-06",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-07",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-08",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-09",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-10",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-11",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-12",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-13",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-14",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-15",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-16",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-17",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-18",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-19",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-20",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-21",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-22",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-23",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-24",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-25",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-26",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-27",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-28",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-29",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-09-30",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-01",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-02",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-03",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-04",
+    "items": 2,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-05",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-06",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-07",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-08",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-09",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-10",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-11",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-12",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-13",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-14",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-15",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-16",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-17",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-18",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-19",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-20",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-21",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-22",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-23",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-24",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-25",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-26",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-27",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-28",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-29",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-30",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-10-31",
+    "items": 3,
+    "quiet": false
+   },
+   {
+    "date": "2026-11-01",
+    "items": 4,
+    "quiet": false
+   },
+   {
+    "date": "2026-11-04",
+    "items": 3,
+    "quiet": false
+   }
+  ]
+ }
+}

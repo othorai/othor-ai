@@ -1,0 +1,43 @@
+{
+  "source": "othor_site/scripts/blog_14dec_revenue_numbers.py: the sample company's own records (generator), not a run of the app",
+  "month": "2026-10",
+  "ladder": [
+    {
+      "key": "orders",
+      "name": "Orders taken",
+      "who": "the sales review",
+      "where": "sales warehouse · orders",
+      "value": 96680573.72975408
+    },
+    {
+      "key": "invoiced",
+      "name": "Invoiced, net of GST",
+      "who": "the sales ledger",
+      "where": "accounting system · invoices",
+      "value": 47843736.68268387
+    },
+    {
+      "key": "net",
+      "name": "Net revenue",
+      "who": "the P&L",
+      "where": "invoices less credit notes and rebates",
+      "value": 46198243.17268387
+    },
+    {
+      "key": "collected",
+      "name": "Cash collected",
+      "who": "the treasury",
+      "where": "accounting system · receivables paid",
+      "value": 47537697.8
+    }
+  ],
+  "credit_notes": 1492156.2299999997,
+  "rebates": 153337.28,
+  "high_over_low": 2.0927326904699144,
+  "orders_over_net": 2.0927326904699144,
+  "net_revenue": {
+    "name": "Net revenue",
+    "description": "Invoice value net of credit notes, rebates and GST, by invoice date",
+    "grain": "month"
+  }
+}

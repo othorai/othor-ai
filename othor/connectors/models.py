@@ -18,7 +18,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from othor.core.models import Base, IdMixin, TenantMixin, utcnow
 
-SOURCE_KINDS = ("postgres", "mysql", "gsheets")
+# the core's kinds (othor.connectors.kinds.CORE): PostgreSQL, MySQL, Google Sheets, then C1's six
+SOURCE_KINDS = (
+    "postgres",
+    "mysql",
+    "gsheets",
+    "sqlserver",
+    "oracle",
+    "snowflake",
+    "bigquery",
+    "redshift",
+    "clickhouse",
+)
 
 
 class Source(IdMixin, TenantMixin, Base):

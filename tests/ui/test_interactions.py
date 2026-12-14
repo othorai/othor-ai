@@ -199,7 +199,6 @@ def test_phone_sheet_slides_up(browser: Any, live: tuple[int, str]) -> None:
         "/ontology",
         "/settings",
         "/usage",
-        "/summary",
         "/account",
         "/_components",
         "/_components/9b",

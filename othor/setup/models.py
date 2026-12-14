@@ -89,10 +89,18 @@ class SetupDraft(IdMixin, TenantMixin, Base):
 
 class ChatThread(IdMixin, TenantMixin, Base):
     __tablename__ = "chat_thread"
+    __table_args__ = (sa.Index("ix_chat_thread_user", "company_id", "user_id"),)
 
     purpose: Mapped[str] = mapped_column(sa.String(32))  # conflict where connect edit fix_tab
     subject: Mapped[str] = mapped_column(sa.String(200))  # e.g. "metric:net_revenue"
     status: Mapped[str] = mapped_column(sa.String(16), default="open")  # open applied closed
+    # Chat 2.0 history (0.43, M43.10): Ask Othor AI's conversations are many per person ("ask"
+    # threads with the person's `user_id`, a `title` made by code from the first question, soft
+    # deleted with `deleted_at` and purged 30 days later). Every other subject (Questions, the
+    # Business Model chats) stays one thread per company, with no user and no title.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid, default=None)
+    title: Mapped[str | None] = mapped_column(sa.String(200), default=None)
+    deleted_at: Mapped[datetime | None] = mapped_column(default=None)
 
 
 class ChatMessage(IdMixin, TenantMixin, Base):

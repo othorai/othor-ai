@@ -102,9 +102,10 @@ def test_icon_mask_ids_are_made_unique() -> None:
     assert 'id="icon-04-cut-b"' in b and 'id="icon-04-cut"' not in a + b
 
 
-def test_home_lists_each_source_with_its_update_status(night):  # noqa: F811
-    """#57 (owner, 14 Nov 2026): Home's Data sources table reads the run's stored facts; every
-    source the spec reads is named by the same name as its Source row."""
+def test_home_no_longer_lists_the_sources(night):  # noqa: F811
+    """#57 put a Data sources table on Home (owner, 14 Nov 2026); it left Home on 4 Dec 2026
+    (owner). The run's stored facts still name every connected source by its Source row's name,
+    for the Data sources page and System Health."""
     from othor.connectors.models import Source
     from othor.web.home_view import source_status
 
@@ -117,11 +118,7 @@ def test_home_lists_each_source_with_its_update_status(night):  # noqa: F811
             for src in s.scalars(sa.select(Source).where(Source.status == "connected")).all()
         }
     assert fresh and set(fresh) <= names
-    page = env.client.get(h + "/home").text
-    assert '<section class="home-sources" aria-label="Data sources">' in page
-    assert f"Data sources · {len(names)}" in page and 'href="/sources">Data sources →' in page
     for n in names:
-        status, dot, _newest = source_status(n, w["facts"])
-        assert f'<span class="dot {dot}"></span>{status}' in page
-    # below the Sweep box, above the questions
-    assert page.index('aria-label="Sweep"') < page.index('aria-label="Data sources"')
+        assert source_status(n, w["facts"])[0]
+    page = env.client.get(h + "/home").text
+    assert 'aria-label="Data sources"' not in page and "Data sources · " not in page

@@ -42,8 +42,17 @@ def _sql(name: str, scope: Scope, sel: exp.Select) -> str:
     return sql
 
 
+def _as_date(scope: Scope, col: exp.Expr) -> exp.Expr:
+    """A date column as a date. On DuckDB (a Sheets tab, often text) a cell that isn't a date
+    is left out instead of failing the count (#203: "suggest distribution skipped:
+    ConversionException" on a sheet whose date column mixed in text)."""
+    if scope.dialect == "duckdb":
+        return exp.TryCast(this=col, to=exp.DataType.build("DATE"))
+    return exp.cast(col, "DATE")
+
+
 def _since(scope: Scope, date: str, sel: exp.Select) -> exp.Select:
-    d = exp.cast(scope.column({"col": date}, where="date", convert=False), "DATE")
+    d = _as_date(scope, scope.column({"col": date}, where="date", convert=False))
     return sel.where(exp.GTE(this=d, expression=exp.cast(placeholder("from"), "DATE")))
 
 
@@ -69,7 +78,7 @@ def _value_counts(cat: Catalog, t: TableInfo, col: str, where: str) -> str:
 def _rows_keys(cat: Catalog, t: TableInfo, col: str, date: str) -> str:
     sc = _scope("suggest distribution", cat, t)
     k = sc.column({"col": col}, where="key", convert=False)
-    d = exp.cast(sc.column({"col": date}, where="date", convert=False), "DATE")
+    d = _as_date(sc, sc.column({"col": date}, where="date", convert=False))
     sel = _from(
         sc,
         exp.select(

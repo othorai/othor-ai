@@ -8,7 +8,7 @@
   <div class="flex items-center justify-between">{{ chip("Draft · not live", soft=True) }}</div>
   {% if panel.needs %}
   {% call el('div', 'banner warn', layout='flex items-center justify-between gap-12', attrs='role="status"') %}
-    <span>Needs you · {{ fmt.num(panel.needs) }}{% if panel.conflict %} · {{ fmt.num(panel.conflict) }} conflict{{ "s" if panel.conflict != 1 else "" }}{% endif %}{% if panel.check %} · {{ fmt.num(panel.check) }} to check{% endif %}</span>
+    <span>Needs you · {{ (N.count(panel.needs) | show) }}{% if panel.conflict %} · {{ (N.count(panel.conflict) | show) }} conflict{{ "s" if panel.conflict != 1 else "" }}{% endif %}{% if panel.check %} · {{ (N.count(panel.check) | show) }} to check{% endif %}</span>
     {% call el('a', 'link-u', attrs='href="/setup/metrics"') %}Fix in Metrics →{% endcall %}
   {% endcall %}
   {% endif %}

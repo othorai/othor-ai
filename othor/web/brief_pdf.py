@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from othor.briefs.schedule import since_word
 from othor.charts.svg import render_svg
-from othor.core import fmt
+from othor.core import fmt, numbers
 from othor.core.config import Settings
 from othor.core.models import Company
 from othor.engine import finding_charts
@@ -79,6 +79,7 @@ env = Environment(
     undefined=StrictUndefined,
 )
 env.globals["fmt"] = fmt
+numbers.install(env)  # 0.52: figures print as typed values (`N.x(v) | show`)
 
 
 def _svg(spec: Any, size: tuple[int, int]) -> str | None:
@@ -141,11 +142,14 @@ def context(
         if t is not None:
             t["chart_svg"] = _svg(t.get("chart"), (560, 200)) if charts else None
     from othor.briefs.ahead import range_chart as range_spec
+    from othor.briefs.ahead import weak
 
     b = m.body
     ahead = [
         {
             **r,
+            # 0.42: no confidence word; a weak forecast's warning ends its sentence
+            "weak": weak(r) if r.get("says") else None,
             "chart_svg": _svg(
                 finding_charts.load(r["chart"]), (300, 130) if r.get("card") else (560, 120)
             )
@@ -172,11 +176,16 @@ def context(
             )
         ),
         "tiles": [{**t, "spark": None} for t in bvw.tiles(bv)],
-        "items": bvw.items(bv),
+        # fixes 0.42.1: Needs attention, then Good news in its own group
+        "items": bvw.groups(bvw.items(bv))[0],
+        "good_news": bvw.groups(bvw.items(bv))[1],
         # What to do (Morning Brief 2.5, #110): the issue's next steps, as the page and email
         "actions": m.actions,
         "since": bvw.since_line(bv),
         "since_word": since_word(bv.body),
+        # brief rules 14: "5 more in Sweep · 1 worse · 1 good news", as the page says it
+        "more": bv.more_line if bv.more_in_sweep and not b.get("quiet") else "",
+        "sweep_url": settings.instance_url(m.slug, "/sweep"),
         "findings": findings,
         # 0.28.5: "Since last week", with its chart when charts are on
         "week": b.get("week"),
@@ -208,7 +217,7 @@ def build(
     import weasyprint  # type: ignore[import-untyped]
 
     assert bv.issue is not None
-    # the run's currency (its spec's company settings), as the email and the stored words have it
+    # the company's currency now (0.52), as the email and the words shown (`shown_issue.load`)
     m = delivery.brief_mail(s, company, bv.brief, bv.issue, settings)
     with (
         fmt.display_tz(company.timezone),

@@ -110,7 +110,16 @@ class Company(IdMixin, Base):
     ai_cap_tokens: Mapped[int | None] = mapped_column()
     trial_ends_at: Mapped[datetime | None] = mapped_column()
     trial_reminded_at: Mapped[datetime | None] = mapped_column()
+    # 0.57, the founder's trial emails (othor.nurture): stopped from the footer's link; the
+    # trial is founder-led (a call already), so none go
+    nurture_stopped_at: Mapped[datetime | None] = mapped_column()
+    founder_led: Mapped[bool] = mapped_column(default=False)
     purged_at: Mapped[datetime | None] = mapped_column()  # M18.3: scrubbed to a placeholder
+    # 13 Dec 2026: "sample" for a visitor's copy of a sample company (a website plug-in makes
+    # it; the founder's emails give it the sample track), closed at `sample_ends_at`; None for a
+    # company set up by its owner
+    origin: Mapped[str | None] = mapped_column(sa.String(16))
+    sample_ends_at: Mapped[datetime | None] = mapped_column()
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
 
@@ -135,6 +144,12 @@ class Membership(IdMixin, TenantMixin, Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("app_user.id"))
     role: Mapped[str] = mapped_column(sa.String(32), default="owner")
+    # Members 2.0 (0.49): a member's part of the business (othor.briefs.scope's shape, plus
+    # `only` and the switches); None for the super admin ("owner") and admins (everything). A
+    # member with none stored sees nothing (fail closed). `title`: what they look after, in the
+    # admin's words ("Sales head, North").
+    scope: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
+    title: Mapped[str | None] = mapped_column(sa.String(120), nullable=True)
 
     company: Mapped[Company] = relationship(back_populates="memberships")
 
@@ -218,6 +233,9 @@ class Invitation(IdMixin, Base):
     expires_at: Mapped[datetime] = mapped_column()
     used_at: Mapped[datetime | None] = mapped_column()
     used_by_company: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("company.id"))
+    # 13 Dec 2026: the company it sets up gets the trial emails only when made with --nurture;
+    # otherwise it is founder-led (a manually onboarded customer)
+    nurture: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
     revoked_at: Mapped[datetime | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -261,6 +279,23 @@ class PlatformEvent(AppendOnly, IdMixin, Base):
     at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class NurtureBlock(IdMixin, Base):
+    """0.57: a person the founder's trial emails skip (othor.nurture), from `othor admin
+    nurture`: `stop` (for good), `hold` (until a date: GTM or the founder is talking to them) or
+    `dnc` (the do-not-contact list, replaced whole by `--dnc <file>`). By email address, lowercased.
+    Instance-level like `platform_event` (no workspace); `company_id` names the trial when known,
+    so the company's purge removes the address with it."""
+
+    __tablename__ = "nurture_block"
+    __table_args__ = (sa.Index("ix_nurture_block_email", "email"),)
+
+    email: Mapped[str] = mapped_column(sa.String(320))
+    kind: Mapped[str] = mapped_column(sa.String(8))  # stop · hold · dnc
+    until: Mapped[datetime | None] = mapped_column()
+    company_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("company.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class PurgeLock(Base):
     """M18.3: while a row exists for a company, the append-only triggers on `event` and `spec`
     let its rows be deleted (never updated). It exists only inside the purge's transaction."""
@@ -284,7 +319,8 @@ class SetupState(IdMixin, TenantMixin, Base):
 
 class SummaryLayout(IdMixin, TenantMixin, Base):
     """The owner's Summary page (v0.16, M16.2): area order, hidden areas, the lead number they
-    picked per area, and the view they last chose (window, comparison, % or absolute, split)."""
+    picked per area, and the view they last chose (window, comparison, % or absolute, split).
+    The page is retired (owner, 3 Dec 2026); the table stays, unused, rather than dropped."""
 
     __tablename__ = "summary_layout"
     __table_args__ = (sa.UniqueConstraint("company_id"),)

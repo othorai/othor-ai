@@ -60,7 +60,7 @@ class FixtureSheetsClient:
         self.folder = folder
 
     def _auth(self) -> dict[str, Any]:
-        data: dict[str, Any] = json.loads((self.folder / "auth.json").read_text())
+        data: dict[str, Any] = json.loads((self.folder / "auth.json").read_text(encoding="utf-8"))
         return data
 
     def _check(self) -> None:
@@ -73,7 +73,7 @@ class FixtureSheetsClient:
 
     def picker_files(self) -> list[FileMeta]:
         """Only the fixture Picker uses this: the files a Picker dialog would offer."""
-        index = json.loads((self.folder / "index.json").read_text())
+        index = json.loads((self.folder / "index.json").read_text(encoding="utf-8"))
         return [self.file_meta(f["spreadsheetId"]) for f in index]
 
     def _doc(self, file_id: str) -> dict[str, Any]:
@@ -81,7 +81,7 @@ class FixtureSheetsClient:
         p = self.folder / f"{file_id}.json"
         if "/" in file_id or not p.exists():
             raise AccessRemoved(file_id)
-        data: dict[str, Any] = json.loads(p.read_text())
+        data: dict[str, Any] = json.loads(p.read_text(encoding="utf-8"))
         return data
 
     def file_meta(self, file_id: str) -> FileMeta:

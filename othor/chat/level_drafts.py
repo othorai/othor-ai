@@ -21,7 +21,9 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
 from othor.chat import changes as cc
+from othor.chat.text import whole
 from othor.core.events import record_event
 from othor.home import changes as hc
 from othor.ontology import levels, service
@@ -71,7 +73,7 @@ def inputs(s: Session, lv: levels.Levels, today: dt.date) -> dict[str, Any]:
         "metrics": [
             {"key": r.key, "name": r.body.get("name"), "unit": r.body.get("unit", "inr")}
             for r in service.active(s, ["metric"])
-            if r.body.get("listed", True)
+            if figures.is_listed(r.body)
         ][:60],
         "breakdowns": sorted(r.key for r in service.active(s, ["breakdown"])),
         "tables": [
@@ -119,8 +121,8 @@ def find(s: Session, gateway: Any, company: Any, *, actor: str, today: dt.date) 
         items = [i for i in items if i["status"] == "pick"]
         if not items:
             continue
-        text = " ".join(str(d.get("text") or "").split())[:160]
-        why = " ".join(str(d.get("why") or "").split())[:160]
+        text = whole(str(d.get("text") or ""), 160)
+        why = whole(str(d.get("why") or ""), 160)
         # words with a figure the owner didn't write are replaced by code's own line (rule 1)
         if not text or not numbers_grounded(text, {**inp, "items": items}):
             text = "; ".join(i["after"] for i in items if i.get("after"))[:160]

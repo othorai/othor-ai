@@ -25,7 +25,6 @@ PAGES = [
     ("signed", "/setup/upload"),
     ("signed", "/settings"),
     ("signed", "/usage"),  # M15.8
-    ("signed", "/summary"),  # M16.3
     ("signed", "/account"),  # M15.8
     ("signed", "/home"),
     ("signed", "/sources"),
@@ -170,11 +169,62 @@ def test_the_finding_panels_run_line_is_one_line(live: tuple[int, str]) -> None:
         )
         page.set_content(
             f'<link rel="stylesheet" href="{css}"><div class="panel-foot-row" style="width:620px">'
-            '<span class="run-chip">Run #0002 · same numbers on replay</span>'
+            '<span class="run-chip">Run #0002 · the replay differed</span>'
             f'<div class="panel-foot-actions">{holds}'
             '<a class="btn primary">Add to a brief</a></div></div>',
             wait_until="load",
         )
         box = page.locator(".run-chip").bounding_box()
         assert box is not None and box["height"] <= 20, box
+        browser.close()
+
+
+def test_the_finding_panels_head_keeps_its_title_readable_on_a_phone(
+    live: tuple[int, str],
+) -> None:
+    """#218 (30 Nov 2026): at 390 px, '$217K / month · $2.6M a year' beside the title squeezed it
+    to one word a line and pushed the state chip over it. On a phone the money goes under the
+    title, the close stays top right, and nothing overlaps or leaves the panel."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from othor.web.templating import templates
+
+    head = templates.env.from_string(
+        '{% from "components/panels.html" import pane_title %}'
+        '{% call pane_title("Net revenue fell in the South", "Region · since 12 Oct", "/sweep",'
+        ' aside="$217K / month · $2.6M a year") %}'
+        '<span class="tag">Assessed · Medium</span><span class="change new">New</span>'
+        '<span class="kind-chip">Drop</span>{% endcall %}'
+    ).render()
+    port, _session = live
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as e:  # pragma: no cover - chromium not installed
+            pytest.skip(f"chromium not installed: {e}")
+        page = browser.new_page(viewport={"width": 390, "height": 800})
+        page.goto(f"http://{BASE}:{port}/login", wait_until="load")
+        css = page.eval_on_selector('link[rel="stylesheet"][href*="/css/app."]', "e => e.href")
+        page.set_content(
+            f'<link rel="stylesheet" href="{css}"><aside class="panel wide"><div class="pane">'
+            f'<header class="pane-head">{head}</header><div class="pane-body"></div></div></aside>',
+            wait_until="load",
+        )
+
+        def box(sel: str) -> dict:
+            b = page.locator(sel).first.bounding_box()
+            assert b is not None, sel
+            return b
+
+        title, money, close = box(".panel-title"), box(".panel-money"), box('[aria-label="Close"]')
+        tags, heading = box(".panel-tags"), box(".panel-head-row > :first-child")
+        # the title has the width of the panel, not a sliver beside the money (a word a line)
+        assert heading["width"] >= 300, heading
+        assert title["height"] <= 3 * 30, title
+        # the money sits under the title, the close stays on the first line, top right
+        assert money["y"] >= title["y"] + title["height"] - 1, (money, title)
+        assert close["y"] < title["y"] + title["height"], (close, title)
+        # the tags don't run into the title or past the close
+        assert tags["y"] + tags["height"] <= title["y"] + 1, (tags, title)
+        assert tags["x"] + tags["width"] <= close["x"] + 1, (tags, close)
+        assert money["x"] + money["width"] <= 390, money
         browser.close()

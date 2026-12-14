@@ -194,7 +194,7 @@ class TableRef(Body):
 
 Expr = dict[str, Any]
 Grain = Literal["day", "week", "month"]
-Unit = Literal["inr", "count", "metres", "days", "ratio", "percent", "inr_per_metre"]
+Unit = Literal["inr", "count", "metres", "days", "hours", "ratio", "percent", "inr_per_metre"]
 
 
 class Measure(Body):
@@ -263,6 +263,18 @@ class MetricBody(Body):
     # a pure scale on a base metric's values (0.001 for metres → kilometres): applied by the
     # engine, outside the definition, so changing it converts the stored points exactly
     scale: str = "1"
+    # good direction (Business Model 2.8, 0.40; `ontology.good_direction`): the way the owner
+    # wants it to move; a range's ends in its stored unit; who set it and when. None: not set
+    good_when: Literal["up", "down", "range", "watch"] | None = None
+    good_low: str | None = None
+    good_high: str | None = None
+    good_by: Literal["name", "othor_ai", "you"] | None = None
+    good_at: dt.date | None = None
+
+    @field_validator("good_low", "good_high", mode="before")
+    @classmethod
+    def _bound(cls, v: Any) -> str | None:
+        return None if v is None else _decimal(str(v))
 
     @field_validator("area", mode="before")
     @classmethod
@@ -280,6 +292,14 @@ class MetricBody(Body):
             ok = False
         if not ok:
             raise ValueError("scale is a positive decimal")
+        if (self.good_when == "range") != (
+            self.good_low is not None and self.good_high is not None
+        ):
+            raise ValueError("a range needs its low and high ends, and only a range has them")
+        if self.good_when == "range" and Decimal(self.good_low or 0) >= Decimal(
+            self.good_high or 0
+        ):
+            raise ValueError("a range's low end is below its high end")
         if self.scale != "1" and not base:
             raise ValueError("only a base metric has a scale (a derived metric uses its parts)")
         if self.status == "needs_source" and self.formula is None and not base:
@@ -427,6 +447,9 @@ class GoalBody(Body):
     direction: Literal["at_least", "at_most"] = "at_least"
     by: dt.date
     aggregate: Literal["fiscal_year_total", "value"] = "value"
+    # 0.43 (#206): a goal for each month or quarter up to `by` ("at least ₹5 Cr every month"),
+    # tested each night on the current one; None: a year's total or a level by the date
+    period: Literal["month", "quarter"] | None = None
     # the owner marked it at risk on Home (M10a, a goal proposal); shown while the run's goal
     # test still finds it at risk, "on track · marked at risk <date>" after
     at_risk_since: dt.date | None = None

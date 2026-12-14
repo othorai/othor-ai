@@ -81,6 +81,7 @@ STATES: dict[str, BoardState] = {
         _S("4d3", "night", "/brief/{bid}/edit?tab=scope"),
         _S("4d4", "night", "/brief/{bid}/edit?tab=numbers"),
         _S("4d6", "night", "/brief/{bid}/edit?tab=delivery"),
+        _S("4d7", "night", "/brief/{bid}?panel=share"),  # Share (0.42), no board
         _S("4c", "night", "/brief/new"),
         _S("4e", "night", "/brief/archive"),
         _S("4g", "night", "/brief/{bid}/finding/{fp_net_hiding_gross}"),
@@ -297,7 +298,18 @@ STATES: dict[str, BoardState] = {
 
 # Boards not registered yet, with the reason. M12b fills these in (docs/plans/M12.md §4–5).
 _M12B = "M12b: needs its own world builder"
-PENDING: dict[str, str] = {}
+PENDING: dict[str, str] = {
+    # Data Spy (Enterprise, 0.45): the tabs need the data_spy licence, which these worlds don't
+    # carry; they are drawn by othor_ee/tests/preview_data_spy_trace.py and tested in
+    # othor_ee/tests/test_data_spy_web.py
+    "4f4": "Enterprise tab (Data Spy · Why?), drawn and tested in othor_ee/tests",
+    "4f5": "Enterprise tab (Data Spy · Is it the data?), drawn and tested in othor_ee/tests",
+    # Data Spy cases (Enterprise, 0.47): drawn by othor_ee/tests/preview_data_spy_stakeout.py and
+    # tested in othor_ee/tests/test_data_spy_cases_web.py
+    "4f6": "Enterprise tab (Data Spy · Case file), drawn and tested in othor_ee/tests",
+    "4s": "Enterprise page (Data Spy), drawn and tested in othor_ee/tests",
+    "4s1": "Enterprise panel (Data Spy case), drawn and tested in othor_ee/tests",
+}
 
 ROW = re.compile(r"^\| (\d+[a-z0-9]*) \|[^|]*\|[^|]*\|\s*([^|]*?)\s*\|", re.M)
 

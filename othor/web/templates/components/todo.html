@@ -5,6 +5,7 @@
    company-wide (the same routes as a brief card); an action that holds two findings holds both
    (`also`). A row with no run (a read-only link, the email) has no buttons. #}
 
+{% from "components/buttons.html" import section_link %}
 {% set TODO_HOLD = {
   "snooze": ("clock", "Snooze", "Hide this for a week; it comes back if it gets worse"),
   "mute": ("eye-off", "Mute", "Stop showing this in your briefs; it stays in Sweep"),
@@ -18,7 +19,7 @@
 {%- endmacro %}
 
 {% macro _todo_status(r) -%}
-{% if r.tone == "off" %}<span class="tag-goal off">{{ r.status }}</span>{% elif r.tone == "new" %}<span class="tag new">{{ r.status }}</span>{% elif r.status %}<span class="db-pill is-muted">{{ r.status }}</span>{% endif %}
+{% if r.tone == "off" %}<span class="tag-goal off">{{ r.status }}</span>{% elif r.tone == "new" %}<span class="tag new">{{ r.status }}</span>{% elif r.status and r.status.startswith("Open · day ") %}{# Home review principle 13 (owner, 7 Dec 2026): "Day N", the exact words in its tooltip #}<span class="db-pill is-muted" title="{{ r.status }}: open since the first night it was found">{{ r.status | replace("Open · day ", "Day ") }}</span>{% elif r.status %}<span class="db-pill is-muted">{{ r.status }}</span>{% endif %}
 {%- endmacro %}
 
 {# r: todo_view.rows() item; tok: the csrf token (None: no buttons); chips: show the briefs it is in #}
@@ -26,8 +27,11 @@
 <li class="db-row{{ ' is-held' if r.held else '' }}" data-row{% if r.briefs %} data-briefs="{{ r.briefs | join('|') }}"{% endif %}>
   <span class="db-n" aria-hidden="true">{{ r.n }}</span>
   <div class="wtd-body">
+    {# style C (owner, 26 Nov 2026): a step from an outside number carries its kind's icon #}
+    {% from "components/icons.html" import with_icon %}{% call with_icon(r.get("icon")) %}
     <p class="t">{{ r.said_html or r.said }}</p>
-    <p class="m">{{ _todo_status(r) }}{% for w in r.why %}<a class="wtd-why" href="{{ w.href }}">{{ w.title }}</a>{% endfor %}{% if r.who %}<span>Ask {{ r.who }}</span>{% endif %}{% if r.by %}<span>{{ r.by }}</span>{% endif %}{% if chips and r.briefs %}<span class="wtd-briefs" aria-label="In these briefs">{% if r.brief_links %}{% for b in r.brief_links %}<a class="chip soft" href="{{ b.href }}" title="Open this brief’s Action plan">{{ b.name }} ›</a>{% endfor %}{% else %}{% for b in r.briefs %}<span class="chip soft">{{ b }}</span>{% endfor %}{% endif %}</span>{% endif %}</p>
+    <p class="m">{{ _todo_status(r) }}{% for w in r.why %}{% if w.href %}<a class="wtd-why" href="{{ w.href }}"{% if w.over %} data-over{% endif %}{% if w.label %} title="{{ w.title }}"{% endif %}>{{ w.label or w.title }}</a>{% else %}<span class="wtd-why">{{ w.label or w.title }}</span>{% endif %}{% endfor %}{% if r.who %}<span>Ask {{ r.who }}</span>{% endif %}{% if r.by %}<span>{{ r.by }}</span>{% endif %}{% if chips and r.briefs %}<span class="wtd-briefs" aria-label="In these briefs">{% if r.brief_links %}{% for b in r.brief_links %}<a class="chip soft" href="{{ b.href }}" title="Open this brief’s Action plan">{{ b.name }} ›</a>{% endfor %}{% else %}{% for b in r.briefs %}<span class="chip soft">{{ b }}</span>{% endfor %}{% endif %}</span>{% endif %}</p>
+    {% endcall %}
   </div>
   <div class="wtd-r">
     {% if r.money %}<p class="v">{{ r.money }}{% if r.money_note %}<small>{{ r.money_note }}</small>{% endif %}</p>{% endif %}
@@ -52,23 +56,24 @@
    leads to today's plan across the briefs (#110, owner 25 Nov 2026); the read-only link has
    neither #}
 {% macro todo_section(rows, tok=None) -%}
-{% if rows %}<section class="wtd-sec wtd-in-brief"{% if tok %} id="action-plan"{% endif %} aria-label="Action plan"><div class="db-sec-h"><h2>Action plan</h2>{% if tok %}<a class="link" href="/action-plan">Today’s plan across your briefs →</a>{% endif %}</div>{{ todo_list(rows, tok) }}</section>{% endif %}
+{% if rows %}<section class="wtd-sec wtd-in-brief"{% if tok %} id="action-plan"{% endif %} aria-label="Action plan"><div class="db-sec-h"><h2>Action plan</h2>{% if tok %}{{ section_link("Today’s plan across your briefs", "/action-plan") }}{% endif %}</div>{{ todo_list(rows, tok) }}</section>{% endif %}
 {%- endmacro %}
 
 {# Home's card: the first few across the briefs, each naming its brief (a link to that brief's
    own Action plan, #110), "From your briefs: Leadership · 3" (not on a phone, where the rows'
    chips carry the links) and See all #}
 {% macro todo_card(p, tok=None, n=5) -%}
-{% if p.all %}<section class="wtd-sec wtd-home" aria-label="Today’s action plan"><div class="db-sec-h"><h2>Today’s action plan</h2><span class="wtd-home-r">{% if p.links %}<span class="db-sec-r wtd-from">From your briefs: {% for name, k in p.briefs if name in p.links %}{% if not loop.first %} · {% endif %}<a class="link" href="{{ p.links[name] }}">{{ name }} · {{ fmt.num(k) }}</a>{% endfor %}</span>{% endif %}<a class="link" href="/action-plan">See all {{ fmt.num(p.all | length) }} →</a></span></div>{{ todo_list(p.all[:n], tok, chips=True, label="Today’s action plan") }}{% if p.resolved_week %}<p class="wtd-res-week">{{ fmt.num(p.resolved_week) }} resolved this week · <a class="link" href="/action-plan#resolved">See them →</a></p>{% endif %}</section>{% endif %}
+{% if p.all %}<section class="wtd-sec wtd-home" aria-label="Today’s action plan"><div class="db-sec-h"><h2>Today’s action plan</h2>{# Home review #3 (owner, 7 Dec 2026): one header link; a row's brief chips only when the rows
+   come from more than one brief #}<span class="wtd-home-r">{{ section_link("Open Action plan", "/action-plan") }}</span></div>{% set ns = namespace(b=[]) %}{% for r in p.all[:n] %}{% for b in r.briefs %}{% if b not in ns.b %}{% set ns.b = ns.b + [b] %}{% endif %}{% endfor %}{% endfor %}{{ todo_list(p.all[:n], tok, chips=ns.b | length > 1, label="Today’s action plan") }}{% if p.resolved_week %}<p class="wtd-res-week">{{ (N.count(p.resolved_week) | show) }} resolved this week · <a class="link" href="/action-plan#resolved">See them →</a></p>{% endif %}</section>{% endif %}
 {%- endmacro %}
 
 {# the What to do page (p: todo_view.Page): tabs per brief (in place, othor.js), Start here,
    Also today, Nothing to do, the held line #}
 {% macro todo_page(p, tok=None) -%}
-<div class="tabs-row wtd-tabs"><nav class="tabs" aria-label="Briefs" data-wtd-tabs><a class="tab is-on" href="#" data-wtd-tab="all" aria-current="page">All · {{ fmt.num(p.all | length) }}</a>{% for name, n in p.briefs %}<a class="tab" href="#{{ name }}" data-wtd-tab="{{ name }}">{{ name }} · {{ fmt.num(n) }}</a>{% endfor %}</nav></div>
+<div class="tabs-row wtd-tabs"><nav class="tabs" aria-label="Briefs" data-wtd-tabs><a class="tab is-on" href="#" data-wtd-tab="all" aria-current="page">All · {{ (N.count(p.all | length) | show) }}</a>{% for name, n in p.briefs %}<a class="tab" href="#{{ name }}" data-wtd-tab="{{ name }}">{{ name }} · {{ (N.count(n) | show) }}</a>{% endfor %}</nav></div>
 {# #110 (owner, 25 Nov 2026): on a brief's tab, one line to that brief's own Action plan; shown
    in place by the tabs (othor.js), none on All #}
-{% for name, n in p.briefs if name in p.links %}<p class="wtd-lead" data-wtd-line="{{ name }}" hidden>{{ name }}{{ "" if name.lower().endswith("brief") else " brief" }} · {{ fmt.num(n) }} action{{ "s" if n != 1 else "" }} today · <a class="link" href="{{ p.links[name] }}">Open it in the brief →</a></p>{% endfor %}
+{% for name, n in p.briefs if name in p.links %}<p class="wtd-lead" data-wtd-line="{{ name }}" hidden>{{ name }}{{ "" if name.lower().endswith("brief") else " brief" }} · {{ (N.count(n) | show) }} action{{ "s" if n != 1 else "" }} today · <a class="link" href="{{ p.links[name] }}">Open it in the brief →</a></p>{% endfor %}
 <section class="wtd-sec" data-wtd-sec aria-label="Start here"><div class="db-sec-h"><h2>Start here</h2><span class="db-sec-r">What matters most today</span></div>{{ todo_list(p.start, tok, chips=True, label="Start here") }}</section>
 {% if p.also %}<section class="wtd-sec" data-wtd-sec aria-label="Also today"><div class="db-sec-h"><h2>Also today</h2></div>{{ todo_list(p.also, tok, chips=True, label="Also today") }}</section>{% endif %}
 {{ todo_nothing(p.nothing) }}
@@ -95,7 +100,7 @@
 {% macro todo_resolved(items) -%}
 <section class="wtd-sec wtd-resolved" id="resolved" aria-label="Recently resolved"><div class="db-sec-h"><h2>Recently resolved</h2><span class="db-sec-r">Last 30 days</span></div>
 {% if items %}<ol class="db-rows db-points wtd-list">{% for r in items[:RESOLVED_SHOWN] %}{{ _resolved_row(r) }}{% endfor %}</ol>
-{% if items | length > RESOLVED_SHOWN %}<details class="wtd-res-more"><summary class="link">Show all {{ fmt.num(items | length) }}</summary><ol class="db-rows db-points wtd-list">{% for r in items[RESOLVED_SHOWN:] %}{{ _resolved_row(r) }}{% endfor %}</ol></details>{% endif %}
+{% if items | length > RESOLVED_SHOWN %}<details class="wtd-res-more"><summary class="link">Show all {{ (N.count(items | length) | show) }}</summary><ol class="db-rows db-points wtd-list">{% for r in items[RESOLVED_SHOWN:] %}{{ _resolved_row(r) }}{% endfor %}</ol></details>{% endif %}
 {% else %}<p class="hint">Nothing resolved in the last 30 days.</p>{% endif %}
 </section>
 {%- endmacro %}

@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from othor.connectors import kinds
 from othor.connectors.models import SheetTab, Source, SourceColumn, SourceTable
 
-DIALECT = {"postgres": "postgres", "mysql": "mysql", "gsheets": "duckdb"}
-KIND_NAME = {"postgres": "PostgreSQL", "mysql": "MySQL", "gsheets": "Google Sheets"}
+DIALECT = kinds.ByKind("dialect")  # postgres · mysql · tsql · oracle · … · duckdb
+KIND_NAME = kinds.ByKind("label")
 
 
 @dataclass(frozen=True)

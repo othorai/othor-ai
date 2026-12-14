@@ -20,6 +20,7 @@ from othor.ai.gateway import ModelGateway
 from othor.ai.guards import numbers_grounded
 from othor.briefs import edit
 from othor.briefs.models import SuggestedBrief
+from othor.core.events import record_event
 
 # v2 (12 Nov 2026): exclude/include as lists of {breakdown, values}; v1's free-form maps were
 # rejected by the provider's structured output (every draft fell back to "isn't available")
@@ -232,6 +233,152 @@ def change_line(
     return edit.clean(d, spec, options), reply
 
 
+_FROM_WORDS = {
+    "sweep": "Sweep",
+    "ontology": "Business Model",
+    "business model": "Business Model",
+    "goals": "Your goals",
+    "goal": "Your goals",
+    "your message": "Your business",
+}
+
+
+def from_label(frm: Iterable[Any]) -> str:
+    """Where a suggested brief came from, in today's names ("Sweep · Business Model"; 0.47.2,
+    ABG 4 Dec: the card still said "Sweep · Ontology"), each once."""
+    out: list[str] = []
+    for x in frm or []:
+        word = _FROM_WORDS.get(str(x).strip().lower(), str(x).strip())
+        if word and word not in out:
+            out.append(word)
+    return " · ".join(out)
+
+
+def _figures(text: str) -> tuple[str, ...]:
+    return tuple(sorted(x.replace(",", "") for x in re.findall(r"\d[\d,]*(?:\.\d+)?", text)))
+
+
+_PLAIN = frozenset(
+    {
+        "the",
+        "and",
+        "from",
+        "with",
+        "have",
+        "has",
+        "its",
+        "for",
+        "since",
+        "after",
+        "before",
+        "than",
+        "was",
+        "were",
+        "are",
+        "against",
+        "every",
+        "into",
+        "over",
+        "under",
+        "this",
+        "that",
+        "their",
+        "them",
+        "who",
+        "what",
+        "which",
+        "when",
+        "where",
+        "all",
+        "any",
+        "per",
+    }
+)
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z][a-z_]{2,}", text.lower()) if w not in _PLAIN}
+
+
+def refresh_evidence(
+    evidence: list[str], titles: list[str], named: dict[str, str] | None = None
+) -> list[str]:
+    """A shown suggestion's reasons, in tonight's words (#198, 0.42.3): a reason that quoted a
+    finding's title as it was then ("3,872 policies in sud_life have no matching collection in
+    sud_life") becomes tonight's title with exactly the same figures ("… in issuance … in
+    collections"). A reason whose figures tonight's titles no longer hold takes the one title
+    of the same finding, known by its words (0.47.2, ABG 4 Dec: "Tumakuru doubled from 14 Sep,
+    average 95.7%" beside Sweep's 26 Oct, 93.6%): at least two words in common and more than
+    any other title. No model: the title is code's text. A reason with no single such title
+    stays.
+
+    #327 (0.53, a demo company, 7 Dec): `named` gives each title's number by name (title → "Rework
+    hours"); a title is the same finding only if the reason names its number, so a margin reason
+    no longer becomes the rework title for sharing "Nashik Plant … week of 12 Oct". Each reason
+    is kept once (three old reasons that become one title are that title once)."""
+    named = named or {}
+    out: list[str] = []
+    for w in evidence:
+        figs = _figures(w)
+        if not figs or w in titles:
+            out.append(w)
+            continue
+        same = [t for t in titles if _figures(t) == figs]
+        if len(set(same)) == 1:
+            out.append(same[0])
+            continue
+        if same:  # several titles with its figures: no guess
+            out.append(w)
+            continue
+        mine = _words(w)
+        about = [t for t in set(titles) if t not in named or _words(named[t]) <= mine]
+        scored = sorted(((len(mine & _words(t)), t) for t in about), reverse=True)
+        best = scored[0] if scored else (0, "")
+        tie = len(scored) > 1 and scored[1][0] == best[0]
+        out.append(best[1] if best[0] >= 2 and not tie else w)
+    return _once(out)
+
+
+def _once(items: Iterable[str]) -> list[str]:
+    out: list[str] = []
+    for x in items:
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def _fits(
+    reasons: list[str], headline: list[str], about: dict[str, str], spec: dict[str, Any]
+) -> list[str]:
+    """#327: a reason that is a finding's title stays only when the finding's number is one the
+    suggestion is about: one of its headline numbers, of their family, or a part of one (or one
+    they are part of). A reason that is no finding (a line of the message, a goal) stays."""
+    if not headline:
+        return reasons
+    metrics = spec.get("metrics", {})
+    near = set(headline)
+    for k in headline:
+        m = metrics.get(k) or {}
+        near |= {str(c) for c in m.get("components") or []}
+    fams = {metrics.get(k, {}).get("family") for k in headline} - {None, ""}
+    out = []
+    for r in reasons:
+        key = about.get(r)
+        m = metrics.get(key or "") or {}
+        if (
+            key is None
+            or key in near
+            or m.get("family") in fams
+            or near & {str(c) for c in m.get("components") or []}
+        ):
+            out.append(r)
+    return out
+
+
+def _key(name: Any) -> str:
+    return " ".join(str(name or "").split()).casefold()
+
+
 def suggest(
     s: Session,
     gateway: ModelGateway,
@@ -240,10 +387,48 @@ def suggest(
     message: str,
     findings: list[str],
     existing: list[str],
+    *,
+    about: dict[str, str] | None = None,
+    existing_names: Iterable[str] = (),
 ) -> list[SuggestedBrief]:
     """Up to 3 suggested briefs (4b), stored as `shown`; a reason with a number the input
-    doesn't have is dropped. Not again while 3 are still shown."""
-    shown = s.scalars(sa.select(SuggestedBrief).where(SuggestedBrief.status == "shown")).all()
+    doesn't have is dropped. Not again while 3 are still shown.
+
+    #327 (0.53): `about` gives each finding title's number (title → metric key). Each reason is
+    kept once and only when it fits the suggestion's numbers (`_fits`); no suggestion is named as
+    a brief the company has or as another suggestion (names compared without case): a new one is
+    not stored, and one already shown leaves the list (status `dropped`, an event)."""
+    about = about or {}
+    metrics = spec.get("metrics", {})
+    named = {t: str(metrics.get(k, {}).get("name") or "") for t, k in about.items()}
+    named = {t: n for t, n in named.items() if n}
+    taken = {_key(n) for n in existing_names} - {""}
+    shown = []
+    for row in s.scalars(
+        sa.select(SuggestedBrief)
+        .where(SuggestedBrief.status == "shown")
+        .order_by(SuggestedBrief.created_at)
+    ).all():
+        name = _key(getattr(row, "name", ""))
+        if name and name in taken:
+            row.status = "dropped"
+            record_event(
+                s,
+                actor="system",
+                action="suggested_brief.dropped",
+                object_type="suggested_brief",
+                object_id=row.id,
+                before={"status": "shown"},
+                after={"status": "dropped", "name": row.name, "why": "same name"},
+            )
+            continue
+        taken.add(name)
+        shown.append(row)
+        head = list((getattr(row, "draft", None) or {}).get("headline") or [])
+        fresh = refresh_evidence(list(row.evidence or []), findings, named)
+        fresh = _fits(fresh, head, about, spec)
+        if fresh != list(row.evidence or []):
+            row.evidence = fresh
     if len(shown) >= SUGGEST_MAX:
         return list(shown)
     inputs = {
@@ -256,19 +441,21 @@ def suggest(
     if not got.ok or not isinstance(got.output, dict):
         return list(shown)
     have = {x.question.strip().lower() for x in shown} | {q.strip().lower() for q in existing}
-    metrics = {k for k, m in spec.get("metrics", {}).items() if m.get("status") == "active"}
+    active = {k for k, m in metrics.items() if m.get("status") == "active"}
     out = list(shown)
     for sug in got.output.get("suggestions") or []:
         if len(out) >= SUGGEST_MAX:
             break
         q = str(sug.get("question") or "").strip()
-        if not q or q.lower() in have or not numbers_grounded(q, inputs):
+        name = str(sug.get("name") or "Suggested brief")[:120]
+        if not q or q.lower() in have or not numbers_grounded(q, inputs) or _key(name) in taken:
             continue
-        why = [w for w in sug.get("why") or [] if numbers_grounded(str(w), inputs)][:3]
-        head = [m for m in sug.get("headline") or [] if m in metrics][: edit.HEADLINE_MAX]
+        head = [m for m in sug.get("headline") or [] if m in active][: edit.HEADLINE_MAX]
+        why = [str(w) for w in sug.get("why") or [] if numbers_grounded(str(w), inputs)]
+        why = _fits(_once(why), head, about, spec)[:3]
         row = SuggestedBrief(
             question=q[:300],
-            name=str(sug.get("name") or "Suggested brief")[:120],
+            name=name,
             draft={
                 "headline": head,
                 "area": str(sug.get("area") or ""),
@@ -280,4 +467,5 @@ def suggest(
         s.add(row)
         out.append(row)
         have.add(q.lower())
+        taken.add(_key(name))
     return out

@@ -47,6 +47,6 @@
 {% endcall %}{% endfor %}{% endcall %}{% endif %}
 {% if r.words %}{% call e.row("10px 24px 0") %}{{ label(r.h.words) }}{% for w in r.words %}<p lang="{{ r.lang_attr }}" style="margin:8px 0 0;font-family:{{ F }};font-size:13px;line-height:1.5;color:{{ INK2 }}"><b style="font-weight:600;color:{{ INK }}">{{ sentence(w.term) }}</b> · {{ sentence(w.meaning) }}</p>{% endfor %}{% endcall %}{% endif %}
 {% call e.row("20px 24px 8px") %}{{ e.button("Open in Othor AI", open_url) }}{% endcall %}
-{% call e.row("4px 24px 20px") %}<p style="margin:0;font-family:'Geist Mono',Menlo,Consolas,monospace;font-size:11px;color:{{ MUTED }}">{{ r.footer }}</p>{% endcall %}
+{% call e.row("4px 24px 20px") %}<p style="margin:0;font-family:'Geist Mono',Menlo,Consolas,monospace;font-size:11px;color:{{ MUTED }}">{{ r.mail_footer }}</p>{% endcall %}
 {{ e.owner_footer(instance, preferences) }}
 {% endcall %}

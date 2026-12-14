@@ -1,4 +1,7 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {# Today's values before and after a drafted Business Model change (M26.4): computed by code just
    now, shown, never stored. #}
-<div class="oc-preview">{% for l in lines %}<p class="oc-effect">{{ l }}</p>{% endfor %}{% if note %}<p class="oc-note">{{ note }}</p>{% endif %}{% if lines %}<p class="oc-note">Today · computed just now, not kept.</p>{% endif %}</div>
+{# 0.43.3: each "<name> today: <before> → <after>" line as the side panel's draft rows #}
+{% from "components/othor_chat.html" import ba_rows %}
+{% set rows = [] %}{% set flat = [] %}{% for l in lines %}{% set nt = l.split(" today: ", 1) %}{% set ba = nt[1].split(" → ", 1) if nt | length > 1 else [] %}{% if ba | length == 2 %}{% set _ = rows.append((nt[0] ~ " today", ba[0] | unit_words, ba[1] | unit_words)) %}{% else %}{% set _ = flat.append(l) %}{% endif %}{% endfor %}
+<div class="oc-preview">{% if rows %}{{ ba_rows(rows) }}{% endif %}{% for l in flat %}<p class="oc-effect">{{ l }}</p>{% endfor %}{% if note %}<p class="oc-note">{{ note }}</p>{% endif %}{% if lines %}<p class="oc-note">Today · computed just now, not kept.</p>{% endif %}</div>

@@ -134,9 +134,9 @@ def test_p15_same_fact_same_money_only_the_state_differs(both):
         assert p2[k] == p15[k], k
     # the text's inputs are the same; the day of the step is evidence only daily snapshots give
     day = p2["slots"].pop("change_date")
-    # M7: the steady night has forecasts of record (P2 is also seen by Forecast breach); the
-    # first days have none yet (a forecast is stated before its period), so that line differs
-    assert "forecast_breach" in p2["slots"].pop("also_by", [])
+    # 0.44 (changepoint 7): P2 is found on the share over 60 days, which has no forecast of
+    # record; the ₹'s breach is its own item (P2b). So neither night's P2 names Forecast breach
+    assert "forecast_breach" not in p2["slots"].pop("also_by", [])
     assert "forecast_breach" not in p15["slots"].pop("also_by", [])
     assert "change_date" not in p15["slots"] and p2["slots"] == p15["slots"]
     assert dt.date.fromisoformat(p2["slots"]["change_week"]) <= dt.date.fromisoformat(day)

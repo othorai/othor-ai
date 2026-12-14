@@ -35,14 +35,19 @@ def test_the_leadership_brief_of_1_nov(night):  # noqa: F811
         # the fixture run makes no brief (no Sweep), only the nightly one
         assert not s.scalars(sa.select(BriefIssue).where(BriefIssue.run_id == fid)).all()
     items = body["items"]
-    # the 1 Nov order, golden (decided 6 Nov 2026: the docs/04 formula, the tie-break within
-    # 10% puts P1's earlier consequence date ahead of P7; the board's P1–P4 is a sample-data
-    # difference)
+    # the 1 Nov order, golden (decided 6 Nov 2026: the docs/04 formula; the board's P1–P4 is a
+    # sample-data difference). #158 (26 Nov 2026): P7's spread puts ₹0.93 Cr at risk (the extra
+    # spread's share of Coimbatore's line revenue), not ₹4.06 Cr, so it ranks under the order
+    # book's concentration and is among the "more in Sweep". #168 (0.41): P6's freight change is
+    # total over total, so its money falls from ₹70 L to ₹18 L and it leaves the four; P7's
+    # spread (₹93 L) takes the last place. 0.44 (changepoint 7, #238): P2b, the ₹ over 60 days
+    # above its forecast for the week of 31 Aug (₹29.8 L × urgency 1.0), passes P7's spread
+    # (₹93 L × 0.3, no consequence date) and takes it
     assert [(i["detector"], i["metric"]) for i in items] == [
         ("net_hiding_gross", "net_revenue"),
-        ("rising_variance", "dispatch_time"),
         ("missing_records", "invoiced_value"),
-        ("broken_relationship", "freight"),
+        ("concentration", "order_book"),
+        ("forecast_breach", "receivables_over_60"),
     ]
     assert all(i["state"] != "needs_confirmation" for i in items)
     assert body["title"] == (
@@ -60,7 +65,8 @@ def test_the_leadership_brief_of_1_nov(night):  # noqa: F811
     (fy,) = [g for g in body["goals"] if g["key"] == "fy27_net_revenue"]
     # one forecast for every goal (21 Nov 2026): the goal row reads What's ahead's numbers
     assert fy["text"] == (
-        "Net revenue FY27 · ₹60 Cr target · tracking ₹56.7 Cr (80% band ₹54.1–59.2 Cr) · 5% likely"
+        "Net revenue FY27 · at today’s pace ₹56.7 Cr against the ₹60 Cr goal "
+        "(likely range ₹54.1–59.2 Cr) · 5% likely"
     )
     assert fy["tone"] == "off"  # 5% likely: 20% or less is off track
     ahead = [a for a in body["ahead"] if a.get("metric") == "net_revenue"]

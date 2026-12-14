@@ -65,6 +65,19 @@ def extract(
 ) -> pd.DataFrame:
     """The tab's table, typed. `skip`: headers never read (personal columns); `today`: the
     run's date, for dates written without a year (never the wall clock in a run)."""
+    return extract_counted(sheet, s, skip=skip, today=today)[0]
+
+
+def extract_counted(
+    sheet: dict[str, Any],
+    s: TabShape,
+    *,
+    skip: set[str] | frozenset[str] = frozenset(),
+    today: dt.date | None = None,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """`extract`, and per column header the cells that don't fit the column's kind (text in a
+    date or number column, #203): each is read as empty, its row kept, and the count reported
+    on the source's health, never a value."""
     if s.kind != "table" or s.first_row is None or s.last_row is None:
         raise ValueError(f"tab {s.tab!r} has no table to read ({s.kind})")
     grid = _grid(sheet)
@@ -74,6 +87,7 @@ def extract(
     fill = {(letter, row) for letter, row in s.filled_down}
     row_year = _row_years(grid, s, rows, today, hint is not None)
     out: dict[str, list[Any]] = {}
+    unread: dict[str, int] = {}
     used: set[str] = set()
     for idx, c in enumerate(s.columns):
         if c.kind == "blank" or c.letter in s.notes_cols or c.header in skip:
@@ -94,16 +108,20 @@ def extract(
             elif c.kind == "date":
                 f = date_format(raw)
                 v = parse_date(raw, f, year=row_year.get(r, year)) if f else None
+                if v is None:
+                    unread[c.header] = unread.get(c.header, 0) + 1
             elif c.kind == "number":
                 v = _decimal(parse_number(raw), raw)
-                if v is not None and c.unit in UNIT_FACTOR:
+                if v is None:
+                    unread[c.header] = unread.get(c.header, 0) + 1
+                elif c.unit in UNIT_FACTOR:
                     v = v * UNIT_FACTOR[c.unit]
             else:
                 v = raw.strip()
             values.append(v)
             prev = v
         out[name] = values
-    return pd.DataFrame(out)
+    return pd.DataFrame(out), unread
 
 
 def _row_years(

@@ -80,7 +80,7 @@ def test_the_purge_takes_one_company_and_leaves_the_other(
     for _ in range(3):  # the reminder goes once, however many ticks
         assert purging.tick(session_factory, settings, relay, NOW - dt.timedelta(days=6)) == 0
     assert [m.subject for m in relay.sent] == [
-        "[Othor AI] Indigo Thread Co. is removed for good on 20 Dec 2026"
+        "[Othor AI] Indigo Thread Co. will be removed for good on 20 Dec 2026"
     ]
     assert _count(session_factory, a) == 3
     assert purging.tick(session_factory, settings, relay, NOW) == 1

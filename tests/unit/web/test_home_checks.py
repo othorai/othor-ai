@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Home's checks strip (owner's design, 11 Nov 2026): how many of the shipped checks ran in the
 last run, and why the rest didn't, from the run's coverage. The strip's state picks its line and
-its one button."""
+its one button. From 0.48 (one figure, one place) it counts the checks Sweep's strip counts
+(`figures.checks`): the outside-numbers check too, grey where it isn't on, so Home and Sweep say
+"N of 12" alike; every check that is on ran is still "all ran"."""
 
 from __future__ import annotations
 
@@ -34,6 +36,23 @@ def test_every_check_ran_on_a_quiet_night() -> None:
     assert s["segments"] == ["ran"] * n
 
 
+def test_with_external_signals_on_the_outside_check_counts_until_it_runs(monkeypatch) -> None:
+    from othor import figures
+
+    monkeypatch.setattr(figures, "outside_on", lambda: True)
+    n = len(sweep_view.shipped())
+    s = home_view.checks_strip(_rv(_all()), questions=0)
+    assert (s["ran"], s["total"], s["state"]) == (n, n + 1, "all_quiet")
+    assert s["pct"] == round(100 * n / (n + 1)) and s["segments"] == ["ran"] * n + ["cannot"]
+
+
+def test_with_the_outside_check_on_every_check_is_one_hundred() -> None:
+    n = len(sweep_view.shipped())
+    st = {**_all(), "outside_moved": ("ran", None)}
+    s = home_view.checks_strip(_rv(st), questions=0)
+    assert (s["ran"], s["total"], s["pct"]) == (n + 1, n + 1, 100)
+
+
 def test_a_first_week_says_what_the_rest_are_waiting_for() -> None:
     names = sweep_view.shipped()
     st = _all("could_not_run", "entity")
@@ -44,14 +63,15 @@ def test_a_first_week_says_what_the_rest_are_waiting_for() -> None:
     s = home_view.checks_strip(_rv(st), questions=5)
     assert (s["ran"], s["history"], s["cannot"]) == (2, 1, 1)
     assert s["waiting"] == len(names) - 4
-    pct = round(100 * 2 / len(names))
+    total = len(names)
+    pct = round(100 * 2 / total)
     assert s["lead"] == f"At {pct}% Intelligence."
-    reach = round(100 * (2 + s["waiting"]) / len(names))
+    reach = round(100 * (2 + s["waiting"]) / total)
     assert s["tail"] == f"Reach {reach}% with 5 quick answers."
     assert s["action"] == ("Answer 5 questions", "/home?panel=othor&subject=questions")
     # the info box: what the percentage means, then the four groups with their checks
     assert s["explain"] == (
-        f"{pct}% Intelligence means 2 of the {len(names)} checks Sweep runs every night could "
+        f"{pct}% Intelligence means 2 of the {total} checks Sweep runs every night could "
         "run on your data last night."
     )
     groups = {g["key"]: g for g in s["groups"]}

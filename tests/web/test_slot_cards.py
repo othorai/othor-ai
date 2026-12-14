@@ -59,19 +59,24 @@ def test_interleaved_first_plugin_first_up_to_three(two: dict[str, Any]) -> None
     two["b"] = {"items": ["b1", "b2"], "total": 2, "more": _more("B")}
     page = _section()
     assert page.index('data-row="a1"') < page.index('data-row="b1"') < page.index('data-row="a2"')
-    assert 'data-row="b2"' not in page and 'data-row="a3"' not in page
-    assert "Suggested by Othor AI · 7" in page
+    # Home review (0.53): the rest open in place under "See all N →", after the first three
+    first, rest = page.split("</summary>", 1) if "</summary>" in page else (page, "")
+    assert 'data-row="b2"' not in first and 'data-row="a3"' not in first
+    assert 'data-row="b2"' in rest and 'data-row="a3"' in rest
+    assert 'Suggested by Othor AI <span class="hint count">· 7</span>' in page
     assert "From last night’s results" in page and "nothing changes until you choose" not in page
-    # each plug-in with more than it got has its link; the first says "All suggestions"
-    assert "All suggestions in A →" in page and "In B →" in page
-    assert page.index("All suggestions in A →") < page.index("In B →")
+    # a plug-in with more than the page holds has its link ("All suggestions" for the first); B's
+    # two are both on the page now (one under See all), so it has none
+    assert "All suggestions in A →" in page and "In B →" not in page
 
 
 def test_one_plugin_alone_and_no_link_when_all_shown(two: dict[str, Any]) -> None:
     two["b"] = {"items": ["b1", "b2"], "total": 2, "more": _more("B")}
     page = _section()
     assert (
-        'data-row="b1"' in page and 'data-row="b2"' in page and "Suggested by Othor AI · 2" in page
+        'data-row="b1"' in page
+        and 'data-row="b2"' in page
+        and 'Suggested by Othor AI <span class="hint count">· 2</span>' in page
     )
     assert "In B →" not in page and "All suggestions in B →" not in page
 

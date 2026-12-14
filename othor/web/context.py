@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import sqlalchemy as sa
 from fastapi import Request
@@ -86,6 +87,8 @@ def resolve_site(request: Request) -> Site:
     if site.company is not None:  # every company page, signed in or a recipient's link
         # its currency (M15.6), chart choices (v0.25) and time zone (#125), partial or full page
         fmt.set_request_company(site.company)
+        # the app's clock names a time of day's season (#216: EDT on a pinned 19 Oct)
+        fmt.set_request_now(services(request).clock)
     return site
 
 
@@ -142,17 +145,24 @@ def initials(name: str) -> str:
     return "".join(p[0] for p in parts[:2]).upper() or "?"
 
 
-ROLE_LABELS = {"owner": "Super admin", "admin": "Admin"}
+ROLE_LABELS = {"owner": "Super admin", "admin": "Admin", "member": "Member"}
 
 
 @dataclass(frozen=True)
 class Viewer:
-    """The signed-in owner, as templates see them."""
+    """The signed-in owner, as templates see them. Members 2.0 (0.49): a member carries their
+    `scope` (othor.briefs.scope's shape; None for the super admin and admins: everything) and
+    `title` (what they look after). `previewing`: an admin looking as this member (the "Viewing
+    as" bar; every action refused), with `admin_id` the admin's own id."""
 
     id: uuid.UUID
     name: str
     email: str
     role: str = "owner"
+    scope: dict[str, Any] | None = None
+    title: str = ""
+    previewing: bool = False
+    admin_id: uuid.UUID | None = None
 
     @property
     def initials(self) -> str:
@@ -170,12 +180,39 @@ class Viewer:
 
     @property
     def is_admin(self) -> bool:
-        """The super admin or an admin (a later viewer role is neither)."""
+        """The super admin or an admin (a member is neither)."""
         return self.role in ("owner", "admin")
 
+    @property
+    def is_member(self) -> bool:
+        """Members 2.0: sees their part of the business only (anything not an admin role)."""
+        return not self.is_admin
+
+    @property
+    def covers(self) -> str:
+        """What a member covers, in one line ("Sales, North"); "" for admins."""
+        if not self.is_member:
+            return ""
+        from othor.briefs.scope import covers_line
+
+        return covers_line(self.scope)
+
     @classmethod
-    def of(cls, user: AppUser, role: str = "owner") -> Viewer:
-        return cls(user.id, user.name or user.email.split("@")[0], user.email, role)
+    def of(
+        cls,
+        user: AppUser,
+        role: str = "owner",
+        scope: dict[str, Any] | None = None,
+        title: str | None = None,
+    ) -> Viewer:
+        return cls(
+            user.id,
+            user.name or user.email.split("@")[0],
+            user.email,
+            role,
+            scope=dict(scope) if scope and role not in ("owner", "admin") else None,
+            title=title or "",
+        )
 
 
 def local_path(raw: str | None, default: str, host: str | None = None) -> str:

@@ -3,9 +3,10 @@
 the forecast step's v2 results (`forecasts.json`: v2, goals_v2, parts, known_ahead, changes,
 track, abstain). Pure: no model; replayed with the brief.
 
-Plain words on the surface (owner's focus from v0.2): a sentence, a small chart, how sure
-(Reliable · Fair · Rough), or a plain reason to say nothing. The technical detail (method, the
-80% range's ends, the calibration, the scores) sits behind the (i), in `depth`.
+Plain words on the surface (owner's focus from v0.2): a sentence and a small chart, or a plain
+reason to say nothing. How sure (the test record) and the technical detail (method, the 80%
+range's ends, the calibration, the scores) sit behind the sentence's (i), in `confidence` and
+`depth` (`about`); a weak forecast ends its sentence with a plain warning (`weak`, 0.42).
 
 - A number with a goal looks to its goal (a fiscal-year total: "FY27"); otherwise its own
   grain's next period (owner, 15 Nov 2026: next month for a monthly number).
@@ -18,11 +19,17 @@ import datetime as dt
 from decimal import Decimal
 from typing import Any
 
-from othor.briefs import values
+from othor.briefs import rules, values
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.store import Point
 
 WORDS = {"high": "Reliable", "medium": "Fair", "low": "Rough"}
+# 0.42 (owner, 27 Nov 2026): the row shows no confidence word. A weak forecast says so at the end
+# of its sentence instead; where an (i) can't open (read-only link, PDF, email) its test record
+# follows in one small line. Only "low" (under 60% inside its range, or a typical error over 25%:
+# othor.engine.forecast.confidence) is weak; "medium" and "high" add nothing.
+WEAK = {"low": "a rough estimate"}
 
 METHOD_WORDS = {
     "ETS(A,N,N)": "follows the recent level",
@@ -34,7 +41,18 @@ METHOD_WORDS = {
     "seasonal-naive": "repeats the same period last year",
 }
 
+# no colon inside: the brief prints "<number>: <reason>" (rules 8, 100-night test, 30 Nov 2026)
 ABSTAIN = {
+    "short_history": "Not enough history yet to forecast it",
+    "source_stale": "Waiting for {sources} to update",
+    "too_wide": "Too uncertain to call right now, as its range is too wide",
+    "definition_changed": "Its definition changed recently, so forecasts return in a few weeks",
+    "no_monthly_forecast": "Forecast weekly only, as no forecast reaches its goal date yet",
+    # rules 11 (0.47.2, the ABG demo run #0329): the chosen method only repeats the last value,
+    # so its "forecast" was the last actual to the digit and read as if nothing was forecast
+    "naive": "No trusted forecast yet, as nothing tested did better than repeating its last value",
+}
+ABSTAIN_7 = {  # as rules 1–7 wrote them (replay)
     "short_history": "Not enough history yet to forecast it",
     "source_stale": "Waiting for {sources} to update",
     "too_wide": "Too uncertain to call right now: its range is too wide",
@@ -51,36 +69,27 @@ def _unit(spec: dict[str, Any], metric: str) -> str | None:
     return (spec.get("metrics", {}).get(metric) or {}).get("unit")
 
 
-LAKH = Decimal(100000)
+LAKH = fmt.LAKH  # lakh metres on a chart sealed before figure style 7
 
 
-def _metres(d: Decimal) -> str:
-    """Metres whole, as the tile writes them (0.28.4: '1.75 L m' beside the tile's '1,75,436 m')."""
-    return f"{fmt.num(d)} m"
+def _one(unit: str | None, v: Any, like: Any = None, *, among: tuple[Any, ...] = ()) -> str:
+    """One figure of What's ahead: the one formatter's (`values.ahead_value`); `among`, the
+    figures it is shown with (its range), which share its money unit (#316)."""
+    if among:
+        return values.ahead_value(unit, v, like=like, among=among)
+    return values.ahead_value(unit, v, like=like)
 
 
-def _one(unit: str | None, v: Any, like: Any = None) -> str:
-    """One figure, as precise as it needs to be: lakh under ₹1 Cr, metres whole. `like`: a
-    goal's target, whose decimals a goal's figure in days keeps (#147)."""
-    d = Decimal(str(v))
-    if unit == "inr" and abs(d) < Decimal("1e7"):
-        return values.text(unit, d)
-    if unit == "metres":
-        return _metres(d)
-    if unit == "count":  # customers, orders: whole numbers (owner, 15 Nov 2026)
-        return fmt.num(d.quantize(Decimal(1)))
-    return values.rounded(unit, d, like=like)
+def group(g: dict[str, Any]) -> tuple[Any, ...]:
+    """A goal's projection and its likely range: one group of figures, one money unit (#316)."""
+    return (g.get("projection"), g.get("p10"), g.get("p90"))
 
 
-def _band(unit: str | None, lo: Any, hi: Any) -> str:
-    a, b = Decimal(str(lo)), Decimal(str(hi))
-    if unit == "inr" and max(abs(a), abs(b)) < Decimal("1e7"):
-        return values.text_band(unit, a, b)
-    if unit == "count":  # customers, orders: whole numbers, "106–122"
-        return f"{fmt.num(a.quantize(Decimal(1)))}–{fmt.num(b.quantize(Decimal(1)))}"
-    if unit == "metres":
-        return f"{fmt.num(a)}–{fmt.num(b)} m"
-    return values.band(unit, a, b)
+def _band(unit: str | None, lo: Any, hi: Any, *, among: tuple[Any, ...] = ()) -> str:
+    """A range of What's ahead: the one formatter's (`values.ahead_band`)."""
+    if among:
+        return values.ahead_band(unit, lo, hi, among=among)
+    return values.ahead_band(unit, lo, hi)
 
 
 def _cap(s: str) -> str:
@@ -95,10 +104,18 @@ def _period_word(grain: str, period: dt.date, today: dt.date | None = None) -> s
     if grain == "month":
         return f"in {period:%b}"
     if grain == "week":
-        if today is not None and period <= today < period + dt.timedelta(weeks=1):
+        from othor import figures
+
+        if today is not None and figures.is_this_week(period, today):
             return "this week"
         return f"in the week of {fmt.day_month(period)}"
     return f"on {fmt.day_month(period)}"
+
+
+def repeats_last(doc: dict[str, Any], series: str) -> bool:
+    """The series' chosen method only repeats its last value (the plain baseline won because no
+    method beat it): no trusted forecast, said so rather than shown as one (rules 11)."""
+    return ((doc.get("selection") or {}).get(series) or {}).get("method") == "naive"
 
 
 def _rows_v2(doc: dict[str, Any], series: str) -> list[dict[str, Any]]:
@@ -139,11 +156,19 @@ def _chance(spec: dict[str, Any], g: dict[str, Any]) -> str | None:
     )
 
 
-def _driver(doc: dict[str, Any], series: str) -> str | None:
+def _driver(doc: dict[str, Any], series: str, goal: dict[str, Any] | None = None) -> str | None:
     b = ((doc.get("parts") or {}).get(series) or {}).get("biggest_mover")
     if not b:
         return None
-    return f"mostly {'lower' if b['part_goes'] == 'down' else 'higher'} {b['name'].lower()}"
+    down = b["part_goes"] == "down"
+    p = (goal or {}).get("probability")
+    if p is not None and rules.at_least(8):
+        # the part that moved most has to explain the outcome said beside it: "likely to miss
+        # … mostly higher invoiced value" read as a contradiction (100-night test, 30 Nov 2026)
+        below = (float(p) < 50) == (goal.get("direction", "at_least") == "at_least")  # type: ignore[union-attr]
+        if down != below:
+            return None
+    return f"mostly {'lower' if down else 'higher'} {b['name'].lower()}"
 
 
 def _general(spec: dict[str, Any]) -> set[str]:
@@ -200,8 +225,11 @@ def _card(
     """The forecast as a card (Big Picture, M19.5): the expected value, its likely range and the
     goal, as computed text, and as positions for the range bar (the chart's units)."""
 
+    # the range bar in a scale where the values show (#171: ₹3.6 in crore was 0.0000)
+    scale = values.chart_scale(unit, [mid, lo, hi, target])
+
     def pos(x: Any) -> str:
-        return str(Decimal(repr(values.chart_value(unit, x))).quantize(Decimal("0.0001")))
+        return str(Decimal(repr(values.chart_value(unit, x, scale))).quantize(Decimal("0.0001")))
 
     bad = bool(
         goal
@@ -209,14 +237,21 @@ def _card(
         and verdict
         and ("miss" in verdict or "go over" in verdict)
     )
+    group = (mid, lo, hi)
+    # #333 (figure style 14, 0.53): a value and its range are one group for every unit, as the
+    # line says them ('96%' beside '92–99%', never '95.8%'); money only before
+    one = values.style_at_least(14) or (values.money_group(*group) is not None and unit == "inr")
     return {
         "label": _cap(label),
-        "expected": _one(unit, mid),
+        # #316 (figure style 11): the value and its range in one unit, the largest's
+        "expected": _one(unit, mid, among=group) if one else _one(unit, mid),
         # a range's ends in one unit (21 Nov 2026): '₹0.81 Cr – ₹1.24 Cr', never '₹80.8 L'
-        "low": fmt.money_like(lo, max(abs(Decimal(str(lo))), abs(Decimal(str(hi)))))
+        "low": _one(unit, lo, among=group)
+        if one
+        else N.show(N.money(lo), like=max(abs(Decimal(str(lo))), abs(Decimal(str(hi)))))
         if unit == "inr"
         else _one(unit, lo),
-        "high": _one(unit, hi),
+        "high": _one(unit, hi, among=group) if one else _one(unit, hi),
         "target": values.rounded(unit, target) if target is not None else None,
         "at": {
             "expected": pos(mid),
@@ -239,6 +274,34 @@ def _confidence(t: dict[str, Any] | None) -> dict[str, Any] | None:
     return {"word": WORDS[t["level"]], "level": t["level"], "why": why}
 
 
+def weak(row: dict[str, Any]) -> str | None:
+    """The plain warning a weak forecast's sentence ends with, or None: selected by code from the
+    stored confidence level, so an older issue reads the same way."""
+    return WEAK.get(str((row.get("confidence") or {}).get("level") or ""))
+
+
+def about(row: dict[str, Any]) -> list[tuple[str, str]]:
+    """What the sentence's (i) holds (0.42): how sure, then how it was made, label and line each.
+    Read from the stored row; nothing is worked out here."""
+    out: list[tuple[str, str]] = []
+    if why := (row.get("confidence") or {}).get("why"):
+        out.append(("How sure", _cap(str(why))))
+    d = row.get("depth") or {}
+    for key, label in (
+        ("method", "How it’s made"),
+        ("range", "Its range"),
+        ("last", "Last time"),
+        ("changed", "What changed"),
+    ):
+        if d.get(key):
+            out.append((label, str(d[key])))
+    if d.get("parts"):
+        out.append(("What drives it", " · ".join(d["parts"])))
+    if d.get("technical"):
+        out.append(("In detail", str(d["technical"])))
+    return out
+
+
 def _depth(spec: dict[str, Any], doc: dict[str, Any], series: str, metric: str) -> dict[str, Any]:
     """Behind the (i): plain first, the technical term beside it."""
     unit = _unit(spec, metric)
@@ -258,13 +321,13 @@ def _depth(spec: dict[str, Any], doc: dict[str, Any], series: str, metric: str) 
         cal = sel.get("calibration") or {}
         k = Decimal(str(cal.get("k") or "1"))
         out["range"] = (
-            f"The range is widened {fmt.num(k, decimals=1)}× so most past values would have "
+            f"The range is widened {N.number(k):.1}× so most past values would have "
             "fallen inside it."
             if k > 1
             else "The range held most past values without widening."
         )
         out["technical"] = (
-            f"{sel['method']} · 80% range (P10–P90) · calibration ×{fmt.num(k, decimals=1)} · "
+            f"{sel['method']} · 80% range (P10–P90) · calibration ×{N.number(k):.1} · "
             f"tested on {sel['periods']} periods"
         )
     last = ((doc.get("track") or {}).get(series) or {}).get("last")
@@ -272,8 +335,8 @@ def _depth(spec: dict[str, Any], doc: dict[str, Any], series: str, metric: str) 
         p = dt.date.fromisoformat(last["period"])
         out["last"] = (
             f"{_cap(_period_word(series.split('|')[1], p))}: expected "
-            f"{_band(unit, last['p10'], last['p90'])}, came in at "
-            f"{_one(unit, last['actual'])} "
+            f"{_band(unit, last['p10'], last['p90'], among=(last['actual'],))}, came in at "
+            f"{_one(unit, last['actual'], among=(last['p10'], last['p90']))} "
             f"({'inside' if last['inside'] else 'outside'} its range)."
         )
     parts = ((doc.get("parts") or {}).get(series) or {}).get("parts") or []
@@ -313,8 +376,18 @@ def _chart(
     if not actual or not ahead:
         return None
 
+    scale = values.chart_scale(
+        unit,
+        [x for _, x in actual]
+        + [r["v2"].get(k) for r in ahead for k in ("p10", "p50", "p90")]
+        + [target],
+    )
+
+    # metres whole, as the card writes them (0.43.5, figure style 7, the 100-night run of 2 Dec:
+    # the chart drew lakh metres with no unit, "Actual · 1.8 L", beside the card's "1,00,034 m")
     lakh = (
-        unit == "metres"
+        not fmt.said_units()
+        and unit == "metres"
         and max(
             [abs(Decimal(repr(x))) for _, x in actual]
             + [abs(Decimal(str(r["v2"].get("p90") or r["v2"]["p50"]))) for r in ahead]
@@ -325,7 +398,7 @@ def _chart(
     def v(x: Any) -> float:
         if lakh:
             return float(Decimal(str(x)) / LAKH)
-        return values.chart_value(unit, x)
+        return values.chart_value(unit, x, scale)
 
     last_p, last_v = actual[-1]
     joint = (last_p.isoformat(), v(Decimal(repr(last_v))))
@@ -360,7 +433,7 @@ def _chart(
         kind="line",
         title=f"{name} · what's ahead",
         alt_text=alt,
-        unit=Unit("metres", scale="l", decimals=1) if lakh else values.chart_unit(unit),
+        unit=Unit("metres", scale="l", decimals=1) if lakh else values.chart_unit(unit, scale),
         period=Period(grain, actual[0][0].isoformat(), end),  # type: ignore[arg-type]
         series=(
             Series(
@@ -406,10 +479,14 @@ def rows(
         why = (doc.get("abstain") or {}).get(series)
         if goal is not None and goal.get("probability") is None and goal.get("why"):
             why = why or goal["why"]
+        called = goal is not None and goal.get("probability") is not None
+        if not why and not called and rules.at_least(11) and repeats_last(doc, series):
+            why = "naive"
         row: dict[str, Any] = {"metric": metric, "name": name, "grain": grain}
         if why or not mine or not (mine[0].get("v2") or {}).get("p50"):
             row["says"] = None
-            row["why"] = ABSTAIN.get(why or "short_history", ABSTAIN["short_history"]).format(
+            said = ABSTAIN if rules.at_least(8) else ABSTAIN_7
+            row["why"] = said.get(why or "short_history", said["short_history"]).format(
                 sources=_sources(spec, metric)
             )
             out.append(row)
@@ -419,8 +496,10 @@ def rows(
             when = (
                 f"for {_fy(by)}" if "to_date" in goal and goal.get("to_date") else f"by {by:%b %Y}"
             )
-            lead = f"{_one(unit, goal['projection'], like=goal['target'])} expected {when}"
-            rng = _band(unit, goal["p10"], goal["p90"])
+            group = (goal["projection"], goal["p10"], goal["p90"])
+            heading = _one(unit, goal["projection"], like=goal["target"], among=group)
+            lead = f"{heading} expected {when}"
+            rng = _band(unit, goal["p10"], goal["p90"], among=group)
             bits = [f"{lead} ({rng})", _chance(spec, goal)]
             row["card"] = _card(
                 spec,
@@ -440,7 +519,8 @@ def rows(
             p = dt.date.fromisoformat(first["period"])
             v2 = first["v2"]
             bits = [
-                f"{_band(unit, v2['p10'], v2['p90'])} expected {_period_word(grain, p, today)}"
+                f"{_band(unit, v2['p10'], v2['p90'], among=(v2['p50'],))} expected "
+                f"{_period_word(grain, p, today)}"
                 if v2.get("p10") is not None
                 else f"about {_one(unit, v2['p50'])} expected {_period_word(grain, p, today)}"
             ]
@@ -458,7 +538,7 @@ def rows(
                     None,
                     None,
                 )
-        bits.append(_driver(doc, series))
+        bits.append(_driver(doc, series, goal))
         bits += _known(spec, doc, series, [r["period"] for r in chart_rows])
         row["says"] = " · ".join(b for b in bits if b)
         row["confidence"] = _confidence((doc.get("track") or {}).get(series))

@@ -6,6 +6,9 @@
 {% from "components/ui.html" import el %}
 {% from "components/forms.html" import action_form %}
 {% from "components/buttons.html" import button %}
+{% from "components/ask_answer.html" import answer_card %}
+{% from "components/ask_panel.html" import ask_side, box_row %}
+{% from "components/chat_cards.html" import chat_turn %}
 
 {% macro source_tag(t) -%}
 {% if t %}<span class="oc-tag"><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#sources"></use></svg>{{ t.plain }}{% if not t.same %} ({{ t.source }}){% endif %} › <code>{{ t.table }}</code></span>{% endif %}
@@ -22,16 +25,21 @@
   <span class="oc-n" aria-hidden="true">{{ i.n }}</span>
   <div class="oc-body">
     <p class="oc-q">{{ i.text }}</p>
-    {% if i.change %}<p class="oc-pick"><span class="oc-badge {{ i.badge_class }}">{{ i.badge }}</span>{% if i.before and i.after and i.before != i.after %}<s>{{ i.before }}</s> → <b>{{ i.after }}</b>{% elif i.after %}<b>{{ i.after }}</b>{% else %}<s>{{ i.before }}</s>{% endif %}</p>
+    {# 0.43.3: a Business Model change and a proposal as the draft card, before → after its title #}
+    {% set card = i.change or p.is_proposal %}{% if card %}<div class="oc-dc">{% endif %}
+    {% if i.change %}<p class="oc-pick"><span class="oc-badge {{ i.badge_class }}">{{ i.badge }}</span></p><p class="oc-dc-t">{% if i.before and i.after and i.before != i.after %}<s>{{ i.before }}</s> → {{ i.after }}{% elif i.after %}{{ i.after }}{% else %}<s>{{ i.before }}</s>{% endif %}</p>
     {% if i.pick_note %}<p class="oc-note">{{ i.pick_note | capitalize }}</p>{% endif %}
     {% if i.lines and i.status != "skipped" %}{% for l in i.lines %}<p class="oc-effect">{{ l }}</p>{% endfor %}{% elif i.status == "needs_you" %}<p class="oc-note">{{ i.effect }}</p>{% endif %}
+    {% if i.rename and i.status != "skipped" %}{% call action_form("/othor/choose", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="item" value="{{ i.id }}"><input type="hidden" name="option" value="{{ '__use_name' if i.keep_name else '__keep_name' }}"><input type="hidden" name="back" value="{{ p.here }}"><label class="oc-effect oc-tick"><input type="checkbox" data-autosubmit{% if not i.keep_name %} checked{% endif %}>{{ i.rename }}</label>{% endcall %}{% endif %}
     {% if i.values_url and i.status != "skipped" %}{{ preview_slot(i.values_url, now=True) }}{% endif %}
     {% elif i.pick %}<p class="oc-pick"><span class="oc-badge {{ i.badge_class }}">{{ i.badge }}</span><b>{{ i.pick.label }}</b>{{ source_tag(i.pick.tag) }}</p>{{ preview_slot(i.pick.preview, now=True) }}
     {% elif i.answer %}<p class="oc-pick"><span class="oc-badge {{ i.badge_class }}">{{ i.badge }}</span><b>“{{ i.answer }}”</b></p>
     {% else %}<p class="oc-pick"><span class="oc-badge {{ i.badge_class }}">{{ i.badge }}</span>{% if i.free_text %}Tell me in a sentence, or skip it for now.{% endif %}</p>{% endif %}
     {% if i.evidence_url %}{{ preview_slot(i.evidence_url, now=True) }}{% endif %}
     {% if i.why_not and i.status != "skipped" %}<p class="oc-note">{{ i.why_not }}</p>{% endif %}
+    {% if i.ask and i.status != "skipped" %}<p class="oc-note">{{ i.ask.question }}</p>{% if i.ask.chips %}<p class="oc-chips">{% for c in i.ask.chips %}{{ button(c.label, "quiet", size="sm", href=p.here ~ "&edit=1&say=" ~ (c.say | urlencode), attrs={"data-panel": true}) }}{% endfor %}</p>{% endif %}{% endif %}
     {% if i.effect and i.status != "skipped" and not i.change %}<p class="oc-effect">{{ i.effect }}</p>{% endif %}
+    {% if card %}</div>{% endif %}
     {% if p.more_url and not p.focus %}<p class="oc-note"><a href="{{ p.more_url ~ i.id }}" data-panel>More</a></p>{% endif %}
     {# the other choices only as buttons when the model couldn't read a reply (the no-model
        fallback, rule 4); otherwise Othor AI suggests and the owner applies or suggests edits
@@ -45,11 +53,22 @@
    logic and draw their draft with the one chat's parts: a numbered item with its badge, the
    lines code computed, and the actions row (the caller: Apply). #}
 {% macro oc_draft(lines, badge="Draft") -%}
-<ol class="oc-items"><li class="oc-item"><span class="oc-n" aria-hidden="true">1</span><div class="oc-body">
+<ol class="oc-items"><li class="oc-item"><span class="oc-n" aria-hidden="true">1</span><div class="oc-body"><div class="oc-dc">
   <p class="oc-pick"><span class="oc-badge pick">{{ badge }}</span></p>
   {% for l in lines %}<p class="oc-q">{{ l }}</p>{% endfor %}
   {% if caller %}{{ caller() }}{% endif %}
-</div></li></ol>
+</div></div></li></ol>
+{%- endmacro %}
+
+{# 0.43.3: the side panel's draft rows (components/ask_answer.html draft_change): label, before,
+   arrow, after; rows = [(label, before, after)], an empty before reads "—" #}
+{% macro ba_rows(rows) -%}
+<div class="ans-ba">{% for k, b, a in rows %}<span class="k">{{ k }}</span><span class="b">{{ b or "—" }}</span><span class="ar"><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#arrow-right"></use></svg></span><span class="a">{{ a }}</span>{% endfor %}</div>
+{%- endmacro %}
+
+{# 0.43.3: computed figures side by side, the side panel's evidence row (caps label, value, where) #}
+{% macro figures(labels, values, notes=()) -%}
+<div class="ans-ev oc-figs"><div class="ans-figs">{% for v in values %}<div class="ans-fig"><span class="ans-caps">{{ labels[loop.index0] }}</span><span class="v">{{ v }}</span>{% if notes and notes[loop.index0] %}<span class="n">{{ notes[loop.index0] }}</span>{% endif %}</div>{% endfor %}</div></div>
 {%- endmacro %}
 
 {% macro oc_actions() -%}<div class="oc-actions">{{ caller() }}</div>{%- endmacro %}
@@ -74,8 +93,12 @@
 {% macro oc_one(n, text, badge="", badge_class="needs") -%}
 <li class="oc-item"><span class="oc-n" aria-hidden="true">{{ n }}</span><div class="oc-body">
   {% if text %}<p class="oc-q">{{ text }}</p>{% endif %}
+  {# 0.43.3: a draft or a suggestion as the side panel's hairline draft card #}
+  {% set card = badge and badge_class in ("pick", "changed") %}
+  {% if card %}<div class="oc-dc">{% endif %}
   {% if badge %}<p class="oc-pick"><span class="oc-badge {{ badge_class }}">{{ badge }}</span></p>{% endif %}
   {{ caller() if caller else "" }}
+  {% if card %}</div>{% endif %}
 </div></li>
 {%- endmacro %}
 
@@ -89,23 +112,27 @@
 {% call action_form(action, csrf, kind="composer", nav=not inplace) %}
   {% for k, v in hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <label class="sr-only" for="oc-reply">Reply to Othor AI</label>
-  {% if enabled %}<textarea class="input" id="oc-reply" name="{{ name }}" rows="2" placeholder="{{ placeholder }}"></textarea>
-  {% else %}<textarea class="input" id="oc-reply" rows="2" placeholder="{{ off }}" disabled></textarea>{% endif %}
-  <div class="flex items-center justify-end gap-8">{{ button("Send", "primary", type="submit", disabled=not enabled, attrs={"data-busy": "Thinking…"}) }}</div>
+  {# 0.43.3: the side panel's typing box (Enter sends); off without a model #}
+  <div class="ask-box">{% if enabled %}<textarea class="ask-box-input" id="oc-reply" name="{{ name }}" rows="1" placeholder="{{ placeholder }}" data-enter-send></textarea>
+  {{ box_row() }}{% else %}<textarea class="ask-box-input" id="oc-reply" rows="1" placeholder="{{ off }}" disabled></textarea>{% endif %}</div>
 {% endcall %}
 {%- endmacro %}
 
 {# the reply box: at the panel's foot, or in the thread under a fresh chat's opening #}
 {% macro oc_reply(p, csrf, inline=False) -%}
 {% call action_form("/othor/reply", csrf, kind=("composer in-thread" if inline else "composer")) %}
-    <input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="back" value="{{ p.here }}">
+    <input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="back" value="{{ p.back or p.here }}">{% if p.c %}<input type="hidden" name="c" value="{{ p.c }}">{% endif %}
+    {# 0.43: the page the panel is open on is the question's focus; untick to ask without it #}
+    {% if p.page_path %}<input type="hidden" name="page" value="{{ p.page_path }}">{% endif %}
     <label class="sr-only" for="oc-reply">Reply to Othor AI</label>
-    <textarea class="input" id="oc-reply" name="text" rows="2" autofocus placeholder="{% if p.placeholder and not p.has_set %}{{ p.placeholder }}{% elif p.is_proposal %}Ask about this proposal{% elif p.is_change %}{{ 'Tell me what to change' if p.has_set else 'What changed in the business?' }}{% elif p.applied_once %}Reply to change any answer…{% elif p.has_set %}Tell me what to change{% else %}Ask about your numbers{% endif %}">{{ p.prefill or "" }}</textarea>
-    <div class="flex items-center justify-end gap-8">{{ button("Send", "primary", type="submit", attrs={"data-busy": "Thinking…"}) }}</div>
+    <div class="ask-box"><textarea class="ask-box-input" id="oc-reply" name="text" rows="1" autofocus data-enter-send placeholder="{% if p.ask %}{{ 'Ask a follow-up…' if p.messages else 'Ask about your business, or how to do something' }}{% elif p.placeholder and not p.has_set %}{{ p.placeholder }}{% elif p.is_proposal %}Ask about this proposal{% elif p.is_change %}{{ 'Tell me what to change' if p.has_set else 'What changed in the business?' }}{% elif p.applied_once %}Reply to change any answer…{% elif p.has_set %}Tell me what to change{% else %}Ask about your numbers{% endif %}">{{ p.prefill or "" }}</textarea>
+    {{ box_row() }}</div>
 {% endcall %}
 {%- endmacro %}
 
 {% macro othor_chat(p, csrf) -%}
+{# 0.43.2: Ask Othor AI is the side panel of its own (components/ask_panel.html) #}
+{% if p.ask %}{{ ask_side(p, csrf) }}{% else %}
 <a class="scrim" href="{{ p.close }}" aria-label="Close"></a>
 <aside class="panel chat oc" aria-label="{{ p.title }}" id="othor-chat">
   <header class="panel-head"><div><p class="panel-title">{{ p.title }}</p></div><a class="btn quiet" href="{{ p.close }}" aria-label="Close">×</a></header>
@@ -120,19 +147,14 @@
       {% if m.role == "user" %}<p class="msg-user">{{ m.text }}</p>
       {% else %}<div class="msg-ai"><div class="oc-msg">
         {% if m.at %}<p class="oc-at">{{ m.at }}</p>{% endif %}
-        {% if m.card %}<div class="oc-prose">{{ m.text | prose }}</div>{% else %}<p>{{ m.text }}</p>{% endif %}
+        {# M43.5: a draft tool's card on the one loop (the hand-off), with Apply in place #}
+        {% if m.turn %}{{ chat_turn(m.turn, csrf, {"url": "/othor/reply", "hidden": [("subject", p.subject), ("back", p.here)]}, back=p.here) }}
+        {% elif m.card %}<div class="oc-prose">{{ m.text | prose }}</div>{% else %}<p{% if m.rows and p.is_change %} class="oc-lead"{% endif %}>{{ m.text }}</p>{% endif %}
         {% if p.focus %}<p class="oc-note"><a href="{{ p.here }}" data-panel>← Back to all questions</a></p>{% endif %}
         {% if m.rows %}<ol class="oc-items">{% for i in m.rows %}{{ oc_item(i, p, csrf, m.buttons) }}{% endfor %}</ol>
-          <div class="oc-actions">{% if p.is_proposal %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Apply", "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endcall %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="decision" value="decline"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Decline", type="submit") }}{% endcall %}{% elif p.focus %}{% if p.focus_ready %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="only" value="{{ p.focus }}"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Apply", "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endcall %}{% endif %}{% elif p.counts and p.counts.apply %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Apply " ~ p.counts.apply ~ ((" change" if p.counts.apply == 1 else " changes") if p.is_change else (" answer" if p.counts.apply == 1 else " answers")), "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endcall %}{% endif %}{% if not p.editing and not p.is_proposal %}{{ button("Suggest edits", href=p.edit_url, attrs={"data-panel": true}) }}{% endif %}</div>
+          <div class="oc-actions">{% if p.is_proposal %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Apply", "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endcall %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="decision" value="decline"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Decline", type="submit") }}{% endcall %}{% elif p.focus %}{% if p.focus_ready %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="only" value="{{ p.focus }}"><input type="hidden" name="back" value="{{ p.here }}">{{ button("Skip" if p.focus_skip else "Apply", "primary", type="submit", attrs={"data-busy": "Skipping…" if p.focus_skip else "Applying…"}) }}{% endcall %}{% endif %}{% elif p.counts and p.counts.apply %}{% call action_form("/othor/apply", csrf, kind="contents") %}<input type="hidden" name="subject" value="{{ p.subject }}"><input type="hidden" name="back" value="{{ p.here }}">{% if p.counts.skip and p.counts.skip == p.counts.apply %}{{ button("Skip " ~ p.counts.skip, "primary", type="submit", attrs={"data-busy": "Skipping…"}) }}{% else %}{{ button("Apply " ~ p.counts.apply ~ ((" change" if p.counts.apply == 1 else " changes") if p.is_change else (" answer" if p.counts.apply == 1 else " answers")), "primary", type="submit", attrs={"data-busy": "Applying…"}) }}{% endif %}{% endcall %}{% endif %}{% if not p.editing and not p.is_proposal %}{{ button("Suggest edits", href=p.edit_url, attrs={"data-panel": true}) }}{% endif %}</div>
         {% endif %}
-        {% if m.card %}<div class="oc-card"><p class="oc-card-title">{{ m.card.title }}</p>
-          {% if m.card.facts %}<table class="oc-table"><thead><tr><th>Number</th><th>Value</th></tr></thead><tbody>{% for k, v in m.card.facts if v != "No data yet" %}{% set vv = v.split(" · ", 1) %}<tr><td>{{ k }}</td><td>{{ vv[0] }}{% if vv | length > 1 %}<span class="oc-sub">{{ vv[1] }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
-          {% set nodata = m.card.facts | selectattr(1, "equalto", "No data yet") | map(attribute=0) | list %}{% if nodata %}<p class="oc-note">No data yet: {{ nodata | join(", ") }}.</p>{% endif %}{% endif %}
-          {% for l in m.card.lines %}<p class="oc-note">{{ l }}</p>{% endfor %}
-          {# 2.1: a card's one-click actions (Add to the test): the owner's click is the apply, answered where the button was #}
-          {% if m.card.actions %}<ul class="oc-items">{% for a in m.card.actions %}<li class="oc-item"><div class="flex-1"><p><b>{{ a.text }}</b></p>{% if a.why %}<p class="oc-note">{{ a.why }}</p>{% endif %}</div><form hx-post="{{ a.url }}" hx-swap="outerHTML">{{ button(a.label, "soft", size="sm", type="submit", attrs={"data-busy": "Adding…"}) }}</form></li>{% endfor %}</ul>{% endif %}
-          <details class="oc-where"><summary>How this was worked out</summary><p class="oc-note">Computed by code{% if m.card.where %} · {{ m.card.where }}{% endif %}. Othor AI only chose where to look{% if m.text %} and put it in words{% endif %}; every figure is from the computed result.</p></details>
-        </div>{% endif %}
+        {% if m.card %}{{ answer_card(m.card, worded=(m.text | length > 0)) }}{% endif %}
         {% if m.to_change %}{{ button("Review the change", "primary", href="/ontology?panel=othor&subject=ontology") }}{% endif %}
         {% if m.intel %}<p class="oc-effect">Intelligence {{ m.intel[0] }}% → <b>{{ m.intel[1] }}%</b></p>{% endif %}
         {% if m.applied %}<ul class="oc-applied">{% for a in m.applied %}<li><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#check"></use></svg><span><b>{{ a.text }}</b> {{ a.answer }}{% if a.effect %}<span class="oc-note"> · {{ a.effect }}</span>{% endif %}</span></li>{% endfor %}</ul>{% endif %}
@@ -141,4 +163,5 @@
   </div>
   {% if p.editing and not fresh %}{{ oc_reply(p, csrf) }}{% endif %}
 </aside>
+{% endif %}
 {%- endmacro %}

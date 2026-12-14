@@ -75,8 +75,10 @@ def create_sql_source(
     password: str,
     actor: str,
     in_setup: bool,
+    secret_key: str = "",
 ) -> Source:
-    """A draft source with its encrypted password; Test connection runs on it."""
+    """A draft source with its encrypted password (and C1's key: Snowflake's private key or
+    BigQuery's service-account JSON, encrypted the same way); Test connection runs on it."""
     src = Source(
         kind=kind,
         name=unique_name(s, config["database"]),
@@ -87,7 +89,8 @@ def create_sql_source(
     )
     s.add(src)
     s.flush()
-    credentials.store(s, key, company_id, src.id, {"password": password})
+    secret = {"password": password, **({"key": secret_key} if secret_key else {})}
+    credentials.store(s, key, company_id, src.id, secret)
     record_event(
         s,
         actor=actor,
@@ -107,6 +110,7 @@ def update_sql_source(
     config: dict[str, Any],
     password: str | None,
     actor: str,
+    secret_key: str | None = None,
 ) -> None:
     before = dict(src.config)
     src.config = config
@@ -115,8 +119,12 @@ def update_sql_source(
     if config.get("database") != before.get("database"):
         src.name = unique_name(s, config["database"], exclude=src.id)
     src.last_test = {"pending": True}
-    if password:
-        credentials.store(s, key, src.company_id, src.id, {"password": password})
+    if password or secret_key:  # a field left empty keeps what was stored
+        old = credentials.load(s, key, src.company_id, src.id) or {}
+        new = {**old, **({"password": password} if password else {})}
+        if secret_key:
+            new["key"] = secret_key
+        credentials.store(s, key, src.company_id, src.id, new)
     record_event(
         s,
         actor=actor,
@@ -124,7 +132,11 @@ def update_sql_source(
         object_type="source",
         object_id=src.id,
         before=before,
-        after={**config, "password": "changed" if password else "unchanged"},
+        after={
+            **config,
+            "password": "changed" if password else "unchanged",
+            **({"key": "changed"} if secret_key else {}),
+        },
     )
 
 
@@ -470,7 +482,10 @@ def _in_spec(s: Session, src: Source) -> bool:
     if not v:
         return False
     spec = s.scalars(
-        sa.select(Spec).where(Spec.ontology_version == v).order_by(Spec.created_at.desc())
+        sa.select(Spec)
+        .where(Spec.ontology_version == v)
+        .order_by(Spec.created_at.desc())
+        .limit(1)  # one row read, not every compiler's (Home speed, 8 Dec 2026)
     ).first()
     if spec is None:
         return False

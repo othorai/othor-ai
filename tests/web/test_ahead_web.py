@@ -30,13 +30,113 @@ def test_the_brief_page_and_the_view_show_whats_ahead_after_the_findings(night):
         assert page.index("brief-items" if "brief-items" in page else "<tbody") < at
         sec = page[at : page.index("</section>", at)]
         for r in _shown(body):
-            assert r["name"] in sec and r["confidence"]["word"] in sec
-        assert sec.count("How this forecast was made") == len(
-            [r for r in body["ahead"] if r.get("depth")]
-        )
+            assert r["name"] in sec
+        # 0.42 (owner, 27 Nov 2026): no confidence word, no "How this forecast was made"
+        assert not re.search(r">(Reliable|Fair|Rough)<", sec)
+        assert "How this forecast was made" not in sec and "<details" not in sec
         assert "<svg" in sec
         if body.get("ahead_note"):
             assert body["ahead_note"] in sec
+        # an (i) per sentence, on the signed-in page and the read-only link alike (owner, 27 Nov
+        # 2026); only the PDF and email put a weak forecast's record under its sentence
+        pops = re.findall(r'id="ahead-i-(\w+)"', sec)
+        assert pops == [r["metric"] for r in _shown(body)]
+        assert sec.count("<dt>How sure</dt>") == len(
+            [r for r in _shown(body) if r.get("confidence")]
+        )
+        assert sec.count("How Othor AI forecasts →") == len(_shown(body))
+        assert "ahead-record" not in sec
+
+
+def _render(rows: list[dict], **kw: object) -> str:
+    from othor.web.templating import templates
+
+    t = templates.env.from_string(
+        '{% from "components/ahead.html" import whats_ahead %}{{ whats_ahead(rows, **kw) }}'
+    )
+    return t.render(rows=rows, kw=kw)
+
+
+ROW = {
+    "metric": "metres",
+    "name": "Metres sold",
+    "says": "74,778–1,25,290 m expected this week",
+    "confidence": {
+        "word": "Rough",
+        "level": "low",
+        "why": "tested on its last 5 periods: inside its range 2 times",
+    },
+    "depth": {"method": "It follows the trend.", "technical": "ETS(A,A,N) · 80% range (P10–P90)"},
+}
+
+
+def test_a_row_is_its_sentence_and_an_i_a_weak_one_says_so():
+    """0.42 (owner, 27 Nov 2026): the sentence, a warning at its end when weak, and an (i) holding
+    how sure and how it was made; no word label, no separate links or disclosure."""
+    page = _render(
+        [ROW, {**ROW, "metric": "dso", "confidence": {**ROW["confidence"], "level": "high"}}]
+    )
+    weak, sure = page.split('id="ahead-dso"')
+    assert "expected this week · a rough estimate <span" in weak
+    assert "a rough estimate" not in sure
+    for part in (weak, sure):
+        body = part.split('class="pop-body"', 1)[1]
+        assert "<dt>How sure</dt><dd>Tested on its last 5 periods" in body
+        assert "<dt>In detail</dt>" in body and "How Othor AI forecasts →" in body
+        assert 'aria-label="How sure, and how this forecast was made"' in part
+    assert "Rough" not in page and "ahead-record" not in page
+    assert "See its line and range" not in page and 'href="/forecasts' not in page
+
+
+def test_the_card_and_chart_open_the_numbers_forecast_in_place():
+    # owner, 6 Dec 2026: the card and chart open that number's forecast in the side panel, in
+    # place; "All forecasts →" (with Forecasts) still goes to the Forecasts page
+    page = _render([ROW], fc=True)
+    assert 'href="/forecasts?window=4w"' in page and "All forecasts →" in page
+    assert 'class="link sec-link"' in page  # the shared section link
+    assert "panel=forecast" not in page  # no chart or card in ROW: nothing to open
+    from othor.briefs.ahead import _card
+
+    card = _card({}, None, "Metres sold · this week", 100000, 74778, 125290, None, None, None)
+    page = _render([{**ROW, "card": card}], fc=True, panel="/brief/b1?date=2026-11-01&")
+    a = re.search(
+        r'<a class="ahead-visual is-link" href="([^"]+)" data-panel aria-label="([^"]+)">', page
+    )
+    assert a and a.group(1) == "/brief/b1?date=2026-11-01&amp;panel=forecast&amp;metric=metres"
+    assert a.group(2) == "Metres sold: see its forecast"
+    assert 'href="/forecasts?number=' not in page
+    # the read-only link (no panel) has no link on the card
+    assert "ahead-visual is-link" not in _render([{**ROW, "card": card}], fc=False)
+
+
+def test_a_cards_panel_is_that_numbers_own_forecast(night):  # noqa: F811
+    env, h, cid, _rid, svc = night
+    body, _ = _issue(svc, cid)
+    bid = _brief_id(env, h)
+    page = env.client.get(h + f"/brief/{bid}").text
+    row = next(r for r in _shown(body) if r.get("card") or r.get("chart"))
+    href = re.search(
+        r'href="([^"]*panel=forecast&amp;metric=' + row["metric"] + r')" data-panel', page
+    )
+    assert href, "the card opens its own panel"
+    panel = env.client.get(h + href.group(1).replace("&amp;", "&"), headers={"X-Othor-Panel": "1"})
+    assert panel.status_code == 200
+    text = panel.text
+    over = text[text.index('id="overlay"') :]
+    # the page under it and the panel over it, as every in-place panel (othor.js swaps both)
+    assert 'id="main"' in text and 'class="panel wide' in over
+    words = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", over))
+    assert row["name"] in over and row["says"].split(" · ")[0] in words
+    if row.get("card"):
+        assert row["card"]["expected"] in over
+    assert "<svg" in over and "How sure" in over
+    # no rule copy in the panel's foot (owner, 6 Dec 2026)
+    assert "no model" not in text and "Computed in the nightly run" not in text
+    # an unknown number: the 404, not an empty panel
+    gone = env.client.get(h + f"/brief/{bid}?panel=forecast&metric=no_such_number")
+    assert gone.status_code == 404
+    # the week panels (Home's and the brief's outlook) keep working
+    assert env.client.get(h + f"/brief/{bid}?panel=forecast&week=1").status_code == 200
 
 
 def test_the_email_has_a_png_per_row_and_the_text_lists_the_sentences(night):  # noqa: F811
@@ -65,6 +165,11 @@ def test_the_email_has_a_png_per_row_and_the_text_lists_the_sentences(night):  #
     assert len({i.cid for i in msg.images} & cids) >= len(charted)
     for r in _shown(body):
         assert f"{r['name']}: {r['says']}" in msg.text
+        # 0.42: no confidence word; a weak forecast says so and its record follows, else nothing
+        word = r["confidence"]["word"] if r.get("confidence") else None
+        assert not word or f"· {word}," not in msg.text
+        weak = (r.get("confidence") or {}).get("level") == "low"
+        assert (f"{r['says']} · a rough estimate" in msg.text) == weak
 
 
 def test_the_pdf_has_whats_ahead_after_the_findings_and_its_appendix(night):  # noqa: F811

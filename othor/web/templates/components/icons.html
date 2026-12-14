@@ -9,3 +9,11 @@
 {% macro icon(name, cls="") -%}
 <svg class="icon{{ ' ' ~ cls if cls else '' }}" aria-hidden="true" focusable="false"><use href="{{ asset('icons/sprite.svg') }}#{{ name }}"></use></svg>
 {%- endmacro %}
+
+{# with_icon(name): a bare grey line icon before a name and the lines under it, the icon on the
+   name's first line (owner, 26 Nov 2026: External Signals' outside numbers, style C) #}
+{# name None: the lines as they are, with no icon; gap: the space between the lines when the
+   icon wraps them (a list whose own rows space their lines, e.g. "gap-6") #}
+{% macro with_icon(name, gap="") -%}
+{% if name %}<div class="flex items-start gap-12"><span class="lead-icon">{{ icon(name) }}</span><div class="flex flex-col min-w-0{{ ' ' ~ gap if gap else '' }}">{{ caller() }}</div></div>{% else %}{{ caller() }}{% endif %}
+{%- endmacro %}

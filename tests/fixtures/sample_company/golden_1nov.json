@@ -17,10 +17,17 @@
       },
       {
         "detector": "changepoint",
-        "metric": "receivables_over_60",
-        "money_lakh": "28",
+        "metric": "receivables_share_over_60",
+        "money_lakh": "34",
         "pattern": "P2",
         "state": "measured"
+      },
+      {
+        "detector": "forecast_breach",
+        "metric": "receivables_over_60",
+        "money_lakh": "20",
+        "pattern": "P2b",
+        "state": "assessed"
       },
       {
         "detector": "concentration",
@@ -46,14 +53,14 @@
       {
         "detector": "broken_relationship",
         "metric": "freight",
-        "money_lakh": "70",
+        "money_lakh": "12",
         "pattern": "P6",
         "state": "assessed"
       },
       {
         "detector": "rising_variance",
         "metric": "dispatch_time",
-        "money_lakh": "406",
+        "money_lakh": "93",
         "pattern": "P7",
         "state": "assessed"
       }
@@ -92,7 +99,7 @@
           "detector": "forecast_breach",
           "grain": "week",
           "metric": "net_revenue",
-          "money_lakh": "71",
+          "money_lakh": null,
           "window": [
             "2026-10-19",
             "2026-10-25"
@@ -149,10 +156,17 @@
       },
       {
         "detector": "changepoint",
-        "metric": "receivables_over_60",
-        "money_lakh": "28",
+        "metric": "receivables_share_over_60",
+        "money_lakh": "34",
         "pattern": "P2",
         "state": "measured"
+      },
+      {
+        "detector": "forecast_breach",
+        "metric": "receivables_over_60",
+        "money_lakh": "30",
+        "pattern": "P2b",
+        "state": "assessed"
       },
       {
         "detector": "concentration",
@@ -178,14 +192,14 @@
       {
         "detector": "broken_relationship",
         "metric": "freight",
-        "money_lakh": "70",
+        "money_lakh": "18",
         "pattern": "P6",
         "state": "assessed"
       },
       {
         "detector": "rising_variance",
         "metric": "dispatch_time",
-        "money_lakh": "406",
+        "money_lakh": "93",
         "pattern": "P7",
         "state": "assessed"
       }
@@ -206,7 +220,7 @@
           "detector": "forecast_breach",
           "grain": "week",
           "metric": "net_revenue",
-          "money_lakh": "67",
+          "money_lakh": null,
           "window": [
             "2026-10-19",
             "2026-10-25"
@@ -216,7 +230,7 @@
           "detector": "forecast_breach",
           "grain": "week",
           "metric": "receivables_over_60",
-          "money_lakh": "16",
+          "money_lakh": null,
           "window": [
             "2026-10-19",
             "2026-10-25"

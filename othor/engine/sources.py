@@ -43,7 +43,7 @@ from othor.engine.store import (
 )
 from othor.ontology.compiler.catalog import load_catalog
 
-DIALECT_SQLGLOT = {"postgres": "postgres", "mysql": "mysql"}
+DIALECT_SQLGLOT: dict[str, str] = {}  # the spec stores sqlglot's dialect names already
 
 
 @dataclass

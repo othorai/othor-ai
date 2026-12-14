@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# A goal's panel alone (0.53.1, owner 7 Dec 2026): a goal row on the Action plan or Home opens
+   its number's forecast panel, as the goal, over that page in place (`close`: the page under it;
+   Escape and Back return there). The panel's script swaps #overlay only. #}
+{% from "components/weather.html" import forecast_panel %}
+<!doctype html>
+<title>{{ page_title }}</title>
+<div id="overlay">{{ forecast_panel(fpanel, close) }}</div>

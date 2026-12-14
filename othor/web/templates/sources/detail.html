@@ -3,9 +3,10 @@
 {% from "components/ui.html" import el %}
 {% from "components/forms.html" import chip, text_input %}
 {% from "components/buttons.html" import button %}
+{% from "components/blocks.html" import callout %}
 {% from "components/blocks.html" import banner, empty_state, page_title %}
 {% from "components/sources.html" import table_list, use_toast %}
-{% set kn = {"postgres": "Postgres", "mysql": "MySQL", "gsheets": "Google Sheets"} %}
+{% set kn = kind_names %}
 {% from "components/buttons.html" import top_menu, menu_link %}
 {% block title %}{{ card.title }} · Data sources · {{ company.name }}{% endblock %}
 {% block crumb %}{% call el('a', 'crumb-link', attrs='href="/sources"') %}Data sources{% endcall %}{% call el("span", "crumb-sep") %}/{% endcall %}{{ src.name }}{% endblock %}
@@ -13,13 +14,13 @@
 {# M25.2: Re-scan in view; Tables, Schemas and Test connection in the ⋯ menu #}
 <span class="flex items-center gap-8">
   <form method="post" action="/sources/{{ src.id }}/action/rescan" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Re-scan", type="submit") }}</form>
-  {% call top_menu() %}{{ menu_link("Tables", "/sources?panel=tables&s=" ~ src.id) }}{% if src.kind == "postgres" %}{{ menu_link("Schemas", "/sources?panel=schemas&s=" ~ src.id) }}{% endif %}{% if src.kind != "gsheets" %}<form class="contents" method="post" action="/sources/{{ src.id }}/action/test" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Test connection", "opt", type="submit") }}</form>{% endif %}{% endcall %}
+  {% call top_menu() %}{{ menu_link("Tables", "/sources?panel=tables&s=" ~ src.id) }}{% if src.kind in schema_kinds %}{{ menu_link("Schemas", "/sources?panel=schemas&s=" ~ src.id) }}{% endif %}{% if src.kind != "gsheets" %}<form class="contents" method="post" action="/sources/{{ src.id }}/action/test" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Test connection", "opt", type="submit") }}</form>{% endif %}{% endcall %}
 </span>
 {% endblock %}
 {% block main %}
 {# the page style (owner, 13 Nov 2026): the name as the title with its status on the right, the
    address under it; Tables, Credentials, Sync and Remove as sections with lines, no boxes #}
-{% set lede %}{% if src.kind == "gsheets" %}Google Sheets · {{ src.config.account }}{% else %}{{ src.config.host }}:{{ src.config.port }} · role {{ src.config.user }}{% endif %} · {{ fmt.num(card.tables_total) }} {{ "tabs" if src.kind == "gsheets" else "tables" }} scanned, {{ fmt.num(card.tables_used) }} in use{% endset %}
+{% set lede %}{% if src.kind == "gsheets" %}Google Sheets · {{ src.config.account }}{% else %}{{ src.config.host }}:{{ src.config.port }} · role {{ src.config.user }}{% endif %} · {{ (N.count(card.tables_total) | show) }} {{ "tabs" if src.kind == "gsheets" else "tables" }} scanned, {{ (N.count(card.tables_used) | show) }} in use{% endset %}
 {% call page_title(src.name if src.kind != "gsheets" else card.title, lede=lede) %}<span class="flex items-center gap-6 flex-wrap">
   {{ chip(kn[src.kind], soft=True) }}
   {{ chip(card.status[0] ~ (" · read-only" if src.status == "connected" else ""), dot=card.status[1]) }}
@@ -43,11 +44,12 @@
 {% endcall %}
 {% call el('section', 'section lines') %}
   {% call el("div", "section-head") %}Sync{% endcall %}
-  {% call el('div', 'section-row') %}{% call el("p", "title") %}Last nightly read{% endcall %}<span class="flex items-center gap-8 flex-wrap">{% if src.health and src.health.last_read %}{{ chip(fmt.num(src.health.last_read.rows) ~ " rows last read", dot="ok") }}{% else %}{{ chip("First read tonight at " ~ fmt.clock(company.run_time), dot="muted") }}{% endif %}</span>{% endcall %}
+  {% call el('div', 'section-row') %}{% call el("p", "title") %}Last nightly read{% endcall %}<span class="flex items-center gap-8 flex-wrap">{% if src.health and src.health.last_read %}{{ chip((N.count(src.health.last_read.rows) | show) ~ " rows last read", dot="ok") }}{% else %}{{ chip("First read tonight at " ~ fmt.clock(company.run_time), dot="muted") }}{% endif %}</span>{% endcall %}
+  {% set problem = src.health.problem if src.health and src.status == "connected" else none %}{% if problem and problem.lines %}{{ callout(problem.lines | map("e") | join(" "), "err" if problem.kind == "failed" else "warn") }}{% endif %}
 {% endcall %}
 {% call el('section', 'section lines') %}
   {% call el("div", "section-head") %}Remove source{% endcall %}
-  {% call el('div', 'section-row') %}<div class="min-w-0">{% if card.feeds %}{% call el("p", "hint") %}Removing it stops {{ fmt.num(card.feeds | length) }} metric{{ "s" if card.feeds | length != 1 else "" }} ({{ card.feeds[:3] | join(", ") }}{{ " and " ~ fmt.num(card.feeds | length - 3) ~ " more" if card.feeds | length > 3 else "" }}){% if card.briefs %} and the numbers in {{ card.briefs | join(", ") }}{% endif %}.{% endcall %}{% else %}{% call el("p", "hint") %}Nothing uses this source yet. Metrics, briefs and detectors that read it are listed here once they exist.{% endcall %}{% endif %}</div>{{ button("Remove source", "danger", href="/sources?panel=manage&s=" ~ src.id ~ "&confirm=disconnect#disconnect") }}{% endcall %}
+  {% call el('div', 'section-row') %}<div class="min-w-0">{% if card.feeds %}{% call el("p", "hint") %}Removing it stops {{ (N.count(card.feeds | length) | show) }} metric{{ "s" if card.feeds | length != 1 else "" }} ({{ card.feeds[:3] | join(", ") }}{{ " and " ~ (N.count(card.feeds | length - 3) | show) ~ " more" if card.feeds | length > 3 else "" }}){% if card.briefs %} and the numbers in {{ card.briefs | join(", ") }}{% endif %}.{% endcall %}{% else %}{% call el("p", "hint") %}Nothing uses this source yet. Metrics, briefs and detectors that read it are listed here once they exist.{% endcall %}{% endif %}</div>{{ button("Remove source", "danger", href="/sources?panel=manage&s=" ~ src.id ~ "&confirm=disconnect#disconnect") }}{% endcall %}
 {% endcall %}
 </div>
 {{ use_toast(toast) }}

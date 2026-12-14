@@ -19,7 +19,7 @@
   {% if can_retry %}<form method="post" action="/setup/metrics/redraft" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{% call el('button', 'link-u', attrs='type="submit"') %}Try again{% endcall %}</form>{% endif %}{% endcall %}
 {% endif %}
 {% if drafting %}{% call el("div", "callout", layout="mt-16", attrs='hx-get="/setup/metrics" hx-trigger="every 2s" hx-select="main" hx-target="main" hx-swap="outerHTML"') %}Computing values…{% endcall %}{% endif %}
-{% if set_aside %}{% call el("div", "callout", layout="mt-16 flex items-center justify-between gap-12") %}<span>{{ fmt.num(set_aside) }} drafted metric{{ "s" if set_aside != 1 else "" }} set aside by the redraft.</span><form method="post" action="/setup/metrics/bring-back" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{% call el('button', 'link-u', attrs='type="submit"') %}Bring back{% endcall %}</form>{% endcall %}{% endif %}
+{% if set_aside %}{% call el("div", "callout", layout="mt-16 flex items-center justify-between gap-12") %}<span>{{ (N.count(set_aside) | show) }} drafted metric{{ "s" if set_aside != 1 else "" }} set aside by the redraft.</span><form method="post" action="/setup/metrics/bring-back" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{% call el('button', 'link-u', attrs='type="submit"') %}Bring back{% endcall %}</form>{% endcall %}{% endif %}
 
 {% set cards = [
   ("assumptions", checks.assumptions, "Assumptions"),
@@ -31,7 +31,7 @@
   {% call el('section', 'check-card' ~ (' good' if c.good else ''), attrs={'aria-label': label}) %}
     {% if c.good %}{% call el('p', 'check-status good') %}{{ icon("check") }}Good to go{% endcall %}
     {% else %}{% call el('p', 'check-status needs') %}{% call el('span', 'dot warn') %}{% endcall %}Needs you{% endcall %}{% endif %}
-    {% call el('p', 'check-n') %}{{ fmt.num(c.n) }}{% endcall %}
+    {% call el('p', 'check-n') %}{{ (N.count(c.n) | show) }}{% endcall %}
     {% call el('p', 'check-t') %}{{ label }}{% endcall %}
     {% call el('p', 'check-sub') %}{{ c.text }}{% endcall %}
     {{ button("Review", block=True, href="/setup/metrics?panel=" ~ key) }}

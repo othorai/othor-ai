@@ -58,10 +58,10 @@ HEADINGS = {
         "open": "खोलें",
     },
 }
+# 0.47.1 (ABG demo): the header says where the report comes from, never the app's rule
 HEADER = {
-    "en": "Written by Othor AI from last night’s computed results · every number is computed, "
-    "not written by AI",
-    "hi": "Othor AI ने कल रात के गणना किए गए नतीजों से लिखा · हर संख्या गणना से आई है, AI ने नहीं लिखी",
+    "en": "Written by Othor AI from last night’s results",
+    "hi": "Othor AI ने कल रात के नतीजों से लिखा",
 }
 
 
@@ -142,7 +142,7 @@ def facts(
                 "chart": it.get("chart"),
                 "href": ihref,
             }
-            if it.get("money"):
+            if it.get("money") and not it.get("reads"):  # good news isn't a stake (0.40)
                 value, unit = _split_money(it["money"])
                 stakes.append(
                     {"fact": fid, "value": value, "unit": unit, "href": ihref, "why": cons}

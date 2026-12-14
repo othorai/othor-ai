@@ -21,8 +21,9 @@ from sqlalchemy.orm import Session
 from othor.connectors.classify import _stem
 from othor.connectors.models import Source, SourceColumn, SourceTable
 from othor.connectors.sql.query_log import QueryLog
-from othor.core import fmt
+from othor.core.numbers import N
 from othor.ontology.compiler.catalog import Catalog, TableInfo
+from othor.ontology.compiler.render import portable
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,12 @@ class Discovery:
 
 
 def _q(dialect: str, name: str) -> str:
+    """Written PostgreSQL-style for every engine but MySQL; `_sql` renders it for the C1 ones."""
     return f"`{name}`" if dialect == "mysql" else f'"{name}"'
+
+
+def _sql(t: TableInfo, sql: str) -> str:
+    return portable(sql, t.dialect)
 
 
 def _tbl(t: TableInfo) -> str:
@@ -171,8 +177,11 @@ def currency(cat: Catalog, run: Any) -> list[Discovery]:
             continue
         rows = run(
             t,
-            f"SELECT {_q(t.dialect, 'currency')}, SUM({_q(t.dialect, amount)}) "  # noqa: S608
-            f"FROM {_tbl(t)} GROUP BY {_q(t.dialect, 'currency')}",
+            _sql(
+                t,
+                f"SELECT {_q(t.dialect, 'currency')}, SUM({_q(t.dialect, amount)}) "  # noqa: S608
+                f"FROM {_tbl(t)} GROUP BY {_q(t.dialect, 'currency')}",
+            ),
         )
         total = sum(Decimal(str(v or 0)) for _, v in rows)
         foreign = [(c, Decimal(str(v or 0))) for c, v in rows if c and str(c).upper() != "INR"]
@@ -185,7 +194,7 @@ def currency(cat: Catalog, run: Any) -> list[Discovery]:
             Discovery(
                 "currency",
                 f"currency_{t.name}",
-                f"Invoices billed in {cur} are {fmt.pct(share)} of revenue.{conv}",
+                f"Invoices billed in {cur} are {N.percent(share)} of revenue.{conv}",
                 {
                     "table": f"{t.source_name}.{t.schema}.{t.name}",
                     "currency": cur,
@@ -224,8 +233,11 @@ def dimension(cat: Catalog, run: Any) -> list[Discovery]:
             continue
         rows = run(
             t,
-            f"SELECT SUBSTRING({_q(t.dialect, code)}, 1, 3), {_q(t.dialect, 'plant')}, "  # noqa: S608
-            f"COUNT(*) FROM {_tbl(t)} GROUP BY 1, 2",
+            _sql(
+                t,
+                f"SELECT SUBSTRING({_q(t.dialect, code)}, 1, 3), {_q(t.dialect, 'plant')}, "  # noqa: S608
+                f"COUNT(*) FROM {_tbl(t)} GROUP BY 1, 2",
+            ),
         )
         best: dict[str, tuple[str, int]] = {}
         for prefix, plant, n in rows:
@@ -457,7 +469,7 @@ def propose_splits(s: Session, company: Any) -> Any:
         evidence={
             "records": [[t, k, b] for t, k, b in keep],
             "metrics": got,
-            "line": f"{fmt.num(n)} number{'s' if n != 1 else ''} get breakdowns, so Sweep can "
+            "line": f"{N.count(n)} number{'s' if n != 1 else ''} get breakdowns, so Sweep can "
             "test them by each",
             "confidence": "high",
         },
@@ -507,8 +519,11 @@ def quarter_end(t: TableInfo | None, run: Any, today: dt.date) -> list[Discovery
     since = today.replace(year=today.year - 2)
     rows = run(
         t,
-        f"SELECT {_q(t.dialect, date)}, SUM({_q(t.dialect, amount)}) FROM {_tbl(t)} "  # noqa: S608
-        f"WHERE {_q(t.dialect, date)} >= :since GROUP BY {_q(t.dialect, date)}",
+        _sql(
+            t,
+            f"SELECT {_q(t.dialect, date)}, SUM({_q(t.dialect, amount)}) FROM {_tbl(t)} "  # noqa: S608
+            f"WHERE {_q(t.dialect, date)} >= :since GROUP BY {_q(t.dialect, date)}",
+        ),
         since=since,
     )
     last: list[Decimal] = []
@@ -543,6 +558,51 @@ def quarter_end(t: TableInfo | None, run: Any, today: dt.date) -> list[Discovery
     ]
 
 
+def table_metrics(s: Session, t: TableInfo | None) -> list[str]:
+    """The numbers a table's pattern explains: the metrics read from it and the totals made from
+    them (sums and differences, not ratios), so a known pattern names its own numbers (#250)."""
+    from othor.ontology import service
+
+    if t is None:
+        return []
+    bodies = {r.key: dict(r.body) for r in service.active(s, ["metric"])}
+    want = {"source": t.source_name, "schema": t.schema, "table": t.name}
+    keys = {k for k, b in bodies.items() if (b.get("table") or {}) == want}
+
+    def refs(e: Any) -> set[str]:
+        if isinstance(e, dict):
+            out = {str(e["metric"])} if "metric" in e else set()
+            for v in e.values():
+                out |= refs(v)
+            return out
+        if isinstance(e, list):
+            return set().union(*(refs(v) for v in e)) if e else set()
+        return set()
+
+    grew = True
+    while grew:
+        grew = False
+        for k, b in bodies.items():
+            f = b.get("formula")
+            if k in keys or not isinstance(f, dict) or f.get("op") == "/":
+                continue
+            if (r := refs(f)) and r & keys:
+                keys.add(k)
+                grew = True
+    return sorted(keys)
+
+
+def _scoped(s: Session, found: list[Discovery], t: TableInfo | None) -> list[Discovery]:
+    """A drafted pattern names the numbers it explains (#250, 0.45); with none known yet it
+    stays unscoped and Home asks which numbers it covers once there are some."""
+    names = table_metrics(s, t)
+    if not names:
+        return found
+    for d in found:
+        d.rules = [(ty, k, {**b, "metrics": names}) for ty, k, b in d.rules]
+    return found
+
+
 def discover(
     s: Session, cat: Catalog, mentioned: set[str], query: Any, today: dt.date
 ) -> list[Discovery]:
@@ -557,7 +617,7 @@ def discover(
         (x for x in cat.tables.values() if x.source_name == src and _stem(x.name) == "invoice"),
         None,
     )
-    found += quarter_end(t, query, today)
+    found += _scoped(s, quarter_end(t, query, today), t)
     order = {"overlap": 0, "currency": 1, "dimension": 2, "pattern": 3, "gap": 4}
     return sorted(found, key=lambda d: (order[d.type], d.key))
 

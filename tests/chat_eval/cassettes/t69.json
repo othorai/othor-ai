@@ -1,0 +1,20 @@
+{
+  "route": "questions",
+  "questions": [
+    "entity"
+  ],
+  "outputs": [
+    {
+      "edits": [],
+      "reply": "Thanks for naming C0039, C0033 and C0051 as your key customers. None of these questions has a place to record that, so everything stays as it was.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "records": [
+      "C0039",
+      "C0033",
+      "C0051"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# The finding panel alone (the finding panel review, owner 7 Dec 2026, item 20): what a panel or
+   tab request gets when the page under it stays as it is, or when the panel opened over another
+   page (`over`: Home, the Action plan, a forecast's page; closing it returns there). The panel's
+   script swaps #overlay only. #}
+<!doctype html>
+<title>{{ page_title }}</title>
+{% set close = over or ("/sweep?run=" ~ run) %}
+{% set fbase = "/sweep/finding/" %}{% set fq = "run=" ~ run %}
+<div id="overlay">{% include "sweep/_panel.html" %}</div>

@@ -58,7 +58,7 @@ def test_the_highest_ranked_change_leads() -> None:
     assert brief_preheader(worse).startswith("1 new · 1 worse · 2 things need you")
     back = _mail([_item(1, SOUTH, "Open · day 9"), _item(2, DISPATCH, "Came back")])
     assert brief_subject(back).startswith(DISPATCH)
-    assert brief_preheader(back).startswith("1 came back · 2 things need you")
+    assert brief_preheader(back).startswith("1 back again · 2 things need you")
 
 
 def test_the_full_format_reads_the_same_way() -> None:
@@ -85,3 +85,12 @@ def test_a_weekly_issue_leads_with_what_changed_in_its_week() -> None:
         period={"from": "2026-11-07", "word": "last week"},
     )
     assert brief_subject(m) == f"Still open, day 9 · {SOUTH} · Leadership · Sat 14 Nov"
+
+
+def test_the_came_back_tag_reads_back_again() -> None:
+    """Owner, 30 Nov 2026: the tag reads "Back again" wherever it's shown; the stored tag stays
+    "Came back", so sealed runs replay byte for byte."""
+    from othor.core import fmt
+
+    assert fmt.change_word("Came back") == "Back again"
+    assert fmt.change_word("New") == "New" and fmt.change_word(None) == ""

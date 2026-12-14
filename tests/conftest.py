@@ -148,12 +148,11 @@ def sample_sources_seeded(tmp_path_factory: pytest.TempPathFactory) -> None:
 
     if not (_reachable(ERP_ADMIN) and _reachable(DW_ADMIN)):
         return  # tests that need the sources skip themselves
-    import fcntl
+    from filelock import FileLock
 
     # parallel workers (pytest-xdist) share the sample sources: one loads them, the rest wait
     lock = tmp_path_factory.getbasetemp().parent / "sample-sources.lock"
-    with lock.open("w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+    with FileLock(lock):
         _seed_if_empty(tmp_path_factory, ERP_ADMIN, DW_ADMIN)
 
 

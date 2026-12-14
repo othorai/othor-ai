@@ -64,6 +64,33 @@ def test_postmark_payload_and_message_id():
     ]
 
 
+def test_a_message_can_pick_its_stream_and_a_blind_copy():
+    """0.57: the founder's trial emails go on the broadcast stream with a BCC, text only; every
+    other message stays on the relay's own (transactional) stream with its HTML."""
+    from dataclasses import replace
+
+    seen: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"ErrorCode": 0, "MessageID": "pm-1"})
+
+    r = _relay(handler)
+    r.send(
+        replace(
+            _msg(), html="", images=(), stream="broadcast", bcc="founder+sent@indigothread.example"
+        )
+    )
+    r.send(_msg())
+    plain, brief = seen
+    assert (
+        plain["MessageStream"] == "broadcast"
+        and plain["Bcc"] == "founder+sent@indigothread.example"
+    )
+    assert "HtmlBody" not in plain and plain["TextBody"] == "text"
+    assert brief["MessageStream"] == "outbound" and "Bcc" not in brief and brief["HtmlBody"]
+
+
 @pytest.mark.parametrize(("code", "err"), [(406, Bounced), (300, Bounced), (10, MailSendError)])
 def test_postmark_errors(code, err):
     relay = _relay(lambda req: httpx.Response(422, json={"ErrorCode": code, "Message": "x"}))

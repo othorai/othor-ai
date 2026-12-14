@@ -254,7 +254,12 @@ def expired(request: Request) -> Response:
 
 
 class Limited(Exception):
-    """Too many attempts from one network (othor.core.ratelimit)."""
+    """Too many attempts from one network, or too many renders for one company
+    (othor.core.ratelimit). The text says which."""
+
+    def __init__(self, text: str | None = None) -> None:
+        super().__init__(text or "")
+        self.text = text
 
 
 def client_ip(request: Request) -> str:
@@ -316,20 +321,43 @@ def rate_limit(which: str) -> Any:
     return dep
 
 
-def limited(request: Request) -> Response:
+def render_limit(request: Request) -> None:
+    """A route dependency for PDFs, documents, CSVs and exports (VAPT L8): counted per company,
+    not per network, so one company can't keep the server rendering."""
+    from othor.core import ratelimit as rl
+    from othor.web.context import services
+
+    cid = _company_id(request)
+    if cid is None:
+        return
+    svc = services(request)
+    ok = rl.hit(
+        svc.sf,
+        rl.RENDERS,
+        f"company:{cid}",
+        secret=svc.settings.secret_key.get_secret_value().encode(),
+        now=svc.clock(),
+    )
+    if not ok:
+        log.warning("render limited", extra={"request_id": request_id(request)})
+        raise Limited(rl.RENDERS_TEXT)
+
+
+def limited(request: Request, text: str | None = None) -> Response:
     from othor.core.ratelimit import LIMITED_TEXT
 
+    text = text or LIMITED_TEXT
     if is_htmx(request):
-        return toast(request, LIMITED_TEXT, 429)
+        return toast(request, text, 429)
     from othor.web.routes.auth import page
 
-    return page(request, "pages/limited.html", {"text": LIMITED_TEXT}, status=429)
+    return page(request, "pages/limited.html", {"text": text}, status=429)
 
 
 def install(app: Any) -> None:
     @app.exception_handler(Limited)
-    async def too_many(request: Request, _exc: Limited) -> Response:
-        return limited(request)
+    async def too_many(request: Request, exc: Limited) -> Response:
+        return limited(request, exc.text)
 
     @app.exception_handler(MetricCeiling)
     async def ceiling(request: Request, exc: MetricCeiling) -> Response:

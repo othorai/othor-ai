@@ -6,7 +6,7 @@
 {% set rv = review %}
 <div class="flex flex-col gap-8"{% if rv.drafting %} hx-get="/sources?panel=review&s={{ sel.src.id }}" hx-trigger="every 1s" hx-select="aside.panel" hx-target="closest aside.panel" hx-swap="outerHTML"{% endif %}>
   {% call el("p", "strong") %}{{ sel.title }} is connected.{% endcall %}
-  {% call el("p", "hint") %}Scanned {{ fmt.num(sel.tables_total) }} {{ "tabs" if sel.src.kind == "gsheets" else "tables" }}, {{ fmt.num(sel.tables_used) }} used{% if sel.excluded %} · {{ fmt.num(sel.excluded) }} excluded, personal data{% endif %}{% if sel.src.last_read_at %} · read now, then nightly at {{ fmt.clock(run_time) }}{% else %} · first read tonight at {{ fmt.clock(run_time) }}{% endif %}{% endcall %}
+  {% call el("p", "hint") %}Scanned {{ (N.count(sel.tables_total) | show) }} {{ "tabs" if sel.src.kind == "gsheets" else "tables" }}, {{ (N.count(sel.tables_used) | show) }} used{% if sel.excluded %} · {{ (N.count(sel.excluded) | show) }} excluded, personal data{% endif %}{% if sel.src.last_read_at %} · read now, then nightly at {{ fmt.clock(run_time) }}{% else %} · first read tonight at {{ fmt.clock(run_time) }}{% endif %}{% endcall %}
   {% if rv.found %}
   {% call el('div', 'card flush found') %}{% for d in rv.found %}{% call el('div', 'found-row') %}{% call el("span", "chip soft") %}{{ d.type }}{% endcall %}<p class="flex-1 min-w-0">{{ d.text }}</p>{% endcall %}{% endfor %}{% endcall %}
   {% endif %}

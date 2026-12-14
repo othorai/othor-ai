@@ -6,7 +6,7 @@
 {% block title %}Connect Google Sheets · Set up {{ company.name }}{% endblock %}
 {% block main %}
 <h1>Connect Google Sheets</h1>
-{% call el("p", "lede") %}Source {{ fmt.num(source_no) }} · read-only · only the spreadsheets and tabs you pick{% endcall %}
+{% call el("p", "lede") %}Source {{ (N.count(source_no) | show) }} · read-only · only the spreadsheets and tabs you pick{% endcall %}
 <div class="grid grid-cols-1 md:grid-cols-13 gap-16 mt-24 items-start">
   <div class="md:col-span-8">{% set setup = True %}{% include "sources/_sheets_body.html" %}</div>
   {% call el('aside', 'card board', layout='md:col-span-5 flex flex-col gap-8') %}

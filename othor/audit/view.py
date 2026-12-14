@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from othor.audit import words
 from othor.core import actors, fmt
 from othor.core.models import AppUser, Event, Membership
+from othor.core.numbers import N
 
 PAGE = 50
 CSV_LIMIT = 20_000
@@ -254,6 +255,17 @@ def _objects(s: Session, events: list[Event]) -> dict[tuple[str, str], tuple[str
                 f"version {v.number}",
                 "/ontology?panel=history",
             )
+    # #300: each send's row names its recipient (the event keeps the id only, never the address)
+    sent_to = set()
+    for e in events:
+        if e.action == "brief.delivered" and isinstance(e.after, Mapping):
+            with contextlib.suppress(ValueError, TypeError):
+                sent_to.add(uuid.UUID(str(e.after.get("recipient"))))
+    if sent_to:
+        from othor.briefs.models import Recipient
+
+        for rc in s.scalars(sa.select(Recipient).where(Recipient.id.in_(sent_to))):
+            got[("recipient", str(rc.id))] = (rc.email, "")
     for e in events:
         if e.object_type == "membership" or e.action.startswith("member."):
             got.setdefault((e.object_type, e.object_id), ("People", "/settings?tab=people"))
@@ -341,7 +353,7 @@ def _say(v: Any) -> str:
     if isinstance(v, bool):
         return "Yes" if v else "No"
     if isinstance(v, int | float):
-        return fmt.num(v, decimals=0 if float(v).is_integer() else 2)
+        return N.show(N.number(v), decimals=0 if float(v).is_integer() else 2)
     if isinstance(v, list):
         said = [x for x in (_say(y) for y in v) if x]
         shown = ", ".join(said[:6])
@@ -399,8 +411,12 @@ def _event_row(
 ) -> Row:
     a = actors.parse(e.actor)
     obj = objs.get((e.object_type, e.object_id))
-    sent = words.sentence(e.action, e.before, e.after, obj[0] if obj else "")
     after = e.after if isinstance(e.after, Mapping) else {}
+    said = after
+    to = objs.get(("recipient", str(after.get("recipient")))) if after.get("recipient") else None
+    if e.action == "brief.delivered" and to:
+        said = {**after, "email": to[0]}
+    sent = words.sentence(e.action, e.before, said, obj[0] if obj else "")
     note = ""
     if after.get("drafted_by") == actors.DRAFTED_BY_AI:
         note = (

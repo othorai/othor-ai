@@ -1,0 +1,16 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- 0.58 · to the person who signed up, once, when the trial starts. -#}
+{% import "_email.html" as e with context %}
+{% call e.page(subject, preheader, company_name, logo_cid) %}
+{% call e.row("24px 24px 0") %}{{ e.kicker(kicker, mono=True) }}{% endcall %}
+{% call e.row("14px 24px 0") %}{{ e.para(intro) }}{% endcall %}
+{% call e.row("14px 24px 0") %}{{ e.para(dates) }}{% endcall %}
+{% call e.row("24px 24px 0") %}{{ e.caps("Where to start") }}{{ e.para(start) }}{% endcall %}
+{% call e.row("16px 24px 0") %}{{ e.button("Sign in to " ~ company_name, sign_in) }}{% endcall %}
+{% call e.row("24px 24px 0") %}{{ e.caps("Short videos") }}{% for title, why, href in videos %}{{ e.para(e.link(title, href) ~ " · " ~ why) }}{% if not loop.last %}<p style="margin:0;height:6px;font-size:0;line-height:0">&nbsp;</p>{% endif %}{% endfor %}{% endcall %}
+{% call e.row("24px 24px 0") %}{{ e.caps("Worth reading") }}{% for title, href in reading %}{{ e.para(e.link(title, href)) }}{% if not loop.last %}<p style="margin:0;height:6px;font-size:0;line-height:0">&nbsp;</p>{% endif %}{% endfor %}{% endcall %}
+{% if open_source %}{% call e.row("24px 24px 0") %}{{ e.caps("Open source") }}{{ e.para(e.link("Othor AI on GitHub", github)) }}{% endcall %}{% endif %}
+{% call e.row("24px 24px 0") %}{{ e.para(data_line, color="#5B6B7B", size=14) }}{% endcall %}
+{% call e.row("10px 24px 24px") %}{% if contact_url %}{{ e.para("Questions? Write to " ~ support_email ~ " or use " ~ e.link("Contact us", contact_url) ~ ".", color="#5B6B7B", size=14) }}{% else %}{{ e.para(help_line, color="#5B6B7B", size=14) }}{% endif %}{% endcall %}
+{{ e.owner_footer(instance, preferences, business=False) }}
+{% endcall %}

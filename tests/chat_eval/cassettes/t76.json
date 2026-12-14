@@ -1,0 +1,45 @@
+{
+  "route": "change",
+  "subject": "ontology:metric:cogs_margin",
+  "outputs": [
+    {
+      "changes": [
+        {
+          "op": "put",
+          "type": "metric",
+          "key": "gross_profit",
+          "body_json": "{\"name\":\"Gross profit\",\"description\":\"Net revenue minus cost of goods sold\",\"formula\":{\"op\":\"-\",\"args\":[{\"metric\":\"net_revenue\",\"missing\":\"zero\"},{\"metric\":\"cogs\",\"missing\":\"zero\"}]},\"good_when\":\"up\",\"listed\":true}"
+        },
+        {
+          "op": "put",
+          "type": "metric",
+          "key": "gross_margin_share",
+          "body_json": "{\"name\":\"Gross margin share\",\"description\":\"Gross profit as a share of net revenue\",\"formula\":{\"op\":\"/\",\"args\":[{\"metric\":\"gross_profit\",\"missing\":\"zero\"},{\"metric\":\"net_revenue\",\"missing\":\"zero\"}]},\"good_when\":\"up\"}"
+        }
+      ],
+      "reply": "I'll add Gross profit (net revenue minus cost of goods sold) and a Gross margin share built from it over net revenue.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "items": [
+      {
+        "type": "metric",
+        "key": "gross_profit"
+      },
+      {
+        "type": "metric",
+        "key": "gross_margin_share"
+      },
+      {
+        "type": "metric",
+        "key": "cogs_margin",
+        "op": "retire"
+      }
+    ],
+    "lines_has": [
+      "Good when it goes up.",
+      "Its first figure comes after tonight's run."
+    ]
+  }
+}

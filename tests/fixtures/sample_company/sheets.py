@@ -106,9 +106,7 @@ def mis_weekly(t: Timeline) -> dict[str, Any]:
     sales = [["Month", "Week", "Region", "Sales incl. GST (₹ L)"]]
     for (p, reg), v in grp.items():
         d = pd.Timestamp(p)
-        sales.append(
-            [d.strftime("%b %Y"), d.strftime("%a %-d %b"), reg, f"{v * (1 + gst) / 1e5:.2f}"]
-        )
+        sales.append([f"{d:%b %Y}", f"{d:%a} {d.day} {d:%b}", reg, f"{v * (1 + gst) / 1e5:.2f}"])
     # Receivables ageing, every Friday.
     rec = t.rec
     rows = [["Week", "0–30 (₹ L)", "31–60 (₹ L)", "61–90 (₹ L)", "90+ (₹ L)"]]
@@ -184,7 +182,7 @@ def _open_orders(t: Timeline) -> tuple[list[list[str]], list[dict[str, int]]]:
             return "—"
         close, od = pd.Timestamp(row.close), pd.Timestamp(row.order_date)
         when = close if close < pd.Timestamp(b.INF) else od + pd.Timedelta(days=40)
-        return pd.Timestamp(when).strftime("%-d %b")
+        return f"{when.day} {when:%b}"
 
     board = o[o["kind"] == "board"].sort_values("order_date")
     # Priya tracks October's open orders; a few invoiced in the last week aren't updated yet.

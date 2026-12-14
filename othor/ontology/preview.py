@@ -23,6 +23,7 @@ from typing import Any
 
 from sqlglot import exp
 
+from othor.core.numbers import N
 from othor.ontology.compiler.build import _from, _rules, _table, _where
 from othor.ontology.compiler.catalog import Catalog
 from othor.ontology.compiler.guard import recheck
@@ -148,7 +149,7 @@ def cell(v: Any) -> str:
     if isinstance(v, bool):
         return "yes" if v else "no"
     if isinstance(v, int | Decimal) or (isinstance(v, float) and v == v):
-        return fmt.num(v, decimals=0 if float(v).is_integer() else 2)
+        return N.show(N.number(v), decimals=0 if float(v).is_integer() else 2)
     text = str(v).strip()
     return text if len(text) <= TEXT else text[: TEXT - 1] + "…"
 
@@ -163,7 +164,6 @@ def read(
 ) -> Preview:
     """Read it live. A failure says so plainly (the answer can still be applied)."""
     from othor.connectors.read import Unreachable, run
-    from othor.core import fmt
 
     out = Preview(title=ask.title, head=[], source=str(ask.table.get("source") or ""))
     try:
@@ -182,7 +182,7 @@ def read(
     out.rows = [[cell(v) for v in r] for r in rows]
     t = cat.table(ask.table["source"], ask.table["schema"], ask.table["table"])
     if t is not None and t.row_count:
-        out.note = f"{fmt.num(t.row_count)} rows in {t.name} at the last scan."
+        out.note = f"{N.count(t.row_count)} rows in {t.name} at the last scan."
     return out
 
 
@@ -195,7 +195,8 @@ def pair_chart(rd: Any, a: str, b: str, weeks: int = 12) -> Any:
     from decimal import Decimal as D
 
     from othor.briefs import tiles
-    from othor.charts.spec import ChartSpec, Period, Series, Unit
+    from othor.charts.spec import ChartSpec, Period, Series, Unit, YAxis
+    from othor.core import fmt
     from othor.web import run_cache
 
     if rd.files is None or rd.run is None:
@@ -227,6 +228,8 @@ def pair_chart(rd: Any, a: str, b: str, weeks: int = 12) -> Any:
         title=f"{names[0]} and {names[1]} · last {weeks} weeks, each from 100",
         unit=Unit("count"),
         period=Period("week", period[0], period[1]),
+        # 0.43.3: the axis says its unit: each line's first week is 100
+        y=YAxis(label=f"Week of {fmt.day_month(dt.date.fromisoformat(period[0]))} = 100"),
         series=tuple(series),
         alt_text=f"{names[0]} and {names[1]}, weekly, each indexed to 100 at {period[0]}.",
         provenance={"pair": f"{a},{b}", "run": str(rd.run.id)},

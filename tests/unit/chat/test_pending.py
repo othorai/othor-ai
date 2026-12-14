@@ -38,7 +38,13 @@ def _items() -> list[dict[str, Any]]:
 def test_only_picked_or_changed_with_an_answer_apply() -> None:
     items = _items()
     assert [i["id"] for i in pending.to_apply(items)] == ["q:1"]
-    assert pending.counts(items) == {"total": 3, "picked": 1, "needs_you": 2, "apply": 1}
+    assert pending.counts(items) == {
+        "total": 3,
+        "picked": 1,
+        "needs_you": 2,
+        "apply": 1,
+        "skip": 0,
+    }
 
 
 def test_a_reply_edits_only_real_items_and_their_own_options() -> None:

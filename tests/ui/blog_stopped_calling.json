@@ -1,0 +1,682 @@
+{
+ "seed": 20261208,
+ "three": [
+  {
+   "name": "A · weekly buyer",
+   "days": [
+    6,
+    13,
+    19,
+    26,
+    37,
+    45,
+    51,
+    59,
+    68,
+    76,
+    83,
+    89,
+    94,
+    102,
+    110,
+    117,
+    123,
+    131,
+    139,
+    146,
+    152,
+    159,
+    163,
+    168,
+    177,
+    186,
+    192,
+    201,
+    207,
+    214,
+    223,
+    229,
+    236,
+    243,
+    250,
+    257,
+    266,
+    274,
+    282,
+    290,
+    296,
+    302,
+    310,
+    317,
+    323,
+    330,
+    337,
+    344
+   ],
+   "n_events": 99,
+   "n_year": 48,
+   "median": 7.0,
+   "q95": 9.1,
+   "gap": 21,
+   "own": true,
+   "flat30": false,
+   "flat60": false,
+   "z": 5.1,
+   "p": 2.083750604555861e-07,
+   "max_gap_year": 11
+  },
+  {
+   "name": "B · monthly buyer",
+   "days": [
+    46,
+    76,
+    113,
+    163,
+    195,
+    211,
+    248,
+    282,
+    341
+   ],
+   "n_events": 22,
+   "n_year": 9,
+   "median": 32.0,
+   "q95": 54.0,
+   "gap": 24,
+   "own": false,
+   "flat30": false,
+   "flat60": false,
+   "z": -0.9,
+   "p": 1.0,
+   "max_gap_year": 59
+  },
+  {
+   "name": "C · every two months",
+   "days": [
+    28,
+    66,
+    127,
+    190,
+    325
+   ],
+   "n_events": 11,
+   "n_year": 5,
+   "median": 55.5,
+   "q95": 130.5,
+   "gap": 40,
+   "own": false,
+   "flat30": true,
+   "flat60": false,
+   "z": -0.8,
+   "p": 1.0,
+   "max_gap_year": 135
+  }
+ ],
+ "tessora": {
+  "iv": [
+   10,
+   11,
+   12,
+   12,
+   13,
+   13,
+   14,
+   14,
+   14,
+   14,
+   15,
+   15,
+   16,
+   16,
+   17,
+   18
+  ],
+  "median": 14.0,
+  "q95": 17.25,
+  "gaps": {
+   "18": {
+    "over": false,
+    "z": 1.66,
+    "p": 0.047988226837006286
+   },
+   "23": {
+    "over": false,
+    "z": 3.22,
+    "p": 0.0006467108010145342
+   },
+   "28": {
+    "over": true,
+    "z": 4.46,
+    "p": 4.031243161654325e-06
+   },
+   "35": {
+    "over": true,
+    "z": 5.88,
+    "p": 2.088277152451247e-09
+   }
+  }
+ },
+ "slow": {
+  "intervals": [
+   10,
+   19,
+   10,
+   11,
+   11,
+   12,
+   11,
+   17,
+   13,
+   12,
+   16,
+   12,
+   9,
+   15,
+   17,
+   13,
+   12,
+   11,
+   19,
+   24,
+   31
+  ],
+  "days": [
+   0,
+   10,
+   29,
+   39,
+   50,
+   61,
+   73,
+   84,
+   101,
+   114,
+   126,
+   142,
+   154,
+   163,
+   178,
+   195,
+   208,
+   220,
+   231,
+   250,
+   274,
+   305
+  ],
+  "before": 12.5,
+  "last3": 24.0,
+  "recorded": {
+   "from": 12,
+   "to": 24
+  }
+ },
+ "book": {
+  "customers": 400,
+  "churned": 70,
+  "nights": 240,
+  "healthy_per_night": 353.67083333333335,
+  "tests_per_night": 371.925,
+  "within90": {
+   "fast_raw": 35,
+   "fast_bh": 31,
+   "slow_raw": 23,
+   "slow_bh": 4
+  },
+  "fa_per_night": {
+   "own_raw": 5.583333333333333,
+   "own_bh": 0.004166666666666667,
+   "flat30": 53.75833333333333,
+   "flat60": 11.545833333333333,
+   "list90": 3.2875
+  },
+  "fa_total": {
+   "own_bh": 1
+  },
+  "fa_per_100": {
+   "own_raw": 1.5786807412730761,
+   "own_bh": 0.0011781199561739376,
+   "flat30": 15.200103674556141,
+   "flat60": 3.264570398557981,
+   "list90": 0.9295366454212367
+  },
+  "gone_in_window": 70,
+  "fast_n": 35,
+  "slow_n": 35,
+  "delay_fast": {
+   "own_raw": [
+    25.0,
+    35,
+    35
+   ],
+   "own_bh": [
+    48.0,
+    31,
+    35
+   ]
+  },
+  "delay_slow": {
+   "own_raw": [
+    64.0,
+    23,
+    35
+   ],
+   "own_bh": [
+    58.5,
+    4,
+    35
+   ]
+  },
+  "fast_median_interval": 12.192761205832962,
+  "slow_median_interval": 33.34406094757486
+ },
+ "sample": {
+  "night": "2026-12-08",
+  "singles": [
+   {
+    "name": "Tessora EU",
+    "title": "Tessora EU stopped invoicing on 8 Oct",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "state": "not_determinable",
+    "change": "Open · day 18",
+    "money": "5600245.26",
+    "money_tag": "₹56 L",
+    "money_basis": "Tessora EU's average daily value over 12 months × 60 days without an invoice",
+    "slots": {
+     "events": 67,
+     "gap_days": 60,
+     "last": "2026-10-08",
+     "max_days": 18,
+     "median_days": "14.000000",
+     "min_days": 10,
+     "name": "Tessora EU",
+     "years": "2.485969"
+    },
+    "reasons": [
+     {
+      "text": "Moved to a competitor",
+      "settle": "Needs deal activity or a call",
+      "ruled_out": false
+     },
+     {
+      "text": "On hold",
+      "settle": "Needs an answer from the account’s owner",
+      "ruled_out": false
+     },
+     {
+      "text": "Billing moved to another entity",
+      "settle": "Needs a customer list with tax ids",
+      "ruled_out": false
+     }
+    ],
+    "question": {
+     "text": "Have Tessora EU’s orders moved elsewhere, or are they on hold?",
+     "to": [
+      "Head of Sales"
+     ]
+    },
+    "first_seen": "2026-11-21"
+   },
+   {
+    "name": "Tatrava Cloth",
+    "title": "Tatrava Cloth stopped invoicing on 23 Oct",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "state": "not_determinable",
+    "change": "Open · day 8",
+    "money": "616415.91",
+    "money_tag": "₹6.16 L",
+    "money_basis": "Tatrava Cloth's average daily value over 12 months × 45 days without an invoice",
+    "slots": {
+     "events": 49,
+     "gap_days": 45,
+     "last": "2026-10-23",
+     "max_days": 21,
+     "median_days": "19.000000",
+     "min_days": 16,
+     "name": "Tatrava Cloth",
+     "years": "2.491444"
+    },
+    "reasons": [
+     {
+      "text": "Moved to a competitor",
+      "settle": "Needs deal activity or a call",
+      "ruled_out": false
+     },
+     {
+      "text": "On hold",
+      "settle": "Needs an answer from the account’s owner",
+      "ruled_out": false
+     },
+     {
+      "text": "Billing moved to another entity",
+      "settle": "Needs a customer list with tax ids",
+      "ruled_out": false
+     }
+    ],
+    "question": {
+     "text": "Have Tatrava Cloth’s orders moved elsewhere, or are they on hold?",
+     "to": [
+      "Head of Sales"
+     ]
+    },
+    "first_seen": "2026-12-01"
+   },
+   {
+    "name": "Mondelo Têxteis",
+    "title": "Mondelo Têxteis stopped invoicing on 31 Oct",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "state": "not_determinable",
+    "change": "Open · day 4",
+    "money": "576382.78",
+    "money_tag": "₹5.76 L",
+    "money_basis": "Mondelo Têxteis's average daily value over 12 months × 37 days without an invoice",
+    "slots": {
+     "events": 56,
+     "gap_days": 37,
+     "last": "2026-10-31",
+     "max_days": 20,
+     "median_days": "17.000000",
+     "min_days": 15,
+     "name": "Mondelo Têxteis",
+     "years": "2.551677"
+    },
+    "reasons": [
+     {
+      "text": "Moved to a competitor",
+      "settle": "Needs deal activity or a call",
+      "ruled_out": false
+     },
+     {
+      "text": "On hold",
+      "settle": "Needs an answer from the account’s owner",
+      "ruled_out": false
+     },
+     {
+      "text": "Billing moved to another entity",
+      "settle": "No new customer with the same GSTIN",
+      "ruled_out": true
+     }
+    ],
+    "question": {
+     "text": "Have Mondelo Têxteis’ orders moved elsewhere, or are they on hold?",
+     "to": [
+      "Head of Sales"
+     ]
+    },
+    "first_seen": "2026-12-05"
+   },
+   {
+    "name": "Dalmara Moda",
+    "title": "Dalmara Moda stopped invoicing on 27 Oct",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "state": "not_determinable",
+    "change": "Open · day 4",
+    "money": "555093.45",
+    "money_tag": "₹5.55 L",
+    "money_basis": "Dalmara Moda's average daily value over 12 months × 41 days without an invoice",
+    "slots": {
+     "events": 49,
+     "gap_days": 41,
+     "last": "2026-10-27",
+     "max_days": 23,
+     "median_days": "19.000000",
+     "min_days": 17,
+     "name": "Dalmara Moda",
+     "years": "2.527036"
+    },
+    "reasons": [
+     {
+      "text": "Moved to a competitor",
+      "settle": "Needs deal activity or a call",
+      "ruled_out": false
+     },
+     {
+      "text": "On hold",
+      "settle": "Needs an answer from the account’s owner",
+      "ruled_out": false
+     },
+     {
+      "text": "Billing moved to another entity",
+      "settle": "No new customer with the same GSTIN",
+      "ruled_out": true
+     }
+    ],
+    "question": {
+     "text": "Have Dalmara Moda’s orders moved elsewhere, or are they on hold?",
+     "to": [
+      "Head of Sales"
+     ]
+    },
+    "first_seen": "2026-12-05"
+   },
+   {
+    "name": "Van Rijt Stoffen",
+    "title": "Van Rijt Stoffen stopped invoicing on 5 Nov",
+    "line": "The gap is measured. Why it happened can’t be told from the data Othor AI reads.",
+    "state": "not_determinable",
+    "change": "New",
+    "money": "523988.75",
+    "money_tag": "₹5.24 L",
+    "money_basis": "Van Rijt Stoffen's average daily value over 12 months × 32 days without an invoice",
+    "slots": {
+     "events": 60,
+     "gap_days": 32,
+     "last": "2026-11-05",
+     "max_days": 19,
+     "median_days": "16.000000",
+     "min_days": 14,
+     "name": "Van Rijt Stoffen",
+     "years": "2.590007"
+    },
+    "reasons": [
+     {
+      "text": "Moved to a competitor",
+      "settle": "Needs deal activity or a call",
+      "ruled_out": false
+     },
+     {
+      "text": "On hold",
+      "settle": "Needs an answer from the account’s owner",
+      "ruled_out": false
+     },
+     {
+      "text": "Billing moved to another entity",
+      "settle": "No new customer with the same GSTIN",
+      "ruled_out": true
+     }
+    ],
+    "question": {
+     "text": "Have Van Rijt Stoffen’s orders moved elsewhere, or are they on hold?",
+     "to": [
+      "Head of Sales"
+     ]
+    },
+    "first_seen": "2026-12-08"
+   }
+  ],
+  "group": {
+   "name": null,
+   "title": "11 customers still marked active haven’t invoiced in 90+ days",
+   "line": "Together ₹2.38 Cr over the last 12 months.",
+   "state": "measured",
+   "change": "Open · day 18",
+   "money": "23827943.49",
+   "money_tag": "₹2.38 Cr",
+   "money_basis": "their value over the 12 months to 2026-12-07",
+   "slots": {
+    "count": 11,
+    "gap_lengthened_weeks": "0.857143",
+    "quiet_days": 90,
+    "total_12m": "23827943.49"
+   },
+   "reasons": [],
+   "question": {
+    "text": "Who owns an account that hasn’t cancelled but has stopped buying?",
+    "to": [
+     "Head of Sales"
+    ]
+   },
+   "first_seen": "2026-11-21",
+   "evidence": [
+    {
+     "name": "Hamvi Garments",
+     "last": "2026-08-19",
+     "silent_days": 110,
+     "last_12m": "4854971.30",
+     "gap_before": {
+      "from": 20,
+      "to": 11
+     }
+    },
+    {
+     "name": "Kurlan Weave",
+     "last": "2026-08-19",
+     "silent_days": 110,
+     "last_12m": "4846575.70",
+     "gap_before": {
+      "from": 13,
+      "to": 8
+     }
+    },
+    {
+     "name": "Kanvira Creations",
+     "last": "2026-09-05",
+     "silent_days": 93,
+     "last_12m": "2681383.38",
+     "gap_before": {
+      "from": 11,
+      "to": 35
+     }
+    },
+    {
+     "name": "Korana Clothing",
+     "last": "2026-07-25",
+     "silent_days": 135,
+     "last_12m": "1876501.12",
+     "gap_before": {
+      "from": 8,
+      "to": 14
+     }
+    },
+    {
+     "name": "Devana Apparels",
+     "last": "2026-06-22",
+     "silent_days": 168,
+     "last_12m": "1617800.78",
+     "gap_before": {
+      "from": 8,
+      "to": 16
+     }
+    },
+    {
+     "name": "Inara Creations",
+     "last": "2026-07-16",
+     "silent_days": 144,
+     "last_12m": "1539305.05",
+     "gap_before": {
+      "from": 7,
+      "to": 13
+     }
+    },
+    {
+     "name": "Tarini Garments",
+     "last": "2026-07-29",
+     "silent_days": 131,
+     "last_12m": "1366820.19",
+     "gap_before": {
+      "from": 9,
+      "to": 18
+     }
+    },
+    {
+     "name": "Maravi Linens",
+     "last": "2026-06-18",
+     "silent_days": 172,
+     "last_12m": "1350125.27",
+     "gap_before": {
+      "from": 8,
+      "to": 16
+     }
+    },
+    {
+     "name": "Vihana Textiles",
+     "last": "2026-06-26",
+     "silent_days": 164,
+     "last_12m": "1268154.29",
+     "gap_before": {
+      "from": 7,
+      "to": 11
+     }
+    },
+    {
+     "name": "Nilavi Exports",
+     "last": "2026-07-04",
+     "silent_days": 156,
+     "last_12m": "1245905.81",
+     "gap_before": {
+      "from": 10,
+      "to": 18
+     }
+    },
+    {
+     "name": "Charu Knit Fab",
+     "last": "2026-07-01",
+     "silent_days": 159,
+     "last_12m": "1180400.60",
+     "gap_before": {
+      "from": 7,
+      "to": 11
+     }
+    }
+   ]
+  },
+  "watch": "Active customers silent 90+ days · 11 · alert above 8",
+  "fixed_this_week": [
+   {
+    "title": "Skerry Apparel stopped invoicing on 26 Oct",
+    "how": "Back to normal on 4 Dec"
+   }
+  ],
+  "actions": [
+   "Have someone call the 11 customers still marked active who haven’t invoiced in 90+ days.",
+   "Call Mondelo Têxteis to find out why they stopped invoicing on 31 Oct."
+  ],
+  "tests": 359,
+  "new_by_night": {
+   "2026-11-21": [
+    "the 90-day list",
+    "Tessora EU",
+    "Kempen Linnen"
+   ],
+   "2026-11-22": [],
+   "2026-11-23": [],
+   "2026-11-24": [
+    "Elbtal Garn"
+   ],
+   "2026-11-25": [],
+   "2026-11-26": [],
+   "2026-11-27": [],
+   "2026-11-28": [
+    "Avonmere Cloth Co",
+    "Skerry Apparel"
+   ],
+   "2026-11-29": [],
+   "2026-11-30": [],
+   "2026-12-01": [
+    "Tatrava Cloth"
+   ],
+   "2026-12-02": [],
+   "2026-12-03": [],
+   "2026-12-04": [],
+   "2026-12-05": [
+    "Dalmara Moda",
+    "Mondelo Têxteis"
+   ],
+   "2026-12-06": [],
+   "2026-12-07": [],
+   "2026-12-08": [
+    "Van Rijt Stoffen"
+   ]
+  }
+ }
+}

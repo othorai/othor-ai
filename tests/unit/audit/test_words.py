@@ -24,6 +24,15 @@ def test_sentences() -> None:
     assert words.sentence("brief.delivered", after={"recipient": "r", "status": "sent"}) == (
         "Sent the {obj} to one person"
     )
+    # #300: two recipients of one send read as two sends unless each row names its recipient
+    got = words.sentence(
+        "brief.delivered", after={"recipient": "r", "email": "a@x.example", "status": "sent"}
+    )
+    assert got == "Sent the {obj} to a@x.example"
+    got = words.sentence(
+        "brief.delivered", after={"recipient": "r", "email": "a@x.example", "status": "failed"}
+    )
+    assert got == "Couldn't send the {obj} to a@x.example"
 
 
 def test_an_applied_draft_says_so() -> None:
@@ -40,3 +49,16 @@ def test_unknown_actions_read_plainly_and_families_are_named() -> None:
     assert words.named("setup.chat_needs_source") and words.named("mail.run_failed")
     assert words.kind_of("mail.export_ready") == "data"
     assert words.kind_of("mail.something") == "briefs"
+
+
+def test_share_actions_read_plainly() -> None:
+    """0.42 Share: Send now and Send today's only, under Briefs."""
+    assert words.kind_of("brief.share_sent") == "briefs"
+    assert words.kind_of("brief.sent_once") == "briefs"
+    assert words.sentence("brief.share_sent", after={"recipients": 1}) == (
+        "Sent the {obj} to people just added"
+    )
+    assert words.sentence("brief.sent_once", after={"email": "g@partner.example"}) == (
+        "Sent the {obj} once to g@partner.example"
+    )
+    assert words.sentence("brief.sent_once") == "Sent the {obj} once to someone not on the list"

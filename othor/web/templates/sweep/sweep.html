@@ -5,24 +5,24 @@
 {% from "components/buttons.html" import button, link, top_menu, menu_link %}
 {% from "components/forms.html" import text_input, select %}
 {% from "components/panels.html" import pane, pane_title %}
-{% from "components/sweep.html" import stat, kpi_stat, finding_row, detector_table, detectors_ring, reasons, kv, status_pill, held_rows, pattern_groups, hold_lines, proposal_lines, rows_table, question_box, panel_head, code, hold_form, overlay %}
+{% from "components/sweep.html" import stat, kpi_stat, finding_row, also_found, detector_table, detectors_ring, reasons, kv, status_pill, held_rows, pattern_groups, hold_lines, proposal_lines, rows_table, question_box, panel_head, code, hold_form, overlay %}
 {% block title %}Sweep · {{ company.name }}{% endblock %}
 {% block crumb %}Sweep{% endblock %}
 {% block crumb_after %}{% call el("p", "crumbs") %}{% call el("span", "crumb-sep") %}/{% endcall %}<span>{{ fmt.date_short(summary.date) }} {{ summary.date.year }}</span>{% endcall %}{% endblock %}
 {# the top bar's ⋯ menu (owner, 15 Nov 2026; every page 23 Nov 2026): History in it, as on Home #}
-{% block actions %}{% call top_menu() %}{{ menu_link("History", "/sweep/history") }}{% endcall %}{% endblock %}
+{% block actions %}{% call top_menu() %}{{ menu_link("History", "/sweep/history") }}{{ menu_link("Smaller changes", "/sweep/smaller" ~ (("?run=" ~ run) if request.query_params.get("run") else "")) }}{% endcall %}{% endblock %}
 {% block main %}
 {% if run and not request.query_params.get("run") %}<span data-run="{{ run }}" hidden></span>{% endif %}
-{{ page_title("Sweep", lede=page_ledes.sweep, aside=fmt.date_short(summary.date) ~ " " ~ summary.date.year) }}
+{{ page_title("Sweep", lede=sweep_lede or page_ledes.sweep, aside=fmt.date_short(summary.date) ~ " " ~ summary.date.year) }}
 <div class="flex flex-col gap-24">
 
 <div class="grid grid-cols-2 md:grid-cols-9 gap-24">
   {{ detectors_ring(strip, strip_info, when) }}
-  {{ kpi_stat("Metrics with enough history", fmt.num(history.ok) ~ " / " ~ fmt.num(history.all)) }}
-  {{ kpi_stat("Tests " ~ when, fmt.num(summary.tests), ("at most 1 in " ~ summary.chance ~ " could be chance") if summary.chance else None, tip="False discovery rate " ~ summary.fdr ~ " (Benjamini–Hochberg), across every test of the night.", tip_id="sweep-chance") }}
+  {{ kpi_stat("Metrics with enough history", (N.count(history.ok) | show) ~ " / " ~ (N.count(history.all) | show)) }}
+  {{ kpi_stat("Tests " ~ when, (N.count(summary.tests) | show), ("at most 1 in " ~ summary.chance ~ " could be chance") if summary.chance else None, tip="False discovery rate " ~ summary.fdr ~ " (Benjamini–Hochberg), across every test of the night.", tip_id="sweep-chance") }}
   {# owner, 19 Nov 2026: what's new is the figure, the day in the label as Tests; open (every
      finding still unresolved, from this run or earlier) on the line under it #}
-  {{ kpi_stat("Findings " ~ when, (fmt.num(rv.counts.new) if rv.counts.new else "None") ~ " new", fmt.num(findings | length) ~ " open in total") }}
+  {{ kpi_stat("Findings " ~ when, ((N.count(rv.counts.new) | show) if rv.counts.new else "None") ~ " new", (N.count(findings | length) | show) ~ " open in total") }}
 </div>
 
 {{ tabs_bar(tabs, tabs[["findings", "watching", "suppressed", "resolved"].index(tab)][0]) }}
@@ -32,17 +32,21 @@
   {% call el("div", layout="flex flex-col gap-56") %}<div class="flex flex-col gap-24">
   {% if added %}{% set msg %}<b>Added to {{ added }}</b> · from tomorrow’s run{% endset %}{{ banner("ok", msg, "Open the brief →", "/brief") }}{% endif %}
   {% if findings %}
+  {# Home review #13 (owner, 7 Dec 2026): the tags in plain words; their exact terms one click away #}
+  {% from "components/sweep.html" import TAG_TERMS %}{% from "components/buttons.html" import info_list %}
+  {% call el("div", "hint", layout="flex items-center gap-6 -mb-12") %}What the words on each finding mean{{ info_list(TAG_TERMS, id="sweep-tag-terms", label="What the status words mean") }}{% endcall %}
   {% call el("div", layout="flex flex-col") %}{% for c in findings %}{{ finding_row(c, run) }}{% endfor %}{% endcall %}
   {% else %}
   {% call el("p", "hint") %}Nothing unusual found {{ when }}.{% endcall %}
   {% endif %}
+  {{ also_found(also) }}
   </div>
   {{ detector_table(detectors) }}
   {% endcall %}
   {% if early %}
   {% set n = early.short | length %}
-  {% set what = fmt.num(n) ~ " snapshot number" ~ ("s are" if n != 1 else " is") ~ " still building history." if n else fmt.num(early.partly) ~ " detector" ~ ("s run" if early.partly != 1 else " runs") ~ " partly until every series has enough history." %}
-  {% set msg %}<b>Day {{ fmt.num(early.day) }} of 28.</b> {{ what }} Full coverage from {{ fmt.day_month(early.full_from) }}.{% endset %}
+  {% set what = (N.count(n) | show) ~ " snapshot number" ~ ("s are" if n != 1 else " is") ~ " still building history." if n else (N.count(early.partly) | show) ~ " detector" ~ ("s run" if early.partly != 1 else " runs") ~ " partly until every series has enough history." %}
+  {% set msg %}<b>Day {{ (N.count(early.day) | show) }} of 28.</b> {{ what }} Full coverage from {{ fmt.day_month(early.full_from) }}.{% endset %}
   {{ banner("warn", msg, "Which numbers?" if n else None, "/sweep?run=" ~ run ~ "&panel=history" if n else None) }}
   {% endif %}
 
@@ -61,18 +65,18 @@
   {# 0.33 (the owner's previews of 22 Nov 2026): what each section is, in one plain line #}
   <div class="flex flex-col gap-56">
     {% if suppressed.held %}
-    <div class="flex flex-col gap-8">{% call el("p", "label-caps") %}Snoozed and muted by you · {{ fmt.num(suppressed.held | length) }}{% endcall %}
-      {% call el("p", "hint") %}{% if suppressed.snoozed %}{{ fmt.num(suppressed.snoozed) }} snoozed, back by themselves after 7 days{% endif %}{% if suppressed.snoozed and suppressed.muted %} · {% endif %}{% if suppressed.muted %}{{ fmt.num(suppressed.muted) }} muted, until you undo them{% endif %}.{% if suppressed.snoozed and suppressed.muted %} Snoozed first, the soonest back at the top.{% endif %}{% endcall %}
+    <div class="flex flex-col gap-8">{% call el("p", "label-caps") %}Snoozed and muted by you · {{ (N.count(suppressed.held | length) | show) }}{% endcall %}
+      {% call el("p", "hint") %}{% if suppressed.snoozed %}{{ (N.count(suppressed.snoozed) | show) }} snoozed, back by themselves after 7 days{% endif %}{% if suppressed.snoozed and suppressed.muted %} · {% endif %}{% if suppressed.muted %}{{ (N.count(suppressed.muted) | show) }} muted, until you undo them{% endif %}.{% if suppressed.snoozed and suppressed.muted %} Snoozed first, the soonest back at the top.{% endif %}{% endcall %}
       {{ hold_lines(suppressed.held, run, csrf_token, suppressed.first) }}
     </div>
     {% endif %}
-    <div class="flex flex-col gap-8">{% call el("p", "label-caps") %}Suppressed by your Business Model · {{ fmt.num(suppressed.hidden) }}{% endcall %}
-      {% if suppressed.by_ontology %}{% call el("p", "hint") %}{{ fmt.num(suppressed.hidden) }} finding{{ "" if suppressed.hidden == 1 else "s" }} matched {{ fmt.num(suppressed.by_ontology | length) }} known pattern{{ "" if suppressed.by_ontology | length == 1 else "s" }}, so Sweep didn’t flag {{ "it" if suppressed.hidden == 1 else "them" }}. Change a pattern in your Business Model to bring its findings back.{% endcall %}
+    <div class="flex flex-col gap-8">{% call el("p", "label-caps") %}Suppressed by your Business Model · {{ (N.count(suppressed.hidden) | show) }}{% endcall %}
+      {% if suppressed.by_ontology %}{% call el("p", "hint") %}{{ (N.count(suppressed.hidden) | show) }} finding{{ "" if suppressed.hidden == 1 else "s" }} matched {{ (N.count(suppressed.by_ontology | length) | show) }} known pattern{{ "" if suppressed.by_ontology | length == 1 else "s" }}, so Sweep didn’t flag {{ "it" if suppressed.hidden == 1 else "them" }}. Change a pattern in your Business Model to bring its findings back.{% endcall %}
       {{ pattern_groups(suppressed.by_ontology, suppressed.first) }}
       {% else %}{% call el("p", "hint") %}Nothing matched a known pattern {{ when }}.{% endcall %}{% endif %}
     </div>
     {% if suppressed.proposals %}
-    <div class="flex flex-col gap-8">{% call el("p", "label-caps") %}Proposed for your Business Model · {{ fmt.num(suppressed.proposals | length) }}{% endcall %}
+    <div class="flex flex-col gap-8">{% call el("p", "label-caps") %}Proposed for your Business Model · {{ (N.count(suppressed.proposals | length) | show) }}{% endcall %}
       {% call el("p", "hint") %}Findings that came back on the same dates in earlier years. Apply one on the Business Model page and its findings move to the section above.{% endcall %}
       {{ proposal_lines(suppressed.proposals, suppressed.first) }}
     </div>
@@ -82,7 +86,7 @@
 {% elif tab == "resolved" %}
   {% if resolved %}
   {% call el("div", "table-wrap") %}{% call el("table", "table flush") %}<thead><tr><th>Finding</th><th>Detector</th><th>How it ended</th>{% call el("th", "num") %}Resolved{% endcall %}</tr></thead><tbody>
-  {% for r in resolved %}<tr>{% call el("td", "wrap") %}{{ r.title }}{% endcall %}<td>{{ r.label }}</td>{% call el("td", "wrap") %}{% if r.into %}{% call el("a", "link", attrs={"href": "/sweep/finding/" ~ r.into ~ "?run=" ~ run}) %}{{ r.how }} →{% endcall %}{% else %}{{ r.how }}{% endif %}{% endcall %}{% call el("td", "num") %}{{ fmt.day_month(r.on) }}{% endcall %}</tr>{% endfor %}
+  {% for r in resolved %}<tr>{% call el("td", "wrap") %}{% call el("a", "row-link", attrs={"href": "/sweep/finding/" ~ r.fp ~ "?run=" ~ run}) %}{{ r.title }}{% endcall %}{% endcall %}<td>{{ r.label }}</td>{% call el("td", "wrap") %}{% if r.into %}{% call el("a", "link", attrs={"href": "/sweep/finding/" ~ r.into ~ "?run=" ~ run}) %}{{ r.how }} →{% endcall %}{% else %}{{ r.how }}{% endif %}{% endcall %}{% call el("td", "num") %}{{ fmt.day_month(r.on) }}{% endcall %}</tr>{% endfor %}
   </tbody>{% endcall %}{% endcall %}
   {% call el("p", "footnote") %}Resolved findings stay here for 7 days.{% endcall %}
   {% else %}
@@ -97,7 +101,7 @@
 {% if history_panel %}
 {% call overlay("Numbers still building history", close) %}
 {% call(part) pane() %}
-{% if part == "head" %}{{ pane_title("Numbers still building history", "Day " ~ fmt.num(history_panel.day) ~ " of 28 · full coverage from " ~ fmt.day_month(history_panel.full_from), close) }}
+{% if part == "head" %}{{ pane_title("Numbers still building history", "Day " ~ (N.count(history_panel.day) | show) ~ " of 28 · full coverage from " ~ fmt.day_month(history_panel.full_from), close) }}
 {% elif part == "body" %}
 {% call el("div", "table-wrap") %}{% call el("table", "table") %}<thead><tr><th>Number</th><th>Why history is short</th>{% call el("th", "num") %}History{% endcall %}{% call el("th", "num") %}Ready{% endcall %}</tr></thead><tbody>
   {% for n in history_panel.short %}<tr><td>{{ n.name }}</td><td>{{ n.why }}</td>{% call el("td", "num") %}{{ n.history }}{% endcall %}{% call el("td", "num") %}{{ fmt.day_month(n.ready) }}{% endcall %}</tr>{% endfor %}
@@ -121,7 +125,7 @@
   {% for o in a.options %}
   {% call el("label", "pick-row" ~ (" is-disabled" if o.blocked or o.added else "")) %}
     <input type="radio" name="brief" value="{{ o.id }}"{% if o.blocked or o.added %} disabled{% elif o.default %} checked{% endif %}>
-    <span class="flex flex-col gap-4">{% call el("span", "name") %}{{ o.name }} brief{% endcall %}{% call el("span", "hint") %}{{ o.blocked or (o.scope ~ " · " ~ fmt.num(o.item_count) ~ " items today") }}{% endcall %}{% if o.added %}{% call el("span", "hint") %}Already added{% endcall %}{% elif o.tomorrow %}{% call el("span", "tomorrow") %}{{ o.tomorrow }}{% endcall %}{% endif %}</span>
+    <span class="flex flex-col gap-4">{% call el("span", "name") %}{{ o.name }} brief{% endcall %}{% call el("span", "hint") %}{{ o.blocked or (o.scope ~ " · " ~ (N.count(o.item_count) | show) ~ " items today") }}{% endcall %}{% if o.added %}{% call el("span", "hint") %}Already added{% endcall %}{% elif o.tomorrow %}{% call el("span", "tomorrow") %}{{ o.tomorrow }}{% endcall %}{% endif %}</span>
   {% endcall %}
   {% endfor %}
   {% call el("div", layout="flex flex-wrap gap-12") %}

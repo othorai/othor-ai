@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from othor.ai.gateway import ModelGateway, input_hash
 from othor.ai.guards import Computed, contradiction, numbers_grounded, supported
 from othor.ai.models import ModelCall
-from othor.ai.slots import Slots, clean_field, used
+from othor.ai.slots import Slots, clean_field, meaning_problems, used
 from othor.briefs.models import BriefIssue
 from othor.briefs.words import FIELDS, shown
 
@@ -128,17 +128,27 @@ def result_of(s: Session, run_id: uuid.UUID, body: dict[str, Any]) -> Computed:
 
 
 def _meaning(
-    out: dict[str, Any], template: dict[str, Any], actions: list[str], result: Computed | None
+    out: dict[str, Any],
+    template: dict[str, Any],
+    actions: list[str],
+    result: Computed | None,
+    slots: Slots | None = None,
+    allowed: str = "",
 ) -> tuple[list[str], list[str]]:
     """#120: a field, or an action, with a sentence whose direction contradicts the items keeps
-    its template. Returns (what was put back, why)."""
+    its template; from 0.48 also one with a status or direction word the brief doesn't say, or
+    a figure without the status it is said beside (`slots.meaning_problems`). Returns (what was
+    put back, why)."""
     if result is None:
-        return [], []
+        result = Computed(signs=())
     back: list[str] = []
     why: set[str] = set()
 
     def wrong(text: str) -> str | None:
-        return next(filter(None, (contradiction(x, result) for x in _sentences(text))), None)
+        got = next(filter(None, (contradiction(x, result) for x in _sentences(text))), None)
+        if got is None and slots is not None:  # 0.48 F3: a status or direction it added
+            got = next(iter(meaning_problems(slots.back(text), slots, allowed)), None)
+        return got
 
     for k in FIELDS:
         if (w := wrong(out[k])) is not None:
@@ -195,7 +205,7 @@ def rewrite(
         out["actions"], prose["actions_guard"] = _actions(
             got.output.get("actions"), inputs["actions"], slots, allowed
         )
-    back, why = _meaning(out, template, inputs["actions"], result)
+    back, why = _meaning(out, template, inputs["actions"], result, slots, allowed)
     if back:  # only then, so a brief the check passes keeps its prose bytes
         prose["meaning_guard"] = "dropped:" + ",".join(back)
         _mark(gateway, company_id, sent, "dropped:" + ",".join(why))

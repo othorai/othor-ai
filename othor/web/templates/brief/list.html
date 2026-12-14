@@ -3,7 +3,7 @@
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button, link, top_menu, menu_link %}
 {% from "components/brief.html" import brief_card, new_brief_card, suggested_card, nb_steps, nb_head, nb_ai_tag, nb_card, nb_busy, nb_name, draft_table, mini_brief, ai_box, ai_ask, nb_watch %}
-{% from "components/blocks.html" import toast, page_title %}
+{% from "components/blocks.html" import toast, page_title, section_title %}
 {% from "components/sweep.html" import overlay %}
 {% from "components/panels.html" import pane %}
 {% from "components/forms.html" import text_area %}
@@ -15,30 +15,31 @@
 {% block actions %}{% call top_menu() %}{{ menu_link("Archive", "/brief/archive") }}{{ slot("brief.actions") }}{% endcall %}{% endblock %}
 {% block main %}
 {# the page style (owner, 13 Nov 2026): New brief beside the title, Archive in the top bar #}
-{% set lede %}{% if first %}{{ fmt.num(cards | length) }} brief{{ "s" if cards | length != 1 else "" }} · first run #{{ "%04d" | format(run.number) }} · done{% else %}Same run, same numbers. Each brief is a view for one audience.{% endif %}{% endset %}
+{% set lede %}{% if first %}{{ (N.count(cards | length) | show) }} brief{{ "s" if cards | length != 1 else "" }} · first run #{{ "%04d" | format(run.number) }} · done{% else %}Same run, same numbers. Each brief is a view for one audience.{% endif %}{% endset %}
 {# #45: the description behind an info icon beside the title #}
-{% set about = (lede | trim | trim(".")) ~ (". Made by nightly run #" ~ ("%04d" | format(run.number)) ~ " · " ~ fmt.num(tests) ~ " tests · replayable." if run else "") %}
+{% set about = (lede | trim | trim(".")) ~ (". Made by nightly run #" ~ ("%04d" | format(run.number)) ~ " · " ~ (N.count(tests) | show) ~ " tests · replayable." if run else "") %}
 {% set sent = ("Sent " ~ ("today " if fmt.local(sent_at).date() == today else fmt.day_month(fmt.local(sent_at).date()) ~ " ") ~ fmt.clock(sent_at)) if sent_at else None %}
 {# #108 (owner, 21 Nov 2026): one description line under the title; "Sent …" moved behind the (i) #}
-{% call page_title("Morning Brief", lede=page_ledes.brief, info=about ~ (" " ~ sent ~ "." if sent else "")) %}{{ button("New brief", href="/brief/new", kind="primary") }}{% endcall %}
+{# Members 2.0 (0.49): a member reads their briefs; making one is an admin's #}
+{% call page_title("Morning Brief", lede=page_ledes.brief, info=about ~ (" " ~ sent ~ "." if sent else "")) %}{% if not user.is_member %}{{ button("New brief", href="/brief/new", kind="primary") }}{% endif %}{% endcall %}
 <div class="flex flex-col gap-56">
 
   <div class="flex flex-col gap-16">
-  {% call el("p", "caps-title") %}Briefs · {{ fmt.num(cards | length) }}{% endcall %}
+  {{ section_title("Briefs", cards | length) }}
   {% call el("div", "brief-cards") %}
     {# a brief just created comes first, tagged New (4c2) #}
-    {% for c in cards if created and c.id == created.id %}{{ brief_card(c, new=True) }}{% endfor %}
-    {% for c in cards if not (created and c.id == created.id) %}{{ brief_card(c) }}{% endfor %}
+    {% for c in cards if created and c.id == created.id %}{{ brief_card(c, new=True, menu=user.is_admin) }}{% endfor %}
+    {% for c in cards if not (created and c.id == created.id) %}{{ brief_card(c, menu=user.is_admin) }}{% endfor %}
     {# New brief is a card among them (v0.15 design 5a, in v0.11 by the owner, 12 Nov 2026) #}
-    {{ new_brief_card() }}
+    {% if not user.is_member %}{{ new_brief_card() }}{% endif %}
   {% endcall %}
   </div>
 
   {% if created %}{% call el("div", "toast-dock") %}{% call toast(created.name ~ " created · first brief tomorrow " ~ fmt.clock(cards | selectattr("id", "equalto", created.id) | map(attribute="time") | first | default("06:00"))) %}{% call el("form", attrs={"data-inplace": true, "method": "post", "action": "/brief/" ~ created.id ~ "/undo-create"}) %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Undo", kind="quiet", type="submit") }}{% endcall %}{% endcall %}{% endcall %}{% endif %}
 
-  {% if suggested %}
+  {% if suggested and not user.is_member %}
   <div class="flex flex-col gap-8">
-    {% call el("p", "label-caps") %}Suggested briefs · {{ fmt.num(suggested | length) }}{% endcall %}
+    {% call el("p", "label-caps") %}Suggested briefs · {{ (N.count(suggested | length) | show) }}{% endcall %}
     {% call el("p", "hint") %}From your files, business message and the last 30 days of Sweep{% endcall %}
     {% call el("div", "brief-cards") %}{% for g in suggested %}{{ suggested_card(g, csrf_token) }}{% endfor %}{% endcall %}
   </div>
@@ -49,6 +50,8 @@
 {# New brief (4c, 4c1), in the questions-panel style (v0.11, docs/plans/new-brief-panel.md).
    Both steps post in place; while Othor AI drafts, the panel says so (#27). #}
 {% block overlay %}
+{# Share from a brief card's ⋯ (0.42): the panel over the list; × comes back to it #}
+{% if share is defined and share %}{% include "brief/_share.html" %}{% endif %}
 {% if new %}
 {% set close = "/brief" %}
 {% if new.step == "ask" %}

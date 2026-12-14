@@ -79,6 +79,19 @@ def test_queues_each_brief_at_its_time_once(world):
     ]
 
 
+def test_a_sample_copy_emails_from_the_morning_after_it_is_made(world):
+    """Owner, 13 Dec 2026: a visitor's sample gets its brief by email, from the next morning; the
+    day it is made, the brief is read in the app."""
+    with world.sf() as s, tenant_scope(world.cid):
+        c = world.company(s)
+        c.origin = "sample"
+        c.created_at = AT - dt.timedelta(hours=2)  # made that morning
+        s.commit()
+    assert tick(world.sf, AT) == []  # its first day: nothing goes out
+    nxt = tick(world.sf, AT + dt.timedelta(days=1))
+    assert nxt == [(world.cid, f"deliver:{world.brief_id}:2026-11-03")]
+
+
 def test_weekdays_skip_the_weekend_and_email_off_queues_nothing(world):
     with world.sf() as s, tenant_scope(world.cid):
         v = s.scalars(sa.select(BriefVersion)).one()
@@ -161,7 +174,7 @@ def test_at_10_00_delivery_gives_up_and_the_owner_gets_8c(world):
     (m,) = relay.outbox
     assert m.to == "uk@indigothread.example"
     assert m.subject == "[Othor AI] Last night’s run didn’t finish · no brief this morning"
-    assert "Run not finished · #0001 · Mon 2 Nov 10:00" in m.text
+    assert "Run not finished · Mon 2 Nov 10:00" in m.text
     with world.sf() as s, tenant_scope(world.cid):
         ev = s.scalars(sa.select(Event).where(Event.action == "brief.not_delivered")).one()
         assert ev.after["reason"] == "run_late"
@@ -177,9 +190,9 @@ def test_a_failed_run_sends_8c_once_and_no_brief(world):
     run_pending(ctx)
     (m,) = relay.outbox
     assert m.subject == "[Othor AI] Last night’s run failed · sales_dw couldn’t be read"
-    assert "Run failed · #0001 · Mon 2 Nov 2:04 AM IST" in m.text
+    assert "Run failed · Mon 2 Nov 2:04 AM IST" in m.text
     assert "The nightly run stopped at reading sales_dw." in m.text
-    assert "sales_dw · OperationalError" in m.text
+    assert "sales_dw · It didn’t answer in time, or refused the connection." in m.text  # #203
     assert "Other sources were read normally." in m.text
     assert "No brief was made, so none goes out at 6:00 AM IST." in m.text
     clock.t = AT

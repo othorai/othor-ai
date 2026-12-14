@@ -33,6 +33,22 @@ def ready(item: dict[str, Any]) -> bool:
     return item.get("choice") is not None
 
 
+def renaming(item: dict[str, Any]) -> dict[str, str] | None:
+    """A goal's name that follows its new target (#178): {"from", "to"} of the chosen option (a
+    goal card's) or of the item itself (a Tell Othor AI change), or None."""
+    opt = next((o for o in item.get("options") or [] if o.get("key") == item.get("choice")), None)
+    r = (opt or {}).get("rename") or item.get("rename")
+    return r if isinstance(r, dict) and r.get("from") and r.get("to") else None
+
+
+def named(item: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """The change as applied: with the old name when the owner unticked the new one."""
+    r = renaming(item)
+    if r is None or not item.get("keep_name") or not change.get("body"):
+        return change
+    return {**change, "body": {**change["body"], "name": r["from"]}}
+
+
 def to_apply(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [i for i in items if ready(i)]
 
@@ -52,6 +68,9 @@ def edit(items: list[dict[str, Any]], edits: Any) -> tuple[list[dict[str, Any]],
             continue
         if action == "skip":
             item["status"] = "skipped"
+            continue
+        if action in ("keep_name", "use_name") and renaming(item) is not None:
+            item["keep_name"] = action == "keep_name"  # #178: the name's tick
             continue
         if action == "pick":
             keys = {o.get("key") for o in item.get("options") or []}
@@ -78,4 +97,6 @@ def counts(items: list[dict[str, Any]]) -> dict[str, int]:
         "picked": sum(1 for i in items if i.get("status") == "pick"),
         "needs_you": sum(1 for i in items if i.get("status") == "needs_you"),
         "apply": len(to_apply(items)),
+        # 0.43 (#204): picked "Skip for now" (set aside, nothing written): the button says Skip
+        "skip": sum(1 for i in to_apply(items) if i.get("choice") == "__later"),
     }

@@ -35,11 +35,19 @@ def summable(m: dict[str, Any]) -> bool:
 def plainly_higher_good(key: str, m: dict[str, Any]) -> bool:
     """A number code may suggest a goal for without a model: a ₹ total whose name doesn't say
     lower is better (net revenue, collections)."""
+    from othor.ontology.good_direction import from_name
+
     words = f"{key} {m.get('name') or ''}".lower()
-    return summable(m) and m.get("unit") == "inr" and not any(w in words for w in _LOWER_GOOD)
+    # 0.40: also every word good direction reads as lower is better (overdue, pending, days …)
+    lower = any(w in words for w in _LOWER_GOOD) or from_name(key, m) == "down"
+    return summable(m) and m.get("unit") == "inr" and not lower
 
 
-def goal_key(metric: str, by: dt.date) -> str:
+def goal_key(metric: str, by: dt.date, period: str | None = None) -> str:
+    """A yearly or level goal: `<metric>_by_<date>`; a monthly or quarterly one (0.43, #206) has
+    its own key, so it never lands on the yearly goal's record."""
+    if period in ("month", "quarter"):
+        return f"{metric}_each_{period}_by_{by:%Y_%m_%d}"
     return f"{metric}_by_{by:%Y_%m_%d}"
 
 
@@ -53,6 +61,7 @@ def _option(
     aggregate: str,
     note: str,
     replaces: str | None,
+    period: str | None = None,
 ) -> dict[str, Any]:
     from othor.ontology.goal_targets import goal_text
     from othor.ontology.types import validate_body
@@ -66,17 +75,19 @@ def _option(
             "target": f"{target:f}",
             "direction": direction,
             "by": by.isoformat(),
-            "aggregate": aggregate,
+            "aggregate": "value" if period else aggregate,
+            "period": period,
         },
     )
+    key = goal_key(metric, by, period)
     names = {k: str(v.get("name") or k) for k, v in spec.get("metrics", {}).items()}
     return {
         "key": f"o{n}",
         "label": goal_text(body, m.get("unit"), names),
         "note": note,
         "tag": None,
-        "change": {"op": "put", "type": "goal", "key": goal_key(metric, by), "body": body},
-        "replaces": replaces if replaces and replaces != goal_key(metric, by) else None,
+        "change": {"op": "put", "type": "goal", "key": key, "body": body},
+        "replaces": replaces if replaces and replaces != key else None,
     }
 
 
@@ -114,10 +125,13 @@ def build_options(
         if m is None:
             continue
         direction = got.get("direction") or "at_least"
+        period = got.get("period") if summable(m) else None
         # a worked-out number or a level is never summed over a year, whoever asked
         aggregate = (got.get("aggregate") or "fiscal_year_total") if summable(m) else "value"
         if got.get("target") is not None:
             picks = [(got["target"], "")]
+        elif period:
+            picks = []  # a month's or quarter's target comes from the owner (none computed yet)
         else:
             chips = goal_targets.candidates(
                 idx, rows, metric, aggregate=aggregate, direction=direction, by=by
@@ -132,7 +146,16 @@ def build_options(
             note = " · ".join(x for x in (why, by_note) if x)
             out.append(
                 _option(
-                    len(out) + 1, spec, metric, target, by, direction, aggregate, note, replaces
+                    len(out) + 1,
+                    spec,
+                    metric,
+                    target,
+                    by,
+                    direction,
+                    aggregate,
+                    note,
+                    replaces,
+                    period,
                 )
             )
             if len(out) >= MAX_OPTIONS:

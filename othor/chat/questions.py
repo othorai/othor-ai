@@ -58,6 +58,8 @@ def _effect(q: Question) -> str:
         return f"Sweep can run {n} more check{'s' if n != 1 else ''} on your numbers."
     if q.kind == "pattern":
         return "Sweep stops flagging this pattern as a problem."
+    if q.kind == "pattern_scope":
+        return "Sweep holds back only these numbers on the pattern's dates."
     if q.kind in ("needs_confirmation", "not_determinable"):
         return "The brief stops asking about it."
     return ""
@@ -76,6 +78,8 @@ def item(q: Question) -> dict[str, Any]:
         "choice": None,
         "answer": None,
         "high_impact": False,
+        # 0.43 (#204): which record the question needs, so an answer in words finds it
+        **({"need": str((q.subject or {}).get("needs") or "")} if q.kind == "needs" else {}),
     }
     if q.kind == "goal_missing":  # 0.28 (M28.2): a whole goal, suggested by code at night
         cards = list((q.subject or {}).get("cards") or [])
@@ -128,7 +132,9 @@ def item(q: Question) -> dict[str, Any]:
             and str((chosen.get("change") or {}).get("type")) in HIGH_IMPACT_TYPES
         )
         if not opts or chosen is None:
-            return {**base, **_later()}
+            # 0.43 (#204): nothing found at night: ask for the one missing fact (chips added by
+            # `build` from the table names), Skip for now still there; never a Skip suggestion
+            return {**base, **_later(), "choice": None, "status": "needs_you", "ask": {}}
         return {
             **base,
             "answer_type": "choice",
@@ -181,8 +187,36 @@ def _later() -> dict[str, Any]:
 
 
 def build(s: Session, today: dt.date) -> list[dict[str, Any]]:
-    """The set for today's questions, in Home's order."""
-    return [item(q) for q in answers.queue(s, today)]
+    """The set for today's questions, in Home's order. A needs question the night found no
+    answer for asks for its one missing fact with chips built by code (0.43, #204)."""
+    from othor.chat import answer_words
+
+    out = [item(q) for q in answers.queue(s, today)]
+    for it in out:
+        if it.get("ask") == {}:
+            got = answer_words.chips(s, str(it.get("need") or ""))
+            if got and got.get("chips"):
+                it["ask"] = got
+            else:  # nothing to choose from: Skip for now, as before
+                it.pop("ask")
+                it.update(_later())
+    return out
+
+
+TYPED = "typed"
+
+
+def typed_option(type_: str, key: str, body: dict[str, Any], label: str) -> dict[str, Any]:
+    """An answer the owner gave in words (0.43, #204), as the item's chosen option: the record it
+    writes is carried with it (code-built, checked against the catalogue)."""
+    return {
+        "key": TYPED,
+        "label": label,
+        "note": "",
+        "tag": None,
+        "type": type_,
+        "change": {"type": type_, "key": key, "body": body},
+    }
 
 
 def _question(s: Session, item_id: str) -> Question | None:
@@ -199,6 +233,16 @@ def _changes(
     s: Session, q: Question, it: dict[str, Any], today: dt.date
 ) -> tuple[list[Any], str] | None:
     """The records an item's answer writes, and the answer as the owner gave it."""
+    typed = next(
+        (o for o in it.get("options") or [] if o.get("key") == TYPED and o.get("change")), None
+    )
+    if typed is not None and it.get("choice") == TYPED:  # 0.43 (#204): answered in words
+        ch = typed["change"]
+        if ch["type"] == "breakdown":  # only the entity is set on the record as it is now
+            cur = answers._record(s, "breakdown", ch["key"])
+            body = {**(cur.body if cur is not None else {}), "entity": ch["body"].get("entity")}
+            return [service.put("breakdown", ch["key"], body, answers._ref(q))], typed["label"]
+        return [service.put(ch["type"], ch["key"], ch["body"], answers._ref(q))], typed["label"]
     if q.kind == "goal_missing" and it.get("choice"):
         card = next(
             (c for c in (q.subject or {}).get("cards") or [] if c.get("key") == it["choice"]), None
@@ -235,7 +279,7 @@ def apply(
     plan: list[tuple[Question, list[Any], str, dict[str, Any]]] = []
     missed: list[str] = []
     for it in pending.to_apply(items):
-        if it.get("choice") == LATER:  # set aside by skip(), not answered
+        if it.get("choice") == LATER or it.get("records"):  # set aside, or a record beside
             continue
         q = _question(s, str(it["id"]))
         if q is None or q.status == "answered":
@@ -246,10 +290,17 @@ def apply(
             missed.append(str(it["id"]))
             continue
         plan.append((q, got[0], got[1], it))
-    if not plan:
+    # 0.43 (#204): records the owner named in words beside the questions (key customers)
+    extra = [i for i in pending.to_apply(items) if i.get("records")]
+    extra_changes = [
+        service.put(r["type"], r["key"], r["body"], {"chat": "questions"})
+        for i in extra
+        for r in i["records"]
+    ]
+    if not plan and not extra_changes:
         return {"applied": [], "version": None, "not_applied": missed}
-    changes = [c for _q, cs, _a, _i in plan for c in cs]
-    n = len(plan)
+    changes = [c for _q, cs, _a, _i in plan for c in cs] + extra_changes
+    n = len(plan) + len(extra)
     v = service.apply(
         s,
         changes,
@@ -289,6 +340,10 @@ def apply(
                 "unblocks": it.get("unblocks") or [],
             }
         )
+    done += [
+        {"id": i["id"], "text": i["text"], "answer": i.get("after"), "effect": i.get("effect")}
+        for i in extra
+    ]
     return {"applied": done, "version": v.number if v is not None else None, "not_applied": missed}
 
 
@@ -304,3 +359,29 @@ def skip(s: Session, items: list[dict[str, Any]], *, actor: str, today: dt.date)
             answers.skip(s, q, actor=actor, today=today)
             out.append(str(it["id"]))
     return out
+
+
+def close_answered(
+    s: Session, ids: list[str], *, version: int | None, actor: str, now: dt.datetime
+) -> int:
+    """After the owner applies an `answer_question` draft (0.43, through
+    `tools_registry.apply_draft`): the questions it answered are marked answered, an event each,
+    so they leave Home and their Sweep checks run from tonight. Returns how many."""
+    n = 0
+    for qid in ids:
+        q = _question(s, qid)
+        if q is None or q.status == "answered":
+            continue
+        q.status, q.answered_at, q.answer_version = "answered", now, version
+        q.skipped_until, q.draft = None, None
+        record_event(
+            s,
+            actor=actor,
+            action="question.answered",
+            object_type="question",
+            object_id=q.id,
+            before={"status": "open"},
+            after={"version": version, "via": "othor_chat", "picked_by": "owner"},
+        )
+        n += 1
+    return n

@@ -1,0 +1,30 @@
+Subject: [Othor AI] Your trial with Othor AI has started
+
+Trial started
+
+Welcome to Othor AI. Every night it reads the numbers of Indigo Thread Co. and sends a Morning Brief: what changed, how sure it is, and who to ask.
+
+The 14-day free trial runs until 18 Nov 2026. Briefs stop then, and unless you continue, the data is removed for good on 18 Dec 2026.
+
+Where to start
+Sign in to connect a source or upload a report you already have, and confirm the numbers Othor AI drafts.
+Sign in: https://indigothread.othor.ai/login
+
+Short videos
+- Othor AI in 2 minutes (every feature in one tour): https://othor.ai/demo#overview
+- Setup (connect a source and confirm your numbers): https://othor.ai/demo#setup
+- Morning Brief (what it says and how sure each line is): https://othor.ai/demo#morning-brief
+
+Worth reading
+- How Othor AI works, in five minutes: https://othor.ai/blog/how-othor-ai-works-in-five-minutes
+- We asked Claude, ChatGPT and Othor AI why revenue fell: https://othor.ai/compare/tested
+
+Open source
+- Othor AI on GitHub: https://github.com/othorai/othor-ai
+
+You can download a full copy of your data any time from Settings › Your data.
+
+Questions? Write to support@othor.ai or use https://othor.ai/contact?topic=trial.
+
+—
+Sent by your Othor AI instance at indigothread.othor.ai

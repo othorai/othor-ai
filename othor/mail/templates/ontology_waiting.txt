@@ -1,7 +1,7 @@
 {{ lead }}
 {% for r in rows %}
 - {{ r.name }} · {{ r.note }}{% endfor %}{% if more %}
-- and {{ fmt.num(more) }} more{% endif %}
+- and {{ (N.count(more) | show) }} more{% endif %}
 
 Review and confirm: {{ review_url }}
 

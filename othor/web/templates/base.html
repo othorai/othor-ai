@@ -11,15 +11,15 @@
 {% else %}<link rel="icon" href="/static/favicon.ico" sizes="48x48">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-{% endif %}<link rel="stylesheet" href="/static/css/fonts.css">
+{% endif %}{% block app_css %}<link rel="stylesheet" href="{{ static_url('/static/css/fonts.css') }}">
 <link rel="stylesheet" href="{{ asset('app.css') }}">
-{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% endblock %}{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block head %}{% endblock %}
-<script src="/static/js/htmx.min.js" defer></script>
-<script src="/static/js/othor.js" defer></script>
-<script src="/static/js/alpine-csp.min.js" defer></script>
+{% block scripts %}<script src="{{ static_url('/static/js/htmx.min.js') }}" defer></script>
+<script src="{{ static_url('/static/js/othor.js') }}" defer></script>
+<script src="{{ static_url('/static/js/alpine-csp.min.js') }}" defer></script>
 <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false}'>
-{% if csrf_token %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
+{% endblock %}{% if csrf_token %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
 </head>
 <body{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
 {% block body %}{% endblock %}

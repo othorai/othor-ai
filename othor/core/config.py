@@ -7,6 +7,7 @@ Nothing reads hard-coded hosts (non-negotiable 7): every endpoint comes from her
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -89,11 +90,30 @@ class Settings(BaseSettings):
     # othor.ai 14 days, then closed and purged 30 days later)
     ai_monthly_tokens: int = 0
     trial_days: int = 0
+    # 0.57, the founder's emails to a trial (othor.nurture): sent only when `nurture_from` and
+    # `nurture_since` are set (othor.ai; blank on a self-hosted install, so nothing sends), to
+    # companies created at or after `nurture_since`, on Postmark's broadcast stream
+    nurture_from: str = ""
+    nurture_from_name: str = ""
+    nurture_reply_to: str = ""  # the founder's inboxes, set by env on othor.ai (never in the
+    nurture_bcc: str = ""  # public tree: the export allows only public @othor.ai addresses)
+    nurture_since: datetime | None = None
+    nurture_stream: str = "broadcast"
+    nurture_calendar_url: str = "https://calendar.app.google/fzq7swvhyp5KQnaw9"
+    nurture_postal_address: str = (
+        "Othor AI Private Limited, WeWork Prestige Atlanta, No 10/12, 80 Feet Main Road,\n"
+        "Koramangala 1A Block, Bengaluru, Karnataka 560034, India"
+    )
     # the source-host guard (owner, 16 Nov 2026; othor.ai only): refuse a PostgreSQL/MySQL host
     # on a private network or a sample service name, at save and on every connection; the allow
     # list names companies (slugs) it skips. Off for self-hosters (their databases are private)
     source_host_guard: bool = False
     source_host_allow: str = ""
+    # the email domain of Othor AI's own people (owner, 27 Nov 2026): a Business Model entry one of
+    # them set up for a customer reads "Set up for you by Othor AI", not "Yours" (never in Othor's
+    # own company). A self-hosted install's people aren't at this domain, so it changes nothing
+    # there; empty = off
+    staff_domain: str = "othor.ai"
     # where Request access forms are emailed (M11d part C)
     access_request_to: str = "support@othor.ai"
     # outward links (M20.2, owner 16 Nov 2026): Learn links go to othor.ai's public docs; the
@@ -130,6 +150,18 @@ class Settings(BaseSettings):
     # recorded on every run and in its hash (docs/02 "Determinism"); the image sets it at build
     image_version: str = __version__
     fdr_q: Decimal = Decimal("0.01")
+
+    @field_validator("nurture_since", mode="before")
+    @classmethod
+    def _nurture_since(cls, v: object) -> object:
+        """Blank means unset; a time without a zone is UTC."""
+        if v in ("", None):
+            return None
+        if isinstance(v, str):
+            v = datetime.fromisoformat(v)
+        if isinstance(v, datetime) and v.tzinfo is None:
+            v = v.replace(tzinfo=UTC)
+        return v
 
     @field_validator("egress_ips", mode="before")
     @classmethod

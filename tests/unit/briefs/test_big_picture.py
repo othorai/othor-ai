@@ -45,7 +45,7 @@ def _fill(out: dict, lang: str = "en") -> bp.Report:
 
 def test_the_model_sees_the_computed_figures_and_its_writing_passes():
     inp = bp.model_input(_facts().inputs, "en")
-    assert "−₹19 L" in inp["briefs"][0]["situation"]
+    assert "−₹19 L" in inp["briefs"][0]["situation"]  # figure style 14: each in its own form
     assert inp["stakes"][0] == {"fact": "b1i1", "money": "₹1.4 Cr"}
     r = _fill(_out())
     assert r.guard == "passed"
@@ -67,9 +67,9 @@ def test_the_tiles_stakes_and_forecasts_are_computed_not_written():
     ]
     assert [(s["value"], s["unit"]) for s in b["stakes"]] == [
         ("₹1.4 Cr", ""),
-        ("₹4.06 Cr", "at risk"),
         ("₹3.6 Cr", ""),
-        ("₹5.84 L", "/ month"),
+        ("₹91.5 L", ""),
+        ("₹29.8 L", ""),  # 0.44: P2b, the ₹ over 60 days above its forecast, takes the 4th place
     ]
     goal = b["forecasts"][0]
     assert (goal["expected"], goal["low"], goal["high"], goal["target"]) == (
@@ -83,24 +83,27 @@ def test_the_tiles_stakes_and_forecasts_are_computed_not_written():
 
 def test_one_card_per_finding_with_its_own_chart_in_the_models_order():
     b = _fill(_out()).body
-    assert [c["fact"] for c in b["findings"]] == ["b1i1", "b1i2", "b1i4"]
-    assert all(c["chart"] for c in b["findings"])
+    assert [c["fact"] for c in b["findings"]] == ["b1i1", "b1i2", "b1i3"]
+    # each card carries its item's own chart; the silent customers' item has none (a list)
+    charts = {f"b1i{i['rank']}": bool(i.get("chart")) for i in issue_1nov()["items"]}
+    assert [bool(c["chart"]) for c in b["findings"]] == [charts[c["fact"]] for c in b["findings"]]
+    assert [bool(c["chart"]) for c in b["findings"]] == [True, False, True]
     assert b["findings"][0]["tag"] == "Net revenue"
     assert bp.plain(b["findings"][0]["title"]) == "South fell, and West made most of it back"
 
 
 def test_a_figure_that_isnt_computed_drops_the_words_and_the_card_keeps_its_own():
     r = bp.fill(report(bp.model_input(_facts().inputs, "en"), wrong=True), _facts(), "en")
-    freight = r.body["findings"][2]
-    assert "35%" not in bp.plain(freight["sentence"])
-    assert bp.plain(freight["sentence"]) == issue_1nov()["items"][3]["line"]  # the computed line
+    book = r.body["findings"][2]
+    assert "60%" not in bp.plain(book["sentence"])
+    assert bp.plain(book["sentence"]) == issue_1nov()["items"][2]["line"]  # the computed line
     assert r.guard == "dropped:1"
 
 
 def test_rounded_spelled_or_converted_figures_drop_too():
     out = _out()
     for s in (
-        "South fell by ₹1.40 Cr.",
+        "South fell by ₹1.40 Cr.",  # style 14 (0.53): '−₹1.4 Cr' is shown, in its own form
         "South fell by 1.4 crore.",
         "South fell by ₹14 L.",
         "Somewhere near ₹55 Cr.",
@@ -124,7 +127,7 @@ def test_devanagari_digits_drop():
 
 def test_actions_carry_their_findings_tag_and_link():
     a = _fill(_out()).body["look_first"]
-    assert [x["tag"] for x in a][:2] == ["Net revenue", "Dispatch time"]
+    assert [x["tag"] for x in a][:2] == ["Net revenue", "Missing records"]
     assert all(x["href"].startswith("/sweep/finding/") for x in a)
 
 

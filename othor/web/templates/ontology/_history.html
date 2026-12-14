@@ -5,7 +5,7 @@
 {% from "components/buttons.html" import button, link %}
 {% from "components/panels.html" import pane, pane_title %}
 {% from "components/sweep.html" import overlay %}
-{% from "components/blocks.html" import toast, callout %}
+{% from "components/blocks.html" import toast, callout, section_title %}
 {% from "components/ontology.html" import ver_row, diff_row, diff_head, confirm_box, ont_sub %}
 {% set h = history %}
 {% set current = (h.rows | first).number if h.rows else 0 %}
@@ -32,7 +32,7 @@
   {% endif %}
 
   {# M15.9 · the page style: a caps title, then the versions under a grey header band #}
-  <div class="flex flex-col gap-8">{% call el("p", "caps-title") %}Versions · {{ fmt.num(h.rows | length) }}{% endcall %}
+  <div class="flex flex-col gap-8">{{ section_title("Versions", h.rows | length) }}
   <div>
   {% call el("div", "ver-row ver-head") %}<span>Version</span><span>Date</span><span>What changed</span><span></span>{% endcall %}
   {% for r in h.rows %}

@@ -69,6 +69,8 @@ def collect(s: Session, number: int, run_date: dt.date) -> dict[str, Any] | None
             "title": str((body.get("text") or {}).get("title") or ""),
             "first_seen": str((body.get("first_seen") or {}).get("date") or ""),
         }
+        if (body.get("slots") or {}).get("good_news"):  # #210: the chart counts as the line does
+            meta[f.fingerprint]["good_news"] = True
         firsts[f.fingerprint] = f.first_seen_run
     # the money each was first reported with: its row in the run that first saw it
     by_run: dict[int, set[str]] = {}

@@ -76,7 +76,8 @@ def test_the_page_has_its_four_sections(night):  # noqa: F811
         assert not re.search(r"\d+ lines?<", sec), head
     # 0.28: each goal says how it's doing tonight, the chance and where it's heading (computed)
     assert re.search(
-        r"(On track|At risk|Off track) · \d+% likely · heading for ", html.unescape(page)
+        r"(On track|At risk|Off track) · \d+% likely · at today’s pace .* against the .* goal",
+        html.unescape(page),
     )
     # a number that needs a source is always in the short list, with Fix (6a, M12b)
     assert "Order book value" in page and "Needs a source" in page
@@ -116,7 +117,7 @@ def test_cleaned_up_header_pill_and_tell_line(night):  # noqa: F811
         parts.append(f"{later} set aside")
     # owner, 23 Nov 2026: the proposals are on this page now; no "N to review on Home" button
     assert "to review on Home" not in page
-    assert (">Proposals for the Business Model<" in page) == bool(props)
+    assert ('aria-label="Proposals"' in page) == bool(props)
     assert 'class="banner' not in _main(page)  # the full-width banner is gone
     head = page[page.index("<h1") : page.index("The business")]
     assert "Changes apply from the next run." in head  # moved up from the foot
@@ -336,12 +337,14 @@ def test_a_draft_shows_its_effect_and_todays_values_then_apply_and_undo(night, m
     )
     page = env.client.get(h + back).text
     chat = page.split('id="othor-chat"', 1)[1]
-    assert "Open receivables will be split by customer only." in chat
+    assert "Here is the change to Open receivables." in chat  # 0.43: code words the draft
     assert "change meaning:" in chat and "Open receivables" in chat and "Apply 1 change" in chat
     m = re.search(r'hx-get="(/othor/preview\?[^"]+)"', chat)
     assert m, "today's values load as the chat opens"
     vals = env.client.get(h + m.group(1).replace("&amp;", "&"))
-    assert "Open receivables today:" in vals.text and vals.headers["cache-control"] == "no-store"
+    # a split changes no total: today's value reads the same before and after, so the line that
+    # would say "₹X → ₹X" is left out (owner, 27 Nov 2026); the preview still ran (below)
+    assert vals.headers["cache-control"] == "no-store" and "today:" not in vals.text
     with svc.sf() as s, tenant_scope(cid):
         stored = json.dumps([x.proposal for x in s.scalars(sa.select(ChatMessage))])
         assert "today:" not in stored  # never stored as a value

@@ -21,7 +21,9 @@ LAKH = Decimal(100000)
 # (detector, metric) of a planted pattern's finding → its id (docs/11); anything else reads "?"
 PATTERNS = {
     ("net_hiding_gross", "net_revenue"): "P1",
-    ("changepoint", "receivables_over_60"): "P2",
+    ("changepoint", "receivables_over_60"): "P2",  # changepoint 6 and before
+    ("changepoint", "receivables_share_over_60"): "P2",  # changepoint 7 (0.44, #238)
+    ("forecast_breach", "receivables_over_60"): "P2b",  # P2's ₹ above its range, from 0.44
     ("concentration", "order_book"): "P3",
     ("broken_relationship", "freight"): "P6",
     ("rising_variance", "dispatch_time"): "P7",
@@ -121,4 +123,14 @@ def check(got: dict[str, Any], scenario: str) -> None:
         assert got[k] == mine[k], (k, json.dumps(got[k], indent=1, ensure_ascii=False))
     for other in want.values():
         for k in ("findings", "watching"):
-            assert other[k] == mine[k], k
+            assert _shared(other[k]) == _shared(mine[k]), k
+
+
+def _shared(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What both scenarios share, from 0.44: a forecast breach's money reads the forecasts of
+    record, which differ between them (as Suppressed money does; P2b), and a broken relationship
+    still open is measured from the date it opened with (broken relationship 6, #240), which only
+    the nights carry (P6: 7 Sep on the nights, tonight's 14 Sep on the steady run's first night).
+    Their money is left out of the comparison; each scenario still holds its own."""
+    apart = ("forecast_breach", "broken_relationship")
+    return [{**i, "money_lakh": None} if i.get("detector") in apart else i for i in items]

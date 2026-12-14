@@ -155,6 +155,9 @@ class Snooze(IdMixin, TenantMixin, Base):
     label: Mapped[str] = mapped_column(sa.String(300), default="")
     actor: Mapped[str] = mapped_column(sa.String(120))
     ended_at: Mapped[datetime | None] = mapped_column()
+    # Members 2.0 (0.49): a member's own snooze hides the finding for them only; None: the
+    # company's (the night reads only these)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid, nullable=True)
 
 
 class Mute(IdMixin, TenantMixin, Base):
@@ -168,6 +171,7 @@ class Mute(IdMixin, TenantMixin, Base):
     label: Mapped[str] = mapped_column(sa.String(300), default="")
     actor: Mapped[str] = mapped_column(sa.String(120))
     ended_at: Mapped[datetime | None] = mapped_column()
+    user_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid, nullable=True)  # as Snooze's
 
 
 class Proposal(IdMixin, TenantMixin, Base):

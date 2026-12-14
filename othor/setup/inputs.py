@@ -11,7 +11,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from othor.connectors import credentials
+from othor.connectors import credentials, kinds
 from othor.connectors.models import Source
 from othor.connectors.sql.engine import SqlCreds
 from othor.core.crypto import InstanceKey
@@ -81,7 +81,9 @@ def creds_loader(s: Session, key: InstanceKey, company_id: uuid.UUID) -> dict[st
 
     out = {}
     for src in s.scalars(
-        sa.select(Source).where(Source.deleted_at.is_(None), Source.kind.in_(("postgres", "mysql")))
+        sa.select(Source).where(
+            Source.deleted_at.is_(None), Source.kind.in_([k.kind for k in kinds.sql_kinds()])
+        )
     ):
         secret = credentials.load(s, key, company_id, src.id)
         if secret:

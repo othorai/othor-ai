@@ -5,14 +5,19 @@ UV ?= uv
 
 dev:  ## app + metadata Postgres + sample MySQL/Postgres + Mailpit
 	@test -f .env || cp .env.example .env
+	@mkdir -p data/sample  # ours, not root's: Docker creates a missing bind-mount folder as root on Linux/WSL, and `make seed` writes here
 	docker compose up -d --build --wait
 	@echo "app http://localhost:$${OTHOR_APP_PORT:-8000}/healthz · mail http://localhost:$${OTHOR_MAILPIT_PORT:-8026}"
 
 CURRENCY ?= USD
 
-demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set up, one night run, a one-time sign-in link (CURRENCY=INR for rupees)
+demo:  ## the whole thing in one go: dev stack, sample data, Indigo Thread set up (its own nightly runs paused), the 1 Nov night run, a one-time sign-in link and that brief's link (CURRENCY=INR for rupees)
 	$(MAKE) dev
-	$(MAKE) seed
+	@# the host-side seed needs the ports Compose actually published (an override may sit in .env only)
+	@set -e; \
+		erp_address=$$(docker compose port erp-db 3306); \
+		sales_address=$$(docker compose port sales-dw 5432); \
+		OTHOR_ERP_DB_PORT="$${erp_address##*:}" OTHOR_SALES_DW_PORT="$${sales_address##*:}" $(MAKE) seed
 	docker compose exec -T app othor demo --currency $(CURRENCY)
 
 doctor:  ## before `make demo`: Docker + Compose v2, uv, make, WSL 2 and the six host ports, each with its fix

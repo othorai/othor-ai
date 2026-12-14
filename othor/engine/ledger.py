@@ -14,7 +14,9 @@ moves on.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -49,6 +51,38 @@ def last_sealed(s: Session, before: int | None = None) -> Run | None:
     if before is not None:
         q = q.where(Run.number < before)
     return s.scalars(q.order_by(Run.number.desc()).limit(1)).first()
+
+
+def previous_by_date(
+    s: Session,
+    run_date: Any,
+    number: int,
+    kinds: tuple[str, ...] | None = None,
+) -> Run | None:
+    """The run a night compares with (#153, 26 Nov 2026): the latest sealed run (of `kinds`,
+    made before run `number`) whose date is strictly earlier than `run_date`; on a tie, the
+    highest number, i.e. the latest re-run of that date. Never a later date, so a backfill or a
+    re-run of old nights compares with the night before it, or with nothing."""
+    q = sa.select(Run).where(
+        Run.status.in_(SEALED),
+        Run.run_hash.is_not(None),
+        Run.number < number,
+        Run.run_date < run_date,
+    )
+    if kinds is not None:
+        q = q.where(Run.kind.in_(kinds))
+    return s.scalars(q.order_by(Run.run_date.desc(), Run.number.desc()).limit(1)).first()
+
+
+def latest_per_date(runs: Iterable[Run]) -> list[Run]:
+    """Of several runs, only the latest of each date (the highest number: a re-run of a date
+    supersedes the runs of that date before it), oldest date first (#154)."""
+    by_date: dict[Any, Run] = {}
+    for r in runs:
+        got = by_date.get(r.run_date)
+        if got is None or r.number > got.number:
+            by_date[r.run_date] = r
+    return [by_date[d] for d in sorted(by_date)]
 
 
 @dataclass

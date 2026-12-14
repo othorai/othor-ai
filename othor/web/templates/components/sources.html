@@ -8,8 +8,8 @@
 {# #26: the Sheets connect button counts both the header checks and the tabs to scan
    ("Check 1 header, then scan 3 tabs"); it read as if only the checked tab would be scanned #}
 {% macro scan_label(to_check, chosen) -%}
-{%- set tabs = fmt.num(chosen) ~ " tab" ~ ("s" if chosen != 1 else "") -%}
-{%- if to_check %}Check {{ fmt.num(to_check) }} header{{ "s" if to_check != 1 else "" }}, then scan {{ tabs }}{% elif chosen %}Connect and scan {{ tabs }}{% else %}Connect and scan{% endif -%}
+{%- set tabs = (N.count(chosen) | show) ~ " tab" ~ ("s" if chosen != 1 else "") -%}
+{%- if to_check %}Check {{ (N.count(to_check) | show) }} header{{ "s" if to_check != 1 else "" }}, then scan {{ tabs }}{% elif chosen %}Connect and scan {{ tabs }}{% else %}Connect and scan{% endif -%}
 {%- endmacro %}
 
 {% macro use_menu(r) -%}
@@ -68,15 +68,15 @@
     <div class="flex items-center gap-6 flex-wrap">
       {%- if searching %}
       {% set mc = tl.match_counts %}
-      {{ chip("All matches · " ~ fmt.num(mc.values() | sum), state="on" if tl.tab == "all" else "", href=list_url(base, tab="all", q=tl.q)) }}
-      {% for k in ["candidates", "ignored", "excluded"] %}{{ chip({"candidates": "Candidates", "ignored": "Ignored", "excluded": "Excluded"}[k] ~ " · " ~ fmt.num(mc[k]), soft=tl.tab != k, state="on" if tl.tab == k else "", href=list_url(base, tab=k, q=tl.q)) }}{% endfor %}
+      {{ chip("All matches · " ~ (N.count(mc.values() | sum) | show), state="on" if tl.tab == "all" else "", href=list_url(base, tab="all", q=tl.q)) }}
+      {% for k in ["candidates", "ignored", "excluded"] %}{{ chip({"candidates": "Candidates", "ignored": "Ignored", "excluded": "Excluded"}[k] ~ " · " ~ (N.count(mc[k]) | show), soft=tl.tab != k, state="on" if tl.tab == k else "", href=list_url(base, tab=k, q=tl.q)) }}{% endfor %}
       {%- else %}
-      {% for k in ["candidates", "ignored", "excluded"] %}{{ chip({"candidates": "Candidates", "ignored": "Ignored", "excluded": "Excluded"}[k] ~ " · " ~ fmt.num(tl.counts[k]), soft=tl.tab != k, state="on" if tl.tab == k else "", href=list_url(base, tab=k)) }}{% endfor %}
-      <span class="hint">{% if mode == "detail" %}{{ fmt.num(tl.scanned) }} tables · {{ fmt.num(tl.counts.candidates) }} in use{% else %}{{ fmt.num(tl.scanned) }} scanned{% if running %} so far{% endif %}{% endif %}</span>
+      {% for k in ["candidates", "ignored", "excluded"] %}{{ chip({"candidates": "Candidates", "ignored": "Ignored", "excluded": "Excluded"}[k] ~ " · " ~ (N.count(tl.counts[k]) | show), soft=tl.tab != k, state="on" if tl.tab == k else "", href=list_url(base, tab=k)) }}{% endfor %}
+      <span class="hint">{% if mode == "detail" %}{{ (N.count(tl.scanned) | show) }} tables · {{ (N.count(tl.counts.candidates) | show) }} in use{% else %}{{ (N.count(tl.scanned) | show) }} scanned{% if running %} so far{% endif %}{% endif %}</span>
       {%- endif %}
     </div>
     <form method="get" action="{{ base }}" class="flex items-center gap-6">
-      <input class="input search" name="q" value="{{ tl.q }}" placeholder="Search all {{ fmt.num(tl.scanned) }} tables" aria-label="Search all tables and columns">
+      <input class="input search" name="q" value="{{ tl.q }}" placeholder="Search all {{ (N.count(tl.scanned) | show) }} tables" aria-label="Search all tables and columns">
     </form>
   </div>
   {%- set ign = tl.tab == "ignored" and not searching %}
@@ -120,17 +120,17 @@
   </form>
   <div class="box-foot">
     <span>
-    {%- if searching %}{{ fmt.num(tl.match_counts.values() | sum) }} of {{ fmt.num(tl.scanned) }} tables match “{{ tl.q }}” · names and columns searched
+    {%- if searching %}{{ (N.count(tl.match_counts.values() | sum) | show) }} of {{ (N.count(tl.scanned) | show) }} tables match “{{ tl.q }}” · names and columns searched
     {%- elif tl.tab == "excluded" %}Personal data is never read; a table can only be used without its personal columns
-    {%- elif tl.tab == "ignored" %}{{ fmt.num(tl.total) }} ignored · select to bring back
-    {%- elif mode == "detail" %}{% if limit and tl.rows | length > limit %}{{ fmt.num(tl.total - limit) }} more {{ {"candidates": "candidates", "ignored": "ignored", "excluded": "excluded"}.get(tl.tab, "tables") }} · {% endif %}changes apply from tonight’s run; metrics that depend on a table are listed before you ignore it
-    {%- else %}{% if limit and tl.rows | length > limit %}{{ fmt.num(tl.total - limit) }} more candidates{% else %}{{ fmt.num(tl.total) }} candidates{% endif %} · sorted by rows · change any table’s use from its menu{% endif %}
+    {%- elif tl.tab == "ignored" %}{{ (N.count(tl.total) | show) }} ignored · select to bring back
+    {%- elif mode == "detail" %}{% if limit and tl.rows | length > limit %}{{ (N.count(tl.total - limit) | show) }} more {{ {"candidates": "candidates", "ignored": "ignored", "excluded": "excluded"}.get(tl.tab, "tables") }} · {% endif %}changes apply from tonight’s run; metrics that depend on a table are listed before you ignore it
+    {%- else %}{% if limit and tl.rows | length > limit %}{{ (N.count(tl.total - limit) | show) }} more candidates{% else %}{{ (N.count(tl.total) | show) }} candidates{% endif %} · sorted by rows · change any table’s use from its menu{% endif %}
     </span>
     <span class="flex items-center gap-12">
     {%- if limit and tl.rows | length > limit %}<a class="link" href="{{ list_url(base, tab=tl.tab, q=tl.q, all="1") }}">Show all</a>
     {%- elif tl.pages > 1 %}
       {% if tl.page > 1 %}<a class="link" href="{{ list_url(base, tab=tl.tab, q=tl.q, page=tl.page - 1) }}">Previous</a>{% endif %}
-      <span>Page {{ fmt.num(tl.page) }} of {{ fmt.num(tl.pages) }}</span>
+      <span>Page {{ (N.count(tl.page) | show) }} of {{ (N.count(tl.pages) | show) }}</span>
       {% if tl.page < tl.pages %}<a class="link" href="{{ list_url(base, tab=tl.tab, q=tl.q, page=tl.page + 1) }}">Next</a>{% endif %}
     {%- endif %}
     {%- if searching %}<a class="link-u" href="{{ base }}">Clear search</a>{% endif %}
@@ -147,7 +147,7 @@
 {# Connector tile: PG · MY · GS #}
 {# A source tile. The connectors get their colour and line icon (M11c, docs/07); any other code
    (an upload's file type, "+") stays a lettered tile. #}
-{% set CONN = {"PG": ("pg", "sources", "PostgreSQL"), "MY": ("my", "sources", "MySQL"), "GS": ("gs", "sheet", "Google Sheets")} %}
+{% set CONN = {"PG": ("pg", "sources", "PostgreSQL"), "MY": ("my", "sources", "MySQL"), "GS": ("gs", "sheet", "Google Sheets"), "MS": ("ms", "sources", "SQL Server"), "OR": ("or", "sources", "Oracle"), "SF": ("sf", "sources", "Snowflake"), "BQ": ("bq", "sources", "BigQuery"), "RS": ("rs", "sources", "Redshift"), "CH": ("ch", "sources", "ClickHouse")} %}
 {% macro kind_tile(code) -%}
 {%- if code in CONN %}{% set c = CONN[code] %}<span class="tile-kind conn {{ c[0] }}" title="{{ c[2] }}" role="img" aria-label="{{ c[2] }}">{{ icon(c[1]) }}</span>
 {%- else %}<span class="tile-kind">{{ code }}</span>{% endif -%}
@@ -169,7 +169,7 @@
 <details class="src-more"{% if open %} open{% endif %}>
   <summary><span>Other connectors · {{ connectors | length }}</span>{{ icon("chevron-down") }}</summary>
   {% for kind, name, sub in connectors %}
-  {% call src_row({"postgres": "PG", "mysql": "MY", "gsheets": "GS"}[kind], name, "Another database · read in place" if kind != "gsheets" else "Sheets you pick · read-only") %}<a class="btn sm" href="{{ hrefs[kind] }}"{% if kind == "gsheets" and hrefs.get("no_panel") %} data-no-panel{% endif %}>Connect</a>{% endcall %}
+  {% call src_row(kind_tiles[kind], name, "Another database · read in place" if kind != "gsheets" else "Sheets you pick · read-only") %}<a class="btn sm" href="{{ hrefs.get(kind) or hrefs.base ~ kind }}"{% if kind == "gsheets" and hrefs.get("no_panel") %} data-no-panel{% endif %}>Connect</a>{% endcall %}
   {% endfor %}
 </details>
 {% if request %}<p class="src-note">Not listed? <a class="link" href="{{ request }}">Request a connector →</a></p>

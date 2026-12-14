@@ -19,6 +19,7 @@ from typing import Any
 
 import sqlalchemy as sa
 
+from othor import figures
 from othor.connectors.sql.engine import SqlCreds, make_engine
 from othor.connectors.sql.query_log import QueryLog
 from othor.ontology.compiler.build import compile_records
@@ -37,7 +38,7 @@ def last_period(grain: str, today: dt.date) -> tuple[dt.date, dt.date]:
     if grain == "day":
         return today - dt.timedelta(days=1), today
     if grain == "week":
-        this_monday = today - dt.timedelta(days=today.weekday())
+        this_monday = figures.week_of(today)
         return this_monday - dt.timedelta(days=7), this_monday
     first = today.replace(day=1)
     prev = (first - dt.timedelta(days=1)).replace(day=1)

@@ -18,6 +18,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
 from othor.core import actors, fmt
 from othor.core.events import record_event
 from othor.ontology import service
@@ -186,6 +187,14 @@ def changes_for_reply(
             return [service.put("known_pattern", rec.key, body, _ref(q))], Outcome(True), choice
         if choice == "No, the dates change":
             return [], Outcome(note="Type the dates it runs, below."), choice
+    if q.kind == "pattern_scope":
+        rec = _record(s, "known_pattern", str((q.subject or {}).get("pattern")))
+        picks = [str(m) for m in (q.subject or {}).get("metrics") or []]
+        if choice == "Yes, these numbers" and rec is not None and picks:
+            body = {**rec.body, "metrics": picks}
+            return [service.put("known_pattern", rec.key, body, _ref(q))], Outcome(True), choice
+        if choice == "Other numbers":
+            return [], Outcome(note="Type the numbers it explains, below."), choice
     if q.kind == "unmapped_plant":
         if choice == "Another plant":
             return [], Outcome(note="Type the plant's name below."), choice
@@ -280,6 +289,7 @@ PLANT = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,39}$")
 DRAFT_TYPES = {
     "not_determinable": {"known_pattern"},
     "pattern": {"known_pattern"},
+    "pattern_scope": {"known_pattern"},
     "needs": {"owner", "rule"},
 }
 
@@ -300,7 +310,7 @@ def model_inputs(s: Session, q: Question, text: str, today: dt.date) -> dict[str
     sub = dict(q.subject or {})
     sub.pop("money", None)  # no figures: the model words a record, it never computes
     current = None
-    if q.kind == "pattern":
+    if q.kind in ("pattern", "pattern_scope"):
         rec = _record(s, "known_pattern", str(sub.get("pattern")))
         current = dict(rec.body) if rec else None
     return {
@@ -316,7 +326,7 @@ def model_inputs(s: Session, q: Question, text: str, today: dt.date) -> dict[str
                 {"key": r.key, "name": r.body.get("name", r.key)}
                 for r in service.active(s, ["metric"])
             ]
-            if q.kind == "needs"
+            if q.kind in ("needs", "pattern_scope")
             else []
         ),
         "calendar": calendar_inputs(today),
@@ -377,13 +387,25 @@ def draft_changes(
         if cur is None:
             return None
         body = {**cur.body, **body, "confirmed": True, "answered_on": today.isoformat()}
+    if q.kind == "pattern_scope":
+        # the owner names the numbers: only `metrics` changes, and only to active numbers
+        key = str((q.subject or {}).get("pattern"))
+        cur = _record(s, "known_pattern", key)
+        live = {r.key for r in service.active(s, ["metric"])}
+        picks = [str(m) for m in body.get("metrics") or [] if str(m) in live]
+        if cur is None or not picks:
+            return None
+        body = {**cur.body, "metrics": sorted(set(picks))}
+        type_ = "known_pattern"
     if q.kind == "needs":
         if type_ == "rule" and body.get("kind") != "pair":
             return None
         name = body.get("name") if type_ == "owner" else "_".join(body.get("over") or [])
         key = (type_ + "_" + _slug(str(name or ""), 60)).rstrip("_")
-    if type_ == "known_pattern" and not _name_grounded(
-        str(body.get("name", "")), said, dict(body.get("window") or {})
+    if (
+        type_ == "known_pattern"
+        and q.kind != "pattern_scope"  # its name stays; only the numbers change
+        and not _name_grounded(str(body.get("name", "")), said, dict(body.get("window") or {}))
     ):
         return None
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,80}", key):
@@ -422,6 +444,8 @@ def free_text(
         return Outcome(saved=True)
     if q.kind == "needs_confirmation":
         return Outcome(note="Choose one of the replies above.")
+    if q.kind == "needs" and (q.subject or {}).get("needs") == "distribution":
+        return _typed_distribution(s, q, text, actor=actor)
     inputs = model_inputs(s, q, text, today)
     out = draft(inputs)
     if out is None:
@@ -449,6 +473,35 @@ def free_text(
     return Outcome(drafted=True)
 
 
+def _typed_distribution(s: Session, q: Question, text: str, *, actor: str) -> Outcome:
+    """#145: a typed answer to "Can Sweep look at each order's value here?" when the night found
+    no card. Code reads it against column names (no model, no rows) and drafts the number's
+    single values, shown as a draft with Apply like a picked card (non-negotiable 6)."""
+    from othor.ontology import suggest as sg
+    from othor.ontology.compiler.catalog import load_catalog
+
+    records = {(r.type, r.key): dict(r.body) for r in service.active(s)}
+    got = sg.distribution_from_text(load_catalog(s), records, text)
+    if isinstance(got, str):
+        return Outcome(note=got)
+    key, body = got
+    try:
+        body = validate_body("metric", body)
+    except ValueError:
+        return Outcome(note=sg.NO_COLUMN)
+    ch = {"op": "put", "type": "metric", "key": key, "body": body}
+    q.draft = {"text": text, "changes": [ch]}
+    record_event(
+        s,
+        actor=actor,
+        action="question.drafted",
+        object_type="question",
+        object_id=q.id,
+        after={"records": [f"metric:{key}"], "typed": True},
+    )
+    return Outcome(drafted=True)
+
+
 def apply_draft(s: Session, q: Question, *, actor: str, now: dt.datetime) -> bool:
     """Apply the drafted answer: the record(s) as one Ontology version, as a quick reply would."""
     d = q.draft or {}
@@ -467,7 +520,7 @@ def apply_draft(s: Session, q: Question, *, actor: str, now: dt.datetime) -> boo
 # --- suggested answers and Let Othor AI decide (v0.12) ----------------------------------------
 
 PICK = "s:"  # a suggested card's radio value: "s:<card key>"
-DECIDED_BY = "othor_ai"
+DECIDED_BY = figures.DECIDED_BY
 DECIDED_TAG = "Decided by Othor AI"
 DECIDED_CONFIDENCE = "medium"  # capped until the owner confirms (non-negotiable 6)
 
@@ -586,17 +639,8 @@ def decide(s: Session, q: Question, *, actor: str, now: dt.datetime) -> bool:
 
 
 def decided_records(s: Session) -> list[OntologyRecord]:
-    """Live records Othor AI decided that the owner hasn't confirmed yet."""
-    # M15.1: filtered in the database (SQLite and PostgreSQL alike), not over every live record
-    q = (
-        sa.select(OntologyRecord)
-        .where(
-            OntologyRecord.status == "active",
-            OntologyRecord.source_ref["decided_by"].as_string() == DECIDED_BY,
-        )
-        .order_by(OntologyRecord.type, OntologyRecord.key)
-    )
-    return list(s.scalars(q))
+    """Live records Othor AI decided that the owner hasn't confirmed yet (`figures.decided`)."""
+    return figures.decided(s)
 
 
 def confirm_decision(s: Session, r: OntologyRecord, *, actor: str) -> Any:

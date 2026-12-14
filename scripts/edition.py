@@ -35,7 +35,10 @@ def trim(text: str, drop: tuple[str, ...]) -> str:
         text = "".join(
             b
             for b in blocks
-            if not (b.startswith("[[tool.importlinter.contracts]]") and quoted in b)
+            # a contract naming the package or one of its modules ("othor_ee.data_spy.walk", 0.45)
+            if not (
+                b.startswith("[[tool.importlinter.contracts]]") and (quoted in b or f'"{pkg}.' in b)
+            )
         )
         # its lint rules
         text = re.sub(rf'^"{pkg}/[^\n]*\n', "", text, flags=re.M)

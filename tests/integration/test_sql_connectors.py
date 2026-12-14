@@ -11,6 +11,7 @@ import datetime as dt
 import re
 
 import pytest
+import sqlalchemy as sa
 
 from othor.connectors.sql.engine import SqlCreds, make_engine
 from othor.connectors.sql.grants import REFUSED
@@ -73,6 +74,59 @@ def test_writer_roles_are_refused():
         assert not r.ok
         assert r.message == REFUSED
         assert r.refused
+
+
+PG_ADMIN = "postgresql+psycopg://dw_admin:dw_admin_dev@localhost:5443/sales_dw"
+MY_ADMIN = "mysql+pymysql://root:root_dev@localhost:3307/erp_db"
+
+
+def _admin(url: str, *sql: str) -> None:
+    eng = sa.create_engine(url, isolation_level="AUTOCOMMIT")
+    try:
+        with eng.connect() as c:
+            for q in sql:  # PyMySQL formats with %: a literal % is written %%
+                c.exec_driver_sql(q.replace("%", "%%") if url.startswith("mysql") else q)
+    finally:
+        eng.dispose()
+
+
+def test_a_right_on_some_columns_only_is_refused_on_postgres():
+    """#242 (outside report): a role that may change one column of a table can change data."""
+    _admin(
+        PG_ADMIN,
+        "DROP ROLE IF EXISTS othor_colw",
+        "CREATE ROLE othor_colw LOGIN PASSWORD 'othor_colw_dev'",
+        "GRANT USAGE ON SCHEMA public, sales_dw TO othor_colw",
+        "GRANT SELECT ON ALL TABLES IN SCHEMA public, sales_dw TO othor_colw",
+        "GRANT UPDATE (region) ON public.dim_region TO othor_colw",
+    )
+    try:
+        r = check_connection(pg("othor_colw"))
+        assert not r.ok and r.refused and r.message == REFUSED
+    finally:
+        _admin(
+            PG_ADMIN,
+            "REVOKE ALL ON ALL TABLES IN SCHEMA public, sales_dw FROM othor_colw",
+            "REVOKE ALL ON SCHEMA public, sales_dw FROM othor_colw",
+            "DROP ROLE othor_colw",
+        )
+
+
+def test_a_write_right_by_an_escaped_or_wildcard_name_is_refused_on_mysql():
+    """#242: MySQL reads `erp\\_db` and `erp%` as this database; so does the check."""
+    for grant in ("INSERT ON `erp\\_db`.*", "UPDATE ON `erp%`.*"):
+        _admin(
+            MY_ADMIN,
+            "DROP USER IF EXISTS 'othor_esc'@'%'",
+            "CREATE USER 'othor_esc'@'%' IDENTIFIED BY 'othor_esc_dev'",
+            "GRANT SELECT ON `erp_db`.* TO 'othor_esc'@'%'",
+            f"GRANT {grant} TO 'othor_esc'@'%'",
+        )
+        try:
+            r = check_connection(my("othor_esc"))
+            assert not r.ok and r.refused and r.message == REFUSED, grant
+        finally:
+            _admin(MY_ADMIN, "DROP USER IF EXISTS 'othor_esc'@'%'")
 
 
 def test_wrong_password_and_unreachable_host():

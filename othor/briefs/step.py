@@ -8,8 +8,10 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from othor import figures, night_facts
 from othor.briefs import scope, sections, since_week
 from othor.briefs.assemble import assemble
+from othor.core.numbers import N
 from othor.engine.ledger import sha
 from othor.engine.store import Point, RunFiles, read_json, read_points, with_run_inputs
 from othor.ontology.compiler.api import canonical
@@ -43,9 +45,57 @@ def make(
     outputs_doc: dict[str, Any],
     reference: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Every active brief's issue. `reference`: the default brief's version, for a preview of
+    """Every active brief's issue (`_make`); from figure style 10 (0.48 F3) each issue keeps its
+    figures and meaning words as tokens beside its text (`tokens`, `othor.core.figtrace`), so a
+    page, the email and the PDF write them again through today's one formatter."""
+    from othor.core import figtrace
+    from othor.engine.sweep_text import v6
+
+    args = (spec, run_date, context, findings, watches, forecast, points, outputs_doc, reference)
+    if not v6():
+        return _make(*args)
+    # one recording per brief: an issue's tokens never depend on which other briefs were made
+    # that night (a brief's first issue, made at once, is the night's byte for byte)
+    recs: dict[str, figtrace.Rec] = {}
+    doc = _make(*args, recs=recs)
+    for one in doc["issues"]:
+        rec = recs.get(str(one["brief_id"]))
+        got = figtrace.tokenise(one["issue"], rec) if rec is not None else None
+        if got is not None:
+            one["issue"]["tokens"] = got
+    return doc
+
+
+def _make(
+    spec: dict[str, Any],
+    run_date: dt.date,
+    context: dict[str, Any],
+    findings: list[dict[str, Any]],
+    watches: list[dict[str, Any]],
+    forecast: dict[str, Any],
+    points: list[Point],
+    outputs_doc: dict[str, Any],
+    reference: dict[str, Any] | None = None,
+    recs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Every active brief's issue. `recs` (figure style 10): what each brief's formatters wrote,
+    by brief id, for its tokens. `reference`: the default brief's version, for a preview of
     one brief (its count goes in a focused brief's quiet line)."""
     sweep = outputs_doc.get("sweep") or {}
+    from othor.briefs import rules
+
+    if rules.at_least(night_facts.RULES):
+        # 0.51: every issue reads the findings with the night's facts (their tag, first night
+        # and nights open), the same the record stores and the pages read
+        findings = night_facts.apply(
+            findings,
+            night_facts.finding_facts(
+                findings,
+                list(context.get("previous_findings") or []),
+                run_date,
+                context.get("history"),
+            ),
+        )
     ind = {w["id"]: w for w in context.get("watches") or []}
     ws = [
         {
@@ -59,6 +109,18 @@ def make(
     issues = []
 
     def one(v: dict[str, Any]) -> dict[str, Any]:
+        if recs is None:
+            return _one(v)
+        from othor.core import figtrace
+
+        with figtrace.recording() as rec:
+            for f in findings:
+                figtrace.prime(rec, (f.get("text") or {}).get("tokens"))
+            got = _one(v)
+        recs[str(v["id"])] = rec
+        return got
+
+    def _one(v: dict[str, Any]) -> dict[str, Any]:
         return assemble(
             spec,
             v,
@@ -69,7 +131,7 @@ def make(
             record=(context.get("forecasts") or {}).get("of_record") or [],
             points=points,
             sweep_counts=sweep.get("counts") or {},
-            tests=int(sweep.get("tests") or 0),
+            tests=figures.tests_run(sweep),
             stale_as_of=stale,
             forecast=forecast,
         )
@@ -117,28 +179,38 @@ def _unscoped(spec: dict[str, Any]) -> dict[str, Any]:
 def focus_note(name: str, ref: dict[str, Any]) -> str:
     """ "Nothing new on Dispatch · Leadership has 3 items": the count is the reference issue's
     own items, from code."""
-    from othor.core import fmt
 
     n = len(ref.get("items") or [])
     line = FOCUS_NOTE.format(name=name)
     if n:
         other = str((ref.get("brief") or {}).get("name") or "")
-        line += f" · {other} has {fmt.num(n)} item{'s' if n != 1 else ''}"
+        line += f" · {other} has {N.count(n)} item{'s' if n != 1 else ''}"
     return line
 
 
 def from_files(files: RunFiles, spec: dict[str, Any], run_date: dt.date) -> dict[str, Any]:
+    from othor.briefs.rules import brief_rules, sealed_in
+    from othor.briefs.values import figure_style
+
     outputs_doc = read_json(files.outputs_json) or {}
-    return make(
-        spec,
-        run_date,
-        with_run_inputs(read_json(files.inputs / "context.json") or {}, files),
-        read_json(files.outputs / "findings.json") or [],
-        read_json(files.outputs / "watches.json") or [],
-        read_json(files.outputs / "forecasts.json") or {},
-        read_points(files.series),
-        outputs_doc,
-    )
+    context = read_json(files.inputs / "context.json")
+    # by the rules its context sealed (0.39.2), as replay makes them: a run resumed after an
+    # upgrade still makes the issues its inputs promise; and in its figure style (0.48: a brief's
+    # figures and goal words are gated by figure style 9, as a finding's are)
+    with (
+        brief_rules(sealed_in(context, "brief_rules")),
+        figure_style(sealed_in(context, "figure_style")),
+    ):
+        return make(
+            spec,
+            run_date,
+            with_run_inputs(context or {}, files),
+            read_json(files.outputs / "findings.json") or [],
+            read_json(files.outputs / "watches.json") or [],
+            read_json(files.outputs / "forecasts.json") or {},
+            read_points(files.series),
+            outputs_doc,
+        )
 
 
 def summary(doc: dict[str, Any]) -> dict[str, Any]:

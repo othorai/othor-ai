@@ -42,7 +42,12 @@ P13_TOLERANCE = Decimal("1")
 # (detector, metric, breakdown value or entity) → (state, confidence) for P1–P7 and P10
 EXPECTED = {
     "P1": ("net_hiding_gross", "net_revenue", None, "assessed", "high"),
-    "P2": ("changepoint", "receivables_over_60", None, "measured", None),
+    # changepoint 7 (0.44, #238): the planted step is the share over 60 days (~9% → 14%); the ₹ over
+    # 60 moves with the ledger and carries over week to week, so its own step is under the bar
+    "P2": ("changepoint", "receivables_share_over_60", None, "measured", None),
+    # ... and the ₹ over 60 above its expected range: under changepoint 6 it was "also seen by"
+    # on the ₹ step; on its own metric now, so its own finding
+    "P2b": ("forecast_breach", "receivables_over_60", None, "assessed", None),
     "P3": ("concentration", "order_book", None, "assessed", "medium"),
     "P4": ("missing_records", "invoiced_value", "Ravira Exports", "not_determinable", None),
     "P5": ("missing_records", "invoiced_value", None, "measured", None),
@@ -135,7 +140,7 @@ def test_the_steady_state_night_of_1_nov(night, sample):
     assert seen["P5"].get("chart") is None
 
     doc = read_json(files.outputs_json)["sweep"]
-    assert doc["counts"]["findings"] == 8
+    assert doc["counts"]["findings"] == 9  # 0.44: P2 on the share, and P2b
     assert doc["counts"]["suppressed"] == 2  # M7: the Diwali week, the Surat catch-up (5a)
     # M7: P1's forecast half, the week of 12 Oct under its band, doesn't pass on its own (q >
     # 0.01): supporting evidence on P1's Test tab, not "Also seen by" (decided 5 Nov 2026)
@@ -163,6 +168,9 @@ def test_the_steady_state_night_of_1_nov(night, sample):
     )
     check(got, "steady")
 
+    # P2: the week the share stepped (the week of 10 Aug; the day itself, 14 Aug, from the dailies)
+    assert seen["P2"]["slots"]["change_week"] == "2026-08-10"
+    assert seen["P2"]["version"] == "9" and seen["P2"]["direction"] == "up"
     # P1: South's drop, the three accounts
     p1 = seen["P1"]
     assert abs(Decimal(p1["money"]) - Decimal("14000000")) / Decimal("14000000") < Decimal("0.02")
@@ -186,7 +194,7 @@ def test_the_steady_state_night_of_1_nov(night, sample):
         assert sorted(q.origin["owners"]) == ["Leela Tandon", "Priya Menon"]
         # P8 and P11 were found and stopped at the materiality floor
         rows = s.scalars(sa.select(Finding).where(Finding.run_id == rid)).all()
-        assert len([r for r in rows if r.status == "open"]) == 8
+        assert len([r for r in rows if r.status == "open"]) == 9
     results = read_json(files.outputs / "detection.json")
     # Tessora EU invoices every two weeks or so (gaps of 10–18 days), far slower than Ravira
     # Exports: its 3-week gap is within its own rhythm, not a finding

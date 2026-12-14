@@ -1,4 +1,4 @@
-Here is your sign-in code for {{ company_name }}:
+{% if company_name %}Here is your sign-in code for {{ company_name }}:{% else %}Here is your Othor AI sign-up code:{% endif %}
 
     {{ code }}
 

@@ -15,6 +15,7 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from othor import figures
 from othor.ai.guards import numerals
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.engine.models import Proposal
@@ -30,7 +31,7 @@ def waiting(s: Session) -> dict[str, dict[str, Any]]:
     return {
         r.key: dict(r.body or {})
         for r in service.active(s, ["metric"])
-        if (r.body or {}).get("listed", True)
+        if figures.is_listed(r.body or {})
         and (r.body or {}).get("status", "active") in ("active", "needs_source")
         and not (r.body or {}).get("area")
     }

@@ -6,6 +6,7 @@ Apply and Suggest edits; Apply writes one Business Model version."""
 from __future__ import annotations
 
 import html
+import re
 
 from othor.core.tenancy import tenant_scope
 from othor.ontology import service
@@ -66,7 +67,7 @@ def test_a_line_without_a_target_gets_a_computed_one_and_apply_writes_it(night, 
     heading = page.split("Net revenue at least ", 1)[1].split(" for the year", 1)[0]
     # Suggest edits: a computed target asked for by name
     _post(env, h, "/othor/reply", {"subject": SUBJECT, "text": "make it the stretch", "back": BACK})
-    page = _chat(env, h)
+    page = re.sub(r"Your goal stays: [^<]*", "", _chat(env, h))
     assert "Target: a stretch" in page
     stretch = page.rsplit("Net revenue at least ", 1)[1].split(" for the year", 1)[0]
     assert stretch != heading
@@ -144,3 +145,52 @@ def test_a_goal_is_removed_from_its_own_chat_without_a_model(night, monkeypatch)
     assert "Remove · Goal" in page and "I'll remove this goal when you apply." in page
     _post(env, h, "/othor/apply", {"subject": subject, "back": back})
     assert key not in _goals(svc, cid)
+
+
+def test_a_monthly_goal_sits_beside_the_yearly_goal(night, monkeypatch):  # noqa: F811
+    """#206 (tester #4, eval 73): "at least ₹5 Cr every month" in the yearly goal's own chat is a
+    monthly goal beside it, with the same pace said by code; the sentence above it is code's,
+    never a model's "is now"; Apply keeps the ₹60 Cr goal."""
+    env, h, cid, _rid, svc = night
+    year_key, year = next(
+        (k, b) for k, b in _goals(svc, cid).items() if b["metric"] == "net_revenue"
+    )
+    subject = f"{SUBJECT}:{year_key}"
+    back = "/ontology?panel=othor&subject=" + subject
+    _fake(
+        monkeypatch,
+        [
+            _read(
+                metric="net_revenue",
+                target="5 Cr",
+                direction="at_least",
+                aggregate="fiscal_year_total",
+                reply="Got it, your goal is now ₹5 Cr each month.",
+            )
+        ],
+    )
+    text = "Net revenue of at least ₹5 Cr every month"
+    _post(env, h, "/othor/reply", {"subject": subject, "text": text, "back": back})
+    page = html.unescape(env.client.get(h + back).text)
+    assert "Add · Goal" in page and "Net revenue at least ₹5 Cr each month to" in page
+    assert "is now" not in page
+    assert "same pace as your ₹60 Cr goal for the year" in page
+    _post(env, h, "/othor/apply", {"subject": subject, "back": back})
+    after = _goals(svc, cid)
+    assert after[year_key] == year  # the yearly goal stays
+    monthly = [b for b in after.values() if b.get("period") == "month"]
+    assert len(monthly) == 1 and monthly[0]["target"] == "50000000"
+
+
+def test_a_named_goal_is_replaced_before_to_after(night, monkeypatch):  # noqa: F811
+    """Eval 72: "Change the goal to …" replaces the goal it names, shown before → after."""
+    env, h, cid, _rid, svc = night
+    year_key = next(k for k, b in _goals(svc, cid).items() if b["metric"] == "net_revenue")
+    subject = f"{SUBJECT}:{year_key}"
+    back = "/ontology?panel=othor&subject=" + subject
+    _fake(monkeypatch, [_read(metric="net_revenue", target="62 Cr", direction="at_least")])
+    text = "Change the goal to net revenue of at least ₹62 Cr for the year to 31 Mar 2027"
+    _post(env, h, "/othor/reply", {"subject": subject, "text": text, "back": back})
+    page = html.unescape(env.client.get(h + back).text)
+    assert "Change · Goal" in page and "₹60 Cr" in page and "₹62 Cr" in page
+    assert "is now" not in page

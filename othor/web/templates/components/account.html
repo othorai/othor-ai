@@ -36,7 +36,7 @@
 {% macro account_sessions(acct, csrf_token) -%}
 {% from "components/buttons.html" import button %}
 <section class="section lines acct-section" aria-label="Sessions">
-  <div class="section-head">Sessions · {{ fmt.num(acct.sessions | length) }}</div>
+  <div class="section-head"><span>Sessions <span class="hint count">· {{ (N.count(acct.sessions | length) | show) }}</span></span></div>
   <div class="table-wrap"><table class="table flush stack">
     <thead><tr><th>Device</th><th>Signed in</th><th>Last active</th></tr></thead>
     <tbody>{% for x in acct.sessions %}<tr class="acct-session">

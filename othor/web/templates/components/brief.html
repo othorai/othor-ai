@@ -3,9 +3,10 @@
    made it); charts are ChartSpecs rendered by render_svg. #}
 {% from "components/tags.html" import state_tag, change_tag %}
 {% from "components/sweep.html" import rows_table %}
-{% from "components/icons.html" import logo, icon %}
+{% from "components/icons.html" import logo, icon, with_icon %}
 {% from "components/forms.html" import dialog %}
-{% from "components/buttons.html" import button, ai_button %}
+{% from "components/buttons.html" import button, ai_button, section_link %}
+{% from "components/blocks.html" import section_title %}
 
 {# t: brief_view.tiles() item; href: its number's panel (#38), none in the recipients' view.
    M15.3 (v0.15 design): the name, the value, its period, the sparkline, then one comparison,
@@ -26,17 +27,22 @@
    hold: the owner's hold on it ("Snoozed until 20 Nov"); actions: (run number, brief id, csrf
    token) or None on the recipients' view #}
 {% macro brief_item(i, href, calc, actions=None, hold=None, watch=None) -%}
-<article class="brief-item has-visual" id="item-{{ i.rank }}">
-  {% if i.chart_spec %}<a class="chart visual" href="{{ href }}" aria-label="More about {{ i.title }}">{{ chart(i.chart_spec, 520, 150) }}</a>{% elif i.rows %}<div class="records visual">{{ rows_table(i.rows, compact=True) }}</div>{% endif %}
+<article class="brief-item {{ 'has-visual' if i.chart_spec or i.rows else 'no-visual' }}" id="item-{{ i.rank }}">
+  {# the finding panel review (item 18, owner 7 Dec 2026): the title and Why? open the panel; the
+     chart is a picture, not a third link to it #}
+  {% if i.chart_spec %}<div class="chart visual">{{ chart(i.chart_spec, 520, 150) }}</div>{% elif i.rows %}<div class="records visual">{{ rows_table(i.rows, compact=True) }}</div>{% endif %}
   <div class="body">
-  <div class="head"><span class="kind"><span class="n">{{ "%02d" | format(i.rank) }}</span>{{ i.label }}</span><span class="money">{{ i.money }}</span></div>
+  <div class="head"><span class="kind"><span class="n">{{ "%02d" | format(i.rank) }}</span>{{ i.label }}</span><span class="money {{ 'good' if i.reads == 'good_news' else '' }}">{{ i.money }}</span></div>
   <div class="tags">{{ state_tag(i.state, i.confidence | capitalize if i.confidence else None) }}{% if i.change_tag[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(i.change_tag[0], i.change_tag[1]) }}{% endif %}{% if i.stale %}<span class="stale-mark">stale</span>{% endif %}</div>
   <a class="title" href="{{ href }}">{{ i.title }}</a>
   {% if i.line %}<p class="line">{{ i.line }}</p>{% endif %}
   {% if i.consequence and i.consequence.text %}<p class="consequence">{{ i.consequence.text }}</p>{% endif %}
   <div class="actions">
-    {# 0.28.4 (owner, 19 Nov 2026): no More info; the chart and the title open the finding #}
+    {# 0.28.4 (owner, 19 Nov 2026): no More info; the title opens the finding #}
     {% if i.link == "reasons" %}<a class="calc" href="{{ calc }}">Possible reasons</a>{% endif %}
+    {# 0.45: a plug-in's links (Data Spy's Why?), opening the item's panel on that tab; signed in only #}
+    {# 0.47: Data Spy's "Case open" chip in place of "Why?" for an item with an open case #}
+    {% if actions %}{% set ch = finding_chip(i.fingerprint) %}{% if ch %}<a class="case-chip" href="{{ href }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links() if not (ch and k == ch[2]) %}<a class="calc" href="{{ href }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}{% endif %}
     {% if actions %}{% set run, bid, tok = actions %}<span class="quiet-links">
       {% if hold %}<span class="held">{{ hold }}</span>{{ _hold_btn("undo", i.fingerprint, run, bid, tok, "Undo") }}
       {% else %}{# 0.33.1 (owner, 22 Nov 2026): Watch beside Snooze and Mute, in place; once watched, its label #}{% if watch and watch.watching %}<span class="held is-watching"><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#eye"></use></svg>{{ watch.watching }}</span>{% elif watch and watch.href %}<a class="hold-btn" href="{{ watch.href }}" data-panel title="Check this number every night against a limit" aria-label="Watch: check this number every night against a limit"><svg class="icon" aria-hidden="true"><use href="{{ asset('icons/sprite.svg') }}#eye"></use></svg><span>Watch</span></a>{% endif %}{{ _hold_btn("snooze", i.fingerprint, run, bid, tok, "Snooze") }}{{ _hold_btn("mute", i.fingerprint, run, bid, tok, "Mute") }}{% endif %}
@@ -58,7 +64,7 @@
 
 {# 0.28.4 (owner, 19 Nov 2026): findings unchanged for a week, out of the top items, one line each #}
 {% macro still_open(rows, href=None) -%}
-{% if rows %}<div class="still-open"><p class="caps-title">Still open · unchanged for a week or more</p><ul>{% for r in rows %}<li><span class="t">{{ r.title }}</span><span class="d">{{ fmt.num(r.days) }} days</span></li>{% endfor %}</ul>{% if href %}<a class="link" href="{{ href }}">See them in Sweep →</a>{% endif %}</div>{% endif %}
+{% if rows %}<div class="still-open">{{ section_title("Still open", "unchanged for a week or more") }}<ul>{% for r in rows %}<li><span class="t">{{ r.title }}</span><span class="d">{{ (N.count(r.days) | show) }} days</span></li>{% endfor %}</ul>{% if href %}{{ section_link("See them in Sweep", href, foot=True) }}{% endif %}</div>{% endif %}
 {%- endmacro %}
 
 {# 0.28.5 (owner, 19 Nov 2026): "Since last week" inside the brief: the line, the open items
@@ -67,16 +73,16 @@
    held: tonight's snoozes and mutes (brief_view.held), so an applied suggestion shows as done. #}
 {% macro since_week(w, actions=None, held=None, href=None) -%}
 <section class="week" aria-label="Since {{ w.word }}">
-  <p class="caps-title">Since {{ w.word }}</p>
+  {{ section_title("Since " ~ w.word) }}
   <p class="week-line">{{ w.line }}</p>
-  {% if w.get("chart") %}<div class="week-chart">{{ stored_chart(w["chart"], 560, 150) }}</div>{% endif %}
-  {% if w.fixed %}<div class="week-group"><p class="week-k">Fixed · {{ fmt.num(w.fixed | length) }}</p><ul class="week-list">{% for r in w.fixed %}<li><span class="t">{{ r.title }}</span><span class="d">{{ r.how }}</span></li>{% endfor %}</ul></div>{% endif %}
-  {% if w.open %}<div class="week-group"><p class="week-k">{{ "Also still open" if (w.get("counts") or {}).get("in_items") else "Still open" }} · {{ fmt.num(w.open | length) }}</p><ul class="week-list">{% for r in w.open %}<li><span class="t">{{ r.title }}</span><span class="d">day {{ fmt.num(r.days) }} · {{ r.trend }}</span></li>{% endfor %}</ul></div>{% endif %}
+  {% if w.get("chart") %}<p class="week-k">Open items, night by night</p><div class="week-chart">{{ stored_chart(w["chart"], 560, 150) }}</div>{% endif %}
+  {% if w.fixed %}<div class="week-group"><p class="week-k">Fixed · {{ (N.count(w.fixed | length) | show) }}</p><ul class="week-list">{% for r in w.fixed %}<li><span class="t">{{ r.title }}</span><span class="d">{{ r.how }}</span></li>{% endfor %}</ul></div>{% endif %}
+  {% if w.open %}<div class="week-group"><p class="week-k">{{ "Also still open" if (w.get("counts") or {}).get("in_items") else "Still open" }} · {{ (N.count(w.open | length) | show) }}</p><ul class="week-list">{% for r in w.open %}<li><span class="t">{{ r.title }}</span><span class="d">day {{ (N.count(r.days) | show) }} · {{ r.trend }}</span></li>{% endfor %}</ul></div>{% endif %}
   {% if w.get("suggest") and actions %}{% set run, bid, tok = actions %}{% set done = (held or {}).get(w.suggest.fingerprint) %}
   <div class="week-tip"><span class="who">{{ logo() }}<span>Othor AI suggests</span></span><p>{{ w.suggest.text }}</p>
     {% if done %}<span class="held">{{ done }}</span>{{ _hold_btn("undo", w.suggest.fingerprint, run, bid, tok, "Undo") }}{% else %}{{ _hold_btn("snooze", w.suggest.fingerprint, run, bid, tok, "Snooze 7 days") }}{% endif %}
   </div>{% endif %}
-  {% if href %}<a class="link" href="{{ href }}">See them in Sweep →</a>{% endif %}
+  {% if href %}{{ section_link("See them in Sweep", href, foot=True) }}{% endif %}
 </section>
 {%- endmacro %}
 
@@ -90,7 +96,9 @@
    value computed by the run. `sec["items"]`, not sec.items (a dict's own method) #}
 {% macro brief_extra(sec) -%}
 <div class="brief-extra">{{ brief_section(sec.title, sec.get("note")) }}
-<ul class="brief-extra-items">{% for i in sec["items"] %}<li><p class="t">{{ i.text }}{% if i.get("state") %} {{ state_tag(i.state) }}{% endif %}</p>{% if i.get("line") %}<p class="meta">{{ i.line }}</p>{% endif %}</li>{% endfor %}</ul></div>
+{# a plug-in's icon before each item (External Signals' outside numbers, style C, owner 26 Nov
+   2026), looked up as the page is drawn (the stored item is unchanged) #}
+<ul class="brief-extra-items">{% for i in sec["items"] %}{% set ico = item_icon(sec.get("key"), i) %}<li{% if ico %} class="has-icon"{% endif %}>{% call with_icon(ico) %}<p class="t">{{ i.text }}{% if i.get("state") %} {{ state_tag(i.state) }}{% endif %}</p>{% if i.get("line") %}<p class="meta">{{ i.line }}</p>{% endif %}{% if i.get("chart") %}<div class="chart">{{ stored_chart(i["chart"], 300, 56) }}</div>{% endif %}{% endcall %}</li>{% endfor %}</ul></div>
 {%- endmacro %}
 
 {# a state in place of a brief (4h): title, text, optional code line #}
@@ -98,21 +106,23 @@
 <div class="brief-state"><p class="t">{{ title }}</p><p>{{ text }}</p>{% if code %}<code>{{ code }}</code>{% endif %}{% if caller %}<div class="flex flex-wrap gap-8">{{ caller() }}</div>{% endif %}</div>
 {%- endmacro %}
 
-{# c: brief_view.listing() card #}
-{% macro brief_card(c, new=False) -%}
+{# c: brief_view.listing() card. `menu` (admins, 0.42): the card's own ⋯ with Share (the panel
+   over the list, in place) and Edit brief, outside the card's link #}
+{% macro brief_card(c, new=False, menu=False) -%}
 {% set n = c.item_count or 0 %}<div class="card-stack{{ ' s2' if n > 2 else (' s1' if n == 2 else '') }}">
 <a class="brief-card has-visual" href="/brief/{{ c.id }}">
   {% from "components/icons.html" import logo %}
   {# #29: nothing to chart (a quiet day, or no issue yet): the faint Othor AI mark and a short line, as Home's cards (#21) #}
-  <div class="visual">{% if c.chart %}{{ chart(c.chart, 360, 152) }}{% else %}<span class="quiet"><span class="mark" aria-hidden="true">{{ logo() }}</span><span>{{ "Quiet day" if c.quiet else ("First issue at " ~ fmt.clock(c.time) if not c.ready else "Nothing to chart") }}</span></span>{% endif %}{% if n > 1 %}<span class="stack-count">1 of {{ fmt.num(n) }}</span>{% endif %}</div>
+  <div class="visual">{% if c.chart %}{{ chart(c.chart, 360, 152) }}{% else %}<span class="quiet"><span class="mark" aria-hidden="true">{{ logo() }}</span><span>{{ "Quiet day" if c.quiet else ("First issue at " ~ fmt.clock(c.time) if not c.ready else "Nothing to chart") }}</span></span>{% endif %}{% if n > 1 %}<span class="stack-count">1 of {{ (N.count(n) | show) }}</span>{% endif %}</div>
   <div class="body">
     <div class="head"><span class="brief-tag">{{ c.name }}</span>{% if new %}<span class="change new">New</span>{% endif %}{% if c.default %}<span class="chip soft">Default</span>{% endif %}<span class="status"><span class="dot {{ 'accent' if c.ready else 'muted' }}"></span>{{ "From last night" if c.made_now else (("Ready · " ~ fmt.clock(c.time)) if c.ready else "No issue yet") }}</span></div>
     {% if c.title %}<p class="headline">{{ c.title }}</p>{% endif %}
-    <p class="meta">{% if c.ready and not c.quiet %}<span>{{ fmt.num(n) }} finding{{ "s" if n != 1 else "" }}</span>{% endif %}<span>{{ c.scope }}</span><span>{{ fmt.num(c.recipients) }} recipient{{ "s" if c.recipients != 1 else "" }}</span>{% if c.ask %}<span>Question for: {{ c.ask }}</span>{% endif %}</p>
+    <p class="meta">{% if c.ready and not c.quiet %}<span>{{ (N.count(n) | show) }} finding{{ "s" if n != 1 else "" }}</span>{% endif %}<span>{{ c.scope }}</span><span>{{ (N.count(c.recipients) | show) }} recipient{{ "s" if c.recipients != 1 else "" }}</span>{% if c.ask %}<span>Question for: {{ c.ask }}</span>{% endif %}</p>
     <span class="open">Open brief →</span>
   </div>
 </a>
 {%- if n > 1 %}<span class="stack-sheet one" aria-hidden="true"></span>{% endif %}{% if n > 2 %}<span class="stack-sheet two" aria-hidden="true"></span>{% endif %}
+{%- if menu %}{% from "components/icons.html" import icon %}<details class="use card-more" x-data="menu"><summary class="btn" aria-label="More for {{ c.name }}">{{ icon("more") }}</summary><div class="use-menu" role="menu"><a class="opt" role="menuitem" href="/brief?panel=share&amp;b={{ c.id }}">Share</a><a class="opt" role="menuitem" href="/brief/{{ c.id }}/edit">Edit brief</a></div></details>{% endif %}
 </div>
 {%- endmacro %}
 
@@ -181,7 +191,7 @@
   <div class="head"><span class="name">{{ g.name }}</span><span class="chip soft">Suggested</span></div>
   <p class="headline">{{ g.question }}</p>
   {% if g.evidence %}<ul class="why-list">{% for w in g.evidence %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
-  <p class="meta">{% if g.draft.get("from") %}<span>From: {{ g.draft["from"] | join(" · ") }}</span>{% endif %}<span>{{ fmt.num(g.draft.get("headline", []) | length) }} metrics</span>{% if g.draft.get("area") %}<span>{{ g.draft["area"] }}</span>{% endif %}</p>
+  <p class="meta">{% if g.draft.get("from") %}<span>From: {{ brief_from(g.draft["from"]) }}</span>{% endif %}<span>{{ (N.count(g.draft.get("headline", []) | length) | show) }} metrics</span>{% if g.draft.get("area") %}<span>{{ g.draft["area"] }}</span>{% endif %}</p>
   <div class="flex items-center gap-8">
     <form method="post" action="/brief/new"><input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="question" value="{{ g.question }}"><input type="hidden" name="suggestion" value="{{ g.id }}"><button class="btn primary sm" type="submit">Create</button></form>
     <form method="post" action="/brief/suggested/{{ g.id }}/dismiss" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="btn quiet sm" type="submit">Dismiss</button></form>
@@ -248,7 +258,7 @@
    n: {missing, targets, goal, discover} #}
 {% macro nb_watch(n) -%}
 {% if n.missing or n.targets or n.goal %}<div class="flex flex-col gap-8">
-{% if n.missing %}<p class="hint">Not watched yet: {{ n.missing | join(", ") }}{% if n.discover %} · <a class="link" href="/discover">Find it in Discover</a>{% endif %}</p>{% endif %}
+{% if n.missing %}<p class="hint">Not watched yet: {{ n.missing | join(", ") }}{% if n.discover %} · <a class="link" href="/dashboards">Find it in Dashboards</a>{% endif %}</p>{% endif %}
 {% if n.targets %}<div class="flex flex-wrap gap-8">{% for t in n.targets %}{{ button("Add goal: " ~ t, "soft", type="submit", attrs={"formaction": "/brief/new/goal", "name": "target", "value": t, "data-busy": "Drafting the goal…", "data-busy-say": "Othor AI is drafting the goal…"}) }}{% endfor %}</div>{% endif %}
 {% if n.goal %}<p class="hint">Goal drafted: {{ n.goal }} · ready to apply after Create</p>{% endif %}
 </div>{% endif %}
@@ -258,8 +268,10 @@
 
 {# M15.7 · Download PDF: a button that opens a dialog with two ticks; the form is a plain GET, so
    the browser downloads the file and the page stays. pdf: {action, hidden} (routes/brief.pdf_ctx) #}
-{% macro pdf_download(pdf, kind="") -%}
-<button type="button" class="btn{{ ' ' ~ kind if kind else '' }}" data-dialog-open="pdf-dlg">Download PDF</button>
+{# `layout`: the button's layout utilities (the brief page hides it on a phone, where Download PDF
+   sits in the ⋯ menu as pdf_menu_item, 0.42); the dialog stays on the page either way #}
+{% macro pdf_download(pdf, kind="", layout="") -%}
+<button type="button" class="btn{{ ' ' ~ kind if kind else '' }}{{ ' ' ~ layout if layout else '' }}" data-dialog-open="pdf-dlg">Download PDF</button>
 {% call dialog("pdf-dlg", "Download this brief as a PDF", foot="The same numbers as this page · run and spec on every page") %}
 <form method="get" action="{{ pdf.action }}" class="pdf-form" data-dialog-submit>
   {% for k, v in pdf.hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
@@ -268,6 +280,12 @@
   <div class="pdf-go"><button type="submit" class="btn primary">Download</button></div>
 </form>
 {% endcall %}
+{%- endmacro %}
+
+{# Download PDF as a ⋯ menu item on a phone only (0.42: the top bar's ⋯ stays on a 390 px
+   screen); it opens the same dialog as pdf_download's button #}
+{% macro pdf_menu_item() -%}
+<button type="button" class="btn opt md:hidden" role="menuitem" data-dialog-open="pdf-dlg">Download PDF</button>
 {%- endmacro %}
 
 

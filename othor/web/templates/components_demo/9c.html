@@ -51,22 +51,28 @@
     {{ chart_card("Spread band around the average", "Rising variance", chart(specs.line_spread, 400, 100), "When spread widens before the average moves. Average dark, spread red.") }}
     {{ chart_card("Two lines decoupling", "Broken relationship", chart(specs.line_decoupling, 400, 110), "When a relationship broke. The steady one dark, the one that broke away red; period shaded.") }}
     {{ chart_card("Line against forecast band", "Forecast breach", chart(specs.line_forecast, 400, 100), "When actuals leave the band or a goal slips. Line dark, band grey, the breach point red.") }}
+    {{ chart_card("Outside the range the good way", "Forecast breach · 0.41", chart(specs.line_breach_good, 400, 110), "A week outside the range expected before it, the way its good direction wants: green. Red the bad way, ink for a number to just watch.") }}
+    {{ chart_card("Two lines, each on its own scale", "Lead/lag · External Signals · 0.41", chart(specs.line_two_scales, 400, 120), "The leader moved on by its lead over the follower; no shared value ticks, the hover keeps each real date.") }}
+    {{ chart_card("Lead bars", "Lead/lag · External Signals · 0.41", chart(specs.columns_lead, 400, 110), "How closely the two move at each lead tried; the chosen one in accent, a ring where the later check agrees.") }}
+    {{ chart_card("Bands around a limit", "Process artefact · 0.41", chart(specs.columns_limit, 400, 120), "Counts per band; the one just under the limit red, just over it dark, the limit dashed.") }}
+    {{ chart_card("Just moved, the week to watch", "External Signals · 0.41", chart(specs.columns_watch, 400, 110), "The outside number's weekly moves, the latest in accent; the weeks ahead empty, no values, no arrows.") }}
+    {{ chart_card("Sparkline with a moved line behind", "External Signals · brief · 0.41", chart(specs.sparkline_outside, 300, 56), "The company number, and the outside number faint behind it on its own scale, moved on by its lead.") }}
     {{ chart_card("Line with what's ahead", "Dashboard · 0.29", chart(specs.line_ahead, 400, 120), "The last 12 months and the likely range for the next three, past the last actual, against a goal.") }}
     {{ chart_card("Shares stacked to 100%", "Dashboard · 0.29", chart(specs.stacked_share, 400, 140), "Each month end's parts (receivables by age). Shares add to 100% by largest remainder.") }}
     {{ chart_card("Weekday heatmap", "Dashboard · 0.29", chart(specs.heatmap, 400, 130), "Rows by weeks, darker is more. Notes only when code finds a pattern.") }}
     {{ chart_card("Goal bullet", "Dashboard · 0.29", chart(specs.bullet, 300, 50), "Where a goal is heading: the likely range, the expected value, the goal; its bad side tinted.") }}
     {{ chart_card("Small multiples", "Dashboard · 0.29", chart(specs.small_multiples, 300, 170), "One small line per part on one scale; only the one to look at is coloured.") }}
     <div class="card board chart-card flex flex-col gap-12"><div class="flex items-center justify-between"><span class="card-title">No chart by design</span><span class="chart-kind">Missing records · many accounts</span></div>
-      {{ records([("Shree Varada Textiles", "12 Jul", fmt.inr(6200000, unit="cr")), ("Tidewell Garments", "2 Jul", fmt.inr(4800000, unit="cr"))], "These accounts produce no rows.") }}
+      {{ records([("Shree Varada Textiles", "12 Jul", (N.money(6200000) | show(scale="cr"))), ("Tidewell Garments", "2 Jul", (N.money(4800000) | show(scale="cr")))], "These accounts produce no rows.") }}
       <p class="caption">When the finding is that rows are missing. A short list in a dashed box, not a chart.</p></div>
   </div>
 
   <section class="card board flex flex-col gap-12"><p class="label-caps">E · Related components</p>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-16">
       <div class="flex flex-col gap-8"><p class="hint">Question to ask today</p>{{ ask_today("Priya Menon · Head of Sales", "Have Ravira Exports, Tessora EU and Skarfab moved orders elsewhere, or are they on hold?") }}</div>
-      <div class="flex flex-col gap-8"><p class="hint">Watching line in a brief</p>{{ watching("Watching · 1 breached", "Dispatch spread, Coimbatore · " ~ fmt.days(6.3)) }}</div>
+      <div class="flex flex-col gap-8"><p class="hint">Watching line in a brief</p>{{ watching("Watching · 1 breached", "Dispatch spread, Coimbatore · " ~ (N.days(6.3) | show(decimals=1))) }}</div>
       <div class="flex flex-col gap-8"><p class="hint">Why you haven’t seen this</p>{{ why_unseen("The MIS reports average dispatch days only, and the average has not moved.") }}</div>
-      <div class="flex flex-col gap-8"><p class="hint">Chat · 480 px</p><div class="card p-16 flex flex-col gap-12">{{ msg_user("Use net of GST.") }}{{ msg_ai("Then every brief uses net of GST. Here is October: " ~ fmt.inr(46200000) ~ ".") }}</div></div>
+      <div class="flex flex-col gap-8"><p class="hint">Chat · 480 px</p><div class="card p-16 flex flex-col gap-12">{{ msg_user("Use net of GST.") }}{{ msg_ai("Then every brief uses net of GST. Here is October: " ~ (N.money(46200000) | show(scale="auto")) ~ ".") }}</div></div>
       <div class="flex flex-col gap-8"><p class="hint">Toast</p><div>{{ toast("Export receivables created · first brief tomorrow 06:00", action="Undo") }}</div></div>
       <div class="flex flex-col gap-8"><p class="hint">Panels</p><div class="grid grid-cols-1 md:grid-cols-2 gap-8"><div class="panel-kind"><b>480 px · chat</b><br><span class="hint">Fixes and questions; page stays live, no scrim</span></div><div class="panel-kind"><b>680 px · content</b><br><span class="hint">Connectors, findings, metrics, Edit brief, History; scrim behind</span></div></div></div>
     </div>

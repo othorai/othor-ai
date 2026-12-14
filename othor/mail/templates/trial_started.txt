@@ -1,0 +1,25 @@
+{{ kicker }}
+
+{{ intro }}
+
+{{ dates }}
+
+Where to start
+{{ start }}
+Sign in: {{ sign_in }}
+
+Short videos
+{% for title, why, href in videos %}- {{ title }} ({{ why }}): {{ href }}
+{% endfor %}
+Worth reading
+{% for title, href in reading %}- {{ title }}: {{ href }}
+{% endfor %}
+{% if open_source %}Open source
+- Othor AI on GitHub: {{ github }}
+
+{% endif %}{{ data_line }}
+
+{{ help_line }}
+
+—
+Sent by your Othor AI instance at {{ instance }}

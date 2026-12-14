@@ -16,6 +16,8 @@ Every column goes through `Scope`, so a personal column is refused here exactly 
 
 from __future__ import annotations
 
+import re
+from decimal import Decimal
 from typing import Any
 
 from sqlglot import exp
@@ -276,30 +278,77 @@ def _scanned(cat: Catalog, ref: dict[str, Any]) -> bool:
     return cat.table(ref["source"], ref["schema"], ref["table"]) is not None
 
 
+def _count_between(amount: exp.Expr, lo: exp.Expr, hi: exp.Expr) -> exp.Expr:
+    """How many rows have the amount in [lo, hi): a count, never a row."""
+    cond = exp.and_(
+        exp.GTE(this=amount.copy(), expression=lo), exp.LT(this=amount.copy(), expression=hi)
+    )
+    return exp.Sum(this=exp.Case(ifs=[exp.If(this=cond, true=lit(1))], default=lit(0)))
+
+
+def _threshold_select(amount: exp.Expr, limit_v: Any, band_v: Any) -> exp.Select:
+    limit, band = lit(limit_v), lit(band_v)
+    below = _count_between(amount, exp.Sub(this=limit.copy(), expression=band.copy()), limit.copy())
+    above = _count_between(amount, limit.copy(), exp.Add(this=limit.copy(), expression=band.copy()))
+    return exp.select(
+        exp.alias_(below, "below", quoted=True),
+        exp.alias_(above, "above", quoted=True),
+        exp.alias_(exp.Count(this=exp.Star()), "events", quoted=True),
+    )
+
+
+# the pile-up chart's bands (0.41, docs/plans/sweep-charts.md §8): from 8 bands under the limit to
+# 6 over it (₹1 L to ₹8 L for a ₹5 L limit in ₹50,000 bands)
+BINS_UNDER, BINS_OVER = 8, 6
+_WHEN = re.compile(r"WHEN (.+?) >= ")
+
+
+def threshold_bins(
+    sql: str, dialect: str, limit: Any, band: Any
+) -> tuple[str, Decimal, list[tuple[Decimal, Decimal]]] | None:
+    """The `bins` probe (0.41): counts per band around a threshold's limit, made from the
+    compiled threshold query itself. Only its select list changes; the table, joins, rules,
+    filters and dates are the compiled query's own text, so the bins read nothing the threshold
+    doesn't (aggregates only, no rows; the query log's guard still checks every column). The
+    amount is taken from the compiled query and checked by rebuilding the threshold's own
+    select list from it: anything that doesn't rebuild exactly gives no bins (no chart), never
+    a different count. (A compiled spec doesn't change, so its hash and the run's seeds don't.)
+    Returns (sql, first edge, bands)."""
+    import sqlglot
+
+    head, sep, tail = sql.partition("\nFROM ")
+    m = _WHEN.search(head)
+    if not sep or m is None:
+        return None
+    try:
+        amount = sqlglot.parse_one(m.group(1), read=dialect)
+    except sqlglot.errors.ParseError:
+        return None
+    if to_sql(_threshold_select(amount, limit, band), dialect) != head:
+        return None
+    lim, b = Decimal(str(limit)), Decimal(str(band))
+    if b <= 0:
+        return None
+    bands = [(lim + k * b, lim + (k + 1) * b) for k in range(-BINS_UNDER, BINS_OVER)]
+    bands = [(lo, hi) for lo, hi in bands if hi > 0]
+
+    def num(d: Decimal) -> exp.Expr:
+        return exp.Literal.number(format(d.normalize(), "f"))
+
+    cols = [
+        exp.alias_(_count_between(amount, num(lo), num(hi)), f"b{i}", quoted=True)
+        for i, (lo, hi) in enumerate(bands)
+    ]
+    return to_sql(exp.select(*cols), dialect) + sep + tail, bands[0][0], bands
+
+
 def _threshold(
     key: str, body: dict[str, Any], cat: Catalog, rules: Rules, _from: Any, _table: Any
 ) -> dict[str, Any]:
     t = _table(cat, body["table"], f"threshold {key}")
     scope = Scope(f"threshold {key}", cat, t, rules, t.dialect)
     amount = scope.column({"col": body["column"]}, where="threshold")
-    limit, band = lit(body["limit"]), lit(body["band"])
-
-    def between(lo: exp.Expr, hi: exp.Expr) -> exp.Expr:
-        cond = exp.and_(
-            exp.GTE(this=amount.copy(), expression=lo), exp.LT(this=amount.copy(), expression=hi)
-        )
-        return exp.Sum(this=exp.Case(ifs=[exp.If(this=cond, true=lit(1))], default=lit(0)))
-
-    below = between(exp.Sub(this=limit.copy(), expression=band.copy()), limit.copy())
-    above = between(limit.copy(), exp.Add(this=limit.copy(), expression=band.copy()))
-    sel = _from(
-        scope,
-        exp.select(
-            exp.alias_(below, "below", quoted=True),
-            exp.alias_(above, "above", quoted=True),
-            exp.alias_(exp.Count(this=exp.Star()), "events", quoted=True),
-        ),
-    )
+    sel = _from(scope, _threshold_select(amount, body["limit"], body["band"]))
     for f in rules.filters.get(t.stable_key, []):
         sel = sel.where(render(f, scope, where="table rule"))
     if body.get("when"):

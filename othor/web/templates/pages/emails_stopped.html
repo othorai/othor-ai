@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{% extends "shells/auth.html" %}
+{% from "components/ui.html" import el %}
+{% from "components/blocks.html" import empty_state %}
+{% block title %}Emails stopped · Othor AI{% endblock %}
+{% block card %}
+{# 0.57: after the stop link under the founder's emails to a trial (a signed link, no sign-in) #}
+{% call el('div', 'auth-card not-found') %}
+  {{ empty_state("Trial emails", "Emails stopped", "You won’t get more emails about the trial of " ~ name ~ ". Morning Briefs and sign-in emails carry on as before.", "Othor AI", "/") }}
+{% endcall %}
+{% endblock %}

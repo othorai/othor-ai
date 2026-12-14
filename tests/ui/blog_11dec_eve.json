@@ -1,0 +1,1115 @@
+{
+ "source": "daily 100-night brief check, 9 Dec 2026, release-0551 (0.55.1), no model",
+ "first": "2026-07-25",
+ "last": "2026-11-04",
+ "n_nights": 101,
+ "nights": [
+  {
+   "date": "2026-07-25",
+   "reported": 1,
+   "fixed": 0,
+   "open": 1,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-07-26",
+   "reported": 1,
+   "fixed": 0,
+   "open": 1,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-07-27",
+   "reported": 1,
+   "fixed": 0,
+   "open": 1,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-07-28",
+   "reported": 1,
+   "fixed": 0,
+   "open": 1,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-07-29",
+   "reported": 2,
+   "fixed": 0,
+   "open": 2,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-07-30",
+   "reported": 3,
+   "fixed": 1,
+   "open": 2,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Anvika Knit Works stopped invoicing on 28 Jun"
+   ]
+  },
+  {
+   "date": "2026-07-31",
+   "reported": 3,
+   "fixed": 0,
+   "open": 3,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-01",
+   "reported": 2,
+   "fixed": 0,
+   "open": 3,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-02",
+   "reported": 2,
+   "fixed": 0,
+   "open": 3,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-03",
+   "reported": 2,
+   "fixed": 0,
+   "open": 3,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-04",
+   "reported": 2,
+   "fixed": 0,
+   "open": 3,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-05",
+   "reported": 2,
+   "fixed": 0,
+   "open": 4,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-06",
+   "reported": 1,
+   "fixed": 0,
+   "open": 4,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-07",
+   "reported": 1,
+   "fixed": 0,
+   "open": 4,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-08",
+   "reported": 1,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-09",
+   "reported": 1,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-10",
+   "reported": 1,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-11",
+   "reported": 1,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-12",
+   "reported": 0,
+   "fixed": 0,
+   "open": 4,
+   "items": 0,
+   "quiet": true,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-13",
+   "reported": 0,
+   "fixed": 0,
+   "open": 4,
+   "items": 0,
+   "quiet": true,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-14",
+   "reported": 0,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-15",
+   "reported": 0,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-16",
+   "reported": 0,
+   "fixed": 0,
+   "open": 4,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-17",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-18",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-19",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-20",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-21",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-22",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-23",
+   "reported": 1,
+   "fixed": 0,
+   "open": 5,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-24",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-25",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-26",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-27",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-28",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-29",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-30",
+   "reported": 1,
+   "fixed": 0,
+   "open": 6,
+   "items": 1,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-08-31",
+   "reported": 2,
+   "fixed": 0,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-01",
+   "reported": 3,
+   "fixed": 0,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-02",
+   "reported": 3,
+   "fixed": 0,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-03",
+   "reported": 3,
+   "fixed": 0,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-04",
+   "reported": 4,
+   "fixed": 0,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-05",
+   "reported": 4,
+   "fixed": 0,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-06",
+   "reported": 4,
+   "fixed": 0,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-07",
+   "reported": 3,
+   "fixed": 0,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-08",
+   "reported": 4,
+   "fixed": 0,
+   "open": 10,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-09",
+   "reported": 4,
+   "fixed": 0,
+   "open": 10,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-10",
+   "reported": 4,
+   "fixed": 0,
+   "open": 10,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-11",
+   "reported": 3,
+   "fixed": 0,
+   "open": 10,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-12",
+   "reported": 3,
+   "fixed": 0,
+   "open": 10,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-13",
+   "reported": 3,
+   "fixed": 0,
+   "open": 10,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-14",
+   "reported": 1,
+   "fixed": 1,
+   "open": 10,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-15",
+   "reported": 2,
+   "fixed": 1,
+   "open": 11,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-16",
+   "reported": 2,
+   "fixed": 2,
+   "open": 10,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun",
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-17",
+   "reported": 3,
+   "fixed": 2,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun",
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-18",
+   "reported": 3,
+   "fixed": 2,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun",
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-19",
+   "reported": 3,
+   "fixed": 2,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun",
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-20",
+   "reported": 3,
+   "fixed": 2,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun",
+    "Average order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-09-21",
+   "reported": 2,
+   "fixed": 1,
+   "open": 11,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun"
+   ]
+  },
+  {
+   "date": "2026-09-22",
+   "reported": 2,
+   "fixed": 1,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Maravi Linens stopped invoicing on 18 Jun"
+   ]
+  },
+  {
+   "date": "2026-09-23",
+   "reported": 2,
+   "fixed": 0,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-24",
+   "reported": 1,
+   "fixed": 0,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-25",
+   "reported": 1,
+   "fixed": 0,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-26",
+   "reported": 1,
+   "fixed": 0,
+   "open": 11,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-27",
+   "reported": 1,
+   "fixed": 0,
+   "open": 10,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-09-28",
+   "reported": 1,
+   "fixed": 1,
+   "open": 9,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Four customers now hold 58% of the order book"
+   ]
+  },
+  {
+   "date": "2026-09-29",
+   "reported": 0,
+   "fixed": 1,
+   "open": 8,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Four customers now hold 58% of the order book"
+   ]
+  },
+  {
+   "date": "2026-09-30",
+   "reported": 0,
+   "fixed": 1,
+   "open": 8,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Four customers now hold 58% of the order book"
+   ]
+  },
+  {
+   "date": "2026-10-01",
+   "reported": 0,
+   "fixed": 1,
+   "open": 7,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Four customers now hold 58% of the order book"
+   ]
+  },
+  {
+   "date": "2026-10-02",
+   "reported": 0,
+   "fixed": 1,
+   "open": 7,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Four customers now hold 58% of the order book"
+   ]
+  },
+  {
+   "date": "2026-10-03",
+   "reported": 0,
+   "fixed": 1,
+   "open": 7,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": [
+    "Four customers now hold 58% of the order book"
+   ]
+  },
+  {
+   "date": "2026-10-04",
+   "reported": 0,
+   "fixed": 0,
+   "open": 7,
+   "items": 2,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-05",
+   "reported": 0,
+   "fixed": 0,
+   "open": 8,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-06",
+   "reported": 0,
+   "fixed": 0,
+   "open": 8,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-07",
+   "reported": 0,
+   "fixed": 0,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-08",
+   "reported": 0,
+   "fixed": 0,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-09",
+   "reported": 0,
+   "fixed": 0,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-10",
+   "reported": 0,
+   "fixed": 0,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-11",
+   "reported": 0,
+   "fixed": 0,
+   "open": 6,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-12",
+   "reported": 1,
+   "fixed": 1,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-13",
+   "reported": 1,
+   "fixed": 1,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-14",
+   "reported": 1,
+   "fixed": 1,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-15",
+   "reported": 1,
+   "fixed": 1,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-16",
+   "reported": 1,
+   "fixed": 1,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-17",
+   "reported": 2,
+   "fixed": 1,
+   "open": 8,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-18",
+   "reported": 2,
+   "fixed": 1,
+   "open": 8,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Order value stepped up in the week of 6 Jul"
+   ]
+  },
+  {
+   "date": "2026-10-19",
+   "reported": 3,
+   "fixed": 1,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-20",
+   "reported": 3,
+   "fixed": 1,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-21",
+   "reported": 3,
+   "fixed": 1,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-22",
+   "reported": 3,
+   "fixed": 1,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-23",
+   "reported": 4,
+   "fixed": 1,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-24",
+   "reported": 4,
+   "fixed": 1,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-25",
+   "reported": 4,
+   "fixed": 1,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Receivables over 60 days in the North region stepped up in the week of 14 Sep"
+   ]
+  },
+  {
+   "date": "2026-10-26",
+   "reported": 3,
+   "fixed": 0,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-27",
+   "reported": 3,
+   "fixed": 0,
+   "open": 9,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": []
+  },
+  {
+   "date": "2026-10-28",
+   "reported": 3,
+   "fixed": 1,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ]
+  },
+  {
+   "date": "2026-10-29",
+   "reported": 3,
+   "fixed": 1,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ]
+  },
+  {
+   "date": "2026-10-30",
+   "reported": 2,
+   "fixed": 2,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Skarfab stopped invoicing on 6 Oct",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ]
+  },
+  {
+   "date": "2026-10-31",
+   "reported": 1,
+   "fixed": 2,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Skarfab stopped invoicing on 6 Oct",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ]
+  },
+  {
+   "date": "2026-11-01",
+   "reported": 2,
+   "fixed": 3,
+   "open": 8,
+   "items": 4,
+   "quiet": false,
+   "fixed_listed": [
+    "The ERP and the MIS-Weekly sheet differ by ₹5.81 L for the last complete week (19 Oct)",
+    "Skarfab stopped invoicing on 6 Oct",
+    "Metres dispatched came in 75% above its forecast for the week of 24 Aug"
+   ]
+  },
+  {
+   "date": "2026-11-04",
+   "reported": 1,
+   "fixed": 3,
+   "open": 7,
+   "items": 3,
+   "quiet": false,
+   "fixed_listed": [
+    "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+    "The ERP and the MIS-Weekly sheet differ by ₹5.81 L for the last complete week (19 Oct)",
+    "Skarfab stopped invoicing on 6 Oct"
+   ]
+  }
+ ],
+ "closures": [
+  {
+   "title": "Anvika Knit Works stopped invoicing on 28 Jun",
+   "how": "Became too small to matter",
+   "kind": "small",
+   "day": "30 Jul",
+   "note": "",
+   "first_listed": "2026-07-30"
+  },
+  {
+   "title": "Average order value stepped up in the week of 6 Jul",
+   "how": "Back to normal",
+   "kind": "normal",
+   "day": "14 Sep",
+   "note": "",
+   "first_listed": "2026-09-14"
+  },
+  {
+   "title": "Maravi Linens stopped invoicing on 18 Jun",
+   "how": "Became too small to matter",
+   "kind": "small",
+   "day": "16 Sep",
+   "note": "",
+   "first_listed": "2026-09-16"
+  },
+  {
+   "title": "Four customers now hold 58% of the order book",
+   "how": "Became a known pattern",
+   "kind": "pattern",
+   "day": "28 Sep",
+   "note": "Quarter-end invoicing push, last 5 days of each quarter",
+   "first_listed": "2026-09-28"
+  },
+  {
+   "title": "Order value stepped up in the week of 6 Jul",
+   "how": "Back to normal",
+   "kind": "normal",
+   "day": "12 Oct",
+   "note": "",
+   "first_listed": "2026-10-12"
+  },
+  {
+   "title": "Receivables over 60 days in the North region stepped up in the week of 14 Sep",
+   "how": "Back to normal",
+   "kind": "normal",
+   "day": "19 Oct",
+   "note": "",
+   "first_listed": "2026-10-19"
+  },
+  {
+   "title": "Skarfab stopped invoicing on 6 Oct",
+   "how": "Explained by your answer",
+   "kind": "answer",
+   "day": "30 Oct",
+   "note": "",
+   "first_listed": "2026-10-30"
+  },
+  {
+   "title": "The ERP and the MIS-Weekly sheet differ by ₹5.81 L for the last complete week (19 Oct)",
+   "how": "The two sources agree again",
+   "kind": "agree",
+   "day": "1 Nov",
+   "note": "",
+   "first_listed": "2026-11-01"
+  },
+  {
+   "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 7 Sep",
+   "how": "Back to normal",
+   "kind": "normal",
+   "day": "4 Nov",
+   "note": "",
+   "first_listed": "2026-11-04"
+  }
+ ],
+ "held": [
+  {
+   "title": "Metres dispatched came in 75% above its forecast for the week of 24 Aug",
+   "how": "Became a known pattern",
+   "kind": "pattern",
+   "day": "28 Oct",
+   "note": "Diwali week: orders spike the week before and drop the week of",
+   "first_listed": "2026-10-28"
+  }
+ ],
+ "n_left": 10,
+ "by_kind": {
+  "small": 2,
+  "normal": 4,
+  "pattern": 1,
+  "answer": 1,
+  "agree": 1
+ },
+ "back": {
+  "anvika": {
+   "before": "Not determinable New Needs deal activity or a call | ₹5 L",
+   "left": "2026-07-30",
+   "after": "Not determinable Back again Needs deal activity or a call | ₹5.14 L"
+  },
+  "concentration": {
+   "before": [
+    "Four customers now hold 58% of the order book"
+   ],
+   "out_nights": [
+    "2026-09-28",
+    "2026-10-04"
+   ],
+   "after": [
+    "Four customers now hold 63% of the order book"
+   ],
+   "back_on": "2026-10-05"
+  }
+ },
+ "open_max": 11,
+ "open_last": 7,
+ "quiet_nights": 2
+}

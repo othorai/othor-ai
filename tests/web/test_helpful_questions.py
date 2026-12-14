@@ -186,7 +186,9 @@ def test_nothing_found_says_so_with_the_next_step(night):  # noqa: F811
         qid = q.id
     panel = _panel(env, h, qid)
     assert "Is this your customer list, with who is active?" in panel
-    assert "Skip for now" in panel and "Needs you" not in panel  # nothing found
+    # nothing found: 0.43 (#204) asks for the one missing fact with chips from the table names
+    assert "Which table is your customer list, and which status means active?" in panel
+    assert "customers · status" in panel
 
 
 class _EmptyCat:

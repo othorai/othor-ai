@@ -100,6 +100,21 @@ def test_the_us_zones_are_offered(night):  # noqa: F811
     assert _set(env, h, "timezone", "America/New_York").status_code == 200
 
 
+def test_a_new_york_page_names_the_season_of_its_own_date(night):  # noqa: F811
+    """#216 (30 Nov 2026): on a page whose clock reads 19 Oct, New York's run and brief times say
+    EDT, not the EST of the machine's real date (the site screenshots pin a sample night)."""
+    import datetime as dt
+
+    env, h, _cid, _rid, _svc = night
+    assert _set(env, h, "timezone", "America/New_York").status_code == 200
+    env.clock.t = dt.datetime(2026, 10, 19, 14, 0, tzinfo=dt.UTC)
+    page = env.client.get(h + "/settings").text
+    assert "AM EDT" in page and " EST" not in page
+    env.clock.t = dt.datetime(2026, 11, 10, 14, 0, tzinfo=dt.UTC)
+    page = env.client.get(h + "/settings").text
+    assert "AM EST" in page and " EDT" not in page
+
+
 def test_a_usd_night_writes_dollars_and_replays(night):  # noqa: F811
     """After switching to USD, the next night's brief, Sweep and the Test tab read $ and K/M;
     the run replays identically; an INR page in the same process stays ₹ (no leak)."""
@@ -138,7 +153,12 @@ def test_a_usd_night_writes_dollars_and_replays(night):  # noqa: F811
     assert "₹" not in sweep.split('class="finding-row"', 1)[1]
     with svc.sf() as s, tenant_scope(cid):
         run = s.scalars(sa.select(Run).where(Run.id == rid)).one()
-    brief = env.client.get(h + "/brief").text
+    # 0.51: the list's card shows the issue's lead, which may carry no money (a share); the
+    # issue itself writes its money in dollars
+    listed = env.client.get(h + "/brief").text
+    bid = re.search(r'href="/brief/([0-9a-f-]{36})"', listed)
+    assert bid
+    brief = env.client.get(f"{h}/brief/{bid.group(1)}").text
     assert "$" in brief
     fp = re.search(r"/sweep/finding/([0-9a-f]+)\?run=" + str(run.number), sweep).group(1)
     test = env.client.get(h + f"/sweep/finding/{fp}?run={run.number}&tab=test").text

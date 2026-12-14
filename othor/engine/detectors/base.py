@@ -224,6 +224,10 @@ class Context:
     # the detector versions this run behaves as (`context.json` `detector_versions`, from #138):
     # a run replays with the rules it was made with; a detector not named runs its current one
     versions: dict[str, str] = field(default_factory=dict)
+    # broken relationship 6 (#240, 0.44): the date each item carried from the previous detecting
+    # run opened with, by its two series ("a|week||" + "|" + "b|week||"), from the sealed
+    # previous findings (`findings.opened_dates`); its words' numbers are measured there
+    opened: dict[str, str] = field(default_factory=dict)
 
     def version(self, detector: str, current: str) -> str:
         return str(self.versions.get(detector) or current)
@@ -292,6 +296,9 @@ class Spec:
     # its Benjamini–Hochberg pool (Advanced Intelligence Phase 0 §4): a plug-in's detectors may
     # test in a pool of their own (`detect.register_pool`), never pooled with the inside tests
     pool: str = "inside"
+    # (version, pool): its results from that version on test in that pool, earlier ones in
+    # `pool`, so a run made before the move replays as made (lead/lag 2, 10 Dec 2026)
+    pool_from: tuple[str, str] | None = None
 
 
 REGISTRY: dict[str, Spec] = {}

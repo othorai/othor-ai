@@ -89,3 +89,25 @@ def test_sign_out_everywhere_ends_every_session(env: Env) -> None:
     assert r.headers["location"] == "/login?signed_out=1"
     assert env.events("auth.signed_out_everywhere")[-1].after == {"sessions_ended": 2}
     assert env.client.get(h + "/account", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_a_name_that_is_a_web_address_is_refused(env: Env) -> None:
+    """Security report (2 Dec 2026): a name that looks like a web address would turn into a link
+    in a mail app, in an invitation or a sign-in code. Sign-up and the account page refuse it."""
+    from tests.web.conftest import ROOT
+
+    tok = env.csrf(f"{ROOT}/signup")
+    for field, value in (("name", "Win a prize at claim-now.com"), ("company", "www.acme.net")):
+        data = {"csrf": tok, "name": "Uday", "email": "u@acme.example", "company": "Acme"}
+        data[field] = value
+        r = env.client.post(f"{ROOT}/signup", data=data, follow_redirects=False)
+        assert r.status_code == 400 and "Use a name, not a web address." in r.text, field
+    signup(env)
+    h = env.host("indigothread")
+    tok = env.csrf(h + "/account")
+    r = env.client.post(
+        h + "/account/name", data={"csrf": tok, "name": "https://x.example"}, follow_redirects=False
+    )
+    assert r.headers["location"] == "/account?error=link"
+    assert "Use a name, not a web address." in env.client.get(h + "/account?error=link").text
+    assert not env.events("user.renamed")

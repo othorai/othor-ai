@@ -4,29 +4,49 @@
    weeks (weather_view.outlook). The icon, the kicker and the line on the scene's pastel colour,
    no picture, as tall as the text (owner, 17 Nov 2026). On a phone the week cards scroll
    sideways. Labels are the state of the business, never weather words. #}
-{% from "components/buttons.html" import button, link %}
+{% from "components/buttons.html" import button, link, section_link %}
 {% from "components/panels.html" import side_panel %}
-{% from "components/sweep.html" import kv %}
+{% from "components/sweep.html" import kv, sw_chart %}
 
 {# Calm UI (owner, 19 Nov 2026): on Home the banner is the page's one night band and carries the
    lead brief (its headline, the day's line with the brief's meta, Open brief); the scene's pastel
    becomes the kicker's colour. Elsewhere (the open brief) it stays the pastel banner. #}
-{% macro weather_banner(w, o=None, lead=None) -%}
+{# Members 2.0 (0.49, owner 4 Dec 2026): `member` ({"who", "covers"}) gives the band its member
+   look, cyan with white words, naming whose view it is ("Rohit Mehra · Sales, North"); the
+   company's weather line is the admins'. The super admin and admins keep the night band. #}
+{# `said_above` (Home review #7, owner 7 Dec 2026): a banner above already says a source wasn't
+   read, so the night band's line under the headline is the brief's own, not the same news again #}
+{% macro weather_banner(w, o=None, lead=None, member=None, said_above=False) -%}
 {% from "components/buttons.html" import button %}
 <div class="wx-card">
+{% if member %}
+<section class="weather is-member" aria-label="Your part of the business today">
+  <div class="weather-body">
+    <span class="weather-icon">{{ w.icon }}</span>
+    <div class="weather-text">
+      <p class="weather-kicker">{{ member.who }}</p>
+      {% if lead and lead.title %}<p class="weather-headline">{{ lead.title }}</p>
+      <p class="weather-sub">{{ lead.meta }}</p>
+      {% else %}<p class="weather-headline">Nothing needs you today in {{ member.covers }}.</p>{% endif %}
+    </div>
+    {% if lead %}<div class="weather-open">{{ button("Open brief", "on-band", href="/brief/" ~ lead.id) }}</div>{% endif %}
+  </div>
+</section>
+{% else %}
 <section class="weather wx-{{ w.key }}{{ ' is-lead' if lead else '' }}" aria-label="Today’s state of the business">
   <div class="weather-body">
     <span class="weather-icon">{{ w.icon }}</span>
     <div class="weather-text">
       <p class="weather-kicker">Today · {{ w.name }}</p>
       {% if lead and lead.title %}<p class="weather-headline">{{ lead.title }}</p>
-      <p class="weather-sub">{{ w.line }} {{ lead.meta }}</p>
+      <p class="weather-sub">{% if not (said_above and w.key == "no_signal") %}{{ w.line }} {% endif %}{{ lead.meta }}</p>
       {% else %}<p class="weather-line">{{ w.line }}</p>{% endif %}
       {% if w.picked %}<a class="weather-why" href="{{ w.picked }}" data-panel>How this was picked</a>{% endif %}
     </div>
     {% if lead %}<div class="weather-open">{{ button("Open brief", "primary", href="/brief/" ~ lead.id) }}</div>{% endif %}
   </div>
 </section>
+{% endif %}
 {% if o %}{{ weather_outlook(o) }}{% endif %}
 </div>
 {%- endmacro %}
@@ -41,7 +61,7 @@
   <ol class="wx-weeks">
     {% for k in o.weeks %}<li>{% if k.href %}<a class="wx-week wk-{{ k.week }} wx-{{ k.key }}{{ ' is-worst' if k.worst else '' }}" href="{{ k.href }}" data-panel>{% else %}<div class="wx-week wk-{{ k.week }} wx-{{ k.key }}{{ ' is-worst' if k.worst else '' }} is-static">{% endif %}
       <span class="wx-week-name">{{ k.name }}</span>
-      <span class="wx-week-dates">{{ k.dates }}</span>
+      {% if k.dates %}<span class="wx-week-dates">{{ k.dates }}</span>{% endif %}
       <span class="wx-week-icon">{{ k.icon }}</span>
       <span class="wx-week-label">{{ k.label }}</span>
     {% if k.href %}</a>{% else %}</div>{% endif %}</li>{% endfor %}
@@ -61,14 +81,28 @@
 {% call(part) side_panel(p.title, p.line, close=close, kicker=p.kicker) %}
 {% if part == "body" %}
 <div class="flex flex-col gap-16">
-  {% if p.kind == "forecast" %}
-    {% if p.chart %}<div class="chart">{{ chart(p.chart, 620, 220) }}</div>{% endif %}
+  {% if p.kind in ("forecast", "metric") %}
+    {% if p.kind == "metric" %}
+      {# one number's forecast (a What's ahead card, 6 Dec 2026): the card's figures and its chart,
+         as stored with the issue #}
+      {% if p.card %}{% set c = p.card %}<div class="ahead-card">
+        <span class="bp-forecast-label">{{ c.label }}</span>
+        <div class="bp-forecast-value"><span class="bp-big">{{ c.expected }}</span><span class="bp-muted">expected</span></div>
+        <div class="bp-range">{{ forecast_range(c) }}</div>
+        {% if c.verdict %}<p class="bp-verdict"><strong class="tone-{{ c.tone }}">{{ c.verdict }}</strong></p>{% endif %}
+      </div>{% endif %}
+      {% if p.stored_chart %}<div class="chart" role="img" aria-label="{{ p.title }}"><div class="sw-chart"><div class="sw-wide">{{ stored_chart(p.stored_chart, 620, 220) }}</div><div class="sw-phone">{{ stored_chart(p.stored_chart, 340, 200) }}</div></div></div>{% endif %}
+    {% else %}
+    {% if p.chart %}<div class="chart">{{ sw_chart(p.chart, 620, 220, None, 220) }}</div>{% endif %}
     {{ _week_go(p) }}
-    <p class="label-caps">What’s driving it</p>
+    {% endif %}
+    <h3 class="label-caps">What’s driving it</h3>
     {% if p.driving %}<div class="section">{% for d in p.driving %}<div class="held-row"><a class="link" href="{{ d.href }}">{{ d.title }}</a>{% if d.money %}<span class="how">{{ d.money }}</span>{% endif %}</div>{% endfor %}</div>
     {% else %}<p class="hint">Nothing unusual found</p>{% endif %}
-    <p class="label-caps">How is this calculated?</p>
+    <h3 class="label-caps">How is this calculated?</h3>
     {{ kv(p.prov) }}
+    {# the finding panel review (item 15): method, parameters, spec and run one click away #}
+    {% if p.prov_detail %}<details class="in-detail"><summary class="link">In detail ›</summary>{{ kv(p.prov_detail) }}</details>{% endif %}
   {% else %}
     <p class="finding-line">{{ p.text }}</p>
     {{ _week_go(p) }}
@@ -76,7 +110,7 @@
 </div>
 {% else %}
 <div class="flex flex-wrap items-center justify-between gap-8 w-full">
-  <p class="prov-foot">Computed in the nightly run · no model</p>
+  {% if p.edit_goal %}{{ section_link("Edit the goal in Business Model", p.edit_goal) }}{% elif p.kind == "metric" and p.forecasts %}{{ section_link("See it on Forecasts", p.forecasts) }}{% else %}<span></span>{% endif %}
   <div class="flex flex-wrap items-center gap-8">{% if p.goal %}{{ button("Change the goal", href=p.goal) }}{% endif %}{% if p.sweep %}{{ button("Open in Sweep", kind="primary", href=p.sweep) }}{% endif %}</div>
 </div>
 {% endif %}

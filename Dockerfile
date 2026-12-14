@@ -7,7 +7,7 @@
 # so no layer of the othor image ever holds the private code.
 ARG EDITION=core
 
-FROM python:3.12.16-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54 AS src
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS src
 ARG EDITION
 WORKDIR /src
 COPY . .
@@ -15,7 +15,7 @@ RUN python scripts/edition.py "$EDITION" && mkdir -p othor_site othor_ee
 
 # The stylesheets, built once here with the pinned, checksum-verified Tailwind standalone CLI
 # (the app's, and the website's when it's in the edition). No Node; images ship the result.
-FROM python:3.12.16-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54 AS css
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS css
 ARG TARGETARCH
 WORKDIR /src
 COPY --from=src /src/scripts/build_css.py scripts/build_css.py
@@ -29,7 +29,7 @@ RUN python scripts/build_css.py --platform "linux-$([ "$TARGETARCH" = arm64 ] &&
 
 # Licences: the build fails if a shipped package or asset isn't allowed (docs/licences); the
 # image ships THIRD_PARTY_LICENSES with every licence text, served at /licences.
-FROM python:3.12.16-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54 AS licences
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS licences
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /bin/uv
 WORKDIR /src
 COPY --from=src /src/pyproject.toml /src/uv.lock ./
@@ -38,13 +38,17 @@ COPY --from=src /src/scripts/check_licences.py scripts/check_licences.py
 COPY --from=src /src/docs/licences docs/licences
 RUN uv run --no-sync python scripts/check_licences.py --write THIRD_PARTY_LICENSES
 
-FROM python:3.12.16-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /bin/uv
 
 # pg_dump for the nightly backup (M11b §5; on-premise uses it too). Debian's client is newer than
 # the server (PostgreSQL 16), which pg_dump needs. Pango for WeasyPrint, the brief's PDF (M15.7):
 # text layout only; fonts are the bundled ones, never the system's.
+# apt-get upgrade (security check F2, 28 Nov 2026): the base image's OS packages (openssl, glibc,
+# expat, zlib…) take Debian's security fixes at build time; the Python packages stay pinned by
+# uv.lock, so the numbers a run computes don't change with it
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends postgresql-client libpango-1.0-0 libpangoft2-1.0-0 \
  && rm -rf /var/lib/apt/lists/* \
  && pg_dump --version
@@ -71,6 +75,12 @@ rel = json.loads((d / 'css/manifest.json').read_text())['app.css']; f = d / rel;
 sys.exit(0 if f.is_file() and f.stat().st_size > 0 and 'dev' not in f.name else 'stylesheet missing')"
 COPY --from=licences /src/THIRD_PARTY_LICENSES ./THIRD_PARTY_LICENSES
 RUN uv sync --frozen --no-dev
+# Site visitors (0.42), the hosted image only: the offline country and network-owner file for
+# othor.ai's own visit count (DB-IP Lite, CC BY 4.0), downloaded and checked against the SHA-256
+# pinned in othor_site/visitors/ipdb.py; a mismatch fails the build, a failed download doesn't
+# (the image builds without the file; country and organisation stay blank). Nothing is looked
+# up online at run time.
+RUN if [ -d othor_site/visitors ]; then python -m othor_site.visitors.ipdb fetch othor_site/data/ipdb; fi
 
 ARG EDITION
 # which image this is (/healthz shows it); the open images run one company per install

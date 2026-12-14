@@ -58,3 +58,31 @@ def test_a_known_pause_goes_first() -> None:
     head = "Cash balance stepped up in the week of 13 Jul."
     got = situation_text(pause, head, [CASH, ORDERS], [CASH, ORDERS])
     assert got == pause + " Order book stepped up in the week of 26 Oct."
+
+
+def test_a_still_open_title_isnt_said_again_under_it() -> None:
+    """#164 (the 100-night test, 26 Nov 2026: 61 of 101 nights): 'Still open, day 60: Four
+    customers now hold 58%…' was followed by 'Four customers now hold 58%…'."""
+    head = "Still open, day 60: Cash balance stepped up in the week of 13 Jul."
+    got = situation_text("", head, [CASH, ORDERS], [CASH, ORDERS])
+    assert got == "Order book stepped up in the week of 26 Oct."
+
+
+def test_the_item_that_titles_the_brief_isnt_said_again_in_other_words() -> None:
+    """#164, 1 Nov: the title is the South fall (new tonight) and item 1 another finding; the
+    South item's own title ('South fell ₹1.4 Cr; West’s rise hid it.') told the title again."""
+    from othor.briefs import title
+
+    nhg = _item(
+        "n",
+        "South fell ₹1.4 Cr; West’s rise hid it",
+        detector="net_hiding_gross",
+        fall={"name": "South", "change": "-14000000"},
+        rise={"name": "West", "change": "12100000"},
+    )
+    head = title.headline([nhg])
+    got = situation_text("", head, [CASH, nhg, GONE], [CASH, nhg, GONE])
+    assert "South fell" not in got
+    assert got == (
+        "Cash balance stepped up in the week of 13 Jul. Ravira Exports stopped invoicing on 9 Oct."
+    )

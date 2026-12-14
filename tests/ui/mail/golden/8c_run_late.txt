@@ -1,6 +1,6 @@
 Subject: [Othor AI] Last night’s run didn’t finish · no brief this morning
 
-Run not finished · #0002 · Sun 1 Nov 10:00 AM IST
+Run not finished · Sun 1 Nov 10:00 AM IST
 
 The nightly run for Sun 1 Nov hadn’t finished by 10:00 AM IST, so the 6:00 AM IST brief wasn’t sent. Yesterday’s brief stays available.
 

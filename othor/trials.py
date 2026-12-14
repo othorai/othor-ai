@@ -23,7 +23,12 @@ from othor.core.events import record_platform_event
 from othor.core.models import Company
 
 REMIND_BEFORE = dt.timedelta(days=3)
+WELCOME_RETRY = dt.timedelta(days=1)  # the trial-started email, retried for a day after sign-up
 ACTOR = "trial"
+
+
+def _utc(t: dt.datetime) -> dt.datetime:
+    return t if t.tzinfo else t.replace(tzinfo=dt.UTC)
 
 
 def _on(c: Company, t: dt.datetime) -> str:
@@ -48,6 +53,76 @@ def _mail(s: Session, c: Company, relay: Any, build: Any) -> int:
         except MailSendError:
             pass
     return sent
+
+
+def welcome(
+    sf: sessionmaker[Session], settings: Settings, relay: Any, company_id: Any, to: str | None,
+    now: dt.datetime,
+) -> bool:  # fmt: skip
+    """0.58: the trial-started email, once, to the person who signed up, at sign-up. Only on the
+    website's install (`OTHOR_PUBLIC_SITE`) with open sign-up and a trial; from the app's usual
+    sender on the default stream. Logged (`mail.trial_started`), so it never repeats; a relay
+    that refuses it doesn't stop the sign-up, and the worker's tick tries again for a day for
+    companies created since `OTHOR_NURTURE_SINCE` (`to` None: the person who signed up)."""
+    import logging
+
+    from othor.closing import KEEP_FOR
+    from othor.core.models import PlatformEvent
+    from othor.core.tenancy import system_scope
+    from othor.mail.messages import trial_started
+    from othor.mail.relay import MailSendError
+
+    if not (settings.public_site and settings.signup == "open" and settings.trial_days > 0):
+        return False
+
+    def count(s: Session, action: str) -> int:
+        q = sa.select(sa.func.count()).where(
+            PlatformEvent.action == action, PlatformEvent.object_id == str(company_id)
+        )
+        return int(s.scalar(q) or 0)
+
+    with sf() as s, system_scope("trials: the trial-started email"):
+        # the claim, under the company row's lock (Postgres; SQLite writes one at a time): a
+        # second sender waits, then sees it, so there are never two copies. A failed send adds
+        # `mail.trial_not_sent` (events are append-only), which frees the claim for a retry.
+        c = s.scalars(sa.select(Company).where(Company.id == company_id).with_for_update()).first()
+        if c is None or c.trial_ends_at is None:
+            return False
+        if count(s, "mail.trial_started") > count(s, "mail.trial_not_sent"):
+            return False
+        if to is None:
+            from othor.core.tenancy import tenant_scope
+            from othor.nurture import signer_up
+
+            with tenant_scope(c.id):
+                person = signer_up(s)
+            if person is None:
+                return False
+            to = person.email
+        ends = _utc(c.trial_ends_at)
+        msg = trial_started(
+            to=to, company_name=c.name, slug=c.slug, ends_on=_on(c, ends),
+            purge_on=_on(c, ends + KEEP_FOR), days=settings.trial_days, settings=settings,
+        )  # fmt: skip
+        record_platform_event(
+            s, actor=ACTOR, action="mail.trial_started", object_type="company", object_id=c.id,
+            after={"ends_on": _on(c, ends)}, at=now,
+        )  # fmt: skip
+        s.commit()
+    try:
+        relay.send(msg)
+    except MailSendError as e:
+        logging.getLogger("othor.trials").warning(
+            "trial-started email not sent: %s", type(e).__name__
+        )
+        with sf() as s:
+            record_platform_event(
+                s, actor=ACTOR, action="mail.trial_not_sent", object_type="company",
+                object_id=company_id, after={"reason": type(e).__name__}, at=now,
+            )  # fmt: skip
+            s.commit()
+        return False
+    return True
 
 
 def remind(s: Session, settings: Settings, relay: Any, c: Company, now: dt.datetime) -> int:
@@ -100,7 +175,7 @@ def tick(
 
     with sf() as s, system_scope("trials: companies on a free trial"):
         due = [
-            (c.id, c.trial_ends_at, c.trial_reminded_at)
+            (c.id, c.trial_ends_at, c.trial_reminded_at, c.created_at)
             for c in s.scalars(
                 sa.select(Company).where(
                     Company.trial_ends_at.is_not(None), Company.deleted_at.is_(None)
@@ -108,9 +183,13 @@ def tick(
             )
         ]
     ended = 0
-    for cid, ends_at, reminded in due:
+    for cid, ends_at, reminded, created in due:
         if ends_at is None:
             continue
+        since = settings.nurture_since  # no surprise emails at deploy: new trials only
+        recent = created is not None and now - _utc(created) < WELCOME_RETRY
+        if recent and since is not None and _utc(created) >= since:
+            welcome(sf, settings, relay, cid, None, now)  # once: a sign-up's send that failed
         if now >= ends_at:
             with sf() as s, system_scope("trials: end one trial"):
                 c = s.scalars(sa.select(Company).where(Company.id == cid)).one()

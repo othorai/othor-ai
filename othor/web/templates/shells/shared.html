@@ -10,5 +10,6 @@
   <p class="quiet-text justify-self-end">{% block viewer %}{% endblock %}</p>
 </header>
 <main class="app-main" id="main">{% block main %}{% endblock %}</main>
+{% from "components/panels.html" import panel_skeleton %}<template id="panel-skeleton">{{ panel_skeleton() }}</template>
 <div id="overlay">{% block overlay %}{% endblock %}</div>
 {% endblock %}

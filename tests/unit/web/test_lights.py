@@ -77,7 +77,8 @@ def test_all_well_is_all_clear_in_the_order_the_data_flows():
     got = lights(_facts())
     assert [x["key"] for x in got["lights"]] == ORDER
     assert got["ok"] and got["summary"] == "All clear · finished at 02:01"
-    assert got["subtitle"] == "All clear · run #0012 · finished at 02:01"
+    # Home review #6 (owner, 7 Dec 2026): no run number in plain copy
+    assert got["subtitle"] == "All clear · finished at 02:01"
     by = {x["key"]: x for x in got["lights"]}
     assert by["findings"]["line"] == "2 new · 1 worse" and by["findings"]["state"] == "info"
     assert by["briefs"]["label"] == "Email delivery"
@@ -173,10 +174,7 @@ def test_the_run_and_the_briefs():
         )
     )
     by = {x["key"]: x for x in got["lights"]}
-    assert (
-        by["run"]["line"] == "Run #0013 (run again) finished at 08:30"
-        and by["run"]["state"] == "warn"
-    )
+    assert by["run"]["line"] == "Refreshed at 08:30" and by["run"]["state"] == "warn"
     assert by["numbers"]["state"] == "bad" and by["numbers"]["details"] == [
         "Kept at the last good day: Net revenue and DSO"
     ]
@@ -326,3 +324,14 @@ def test_numbers_with_no_data_arent_called_computed():
     ]
     got = lights(_facts(numbers={"total": 19, "stale": [], "have": 19}))
     assert {x["key"]: x for x in got["lights"]}["numbers"]["line"] == "All 19 numbers computed"
+
+
+def test_a_usual_quiet_day_is_not_fewer_rows():
+    """#301: on a Monday, a source with no Sunday rows read "100% fewer new rows than usual"."""
+    got = lights(_facts(sources=[_src(status="Up to date", added=0, usual=100)]))
+    by = {x["key"]: x for x in got["lights"]}
+    assert by["volume"]["state"] != "warn", by["volume"]
+    assert not any("fewer new rows" in d for d in by["volume"].get("details") or [])
+    got = lights(_facts(sources=[_src(status="Updated", added=0, usual=100)]))
+    by = {x["key"]: x for x in got["lights"]}
+    assert by["volume"]["details"] == ["sales_dw: 100% fewer new rows than usual"]

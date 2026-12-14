@@ -19,12 +19,14 @@ from sqlglot import exp
 from othor.ontology.compiler.catalog import KIND_NAME, Catalog, TableInfo
 from othor.ontology.compiler.guard import recheck
 from othor.ontology.compiler.render import (
+    COLON_PARAMS,
     FACT,
     CompileError,
     PersonalColumnRejected,
     Rules,
     Scope,
     TableNotInUse,
+    add_days,
     aggregate,
     check_use,
     ident,
@@ -39,7 +41,8 @@ from othor.ontology.compiler.render import (
 from othor.ontology.compiler.terms import terms as signed_terms
 from othor.ontology.types import CORE_BODIES, walk
 
-COMPILER_VERSION = "m29.1"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning
+COMPILER_VERSION = "m29.2"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
+# 0.41.1: days_between on PostgreSQL in exact NUMERIC (a double's AVG hung on the row order)
 SPEC_FORMAT = 1
 GRAINS = ("day", "week", "month")
 EVIDENCE_LIMIT = 50
@@ -390,9 +393,46 @@ def _allocation_sql(
 _UNMAPPED = "Unmapped"
 
 
+def _numbers_calendar(dialect: str) -> exp.Expr:
+    """C1 (SQL Server, Oracle, Snowflake, BigQuery, Redshift, ClickHouse): the same as-of dates
+    from a numbers list (0-109, tens x ones) instead of recursion, which SQL Server caps at 100
+    steps, Oracle and Redshift want a column list for, and ClickHouse runs only on newer
+    servers. A night asks for at most BACKFILL_MAX_WEEKS (104) dates, so 110 always covers it."""
+
+    def digits(name: str, top: int) -> exp.Expr:
+        rows: list[exp.Select] = []
+        for i in range(top):
+            sel = exp.select(exp.alias_(exp.Literal.number(i), name, quoted=True))
+            if dialect == "oracle":
+                sel = sel.from_(exp.Table(this=exp.to_identifier("DUAL")))
+            rows.append(sel)
+        out: exp.Expr = rows[0]
+        for r in rows[1:]:
+            out = exp.union(out, r, distinct=False)
+        return exp.Subquery(this=out, alias=exp.TableAlias(this=ident(name)))
+
+    n = exp.Add(
+        this=exp.Mul(
+            this=exp.column("tens", table="tens", quoted=True), expression=exp.Literal.number(10)
+        ),
+        expression=exp.column("ones", table="ones", quoted=True),
+    )
+    step = exp.Mul(this=exp.Paren(this=n), expression=exp.Literal.number(BACKFILL_STEP_DAYS))
+    day = exp.cast(add_days(exp.cast(placeholder("from"), "DATE"), step, dialect), "DATE")
+    sel = (
+        exp.select(exp.alias_(day, "as_of", quoted=True))
+        .from_(digits("tens", 11))
+        .join(digits("ones", 10), join_type="cross")
+        .where(exp.LTE(this=day.copy(), expression=exp.cast(placeholder("to"), "DATE")))
+    )
+    return sel
+
+
 def _calendar(dialect: str) -> exp.Expr:
     """Every as-of date from :from to :to (inclusive) in steps of 7 days, as a recursive CTE
     (PostgreSQL, MySQL 8 and DuckDB all run it)."""
+    if dialect in COLON_PARAMS:
+        return _numbers_calendar(dialect)
     as_of = exp.column("as_of", table=CALENDAR, quoted=True)
     nxt = exp.cast(
         exp.DateAdd(
@@ -447,7 +487,10 @@ def _backfill_sql(
         for c in conds:
             sel = sel.where(c)
         sel = sel.group_by(*group)
-    sel = sel.with_(CALENDAR, as_=_calendar(dialect), recursive=True)
+    if dialect in COLON_PARAMS:  # quoted: Oracle and Snowflake upper-case a bare name
+        sel = sel.with_(ident(CALENDAR), as_=_calendar(dialect))
+    else:
+        sel = sel.with_(CALENDAR, as_=_calendar(dialect), recursive=True)
     sql = to_sql(sel, dialect)
     recheck(m, sql, dialect, scope)
     return sql
@@ -992,6 +1035,11 @@ def compile_records(
         for k in ("at_stake", "distribution", "area"):
             if body.get(k):
                 entry[k] = body[k]
+        # good direction (0.40): the way the owner wants it to move, read by the night's
+        # detectors and tiles (who set it stays in the record, for the page)
+        for k in ("good_when", "good_low", "good_high"):
+            if body.get(k) is not None:
+                entry[k] = body[k]
         # the formula's signed parts (M16.1), only for a pure sum of metrics
         if entry.get("type") == "derived":
             signed = signed_terms(body.get("formula"))
@@ -1032,6 +1080,9 @@ def compile_records(
             for k, b in sorted(bds.items())
         },
         "suppressions": [{"key": k, **b} for k, b in known],
+        # #250 (0.45): a known pattern covers only the numbers it names (detect.pattern_rule);
+        # a spec without this is an older run's and replays with the old rule
+        "pattern_rule": 2,
         "forecast": {
             "headline": sorted(
                 {b["metric"] for _, b in goals}
@@ -1098,7 +1149,7 @@ def compile_records(
     return spec
 
 
-KIND_LABEL = {"postgres": "PostgreSQL", "mysql": "MySQL", "gsheets": "Google Sheets"}
+KIND_LABEL = KIND_NAME
 
 
 def _rule_sentence(
@@ -1166,6 +1217,11 @@ NOT_MEANING = {
     "distribution",
     "scale",
     "text",
+    "good_when",  # good direction (0.40): how a move is read, never the series' values
+    "good_low",
+    "good_high",
+    "good_by",
+    "good_at",
 }
 
 

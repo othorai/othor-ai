@@ -10,19 +10,26 @@
 {% endif %}{% if words.situation %}
 {{ words.situation }}
 {% endif %}
-Needs attention · {{ fmt.num(items | length) }}
+{% if items %}Needs attention · {{ (N.count(items | length) | show) }}
 {% for i in items %}
 {{ i.rank }}. {{ i.title }} · {{ i.money }}
-   {{ i.state_text }}{% if i.change %} · {{ i.change }}{% endif %}
-{% endfor %}{% if since %}
-Since {{ since_word }}, across every finding this brief covers: {{ since }}.
+   {{ i.state_text }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
+{% endfor %}{% endif %}{% if good_news %}
+Good news · {{ (N.count(good_news | length) | show) }}
+{% for i in good_news %}
+{{ i.rank }}. {{ i.title }} · {{ i.money }}
+   {{ i.state_text }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
+{% endfor %}{% endif %}{% if since %}
+Since {{ since_word }}, {% if b.get("lead") %}across the items above and those still open{% else %}across every finding this brief covers{% endif %}: {{ since }}.
+{% endif %}{% if more %}{{ more }}: {{ sweep_url }}
 {% endif %}{% for sec in b.get("sections") or [] %}
 {{ sec.title }}
 {% for i in sec["items"] %}{{ i.text }}{% if i.get("line") %}
    {{ i.line }}{% endif %}
 {% endfor %}{% endfor %}{% if ahead %}
 What's ahead
-{% for r in ahead %}{{ r.name }}: {{ r.get('says') or r.get('why') }}{% if r.get('confidence') %} · {{ r.confidence.word }}, {{ r.confidence.why }}{% endif %}
+{% for r in ahead %}{{ r.name }}: {{ r.get('says') or r.get('why') }}{% if r.get('weak') %} · {{ r.weak }}{% if r.get('confidence') %}
+   {{ r.confidence.why[:1] | upper }}{{ r.confidence.why[1:] }}{% endif %}{% endif %}
 {% endfor %}{% if ahead_note %}{{ ahead_note }}
 {% endif %}{% endif %}{% if b.ask %}
 Question to ask today{% if b.ask.to %} · for {{ b.ask.to }}{% if b.ask.role %} · {{ b.ask.role }}{% endif %}{% endif %}

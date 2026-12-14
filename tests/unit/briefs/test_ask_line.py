@@ -8,6 +8,7 @@ from types import SimpleNamespace as NS
 
 import jinja2
 
+from othor.core import numbers
 from othor.web.templating import templates
 
 ASK = {"text": "Have Ravira Exports moved orders elsewhere?", "to": None, "role": ""}
@@ -34,6 +35,7 @@ def test_the_email_lines_without_a_name() -> None:
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader("othor/mail/templates"), autoescape=True
     )
+    numbers.install(env)  # as the mail's environment has it (0.52: figures print typed)
     for name in ("brief_simple.txt", "brief_full.txt"):
         src = env.loader.get_source(env, name)[0]  # type: ignore[union-attr]
         start = src.index("{% if b.ask %}")

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from othor.chat import pending
 from othor.chat.service import prop
+from othor.chat.text import whole
 from othor.core.events import record_event
 from othor.engine.models import Proposal
 from othor.setup.models import ChatMessage, ChatThread
@@ -110,7 +111,7 @@ def reply(
         guard = got.guard
         out = got.output if got.ok and isinstance(got.output, dict) else None
         if out is not None:
-            said = str(out.get("reply") or "")[:2000]
+            said = whole(str(out.get("reply") or ""), 2000)
             if not said or not numbers_grounded(said, inputs):
                 said = ONLY_EVIDENCE
     new = ChatMessage(

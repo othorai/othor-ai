@@ -13,13 +13,19 @@
 
 ![A 30-second tour of Othor AI on the sample company: Home, the Morning Brief, a finding's How it's calculated, Sweep, the Action plan and the Business Model](docs/images/readme-tour.webp)
 
-[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md)
+**Try it in one command** (Mac, Linux, or Windows with WSL 2; Docker installed):
+
+```sh
+curl -fsSL https://othor.ai/install.sh | sh -s -- --local
+```
+
+[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
 
 </div>
 
 Othor AI is a self-hostable analytics engine that runs as a deterministic nightly batch. It
 reads your operational databases in place, compiles a typed business model (the *Ontology*)
-into SQL, materialises every metric and breakdown, runs a battery of statistical detectors with
+into SQL, materialises the confirmed metrics and their breakdowns, runs a battery of statistical detectors with
 false-discovery-rate control, forecasts each series, and emits a ranked, provenance-linked
 **Morning Brief** at 06:00. A language model is confined to drafting setup and phrasing; it is
 never on the path that produces a number.
@@ -33,16 +39,16 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
 ### Why it exists
 
 - **AI has made dashboards a commodity.** Charts and reports that took analysts weeks now take
-  seconds. What's still scarce is knowing *what to look at*: Othor AI tests every metric and
-  every breakdown, every night, and reports only what matters.
+  seconds. What's still scarce is knowing *what to look at*: Othor AI looks across your
+  numbers and their breakdowns every night, and reports only what matters.
 - **Built on two disciplines:** intelligence tradecraft (how agencies collect, grade, connect
   and report signals) and classical signal analysis (noise, detection, changes hidden in
   averages, relationships that lead and lag).
-- **For the owner of a business or a group of companies,** not an analyst: it surfaces what
-  shifts across plants, regions and companies, what teams don't raise, and what the owner never
+- **For the leaders of a business or a group of companies,** not an analyst: it surfaces what
+  shifts across plants, regions and companies, what teams don't raise, and what leaders never
   thought to ask.
-- **Every finding carries its tradecraft:** how sure it is (Measured / Assessed / Not
-  determinable), where it came from, what it means for the business, and one question for a
+- **Every finding carries its tradecraft:** how sure it is (Fact, Very likely, Likely, Possible, Check
+  this or Unclear), where it came from, what it means for the business, and one question for a
   named person.
 - **Othor does the exploring.** It picks what to compare, tests it and reports in plain words.
   The reader never builds the analysis; any data-science term is one click away.
@@ -63,10 +69,11 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
 - **Nothing AI drafts goes live until a person applies it.**
 - **Runs where your data lives.** One image, configured by environment and a data directory;
   nothing depends on a service only Othor could host.
-- **Small bills.** Model tokens only for setup drafting and brief prose; incremental reads;
-  results stored, not tables copied.
+- **Small bills.** Model tokens only for words (setup drafts, brief prose, chat answers, Big
+  Picture, Weekly Digest stories, write-ups and suggestions), never for the nightly run or a
+  number; incremental reads; results stored, not tables copied.
 
-![Morning Brief: a ranked set of findings with computed figures, goals with forecast bands, and sparklines](docs/images/morning-brief.webp)
+![Morning Brief: the headline, computed figures with sparklines, goals with their likely range, and ranked findings with their charts](docs/images/morning-brief.webp)
 <sub>Rendered from Indigo Thread Co., the invented sample company the test suite generates.</sub>
 
 ## The design problem
@@ -77,16 +84,16 @@ Business intelligence usually spends one of two scarce resources and still under
 |---|---|---|---|
 | **Dashboards + analysts**: humans author queries and read charts | Low | High: every question is hand-built | Only what someone thought to ask |
 | **LLM-first agents**: a model plans queries and writes the answer | High, scales with data and questions | Lower | Non-deterministic; numbers can be hallucinated |
-| **Othor AI**: a compiled spec, exhaustive tests, a model only for prose | Near zero at run time | Minimal | Every metric × every breakdown, every night |
+| **Othor AI**: a compiled spec, exhaustive tests, a model only for prose | Near zero at run time | Minimal | The numbers and their breakdowns, every night |
 
 Measured on the sample company (≈205k rows, 29 metrics, release 0.19, AWS `t3a.large`):
 
 | | Cost | Wall time |
 |---|---|---|
-| **Setup** (model drafts the business model and metrics) | ≈ $0.61 in tokens, once | one afternoon of owner review |
+| **Setup** (model drafts the business model and metrics) | $0.60 in tokens, once | one afternoon of review |
 | **Nightly run**: 294 hypothesis tests, 154 SQL queries | **0 model calls** | 28 s (47.9 s cold) |
 | **Replay** of that night | 0 model calls | 15.8 s, byte-identical |
-| **Brief prose** (optional) | ≈ 1¢ per brief | pages served in < 140 ms |
+| **Brief prose** (optional) | about 2¢ per brief a day | pages served in < 140 ms |
 
 Without a model provider configured, everything above still runs; the prose layer falls back to
 deterministic templates.
@@ -111,7 +118,8 @@ materialised frame to typed results with a p-value, effect size and money at sta
 
 All p-values in a run are corrected together with **Benjamini–Hochberg** (default q = 0.01).
 Survivors pass materiality, known-pattern and dedup gates, then get an analytic grade borrowed
-from intelligence tradecraft (**Measured**, **Assessed · High/Medium**, **Not determinable**),
+from intelligence tradecraft (**Measured**, **Assessed · High/Medium/Low**, **Needs confirmation**,
+**Not determinable**), shown in plain words (Fact, Very likely, Likely, Possible, Check this, Unclear),
 and are ranked by money at stake, urgency and confidence.
 
 ![Sweep: the night's detector coverage, test counts with FDR, and graded findings](docs/images/sweep.webp)
@@ -133,7 +141,7 @@ backtest; goals are projected against their targets.
 - **Provenance on every figure:** definition, compiled SQL, test, parameters, spec version and
   run, one click from the UI.
 
-![A finding's Test tab: the hypothesis, the decomposition chart, the four gates with their statistics, and the run](docs/images/how-it-was-calculated.webp)
+![A finding's How it's calculated view: the hypothesis it tested, the chart of how it moved, and the four gates with their statistics](docs/images/how-it-was-calculated.webp)
 
 ## The model boundary
 
@@ -156,7 +164,8 @@ backtest; goals are projected against their targets.
 ## Architecture
 
 ```
-sources (PostgreSQL · MySQL · Google Sheets, read-only, incremental)
+sources (9 kinds: PostgreSQL · MySQL · SQL Server · Oracle · Snowflake · BigQuery ·
+         Redshift · ClickHouse · Google Sheets; read-only, incremental)
    │
    ▼
 Ontology (typed, versioned records) ──compile──▶ spec (SQL + rules, hashed)
@@ -194,7 +203,7 @@ make demo                            # or: make demo CURRENCY=INR
 ```
 
 This starts the app with its databases, loads Indigo Thread Co. (an invented textile company with
-planted patterns) into a sample MySQL and PostgreSQL, sets it up in the app as an owner would
+planted patterns) into a sample MySQL and PostgreSQL, sets it up in the app as a leader would
 (sources connected read-only, Business Model confirmed, in US dollars and New York time) and runs
 the night of 1 November 2026. It ends by printing a one-time sign-in link: open it within 15
 minutes and you land on Home. Then open the Morning Brief, Sweep and the Business Model. No model
@@ -205,8 +214,17 @@ If the link has expired, sign in at http://othor.localhost:8000/login as
 http://localhost:8026. The stack uses host ports 8000, 8026, 1026, 5442, 5443 and 3307; if one is
 taken, set `OTHOR_APP_PORT`, `OTHOR_MAILPIT_PORT`, `OTHOR_SMTP_PORT`, `OTHOR_META_DB_PORT`,
 `OTHOR_SALES_DW_PORT` or `OTHOR_ERP_DB_PORT` before `make demo`. `make down` stops it.
+On WSL or Linux, a clone that ran `make demo` before 0.43.4 may have a root-owned `data/` folder;
+if the seed stops with `PermissionError`, run `sudo chown -R $USER:$USER data`, then `make demo`.
 
 ## Quick start
+
+```sh
+curl -fsSL https://othor.ai/install.sh | sh             # asks: this computer or a server
+curl -fsSL https://othor.ai/install.sh | sh -s -- --local   # try it here: https://othor.localhost
+```
+
+It checks Docker, writes `.env` with new secrets, starts Othor AI and prints the address. By hand:
 
 ```sh
 git clone https://github.com/othorai/othor-ai.git && cd othor-ai
@@ -233,14 +251,14 @@ through the same plug-in entry-point group (`othor.plugins`) this repository exp
 
 | | Open core (this repository) | Enterprise Edition |
 |---|---|---|
-| Nightly engine: every metric and breakdown, replayable byte for byte | ✓ | ✓ |
+| Nightly engine: looks across your numbers and their breakdowns, replayable byte for byte | ✓ | ✓ |
 | All 11 detectors, with false-discovery-rate control | ✓ | ✓ |
-| What’s ahead in every brief: each number’s forecast, each goal’s chance | ✓ | ✓ |
+| In every brief: where the headline numbers are heading | ✓ | ✓ |
 | Morning Brief (page, email, PDF), Sweep, Summary, Big Picture | ✓ | ✓ |
 | Business Model, Ask Othor AI | ✓ | ✓ |
-| Sources: PostgreSQL, MySQL, Google Sheets (read-only) | ✓ | ✓ |
+| Sources: PostgreSQL, MySQL, SQL Server, Oracle, Snowflake, BigQuery, Redshift, ClickHouse, Google Sheets (read-only) | ✓ | ✓ |
 | Look back: why a closed period went the way it did | | ✓ |
-| Discover: groups of numbers your business isn't watching yet | | ✓ |
+| Dashboards: groups of numbers your business isn't watching yet, and your own | | ✓ |
 | Forecasts: a page of what’s ahead for every number, and how far it can see | | ✓ |
 | Weekly Digest: your week as a newspaper’s data page, every Monday (page, email, PDF) | | ✓ |
 | External signals: exchange rates, cotton, rainfall, tested against your numbers | | ✓ |
@@ -251,6 +269,20 @@ through the same plug-in entry-point group (`othor.plugins`) this repository exp
 
 **Try the Enterprise Edition hosted:** a [14-day free trial on othor.ai](https://othor.ai), no
 credit card needed.
+
+## Thanks
+
+Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md)):
+
+- Jeswin Christie ([@NIGHTFURY609](https://github.com/NIGHTFURY609)): the Windows (WSL 2) setup note and the first self-host report ([PR #1](https://github.com/othorai/othor-ai/pull/1))
+- Geetansh Goyal ([@geetxnshgoyal](https://github.com/geetxnshgoyal)): `make doctor`, the preflight check before `make demo` ([PR #7](https://github.com/othorai/othor-ai/pull/7)), and the report of the monthly AI-cap tests failing from 1 Dec ([issue #204](https://github.com/othorai/othor-ai/issues/204))
+- [@Pranay2603](https://github.com/Pranay2603): the root-owned data/ folder on WSL and Linux and its README note ([PR #12](https://github.com/othorai/othor-ai/pull/12)), fixed by `make dev` creating data/sample
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44), and the number guard's scale check: "₹2 L" in the input no longer lets a model write "2 crore" ([PR #83](https://github.com/othorai/othor-ai/pull/83)), and the tests on Windows ([PR #228](https://github.com/othorai/othor-ai/pull/228), [PR #229](https://github.com/othorai/othor-ai/pull/229))
+- Kirubel Sentayehu ([@kira-1011](https://github.com/kira-1011)): `make doctor` reads the port overrides from `.env`, as Docker Compose does ([PR #17](https://github.com/othorai/othor-ai/pull/17))
+- [@anhad005](https://github.com/anhad005): `make doctor` suggests only ports it checked are free ([PR #219](https://github.com/othorai/othor-ai/pull/219)), and an empty `othor_site/` is no longer taken for the website plug-in in tests ([PR #220](https://github.com/othorai/othor-ai/pull/220))
+- [@Swagathreddy08](https://github.com/Swagathreddy08): `make demo` seeds through the sample database ports Compose actually published ([PR #78](https://github.com/othorai/othor-ai/pull/78))
+- [@Aryanssingh6](https://github.com/Aryanssingh6): the WSL 2 Docker socket report behind `make doctor`'s permission guidance ([PR #222](https://github.com/othorai/othor-ai/pull/222))
+- [@YashChaudhari999](https://github.com/YashChaudhari999): `make doctor` counts a port held only on 127.0.0.1 as taken ([PR #226](https://github.com/othorai/othor-ai/pull/226))
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
 [Apache-2.0](LICENSE) · "Othor AI" is a registered trademark ([TRADEMARKS.md](TRADEMARKS.md))

@@ -5,8 +5,6 @@ filtered rows."""
 
 from __future__ import annotations
 
-import csv
-import io
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -16,6 +14,7 @@ from othor.audit import view
 from othor.core import fmt
 from othor.core.tenancy import tenant_scope
 from othor.web.context import services
+from othor.web.errors import render_limit
 from othor.web.routes.auth import page
 from othor.web.routes.pages import Owner, shell_ctx, signed_in
 
@@ -77,7 +76,7 @@ def audit_rows(
     return r
 
 
-@router.get("/audit.csv")
+@router.get("/audit.csv", dependencies=[Depends(render_limit)])
 def audit_csv(
     request: Request,
     who: str | None = None,
@@ -91,14 +90,15 @@ def audit_csv(
     f = view.Filters.of(who, kind, days)
     with svc.sf() as s, tenant_scope(o.company.id):
         rows = view.every_row(s, f, svc.clock())
-    out = io.StringIO()
-    w = csv.writer(out, lineterminator="\n")
-    w.writerow(["When", "Who", "What", "Kind"])
-    for r in rows:
-        w.writerow([fmt.local(r.at).isoformat(timespec="seconds"), r.who, r.text, r.kind])
+    from othor.core import csvsafe
+
+    body = csvsafe.rows(  # no formulas into a spreadsheet (VAPT L1)
+        ["When", "Who", "What", "Kind"],
+        ([fmt.local(r.at).isoformat(timespec="seconds"), r.who, r.text, r.kind] for r in rows),
+    )
     day = fmt.local(svc.clock()).date().isoformat()
     return Response(
-        out.getvalue(),
+        body,
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="audit-log-{day}.csv"'},
     )

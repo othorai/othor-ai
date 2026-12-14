@@ -23,7 +23,7 @@ from othor.engine.store import Point
 log = logging.getLogger("othor.briefs")
 
 Build = Callable[..., dict[str, Any] | None]
-ITEM_KEYS = ("text", "line", "state")
+ITEM_KEYS = ("text", "line", "state", "chart")  # chart: a stored ChartSpec (rules 4, 0.41)
 STATES = ("measured", "assessed", "not_determinable", "needs_confirmation")
 
 

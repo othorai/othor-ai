@@ -1,0 +1,17 @@
+{
+  "route": "change",
+  "subject": "ontology",
+  "outputs": [
+    {
+      "changes": [],
+      "reply": "Your net revenue goal for the year ending 31 March 2027 already reads exactly this, so nothing needs to change.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "items": [],
+    "text_has": [
+      "already"
+    ]
+  }
+}

@@ -13,9 +13,11 @@ from typing import Any
 
 from markupsafe import Markup
 
+from othor.briefs import outlook as ol
 from othor.briefs import weather
 from othor.core import fmt
 from othor.core.config import Settings
+from othor.core.numbers import N
 from othor.engine.store import RunFiles
 from othor.engine.sweep_text import money
 
@@ -52,15 +54,25 @@ def banner(settings: Settings, run: Any) -> dict[str, Any] | None:
     return _banner(got[1], run, "home", "/home?panel=weather" if SHOW_PICKED else "")
 
 
+# Home review #12 (owner, 7 Dec 2026): a page says what a stored label means in plain words; the
+# stored label (and the email made from it) keeps its words
+SHOWN_LABEL = {"Limited view": "Hard to call"}
+
+
+def shown_label(label: str) -> str:
+    return SHOWN_LABEL.get(label, label)
+
+
 def _banner(doc: dict[str, Any], run: Any, suffix: str, picked: str) -> dict[str, Any]:
     s = weather.SCENES[doc["scene"]]
     return {
         "key": s.key,
         "file": s.file,
-        "name": s.label,
-        "line": doc["line"],
+        "name": shown_label(s.label),
+        "line": ol.plain_line(doc["line"]),
         "icon": icon(s.file, suffix),
-        "why": f"From run #{run.number:04d} · " + ", ".join(doc.get("why") or []),
+        "why": f"From run #{run.number:04d} · "
+        + ", ".join(ol.plain_line(x) for x in doc.get("why") or []),
         "picked": picked,
     }
 
@@ -85,14 +97,50 @@ def _stored(
     return None if doc is None or doc.get("scene") not in weather.SCENES else (files, doc)
 
 
-def outlook(settings: Settings, run: Any) -> dict[str, Any] | None:
+def outlook(settings: Settings, run: Any, today: dt.date | None = None) -> dict[str, Any] | None:
     """The four week cards and the Ahead line, as stored with the run's weather (computed at its
-    brief step, never here). None for a run sealed before part 1b."""
+    brief step, never here). None for a run sealed before part 1b. `today`: the day the page is
+    opened, which names the weeks (0.47.2: never "This week" for a week already gone)."""
     got = _stored(settings, run)
-    return _outlook(got[1] if got else None, f"{HOME}?", "wk")
+    return _outlook(
+        got[1] if got else None,
+        f"{HOME}?",
+        "wk",
+        run_date=run.run_date if run is not None else None,
+        today=today,
+    )
 
 
-def _outlook(doc: dict[str, Any] | None, here: str | None, suffix: str) -> dict[str, Any] | None:
+def _name(w: dict[str, Any], run_date: dt.date | None, today: dt.date | None) -> str:
+    """A stored week's name as shown on the day the page is opened (`outlook.shown_name`)."""
+
+    if run_date is None or today is None or not w.get("start") or not w.get("end"):
+        return str(w["name"])
+    return ol.shown_name(
+        int(w["week"]),
+        dt.date.fromisoformat(w["start"]),
+        dt.date.fromisoformat(w["end"]),
+        run_date,
+        today,
+    )
+
+
+def _named(name: str, dates: str) -> dict[str, str]:
+    """A week card's name and dates, each said once (Home review #12, owner 7 Dec 2026): a week
+    named by its first day ("Week of 2 Nov") is named by its dates ("2–8 Nov") alone; "This week"
+    and "Next week" keep their dates under them."""
+    if name.startswith("Week of "):
+        return {"name": dates, "dates": ""}
+    return {"name": name, "dates": dates}
+
+
+def _outlook(
+    doc: dict[str, Any] | None,
+    here: str | None,
+    suffix: str,
+    run_date: dt.date | None = None,
+    today: dt.date | None = None,
+) -> dict[str, Any] | None:
     """`here`: the page's address with its query, ending in "?" or "&", that the panel links
     add to; None on a read-only page (the recipients' view: no panel links)."""
     o = (doc or {}).get("outlook")
@@ -102,10 +150,9 @@ def _outlook(doc: dict[str, Any] | None, here: str | None, suffix: str) -> dict[
         {
             "week": w["week"],
             "key": w["scene"],
-            "name": w["name"],
-            "dates": w["dates"],
-            "label": w["label"],
-            "line": w["line"],
+            **_named(_name(w, run_date, today), str(w["dates"])),
+            "label": shown_label(str(w["label"])),
+            "line": ol.plain_line(w["line"]),
             "icon": icon(w["file"], f"{suffix}{w['week']}"),
             "worst": o.get("worst") == w["week"],
             "href": f"{here}panel=forecast&week={w['week']}" if here is not None else None,
@@ -114,10 +161,10 @@ def _outlook(doc: dict[str, Any] | None, here: str | None, suffix: str) -> dict[
     ]
     link = o.get("ahead") and here is not None
     return {
-        "title": f"Ahead · next {fmt.num(len(weeks))} weeks",
+        "title": f"Ahead · next {N.count(len(weeks))} weeks",
         "hint": "from forecasts, goals and deadlines",
         "weeks": weeks,
-        "ahead": o.get("ahead_line"),
+        "ahead": ol.plain_line(o.get("ahead_line")),
         "href": f"{here}panel=forecast&week=ahead" if link else None,
     }
 
@@ -159,7 +206,7 @@ def _params(row: dict[str, Any], unit: str | None) -> str:
     if p.get("sigma") is not None:
         parts.append(f"one-week error σ {values.text(unit, p['sigma'])}")
     if row.get("aicc") is not None:
-        parts.append(f"AICc {fmt.num(Decimal(str(row['aicc'])), decimals=1)}")
+        parts.append(f"AICc {N.number(Decimal(str(row['aicc']))):.1}")
     parts.append("seasonal" if p.get("seasonal") else "no seasonality")
     return ", ".join(parts)
 
@@ -173,7 +220,7 @@ def forecasts_on() -> bool:
     changes."""
     from othor.core import plugins
 
-    return any(n.key == "forecasts" for n in plugins.nav("company"))
+    return any(n.key == "forecasts" for n in plugins.nav_all())
 
 
 def week_on_forecasts(week: Any) -> str | None:
@@ -194,7 +241,6 @@ def forecast_panel(
     brief's outlook (part 1c): what's driving it is only what's in the brief's scope."""
     import sqlalchemy as sa
 
-    from othor.briefs import outlook as ol
     from othor.briefs import scope
     from othor.engine.store import read_json
     from othor.ontology.models import Spec
@@ -212,15 +258,16 @@ def forecast_panel(
         "week": w["week"],
         "kicker": f"{w['name']} · {w['dates']} · {w['label']}",
         "title": (item or {}).get("name") or (item or {}).get("title") or w["label"],
-        "line": o["ahead_line"] if week == "ahead" and o.get("ahead") else w["line"],
+        "line": ol.plain_line(o["ahead_line"] if week == "ahead" and o.get("ahead") else w["line"]),
     }
     if item is None:
-        return {**head, "kind": "empty", "text": w["line"]}
+        return {**head, "kind": "empty", "text": ol.plain_line(w["line"])}
     if item.get("verdict") == "wide":
-        return {**head, "kind": "wide", "text": item.get("why") or w["line"]}
+        return {**head, "kind": "wide", "text": ol.plain_line(item.get("why") or w["line"])}
     row = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).first()
     spec = dict(row.compiled) if row else {}
-    rows = [r for r in (read_json(files.outputs / weather.AHEAD) or {}).get("rows") or []]
+    # the rows the outlook was made from: the selected forecast's from rules 11 (0.47.2)
+    rows = ol.ahead_rows(read_json(files.outputs / weather.AHEAD), o)
     mine = run_cache.by_metric(files.series).get(str(item.get("metric") or ""), ())
     chart = ol.chart(spec, item, rows, list(mine), 12)  # only the item's metric is drawn
     metric = item.get("metric")
@@ -236,17 +283,29 @@ def forecast_panel(
     mine = [r for r in rows if r["metric"] == metric]
     fr = next((r for r in mine if r["horizon"] == item.get("horizon")), mine[0] if mine else None)
     prov = []
+    # the finding panel review (item 15, owner 7 Dec 2026): the plain rows in view; the method, its
+    # parameters, the spec and the run behind "In detail"
+    detail: list[tuple[str, str]] = []
     if fr is not None:
+        method = f"{fr['method']} · exponential smoothing, {N.percent(ol.LEVEL)} band"
+        if o.get("reads") == "selected":
+            sel = ((read_json(files.outputs / "forecasts.json") or {}).get("selection") or {}).get(
+                f"{metric}|week"
+            ) or {}
+            if sel.get("method"):
+                method = f"{sel['method']} · the method chosen on its own past, 80% range"
         prov = [
-            ("Method", f"{fr['method']} · exponential smoothing, {fmt.pct(ol.LEVEL)} band"),
+            ("Weeks of history", N.show(N.count(int((fr.get("params") or {}).get("n") or 0)))),
+        ]
+        detail = [
+            ("Method", method),
             ("Parameters", _params(fr, (spec.get("metrics", {}).get(metric) or {}).get("unit"))),
             ("Made", f"Run #{n:04d} · data to {fmt.day_month(dt.date.fromisoformat(fr['as_of']))}"),
-            ("Weeks of history", fmt.num(int((fr.get("params") or {}).get("n") or 0))),
         ]
     plan = (o.get("plans") or {}).get(metric or "")
     if plan and item["kind"] == "forecast":
         prov.append(("Plan", plan["how"]))
-    prov += [
+    detail += [
         ("Spec version", f"Business Model v{spec.get('ontology_version', '')}"),
         ("Run", f"#{n:04d} · {fmt.day_month(run.run_date)}"),
     ]
@@ -265,8 +324,70 @@ def forecast_panel(
             for i in driving
         ],
         "prov": prov,
+        "prov_detail": detail,
         "sweep": f"/sweep/finding/{top_fp}?run={n}" if top_fp else None,
         "goal": f"/ontology?metric={metric}" if goals and metric else None,
+    }
+
+
+def metric_forecast_panel(
+    s: Any, settings: Settings, run: Any, metric: str, ahead: list[dict[str, Any]], brief: Any
+) -> dict[str, Any] | None:
+    """One number's own forecast (owner, 6 Dec 2026): a What's ahead card opens it over the brief,
+    in place. Everything is the issue's stored What's ahead row (its sentence, card, chart and
+    how it was made, computed at the brief step), so the panel says what the card says; what's
+    driving it is that number's findings in the brief's scope, from the run's stored findings.
+    None when the issue has no forecast for `metric`."""
+    import sqlalchemy as sa
+
+    from othor.briefs import ahead as ah
+    from othor.briefs import scope
+    from othor.engine.store import read_json
+    from othor.ontology.models import Spec
+
+    row = next((r for r in ahead or [] if r.get("metric") == metric and r.get("says")), None)
+    if row is None or run is None:
+        return None
+    files = RunFiles(settings.runs_dir(run.company_id), run.id)
+    got = weather.stored_brief(files, brief) if brief is not None else None
+    sc = (got or {}).get("scope") or {}
+    sp = s.scalars(sa.select(Spec).where(Spec.id == run.spec_id)).first()
+    spec = dict(sp.compiled) if sp else {}
+    findings = [
+        f for f in read_json(files.outputs / "findings.json") or [] if scope.finding_in(spec, sc, f)
+    ]
+    driving = [
+        i for i in weather.items(findings, spec, run.run_date) if i.f.get("metric") == metric
+    ][:4]
+    n = run.number
+    warn = ah.weak(row)
+    goals = [g for g in spec.get("forecast", {}).get("goals", []) if g.get("metric") == metric]
+    top_fp = driving[0].f.get("fingerprint") if driving else None
+    return {
+        "kind": "metric",
+        "kicker": "What’s ahead",
+        "title": row["name"],
+        "line": f"{row['says']} · {warn}" if warn else row["says"],
+        "card": row.get("card"),
+        "stored_chart": row.get("chart"),
+        "driving": [
+            {
+                "title": weather._title(i.f),
+                "money": money(i.money) if i.money else "",
+                "href": f"/sweep/finding/{i.f.get('fingerprint')}?run={n}",
+            }
+            for i in driving
+        ],
+        # item 15: plain rows in view; the technical term, spec and run behind "In detail"
+        "prov": [r for r in ah.about(row) if r[0] != "In detail"],
+        "prov_detail": [
+            *(("Method", r[1]) for r in ah.about(row) if r[0] == "In detail"),
+            ("Spec version", f"Business Model v{spec.get('ontology_version', '')}"),
+            ("Run", f"#{n:04d} · {fmt.day_month(run.run_date)}"),
+        ],
+        "sweep": f"/sweep/finding/{top_fp}?run={n}" if top_fp else None,
+        "goal": f"/ontology?metric={metric}" if goals else None,
+        "forecasts": f"/forecasts?number={metric}#fc-chart" if forecasts_on() else None,
     }
 
 
@@ -286,7 +407,7 @@ def picked_panel(settings: Settings, run: Any) -> dict[str, Any] | None:
         facts.append(
             {
                 "k": "Open items",
-                "v": fmt.num(int(f["items"])),
+                "v": N.show(N.count(int(f["items"]))),
                 "href": f"/sweep?run={n}&tab=findings",
             }
         )
@@ -301,10 +422,17 @@ def picked_panel(settings: Settings, run: Any) -> dict[str, Any] | None:
             }
         )
     if f.get("checks"):
+        # 0.48: as Sweep's strip counts them (`figures.checks`), from the run's sweep document;
+        # the stored facts (what the scene was picked from) stay as they are
+        from othor import figures
+        from othor.engine.store import read_json
+
+        sweep = read_json(RunFiles(settings.runs_dir(run.company_id), run.id).outputs_json) or {}
+        c = figures.checks((sweep.get("sweep") or {}).get("coverage") or [])
         facts.append(
             {
                 "k": "Checks",
-                "v": f"{fmt.num(int(f.get('checks_ran') or 0))} of {fmt.num(int(f['checks']))} ran",
+                "v": f"{N.count(c['ran'])} of {N.count(c['total'])} ran",
                 "href": None,
             }
         )
@@ -320,8 +448,10 @@ def picked_panel(settings: Settings, run: Any) -> dict[str, Any] | None:
     return {
         "kicker": f"Today · {s.label}",
         "title": "How this was picked",
-        "line": doc["line"],
-        "rule": doc.get("rule") or weather.rule(doc["scene"], doc.get("settings") or {}),
-        "why": doc.get("why") or [],
+        "line": ol.plain_line(doc["line"]),
+        "rule": weather.plain_rule(doc["rule"])
+        if doc.get("rule")
+        else weather.rule(doc["scene"], doc.get("settings") or {}),
+        "why": [ol.plain_line(x) for x in doc.get("why") or []],
         "facts": facts,
     }

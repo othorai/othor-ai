@@ -37,6 +37,7 @@ from othor.engine.compute import Inputs, compute
 from othor.engine.context import EngineContext
 from othor.engine.ledger import last_sealed, run_hash, sha
 from othor.engine.models import Run, RunStep, SeriesMeta
+from othor.engine.reasons import ERROR, plain, plain_reason
 from othor.engine.sources import (
     RunInfo,
     SourceOutcome,
@@ -446,7 +447,8 @@ def _soft(fn: Any) -> SourceOutcome:
         out: SourceOutcome = fn()
         return out
     except (sa.exc.DBAPIError, duckdb.Error, OSError, TimeoutError) as e:
-        detail = {"reason": type(e).__name__}
+        # plain words for the owner; the name and the driver's code for provenance (#203)
+        detail = {"reason": plain_reason(e), "error": type(e).__name__}
         code = _driver_code(e)
         if code:
             detail["code"] = code
@@ -469,6 +471,9 @@ def _driver_code(e: BaseException) -> str | None:
 
 
 def _stale_event(ctx: EngineContext, info: RunInfo, source: str, reason: str | None) -> None:
+    from othor.connectors.sheets.read import mark_problem
+
+    line = plain(reason)
     with ctx.sf() as s:
         record_event(
             s,
@@ -476,9 +481,12 @@ def _stale_event(ctx: EngineContext, info: RunInfo, source: str, reason: str | N
             action="source.stale",
             object_type="run",
             object_id=info.id,
-            after={"source": source, "reason": (reason or "")[:300]},
+            after={"source": source, "reason": line[:300]},
         )
         s.commit()
+    sid = (info.spec.get("sources", {}).get(source) or {}).get("id")
+    if sid:  # the source's health says it too, until a later read goes through (#202)
+        mark_problem(ctx.sf, uuid.UUID(str(sid)), ctx.clock, line or ERROR)
 
 
 # --- inputs → outputs -------------------------------------------------------------------------
@@ -488,10 +496,49 @@ CONTEXT = "context.json"
 BRIEF_KINDS = ("nightly", "dry", "rerun")  # the runs that write brief issues (M8, v0.11)
 
 
+PREVIOUS = "previous"  # the context's record of the runs a night compares with (#153)
+
+
+def _ref(r: Run | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    return {"id": str(r.id), "number": r.number, "date": r.run_date.isoformat()}
+
+
+def _run_by_id(s: Session, rid: uuid.UUID) -> Run | None:
+    return s.scalars(sa.select(Run).where(Run.id == rid)).first()
+
+
+def choose_previous(s: Session, run: Run) -> dict[str, Any]:
+    """The runs a night compares with (#153, 26 Nov 2026), each the latest sealed run dated
+    strictly before it (a tie: its latest re-run; never a later date): `detecting` for Sweep (New,
+    Worse, first seen, fixed), `brief` for the weather, `sealed` for the forecasts' changes. A
+    night records them in its context, sealed with its inputs, so it and its replay read the same
+    runs; a run whose context has none was made before and replays with the by-number rule."""
+    from othor.engine.ledger import previous_by_date
+    from othor.engine.models import DETECTING_KINDS
+
+    return {
+        "detecting": _ref(previous_by_date(s, run.run_date, run.number, DETECTING_KINDS)),
+        "brief": _ref(previous_by_date(s, run.run_date, run.number, BRIEF_KINDS)),
+        "sealed": _ref(previous_by_date(s, run.run_date, run.number)),
+    }
+
+
+def recorded_previous(context: dict[str, Any], which: str) -> tuple[bool, uuid.UUID | None]:
+    """(recorded, run id) of the previous run a night's context names (#153). Not recorded: the
+    run was made before 0.39.1, and its caller keeps the by-number rule it was made with."""
+    got = context.get(PREVIOUS)
+    if not isinstance(got, dict):
+        return False, None
+    ref = got.get(which)
+    return True, (uuid.UUID(ref["id"]) if ref else None)
+
+
 def _previous_detecting(s: Session, run: Run) -> Run | None:
-    """The run tonight's Sweep compares with (New, Worse, first seen). A Run again now (kind
-    `rerun`) compares with the previous day's last run, never an earlier run the same day, so
-    "Since yesterday" still means yesterday (v0.11, 11 Nov 2026)."""
+    """The run tonight's Sweep compared with before 0.39.1 (#153: by run number), for a run
+    whose context records none. A Run again now (kind `rerun`) compares with the previous day's
+    last run, never an earlier run the same day, so "Since yesterday" still means yesterday."""
     q = sa.select(Run).where(
         Run.status.in_(("done", "partial")),
         Run.number < run.number,
@@ -511,7 +558,9 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     with ctx.sf() as s:
         run = s.scalars(sa.select(Run).where(Run.id == info.id)).one()
         number = run.number
-        prev = _previous_detecting(s, run)
+        chosen = choose_previous(s, run)  # #153: by date, never a later night
+        _, prev_id = recorded_previous({PREVIOUS: chosen}, "detecting")
+        prev = None if prev_id is None else _run_by_id(s, prev_id)
         rows = watches.snapshot(s)
         holds = active_holds(s, info.run_date)
         record = forecasts_of_record(s, run, info.run_date)
@@ -527,11 +576,22 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
         tests_before = int(got) if got is not None else None
     ctx_doc = carry_context(previous, rows, status, holds, tests_before=tests_before)
     ctx_doc["forecasts"] = record
+    ctx_doc[PREVIOUS] = chosen
     # #138: the detector versions tonight's Sweep runs, sealed with the inputs so replay runs the
     # same ones (a context stored before has none: replay reads them from the stored results)
     from othor.engine.sweep import current_versions
 
     ctx_doc["detector_versions"] = current_versions()
+    # 0.39.1 (#157): the style its figures are written in, so replay writes the same words (a
+    # context stored before has none: replay writes them as they were then)
+    from othor.briefs.values import FIGURE_STYLE
+
+    ctx_doc["figure_style"] = FIGURE_STYLE
+    # 0.39.2 (#162–#165): the rules its brief issues are made by, so replay makes the same issues
+    # (a context stored before has none: replay makes them by rules 1)
+    from othor.briefs.rules import BRIEF_RULES
+
+    ctx_doc["brief_rules"] = BRIEF_RULES
     # 0.28.3: a full re-read asked for this run (othor admin reread), sealed with the inputs so a
     # replay forecasts the same; only when there is one, so earlier runs' contexts are unchanged
     from othor.engine.sources import reread_request
@@ -539,11 +599,17 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     asked = (reread_request(ctx, info.company_id) or {}).get("metrics")
     if asked:
         ctx_doc["reread"] = sorted(str(m) for m in asked)
+    # Members 3.0 (0.50): the parts members cover, forecast tonight; only when a member covers
+    # one, so a night without members keeps its context's bytes (and replays as made)
+    covered = covered_parts(ctx, info)
+    if covered:
+        ctx_doc[COVERED] = covered
     if info.kind in BRIEF_KINDS:  # the briefs tonight's run makes (M8), as inputs
         from othor.briefs import service as briefs
 
-        # a rerun ranks against the previous day's issue, as the 06:00 one did (v0.11)
-        before = info.run_date if info.kind == "rerun" else None
+        # a rerun ranks against the previous day's issue, as the 06:00 one did (v0.11); any
+        # other night never against a later night's issue (#153: a backfill, a re-run of nights)
+        before = info.run_date if info.kind == "rerun" else info.run_date + dt.timedelta(days=1)
         with ctx.sf() as s:
             briefs.ensure_default(s, info.spec)
             s.commit()
@@ -660,10 +726,13 @@ def active_holds(s: Session, day: dt.date) -> dict[str, Any]:
     as inputs; the pages read the same rows for the overlay."""
     from othor.engine.models import Mute, Snooze
 
+    # the company's only: a member's own snooze or mute never changes the night (0.49)
     snoozes = s.scalars(
-        sa.select(Snooze).where(Snooze.ended_at.is_(None), Snooze.until >= day)
+        sa.select(Snooze).where(
+            Snooze.ended_at.is_(None), Snooze.until >= day, Snooze.user_id.is_(None)
+        )
     ).all()
-    mutes = s.scalars(sa.select(Mute).where(Mute.ended_at.is_(None))).all()
+    mutes = s.scalars(sa.select(Mute).where(Mute.ended_at.is_(None), Mute.user_id.is_(None))).all()
     return {
         "snoozes": [{"fingerprint": x.fingerprint, "until": x.until.isoformat()} for x in snoozes],
         "mutes": [{"pattern": x.pattern} for x in mutes],
@@ -729,22 +798,70 @@ def sweep_inputs(files: RunFiles, spec_doc: dict[str, Any], doc: dict[str, Any])
 
 FORECASTS = "forecasts.json"
 AHEAD = "forecasts_ahead.json"  # the outlook's weeks (v0.12), next to forecasts.json
+PARTS = "forecasts_parts.json"  # the parts members cover (Members 3.0, 0.50)
+COVERED = "covered_parts"  # their list, sealed in the run's context
+
+
+def covered_parts(ctx: EngineContext, info: RunInfo) -> list[dict[str, str]]:
+    """The parts the company's members cover tonight (`forecast.covered.parts`), from their
+    stored scopes; none without a member (the open core has none)."""
+    from othor.core.models import Membership
+    from othor.engine.forecast import covered
+
+    with ctx.sf() as s:
+        scopes = s.scalars(
+            sa.select(Membership.scope)
+            .where(Membership.company_id == info.company_id, Membership.role == "member")
+            .order_by(Membership.user_id)
+        ).all()
+    return covered.parts(info.spec, [dict(x) if x else None for x in scopes])
+
+
+def parts_doc(
+    spec: dict[str, Any], run_date: dt.date, points: list[Point], context: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The covered parts' forecasts when the context sealed some (None: a night without them,
+    or one sealed before 0.50)."""
+    wanted = (context or {}).get(COVERED)
+    if not wanted:
+        return None
+    from othor.engine.forecast import covered
+
+    return covered.doc(spec, run_date, points, list(wanted))
+
+
+def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
+    from othor.ontology.compiler.api import canonical
+
+    return {"series": len(doc["horizon"]), "hash": sha(canonical(doc).encode())}
 
 
 def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
     from othor.engine.forecast import store as fstore
 
     points = read_points(info.files.series)
+    context = read_json(info.files.inputs / CONTEXT) or {}
     return fstore.tonight(
         info.spec,
         info.run_date,
         points,
         kind=info.kind,
         first=info.prev is None,
-        prev=prev_forecasts(info.prev),
-        also=brief_headlines(read_json(info.files.inputs / CONTEXT) or {}, info.spec, points),
-        reread=tuple((read_json(info.files.inputs / CONTEXT) or {}).get("reread") or ()),
+        prev=prev_forecasts(forecast_prev(info.files, context, info.prev)),
+        also=brief_headlines(context, info.spec, points),
+        reread=tuple(context.get("reread") or ()),
     )
+
+
+def forecast_prev(
+    files: RunFiles, context: dict[str, Any], by_number: RunFiles | None
+) -> RunFiles | None:
+    """The sealed run whose forecasts tonight's are compared with: the one the context records
+    (#153, by date), else (a run made before) the previous run by number. Replay asks the same."""
+    recorded, rid = recorded_previous(context, "sealed")
+    if not recorded:
+        return by_number
+    return None if rid is None else RunFiles(files.root.parent, rid)
 
 
 def brief_headlines(
@@ -777,6 +894,15 @@ def forecast_step(info: RunInfo) -> SourceOutcome:
     write_json(info.files.outputs / AHEAD, ahead)
     outputs_doc = read_json(info.files.outputs_json)
     outputs_doc["forecast"] = forecast_summary(doc)
+    parts = parts_doc(
+        info.spec,
+        info.run_date,
+        read_points(info.files.series),
+        read_json(info.files.inputs / CONTEXT),
+    )
+    if parts is not None:  # Members 3.0: only on a night a member covers a part
+        write_json(info.files.outputs / PARTS, parts)
+        outputs_doc["forecast_parts"] = parts_summary(parts)
     write_json(info.files.outputs_json, outputs_doc)
     tonight = [r for r in doc["rows"] if not r["reconstructed"]]
     series = sorted({r["series"] for r in tonight})
@@ -848,15 +974,81 @@ def previous_brief(s: Session, number: int) -> Run | None:
     return s.scalars(q.order_by(Run.number.desc()).limit(1)).first()
 
 
+def brief_prev(s: Session, number: int, context: dict[str, Any]) -> Run | None:
+    """The brief run tonight's weather compares with: the one the context records (#153, by
+    date), else (a run made before) `previous_brief` by number. Replay asks the same."""
+    recorded, rid = recorded_previous(context, "brief")
+    if not recorded:
+        return previous_brief(s, number)
+    return None if rid is None else _run_by_id(s, rid)
+
+
 def brief_step(ctx: EngineContext, info: RunInfo) -> SourceOutcome:
     """One issue per active brief (M8), and the company's weather with its outlook (v0.12), from
     the run's files: replay reproduces both."""
-    from othor.briefs import step, weather
+    from othor.briefs import step
+    from othor.briefs.rules import brief_rules, sealed_in
+    from othor.briefs.values import figure_style
 
     doc = step.from_files(info.files, info.spec, info.run_date)
     write_json(info.files.outputs / step.BRIEFS, doc)
+    context = read_json(info.files.inputs / CONTEXT)
+    from othor import night_facts
+
+    # the weather by the rules and figure style its context sealed (#170, 0.48), as the issues
+    # and replay read them
+    with (
+        brief_rules(sealed_in(context, "brief_rules")),
+        figure_style(sealed_in(context, "figure_style")),
+    ):
+        _weather_files(ctx, info, context or {})
+    outputs_doc = read_json(info.files.outputs_json)
+    outputs_doc["briefs"] = step.summary(doc)
+    facts = night_facts_doc(context, info.run_date, doc, outputs_doc, files=info.files)
+    if facts is not None:
+        write_json(info.files.outputs / night_facts.FILE, facts)
+        outputs_doc["facts"] = night_facts.summary(facts)
+    write_json(info.files.outputs_json, outputs_doc)
+    return SourceOutcome(True, outputs_doc["briefs"])
+
+
+def night_facts_doc(
+    context: dict[str, Any] | None,
+    run_date: dt.date,
+    briefs_doc: dict[str, Any],
+    outputs_doc: dict[str, Any],
+    findings: list[dict[str, Any]] | None = None,
+    files: RunFiles | None = None,
+) -> dict[str, Any] | None:
+    """The night's facts record (0.51), from the night's findings, context and issues; only for a
+    run whose context sealed brief rules 13 or later (an earlier night's is made at display, and
+    its outputs keep their bytes). The run and replay call this one function."""
+    from othor import night_facts
+    from othor.briefs import rules
+    from othor.briefs.rules import brief_rules, sealed_in
+
+    with brief_rules(sealed_in(context, "brief_rules")):
+        if not rules.at_least(night_facts.RULES):
+            return None
+        return night_facts.make(
+            run_date,
+            context or {},
+            findings if findings is not None else _stored_findings(files),
+            briefs_doc.get("issues") or [],
+            outputs_doc.get("sweep"),
+        )
+
+
+def _stored_findings(files: RunFiles | None) -> list[dict[str, Any]]:
+    return (read_json(files.outputs / "findings.json") or []) if files is not None else []
+
+
+def _weather_files(ctx: EngineContext, info: RunInfo, context: dict[str, Any]) -> None:
+    """The company's weather and each brief's own, from the run's files."""
+    from othor.briefs import weather
+
     with ctx.sf() as s:
-        prev = previous_brief(s, info.number)
+        prev = brief_prev(s, info.number, context)
         prev_files = (
             None if prev is None else RunFiles(ctx.settings.runs_dir(info.company_id), prev.id)
         )
@@ -889,10 +1081,6 @@ def brief_step(ctx: EngineContext, info: RunInfo) -> SourceOutcome:
             strict=strict,
         ),
     )
-    outputs_doc = read_json(info.files.outputs_json)
-    outputs_doc["briefs"] = step.summary(doc)
-    write_json(info.files.outputs_json, outputs_doc)
-    return SourceOutcome(True, outputs_doc["briefs"])
 
 
 def load_inputs(files: RunFiles, spec_doc: dict[str, Any], doc: dict[str, Any]) -> Inputs:
@@ -981,11 +1169,17 @@ def questions(ctx: EngineContext, info: RunInfo) -> SourceOutcome:
         if q is not None:
             cands.append(q)
     from othor.engine import proposals
-    from othor.ontology.questions import needs_candidates, pattern_candidates, refresh_needs
+    from othor.ontology.questions import (
+        needs_candidates,
+        pattern_candidates,
+        pattern_scope_candidates,
+        refresh_needs,
+    )
 
     sweep_doc = (read_json(info.files.outputs_json) or {}).get("sweep") or {}
     coverage = sweep_doc.get("coverage") or []
     cands += pattern_candidates(info.spec)
+    cands += pattern_scope_candidates(info.spec, read_points(info.files.series))
     needs = needs_candidates(coverage, helpful_answers(ctx, info, coverage))
     cands += needs
     # 0.28 (M28.2): a goal suggested by code while the company has none (no model needed)
@@ -1014,7 +1208,9 @@ def questions(ctx: EngineContext, info: RunInfo) -> SourceOutcome:
             s, run, info.spec, read_json(info.files.outputs / "detection.json") or []
         )
         props += proposals.definition(s, run, info.spec)
-        props += proposals.duplicate(s, run, info.spec, read_points(info.files.series))
+        points = read_points(info.files.series)
+        props += proposals.duplicate(s, run, info.spec, points)
+        props += proposals.percent_unit(s, run, info.spec, points)
         props += _size_numbers(s, run, info)
         s.commit()
         return SourceOutcome(
@@ -1208,7 +1404,12 @@ def _sweep_rows(s: Session, run: Run, info: RunInfo) -> None:
     # seal may run again on a resumed run: this run's rows are rewritten, never doubled
     s.execute(sa.delete(Finding).where(Finding.run_id == run.id))
     s.execute(sa.delete(DetectorResult).where(DetectorResult.run_id == run.id))
-    prev = _previous_detecting(s, run)
+    context = read_json(info.files.inputs / CONTEXT) or {}
+    recorded, prev_id = recorded_previous(context, "detecting")
+    if recorded:  # #153: the run its context compared with
+        prev = None if prev_id is None else _run_by_id(s, prev_id)
+    else:
+        prev = _previous_detecting(s, run)
     first: dict[str, int] = {}
     if prev is not None:
         first = {

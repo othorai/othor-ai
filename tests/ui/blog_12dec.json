@@ -1,0 +1,122 @@
+{
+ "scans": [
+  {
+   "source": "PostgreSQL · sales_dw",
+   "connected": "Connected · read-only · 48 tables",
+   "writer_refused": "This user can change data. Create a read-only user and try again.",
+   "writer_rights": [
+    "WRITE ON public.ar_open_items",
+    "WRITE ON public.config_kv",
+    "WRITE ON public.dim_calendar",
+    "WRITE ON public.dim_plant",
+    "WRITE ON public.dim_region"
+   ],
+   "tables": 48,
+   "columns": 250,
+   "rows_in_tables": 217548,
+   "uses": {
+    "metric_source": 13,
+    "dimension": 15,
+    "excluded": 3,
+    "ignored": 17
+   },
+   "personal_tables": [
+    "crm_contacts",
+    "employee",
+    "invoice_contacts"
+   ],
+   "personal_columns": 12,
+   "queries": 94,
+   "catalog_queries": 2,
+   "table_queries": 92,
+   "rows_back": 388,
+   "rows_back_tables": 138,
+   "naming_personal": 0,
+   "not_select": 0
+  },
+  {
+   "source": "MySQL · erp_db",
+   "connected": "Connected · read-only · 64 tables",
+   "writer_refused": "This user can change data. Create a read-only user and try again.",
+   "writer_rights": [
+    "DELETE",
+    "INSERT",
+    "UPDATE"
+   ],
+   "tables": 64,
+   "columns": 339,
+   "rows_in_tables": 79464,
+   "uses": {
+    "dimension": 26,
+    "metric_source": 26,
+    "ignored": 12
+   },
+   "personal_tables": [
+    "customers"
+   ],
+   "personal_columns": 2,
+   "queries": 125,
+   "catalog_queries": 2,
+   "table_queries": 123,
+   "rows_back": 526,
+   "rows_back_tables": 123,
+   "naming_personal": 0,
+   "not_select": 0
+  }
+ ],
+ "scan_total": {
+  "tables": 112,
+  "columns": 589,
+  "rows_in_tables": 297012,
+  "personal_columns": 14,
+  "queries": 219,
+  "rows_back": 914,
+  "naming_personal": 0,
+  "not_select": 0
+ },
+ "night": {
+  "date": "2026-11-01",
+  "queries": 155,
+  "aggregate": 153,
+  "rows_back": 18570,
+  "naming_personal": 0,
+  "not_select": 0,
+  "by_source": {
+   "MIS-Weekly": {
+    "kind": "gsheets",
+    "queries": 3,
+    "rows": 14,
+    "grouped": 3
+   },
+   "erp_db": {
+    "kind": "mysql",
+    "queries": 93,
+    "rows": 12107,
+    "grouped": 79
+   },
+   "sales_dw": {
+    "kind": "postgres",
+    "queries": 59,
+    "rows": 6449,
+    "grouped": 55
+   }
+  }
+ },
+ "sweep": {
+  "before": {
+   "Findings": 9,
+   "Watching": 4,
+   "Suppressed": 2,
+   "Resolved": 0
+  },
+  "after": {
+   "Findings": 7,
+   "Watching": 4,
+   "Suppressed": 4,
+   "Resolved": 0
+  },
+  "snoozed": "14 customers still marked active haven’t invoiced in 90+ days",
+  "muted": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+  "open": 9
+ }
+}

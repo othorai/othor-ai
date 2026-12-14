@@ -236,7 +236,7 @@ def test_business_model_changes_are_drafted_reshaped_and_applied_once(  # type: 
         )
         assert [p["key"] for p in fake_model["inputs"]["pending"]] == ["kochi_invoicing", "kpt"]
         page = env.client.get(h + back).text
-        assert "Apply 1 change" in page and "Dropped the alias." in page
+        assert "Apply 1 change" in page and "add this: Kochi" in page  # 0.43: code's words
         env.client.post(h + "/othor/apply", data={"csrf": tok, "subject": "ontology", "back": back})
         env.client.post(h + "/othor/apply", data={"csrf": tok, "subject": "ontology", "back": back})
         with svc.sf() as s, tenant_scope(cid):

@@ -30,23 +30,45 @@ from othor.core.models import utcnow
 from othor.mail.relay import Relay, get_relay
 from othor.migrations import runner
 from othor.web import errors
+from othor.web.compress import Compress
 from othor.web.context import Services
 from othor.web.middleware import Edge, instrument
 from othor.web.security import CsrfCookieMiddleware
 from othor.web.templating import HERE
 
 log = logging.getLogger("othor.web")
-HASHED = re.compile(r"\.[0-9a-f]{8}\.css$")
+HASHED = re.compile(r"\.[0-9a-f]{8}\.(css|js)$")
+IMMUTABLE = "public, max-age=31536000, immutable"
+# a file without its content hash in the URL: kept 5 minutes, then checked (ETag, a 304)
+SHORT = "public, max-age=300, must-revalidate"
 
 
 class HashedStatic(StaticFiles):
-    """Static files; a content-hashed build (app.<sha8>.css) is cached for a year."""
+    """Static files. A URL that carries the file's content hash, a hashed build
+    (app.<sha8>.css) or `?v=<sha8>` that matches the file (templating.v), is cached for a year;
+    any other static file for 5 minutes with revalidation (site speed, 8 Dec 2026)."""
 
     async def get_response(self, path: str, scope: Any) -> Response:
         resp = await super().get_response(path, scope)
-        if HASHED.search(path) and resp.status_code == 200:
-            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        if resp.status_code in (200, 304):
+            hashed = bool(HASHED.search(path))
+            if not hashed and b"v=" in (scope.get("query_string") or b""):
+                import anyio.to_thread
+
+                hashed = await anyio.to_thread.run_sync(self._versioned, path, scope)
+            resp.headers["Cache-Control"] = IMMUTABLE if hashed else SHORT
         return resp
+
+    def _versioned(self, path: str, scope: Any) -> bool:
+        from urllib.parse import parse_qs
+
+        from othor.web.templating import file_sha8
+
+        want = parse_qs((scope.get("query_string") or b"").decode("latin-1")).get("v", [""])[0]
+        if not re.fullmatch(r"[0-9a-f]{8}", want):
+            return False
+        full, st = self.lookup_path(path)
+        return bool(full) and st is not None and file_sha8(Path(full)) == want
 
 
 class SchemaCheck:
@@ -133,6 +155,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         schema.on_start()
+        if settings.env != "test":  # each process's first pages without compiling (Home speed)
+            from othor.web.templating import warm_in_background
+
+            warm_in_background()
         async with AsyncExitStack() as stack:  # plug-ins' servers (0.27: the MCP server)
             for p in loaded:
                 for make in p.lifespans:
@@ -149,7 +175,13 @@ def create_app(
     )
     app.state.services = svc
     app.state.schema = schema
+    for p in loaded:  # plug-ins' middleware (0.42), inside the core's
+        for mw in p.middleware:
+            app.add_middleware(mw, settings=settings)
     app.add_middleware(CsrfCookieMiddleware)
+    # text responses compressed (site speed, 8 Dec 2026): inside Edge, so its headers and
+    # Server-Timing ride on the response as sent; what is and isn't compressed: web/compress.py
+    app.add_middleware(Compress)
     app.add_middleware(Edge, settings=settings, state=schema)  # outermost
     errors.install(app)
 
@@ -163,16 +195,9 @@ def create_app(
             return JSONResponse({"status": "unavailable"}, status_code=503)
         if not schema.check():
             return JSONResponse({"status": "migrating"}, status_code=503)
-        return JSONResponse(
-            {
-                "status": "ok",
-                "version": __version__,
-                "metadata_db": engine.dialect.name,
-                # which image and how many companies (M20.4); no secrets
-                "edition": settings.edition,
-                "tenancy": settings.tenancy,
-            }
-        )
+        # the release number only (it's public on What's new; deploys check it); the database
+        # kind, edition and tenancy are no longer shown to anyone (VAPT L6, 28 Nov 2026)
+        return JSONResponse({"status": "ok", "version": __version__})
 
     @app.get("/healthz/worker", include_in_schema=False)
     def healthz_worker() -> Response:
@@ -219,10 +244,13 @@ def create_app(
 
     from othor.web.routes import (
         again,
+        ask_page,
         audit,
         auth,
         big_picture,
+        bm_document,
         brief,
+        chat_turn,
         home,
         links,
         meta,
@@ -256,6 +284,7 @@ def create_app(
         for name, folder in p.static:
             at = name if name.startswith("/") else f"/static/p/{name}"
             app.mount(at, HashedStatic(directory=str(folder)), name=f"p-{p.name}-{name}")
+            tpl.register_static(at, Path(folder))
     app.mount("/static", HashedStatic(directory=str(HERE / "static")), name="static")
     if settings.env != "prod":
         from othor.web.routes import components
@@ -271,8 +300,11 @@ def create_app(
     app.include_router(home.router)  # before pages: /home leaves the 9a empty state (M10a)
     app.include_router(summary.router)  # before pages' catch-all /{area} (M16.3)
     app.include_router(big_picture.router)  # before pages' catch-all (v0.19, M19.5)
+    app.include_router(bm_document.router)  # the Business Model as a document (0.42)
     app.include_router(ontology.router)  # before pages: /ontology (M10b)
     app.include_router(othor_chat.router)  # the Othor AI chat's actions (Chat 1.0, 0.26)
+    app.include_router(ask_page.router)  # the Ask Othor AI page (Chat 2.0, 0.43)
+    app.include_router(chat_turn.router)  # Chat 2.0 (0.43): Apply on a guided turn's draft
     app.include_router(audit.router)  # the Audit log (0.35), before pages' catch-all
     app.include_router(model_settings.router)  # Settings › AI Model (0.37)
     app.include_router(links.router)  # recipients' signed links (no sign-in) and the mail webhook

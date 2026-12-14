@@ -5,6 +5,7 @@ rendered from ChartSpec only (never drawn in a template)."""
 from __future__ import annotations
 
 import functools
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +15,32 @@ from markupsafe import Markup
 
 from othor.charts.spec import ChartSpec
 from othor.charts.svg import render_svg
-from othor.core import contact, features, fmt
+from othor.connectors import kinds
+from othor.core import contact, features, fmt, lead_icons, numbers
 from othor.web.ui import ui
 
 HERE = Path(__file__).resolve().parent
+
+
+def _goal_tag(tone: str | None, wide: bool = False) -> str:
+    from othor.briefs.values import goal_tag
+
+    return goal_tag(tone, bool(wide))
+
+
+def _figure(unit: str | None, value: Any, kind: str = "level", **kw: Any) -> str:
+    from othor.briefs.values import figure
+
+    return figure(unit, value, kind, **kw)
+
+
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 templates.env.globals["fmt"] = fmt
+numbers.install(templates.env)  # 0.52: figures print as typed values (`N.x(v) | show`)
+# a metric's figure in its unit, the one formatter (0.48): figure(unit, value, kind)
+templates.env.globals["figure"] = _figure
+# a goal's tag by its tone, the one word (#319): goal_tag(tone, wide)
+templates.env.globals["goal_tag"] = lambda tone, wide=False: _goal_tag(tone, wide)
 # the install's outward links (M20.2); create_app sets them from the settings
 templates.env.globals["install"] = {
     "help_url": "https://othor.ai",
@@ -30,6 +51,22 @@ templates.env.globals["install"] = {
 templates.env.globals["features"] = features
 # Contact us (owner, 17 Nov 2026): its topics and team sizes, one list for the site and the app
 templates.env.globals["contact"] = {"topics": contact.TOPICS, "sizes": contact.TEAM_SIZES}
+# a plug-in's icon before a name (External Signals' outside numbers, owner 26 Nov 2026):
+# looked up as the page is drawn, never stored
+templates.env.globals["item_icon"] = lead_icons.for_item
+templates.env.globals["finding_icon"] = lead_icons.for_finding
+# a source kind's tile letters and name (C1: nine kinds, a plug-in's too), and the database
+# kinds with a Schemas panel
+templates.env.globals["kind_tiles"] = kinds.ByKind("short")
+templates.env.globals["kind_names"] = kinds.ByKind("label")
+
+
+class _SchemaKinds:
+    def __contains__(self, kind: object) -> bool:
+        return kind in kinds.schema_kinds()
+
+
+templates.env.globals["schema_kinds"] = _SchemaKinds()
 
 
 def chart(spec: ChartSpec, width: int = 400, height: int = 160, legend: bool = False) -> Markup:
@@ -52,7 +89,7 @@ templates.env.globals["chart_of"] = chart_of
 
 def stored_chart(text: str, width: int = 400, height: int = 160) -> Markup:
     """A chart stored in an issue body as canonical JSON (finding_charts.dump), drawn."""
-    from othor.engine.finding_charts import load
+    from othor.engine.finding_charts import shown as load
 
     return chart(load(text), width, height)
 
@@ -70,6 +107,24 @@ def forecast_range(card: dict[str, object], width: int = 304, height: int = 64) 
 
 templates.env.globals["forecast_range"] = forecast_range
 
+
+def ahead_weak(row: dict[str, Any]) -> str | None:
+    """What's ahead (0.42): the plain warning a weak forecast's sentence ends with, or None."""
+    from othor.briefs.ahead import weak
+
+    return weak(row)
+
+
+def ahead_about(row: dict[str, Any]) -> list[tuple[str, str]]:
+    """What's ahead (0.42): what a row's (i) holds, label and line each."""
+    from othor.briefs.ahead import about
+
+    return about(row)
+
+
+templates.env.globals["ahead_weak"] = ahead_weak
+templates.env.globals["ahead_about"] = ahead_about
+
 # --- plug-ins (M20.1, v0.20) ----------------------------------------------------------------------
 
 
@@ -81,7 +136,15 @@ def use_plugins(dirs: list[Path]) -> None:
 
 
 # a core item whose icon isn't named after its key (What to do, #110)
-NAV_ICONS = {"action-plan": "flag", "audit": "clock"}  # owner, 22 Nov 2026 (was check); 0.35
+NAV_ICONS = {
+    "action-plan": "flag",
+    "audit": "clock",
+    "ask": "chat",
+}  # owner, 22 Nov 2026 (was check); 0.35
+# side-menu items hidden for now (desktop and phone menus); their pages still work. Owner, 1 Dec
+# 2026 (0.43.1): Ask Othor AI leaves the side menu until the chat redesign (0.43.2); /ask and the
+# top bar's Ask Othor AI stay. Remove "ask" here to bring it back.
+NAV_HIDDEN = frozenset({"ask"})
 
 
 @pass_context
@@ -95,13 +158,21 @@ def nav_items(
     from othor.core import plugins
 
     out: list[tuple[str, str, str, str, str | None, int]] = [
-        (k, label, href, NAV_ICONS.get(k, k), None, 0) for k, label, href in core
+        (k, label, href, NAV_ICONS.get(k, k), None, 0)
+        for k, label, href in core
+        if k not in NAV_HIDDEN
     ]
     # Forecasts 1.0 (21 Nov 2026): an item may follow another plug-in's item (Discover after Look
     # back), so items wait until what they follow is placed; two after the same item keep the
     # plug-ins' order (Forecasts, then Look back, after Summary). What never appears goes last.
     anchor: dict[str, str | None] = {}
     pending = list(plugins.nav(group))
+    # 0.47: an item marked `first` opens its group, above everything else (in plug-in order)
+    tops = [n for n in pending if n.first]
+    pending = [n for n in pending if not n.first]
+    for i, n in enumerate(tops):
+        out.insert(i, (n.key, n.label, n.href, n.icon, n.tag, _badge(ctx, n)))
+        anchor[n.key] = None
     while pending:
         placed = False
         for n in list(pending):
@@ -118,6 +189,14 @@ def nav_items(
         if not placed:
             out += [(n.key, n.label, n.href, n.icon, n.tag, _badge(ctx, n)) for n in pending]
             break
+    user = ctx.get("user")
+    if getattr(user, "is_member", False):  # Members 2.0: a member's menu (othor.web.member.NAV)
+        from othor.web import member
+
+        keys = set(member.NAV)
+        if not (getattr(user, "scope", None) or {}).get("can_suggest", True):
+            keys.discard("ontology")
+        out = [x for x in out if x[0] in keys]
     return out
 
 
@@ -157,6 +236,7 @@ def slot(ctx: Any, name: str) -> Markup:
 
 
 CARDS_MAX = 3  # Home's Suggested by Othor AI: one row of the brief-card grid
+ALL_MAX = 12  # every card "See all" opens in place (Home review #11)
 
 
 @pass_context
@@ -199,10 +279,13 @@ def slot_cards(
     picked: list[list[Any]] = [[] for _ in groups]
     cards: list[Markup] = []
     depth = 0
-    while len(cards) < limit and any(depth < len(g.get("items") or []) for _, g in groups):
+    # Home review #11 (owner, 7 Dec 2026): "See all" opens the rest in place, under the first
+    # row; every offered card is drawn (up to ALL_MAX), the first `limit` shown at once
+    cap = max(limit, ALL_MAX)
+    while len(cards) < cap and any(depth < len(g.get("items") or []) for _, g in groups):
         for i, (f, g) in enumerate(groups):
             items = g.get("items") or []
-            if depth < len(items) and len(cards) < limit:
+            if depth < len(items) and len(cards) < cap:
                 picked[i].append(items[depth])
                 cards.append(
                     Markup(  # noqa: S704 - our templates, autoescaped
@@ -221,7 +304,13 @@ def slot_cards(
     count = sum(int(g.get("total") or 0) for _, g in groups)
     if not cards and not toasts:
         return None
-    return {"cards": cards, "count": count, "more": more, "toasts": toasts}
+    return {
+        "cards": cards[:limit],
+        "rest": cards[limit:],
+        "count": count,
+        "more": more,
+        "toasts": toasts,
+    }
 
 
 # Each side-menu page's one-line description under its title (owner, #108, 21 Nov 2026), by its
@@ -230,8 +319,10 @@ PAGE_LEDES = {
     "home": "What needs you today, and what Othor AI suggests next.",
     "action-plan": "What Othor AI suggests you do about today’s briefs, the most important first.",
     "brief": "The few things that matter each morning, how sure Othor AI is, and who to ask.",
-    "sweep": "Every number and breakdown, checked every night for what no single report shows.",
-    "summary": "Every number at a glance: what changed, and what moved together.",
+    "sweep": (
+        "Looks across your numbers and their breakdowns every night, for what no single report "
+        "shows."
+    ),
     "ontology": "How Othor AI understands your business, and how complete it is.",
     "sources": "Where your numbers come from, and how fresh each source is.",
     "usage": "What Othor AI’s drafting and wording used this month.",
@@ -242,6 +333,58 @@ PAGE_LEDES = {
 templates.env.globals["page_ledes"] = PAGE_LEDES
 templates.env.globals["nav_items"] = nav_items
 templates.env.globals["slot"] = slot
+
+
+def finding_links() -> list[tuple[str, str]]:
+    """(tab key, words) for each plug-in finding tab offered as a link on Sweep's rows and the
+    brief's items (0.45: Data Spy's "Why?"); none without the plug-in."""
+    from othor.core import plugins
+
+    return [(t.key, t.link) for t in plugins.finding_tabs() if t.link]
+
+
+templates.env.globals["finding_links"] = finding_links
+
+
+# the request being drawn and its company (set by routes.auth.page): a global called from a macro
+# imported without context still finds them (0.47)
+CURRENT: ContextVar[tuple[Any, Any]] = ContextVar("othor_current_request", default=(None, None))
+
+
+@pass_context
+def finding_chip(ctx: Any, fp: str) -> tuple[str, str, str] | None:
+    """(tab key, words, the link it replaces) when a plug-in shows a chip for this finding instead
+    of a link (0.47: Data Spy's "Case open" in place of "Why?"); None otherwise. Each plug-in's
+    chips are asked once per request; any failure shows the link as before."""
+    from othor.core import plugins
+
+    tabs = [t for t in plugins.finding_tabs() if t.chips is not None]
+    request, company = CURRENT.get()
+    company, request = ctx.get("company") or company, ctx.get("request") or request
+    if not tabs or not fp or company is None or request is None:
+        return None
+    cache = getattr(request.state, "finding_chips", None)
+    if cache is None:
+        cache = {}
+        try:
+            from othor.core.tenancy import tenant_scope
+            from othor.web.context import services
+
+            with services(request).sf() as s, tenant_scope(company.id):
+                for t in tabs:
+                    for f, words in (t.chips(s) if t.chips else {}).items():
+                        cache.setdefault(f, (t.key, words, t.replaces))
+        except Exception:
+            import logging
+
+            logging.getLogger("othor.plugins").exception("finding chips failed")
+            cache = {}
+        request.state.finding_chips = cache
+    got: tuple[str, str, str] | None = cache.get(fp)
+    return got
+
+
+templates.env.globals["finding_chip"] = finding_chip
 templates.env.globals["slot_cards"] = slot_cards
 
 MANIFEST = HERE / "static" / "css" / "manifest.json"
@@ -275,7 +418,58 @@ def _vendored(name: str) -> str:
     return f"/static/{name}" + (f"?v={sha}" if sha else "")
 
 
+# Static files by content (site speed, 8 Dec 2026): `static_url("/static/js/othor.js")` →
+# "/static/js/othor.js?v=<sha8>", the first 8 hex of the file's SHA-256. A URL carrying the
+# file's own hash is cached for a year (web/app.py HashedStatic); a new file is a new URL.
+# The folders behind each URL prefix: the core's, then each plug-in's (registered on mount).
+STATIC_ROOTS: list[tuple[str, Path]] = [("/static/", HERE / "static")]
+_sha8: dict[tuple[str, int, int], str] = {}
+
+
+def register_static(prefix: str, folder: Path) -> None:
+    """A plug-in's static folder under `prefix` (longest prefix wins)."""
+    prefix = prefix.rstrip("/") + "/"
+    STATIC_ROOTS[:] = sorted(
+        [r for r in STATIC_ROOTS if r[0] != prefix] + [(prefix, folder)], key=lambda r: -len(r[0])
+    )
+
+
+def file_sha8(path: Path) -> str:
+    """The first 8 hex of a file's SHA-256, re-read only when the file changes."""
+    import hashlib
+
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    got = _sha8.get(key)
+    if got is None:
+        got = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+        _sha8[key] = got
+    return got
+
+
+def static_file(url: str) -> Path | None:
+    """The file behind a /static URL (no query), or None; never outside its folder."""
+    for prefix, folder in STATIC_ROOTS:
+        if url.startswith(prefix):
+            rel = url[len(prefix) :]
+            if not rel or ".." in rel.split("/"):
+                return None
+            path = folder / rel
+            return path if path.is_file() else None
+    return None
+
+
+def v(url: str) -> str:
+    """A static URL with its content hash (`?v=<sha8>`); unchanged when there is no such file."""
+    path = static_file(url.split("?", 1)[0])
+    if path is None:
+        return url
+    return f"{url.split('?', 1)[0]}?v={file_sha8(path)}"
+
+
 templates.env.globals["asset"] = asset
+# named static_url in templates: a page context may hold its own `v` (the visitors page does)
+templates.env.globals["static_url"] = v
 templates.env.globals["ui"] = ui
 
 
@@ -325,4 +519,68 @@ def _prose(text: str) -> Markup:
 templates.env.filters["prose"] = _prose
 
 
+def _chat_turn(proposal: Any, message_id: Any = None) -> Any:
+    """Chat 2.0 (0.43): a stored guided turn as components/chat_cards.html draws it."""
+    from othor.web import chat_cards_view
+
+    return chat_cards_view.turn(dict(proposal or {}), message_id)
+
+
+templates.env.globals["chat_turn_view"] = _chat_turn
+# a sentence that opens with a computed name (#175): "small had the most …" → "Small had …"
+templates.env.filters["upper_first"] = fmt.upper_first
+
+
+def _brief_from(frm: Any) -> str:
+    from othor.briefs.drafts import from_label
+
+    return from_label(frm)
+
+
+templates.env.globals["brief_from"] = _brief_from  # a suggested brief's From, today's names
+
+
+def _unit_words(value: Any) -> str:
+    """A computed figure with its short day unit written out (0.43.3: "45.6 d" → "45.6 days");
+    the one formatter's rule (`values.day_words`)."""
+    from othor.briefs.values import day_words
+
+    return day_words(value)
+
+
+templates.env.filters["unit_words"] = _unit_words
+
+
 # the website's `fill` and `site_links` filters moved with it into the othor_site plug-in (M20.2)
+
+
+# --- warm at start (Home speed, 8 Dec 2026) ----------------------------------------------------
+# A web process compiled each template the first time a page used it: Home's twenty took about
+# 0.2 s on a laptop and seconds on othor.ai's two-core server, so each process's first Home after
+# a deploy took 5.6–5.8 s (7 Dec 2026). `warm` compiles them all once when the process starts, in
+# a background thread (the process serves at once; a page that comes first compiles what it needs
+# itself, as before). Jinja keeps them in the environment's cache; nothing is written anywhere.
+WARM_FIRST = ("home/", "shells/", "components/", "base.html")
+
+
+def warm() -> int:
+    """Compile every page template (Home's first) into the environment's cache; how many."""
+    import logging
+
+    env = templates.env
+    names = env.list_templates(filter_func=lambda n: n.endswith(".html"))
+    names.sort(key=lambda n: not n.startswith(WARM_FIRST))
+    done = 0
+    for name in names:
+        try:
+            env.get_template(name)
+            done += 1
+        except Exception:  # one that doesn't compile fails on its own page, as before
+            logging.getLogger(__name__).debug("template not warmed: %s", name, exc_info=True)
+    return done
+
+
+def warm_in_background() -> None:
+    import threading
+
+    threading.Thread(target=warm, name="othor-warm-templates", daemon=True).start()

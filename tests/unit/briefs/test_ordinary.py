@@ -143,7 +143,8 @@ def test_the_best_and_weakest_part_never_an_account():
 def test_each_goal_s_progress_even_on_track():
     (g,) = _pic()["goals"]
     assert g["text"] == (
-        "Collections FY27: heading for ₹57.2 Cr against the ₹60 Cr goal, 61% likely to reach it."
+        "Collections FY27: at today’s pace ₹57.2 Cr against the ₹60 Cr goal, 61% likely to "
+        "reach it."
     )
 
 

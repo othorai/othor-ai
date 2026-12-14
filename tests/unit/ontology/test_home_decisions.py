@@ -58,8 +58,10 @@ def test_a_goal_at_risk_is_proposed_once_with_computed_figures(world):
         spec = compile_version(s, world.company(s), actor="t").compiled
         (p,) = proposals.goal(s, RUN, spec, [_goal_result(), {"slots": {}, "reason": None}])
         assert p.kind == "goal" and p.fingerprint == "goal:fy27_net_revenue:FY27"
-        assert p.text == "Net revenue FY27 target ₹60 Cr → tracking ₹57.2 Cr"
-        assert p.evidence["line"].startswith("Mark as at risk · short by ₹2.81 Cr · 80% band ₹55.9")
+        assert p.text == "Net revenue FY27 · at today’s pace ₹57.2 Cr against the ₹60 Cr goal"
+        assert p.evidence["line"].startswith(
+            "Mark as at risk · short by ₹2.81 Cr · likely range ₹55.9"
+        )
         assert p.evidence["confidence"] == "high"  # the whole band is under the target
         assert proposals.goal(s, RUN, spec, [_goal_result()]) == []  # never proposed twice
         inside = _goal_result(goal="other", upper="610000000.00")
@@ -149,6 +151,37 @@ def _answered(s, side, n):
             )
         )
     s.flush()
+
+
+def test_two_tables_in_one_source_never_propose_a_book_of_record(world):
+    """Fixes 0.42.1: when both sides are tables of one source, the answer names a table, not a
+    source; a book of record (which source wins) would be wrong, so none is proposed."""
+    with world.sf() as s, tenant_scope(world.cid):
+        spec = compile_version(s, world.company(s), actor="t").compiled
+        spec = {
+            **spec,
+            "rules": [r for r in spec.get("rules", []) if r["kind"] != "book_of_record"],
+        }
+        for _i in range(3):
+            s.add(
+                Question(
+                    text="Which system is right?",
+                    why="",
+                    origin={},
+                    quick_replies=[],
+                    fingerprint=f"qt{uuid.uuid4().hex[:8]}",
+                    kind="needs_confirmation",
+                    subject={
+                        "metric": "net_revenue",
+                        "sides": ["issuance", "collections"],
+                        "same_source": True,
+                    },
+                    status="answered",
+                    answer_text="issuance",
+                )
+            )
+        s.flush()
+        assert proposals.definition(s, RUN, spec) == []
 
 
 def test_a_contradiction_answered_the_same_way_twice_proposes_a_book_of_record(world):

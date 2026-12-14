@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# The Ask Othor AI page (Chat 2.0, 0.43; docs/plans/chat-2.0.md 6d; previews 03–08, 13, 14). #}
+{% extends "shells/app.html" %}
+{% from "components/ask.html" import ask_page %}
+{% block title %}Ask Othor AI · {{ company.name }}{% endblock %}
+{% block crumb %}Ask Othor AI{% endblock %}
+{% block main_class %} flush{% endblock %}
+{% block main %}{{ ask_page(a, csrf_token) }}{% endblock %}

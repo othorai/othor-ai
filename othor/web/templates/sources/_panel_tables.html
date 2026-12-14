@@ -6,7 +6,7 @@
 {% from "components/sources.html" import use_menu, use_toast %}
 {# The Tables panel (M11c, t1–t2): Used · Ignored · Excluded with search. A use changes from
    the row's menu, in place. Excluded tables hold personal data: listed, never read, no menu. #}
-{% set kn = {"postgres": "PostgreSQL", "mysql": "MySQL", "gsheets": "Google Sheets"} %}
+{% set kn = kind_names %}
 {% set unit = "tabs" if psrc.kind == "gsheets" else "tables" %}
 {% set here = base ~ "?panel=tables&s=" ~ psrc.id %}
 {% set all_rows = request.query_params.get("all") %}
@@ -16,13 +16,13 @@
 {% if part == "body" %}
   <div class="flex items-center justify-between gap-12 flex-wrap">
     <span class="flex items-center gap-6 flex-wrap">
-    {% for k, key, label in [("used", "candidates", "Used"), ("ignored", "ignored", "Ignored"), ("excluded", "excluded", "Excluded")] %}{{ chip(label ~ " · " ~ fmt.num(counts.get(key, 0)), state="on" if (ttab == k and not tl.searching) else "", href=here ~ "&tab=" ~ k) }}{% endfor %}
+    {% for k, key, label in [("used", "candidates", "Used"), ("ignored", "ignored", "Ignored"), ("excluded", "excluded", "Excluded")] %}{{ chip(label ~ " · " ~ (N.count(counts.get(key, 0)) | show), state="on" if (ttab == k and not tl.searching) else "", href=here ~ "&tab=" ~ k) }}{% endfor %}
     </span>
     <form method="get" action="{{ base }}"><input type="hidden" name="panel" value="tables"><input type="hidden" name="s" value="{{ psrc.id }}">
-      {% call el('input', 'input search', attrs={'name': 'q', 'value': tl.q, 'placeholder': 'Search all ' ~ fmt.num(tl.scanned) ~ ' ' ~ unit, 'aria-label': 'Search all ' ~ unit ~ ' and columns'}) %}{% endcall %}</form>
+      {% call el('input', 'input search', attrs={'name': 'q', 'value': tl.q, 'placeholder': 'Search all ' ~ (N.count(tl.scanned) | show) ~ ' ' ~ unit, 'aria-label': 'Search all ' ~ unit ~ ' and columns'}) %}{% endcall %}</form>
   </div>
   {% if psrc.kind == "gsheets" %}{# "Used" is how a tab is classified; the row counts the tabs chosen to read (12 Nov 2026) #}
-  {% call el("p", "hint") %}{{ fmt.num(card.tables_used) }} of these tab{{ "s" if card.tables_used != 1 else "" }} {{ "are" if card.tables_used != 1 else "is" }} read each night. {% call el("a", "link", attrs={"href": base ~ "?panel=sheets&s=" ~ psrc.id}) %}Choose tabs →{% endcall %}{% endcall %}
+  {% call el("p", "hint") %}{{ (N.count(card.tables_used) | show) }} of these tab{{ "s" if card.tables_used != 1 else "" }} {{ "are" if card.tables_used != 1 else "is" }} read each night. {% call el("a", "link", attrs={"href": base ~ "?panel=sheets&s=" ~ psrc.id}) %}Choose tabs →{% endcall %}{% endcall %}
   {% endif %}
   {% set excl = ttab == "excluded" and not tl.searching %}
   {% call el('div', 'card flush') %}
@@ -47,7 +47,7 @@
       </tbody>
     {% endcall %}{% endcall %}
     {% call el('div', 'box-foot') %}
-      <span>{% if tl.searching %}{{ fmt.num(counts.values() | sum) }} of {{ fmt.num(tl.scanned) }} {{ unit }} match “{{ tl.q }}”{% elif excl %}Never read: not in queries, samples or prompts.{% elif limit and tl.rows | length > limit %}{{ fmt.num(tl.total - limit) }} more · sorted by rows{% else %}{{ fmt.num(tl.total) }} · sorted by rows{% endif %}</span>
+      <span>{% if tl.searching %}{{ (N.count(counts.values() | sum) | show) }} of {{ (N.count(tl.scanned) | show) }} {{ unit }} match “{{ tl.q }}”{% elif excl %}Never read: not in queries, samples or prompts.{% elif limit and tl.rows | length > limit %}{{ (N.count(tl.total - limit) | show) }} more · sorted by rows{% else %}{{ (N.count(tl.total) | show) }} · sorted by rows{% endif %}</span>
       <span class="flex items-center gap-12">{% if limit and tl.rows | length > limit %}{% call el('a', 'link', attrs={'href': here ~ '&tab=' ~ ttab ~ '&all=1'}) %}Show all{% endcall %}{% endif %}{% if tl.searching %}{% call el('a', 'link-u', attrs={'href': here ~ '&tab=' ~ ttab}) %}Clear search{% endcall %}{% endif %}</span>
     {% endcall %}
   {% endcall %}

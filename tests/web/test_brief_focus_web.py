@@ -78,7 +78,7 @@ def test_not_watched_yet_names_what_no_number_measures(night, monkeypatch):  # n
     # the way to Discover only where Discover is (a licensed plug-in)
     from othor.web.routes import brief as brief_routes
 
-    link = '<a class="link" href="/discover">Find it in Discover</a>'
+    link = '<a class="link" href="/dashboards">Find it in Dashboards</a>'
     assert (link in page) == brief_routes._discover()
     monkeypatch.setattr(brief_routes, "_discover", lambda: True)
     page = env.client.post(h + "/brief/new", data={"csrf": tok, "question": COIMBATORE}).text

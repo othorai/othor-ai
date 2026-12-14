@@ -28,7 +28,11 @@ from othor.engine.detectors.base import Context, Coverage, Result, Spec, dec, pv
 from othor.engine.forecast.ets import LEVEL, next_periods
 
 NAME = "forecast_breach"
-VERSION = "1"
+# 1: a level outside its band puts the distance outside at risk, either way; 2 (Business Model
+# 2.8, 0.40): read by the number's good direction: outside the band the good way is good news
+# with no money; a watched number has no money; for a range, only the part outside the owner's
+# range is at risk (inside it, nothing). A run replays as the version it was made with
+VERSION = "2"
 Z80 = float(stats.norm.ppf(0.5 + LEVEL / 2))
 
 
@@ -61,7 +65,7 @@ def _per_unit(ctx: Context, metric: str, grain: str, period: dt.date) -> tuple[f
 def _result(ctx: Context, metric: str, grain: str, window: tuple[dt.date, dt.date]) -> Result:
     return Result(
         detector=NAME,
-        version=VERSION,
+        version=ctx.version(NAME, VERSION),
         series=[f"{metric}|{grain}||"],
         metric=metric,
         breakdown="",
@@ -99,6 +103,11 @@ def _level(ctx: Context, r: dict[str, Any]) -> Result | None:
     res.direction = "up" if actual > point else "down"
     res.strong = outside > (hi - lo) / 2
     unit = ctx.metric(metric).get("unit")
+    v = ctx.version(NAME, VERSION)
+    setting = common.direction(ctx, metric) if v.isdigit() and int(v) >= 2 else None
+    if setting is not None and setting["way"] == "range":
+        lo_r, hi_r = setting["low"], setting["high"]
+        outside = common.outside(actual, lo_r, hi_r)
     if unit == "inr" and outside > 0:
         res.money = dec(outside, places=Decimal("0.01"))
         res.money_basis = (
@@ -123,9 +132,42 @@ def _level(ctx: Context, r: dict[str, Any]) -> Result | None:
         "method": r.get("method", ""),
         "unit": unit or "",
     }
+    if setting is not None:
+        _read(res, setting, actual)
     if not outside:
-        res.reason = "inside its band"
+        res.reason = (
+            "inside its range" if setting and setting["way"] == "range" else "inside its band"
+        )
     return res
+
+
+def _read(res: Result, d: dict[str, Any], actual: float) -> None:
+    """A level outside its band read by the number's good direction (version 2)."""
+    params: dict[str, Any] = {"good_when": d["way"], "good_when_from": d["from"]}
+    way = res.direction
+    if d["way"] == "range":
+        params |= {"good_low": dec(d["low"]), "good_high": dec(d["high"])}
+        res.slots["good_low"], res.slots["good_high"] = dec(d["low"]), dec(d["high"])
+        if res.money is not None:
+            res.slots["outside_range"] = "above" if actual > d["high"] else "below"
+            params["at_risk_direction"] = f"bad: {res.slots['outside_range']} its range"
+            res.money_basis = f"{res.money_basis}; only the part outside its range"
+        else:
+            params["at_risk_direction"] = "inside its range"
+    elif d["way"] == "watch" or way == d["way"]:
+        good = d["way"] != "watch"
+        params["at_risk_direction"] = (
+            f"good: {way}, as {common.said(d)} wants"
+            if good
+            else f"watched: {way}, by {common.said(d)}"
+        )
+        if res.money is not None:
+            params["moved_money"] = res.money
+        res.money, res.money_basis = None, ""
+        res.slots["good_news" if good else "watch"] = True
+    else:
+        params["at_risk_direction"] = f"bad: {way}, against {common.said(d)}"
+    res.params = {**res.params, **params}
 
 
 def _goal(ctx: Context, g: dict[str, Any]) -> Result | None:

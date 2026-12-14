@@ -22,12 +22,13 @@ from sqlalchemy.orm import Session
 
 from othor.chat import pending
 from othor.chat.service import prop
+from othor.chat.text import draft_lead, drop_ask_admin, drop_claims, who_can_apply, whole
 from othor.core.events import record_event
 from othor.home import changes as hc
 from othor.ontology import service
 from othor.setup.models import ChatMessage, ChatThread
 
-PROMPT, VERSION = "ontology_change", "v5"  # v5: new numbers, formulas, rules, watches (2.4)
+PROMPT, VERSION = "ontology_change", "v7"  # v7 (0.43.1): a missing part drafted, not asked
 MAX = 5
 NO_MODEL = (
     "I can't draft changes right now. Nothing has changed; try again in a little while, or "
@@ -135,6 +136,14 @@ def item(
     """One drafted change as an item of the set: the line before and after, and its effect, all
     from code. A change that can't be computed needs the owner (no Apply for it). `also`: the
     changes of the set it needs, compiled with it."""
+    change, rename = _goal_name(s, change)
+    new_number = (
+        change["type"] == "metric"
+        and change["op"] == "put"
+        and not any(r.key == change["key"] for r in service.active(s, ["metric"]))
+    )
+    if new_number:
+        change = _with_direction(change)
     section, before, after = hc.card_line(s, change)
     eff = hc.effect(s, company, change, also=also)
     ok = eff.error is None
@@ -142,6 +151,10 @@ def item(
     lines = hc.effect_lines(eff) if ok else []
     if change["type"] == "watch":
         lines = ["Checked every night from tonight; Home tells you when it crosses."]
+    if change["type"] == "goal" and change["op"] == "put" and ok:
+        lines = [*lines, *_goal_beside(s, change)]
+    if new_number and ok:  # 0.43: a new number says which way is good and when it first shows
+        lines = [*lines, direction_line(change["body"]), FIRST_FIGURE]
     return {
         "id": f"c:{n}",
         "kind": "change",
@@ -157,7 +170,102 @@ def item(
         "status": "pick" if ok else "needs_you",
         "change": change,
         "high_impact": bool(eff.metrics),
+        **({"rename": rename} if rename else {}),
     }
+
+
+FIRST_FIGURE = "Its first figure comes after tonight's run."
+GOOD_WORD = {"up": "it goes up", "down": "it goes down", "watch": "it holds steady"}
+
+
+def _with_direction(change: dict[str, Any]) -> dict[str, Any]:
+    """A new number always carries which way is good (0.43): the model's, else read by code
+    from its name (`good_direction.from_name`); left unset only when neither can tell."""
+    from othor.ontology.good_direction import from_name
+
+    body = dict(change.get("body") or {})
+    if body.get("good_when") in ("up", "down", "watch", "range"):
+        return change
+    way = from_name(change["key"], body)
+    if way is None:
+        return change
+    return {**change, "body": {**body, "good_when": way, "good_by": "name"}}
+
+
+def direction_line(body: dict[str, Any]) -> str:
+    way = body.get("good_when")
+    if way in GOOD_WORD:
+        return f"Good when {GOOD_WORD[way]}."
+    return "Which way is good isn't set yet: tell me if it should go up or down."
+
+
+def _goal_beside(s: Session, change: dict[str, Any]) -> list[str]:
+    """The goals on the same number that stay, and the same pace as a yearly one (0.43)."""
+    from othor.ontology.goal_targets import goal_text, same_pace, same_pace_line
+
+    body = change["body"]
+    m = next((r for r in service.active(s, ["metric"]) if r.key == body.get("metric")), None)
+    unit = (m.body if m is not None else {}).get("unit")
+    names = {r.key: str(r.body.get("name") or r.key) for r in service.active(s, ["metric"])}
+    others = [
+        dict(r.body)
+        for r in service.active(s, ["goal"])
+        if r.body.get("metric") == body.get("metric") and r.key != change["key"]
+    ]
+    year = same_pace(body, others, unit)
+    out = [same_pace_line(body, year, unit)] if year is not None else []
+    out += [f"Your goal stays: {goal_text(o, unit, names)}." for o in others if o is not year]
+    return out
+
+
+def broken_overlaps(
+    s: Session, drafted: list[dict[str, Any]], subject: str
+) -> list[dict[str, Any]]:
+    """Numbers that need a source and overlap a new number drafted now (the chat is about one,
+    or they share a word of their names): offered for removal in the same draft, so no red
+    number is left behind (0.43, the tester's Gross margin share)."""
+    from othor.ontology.catalogue_search import tokens
+
+    new = [c for c in drafted if c["type"] == "metric" and c["op"] == "put"]
+    if not new:
+        return []
+    live = {r.key for r in service.active(s, ["metric"])}
+    new = [c for c in new if c["key"] not in live]
+    words = {w for c in new for w in tokens(str((c.get("body") or {}).get("name") or ""))}
+    words -= {"share", "total", "value", "rate", "number", "amount"}
+    about = (
+        subject.removeprefix("ontology:metric:") if subject.startswith("ontology:metric:") else ""
+    )
+    out = []
+    for r in service.active(s, ["metric"]):
+        if r.body.get("status") != "needs_source":
+            continue
+        mine = set(tokens(str(r.body.get("name") or r.key)))
+        if new and (r.key == about or mine & words):
+            out.append({"op": "retire", "type": "metric", "key": r.key, "body": None})
+    return out
+
+
+def _goal_name(s: Session, change: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str] | None]:
+    """#178: a goal's new target, its name carrying the old one ("DSO under 45 days"): the name
+    follows ("DSO under 42 days"), found by code; the card says it on a line the owner can
+    untick. A name Othor AI drafted differently is left as drafted."""
+    from othor.ontology.goal_names import renamed
+
+    if change.get("type") != "goal" or change.get("op") != "put" or not change.get("body"):
+        return change, None
+    rec = next((r for r in service.active(s, ["goal"]) if r.key == change["key"]), None)
+    if rec is None or not rec.body.get("name") or rec.body.get("target") is None:
+        return change, None
+    old, body = rec.body, change["body"]
+    if body.get("name") not in (None, "", old["name"]) or body.get("metric") != old.get("metric"):
+        return change, None
+    m = next((r for r in service.active(s, ["metric"]) if r.key == old.get("metric")), None)
+    unit = (m.body if m is not None else {}).get("unit")
+    new = renamed(str(old["name"]), unit, old["target"], body.get("target"))
+    if new is None:
+        return change, None
+    return {**change, "body": {**body, "name": new}}, {"from": str(old["name"]), "to": new}
 
 
 def _pending_input(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -183,14 +291,28 @@ def draft(
     *,
     actor: str,
     today: dt.date,
+    admin: bool = True,
+    share: Any = None,
 ) -> ChatMessage | None:
-    """The owner's message → Othor AI's message with the changes drafted (never applied)."""
+    """The owner's message → Othor AI's message with the changes drafted (never applied).
+    `admin`: the person can apply (v0.1: every member is the company's admin). `share(join)`:
+    the match share of a link between two tables, counted by code (`joins.match_share`)."""
     from othor.ai.guards import numbers_grounded
     from othor.chat import service as chat
 
-    text = text.strip()[:500]
+    # #236: a quote pasted at either end ("Net revenue is …) is not part of what was said
+    text = text.strip().strip("\"'“”‘’").strip()[:500]
     if not text:
         return None
+    linked = _join_asked(s, t, text)
+    if linked is not None:  # 0.43 (#209): a link between two tables, drafted by code
+        from othor.chat import joins
+
+        j, metric = linked
+        linked_msg: ChatMessage = joins.draft(
+            s, company, t, j, metric, actor=actor, said=text, share=share
+        )
+        return linked_msg
     m = chat.last_set(s, t)
     items = list(prop(m)["items"]) if m is not None else []
     hist = chat._history(s, t)
@@ -214,7 +336,7 @@ def draft(
         new = ChatMessage(
             thread_id=t.id,
             role="ai",
-            text=str(out["clarify"])[:300],
+            text=whole(str(out["clarify"]), 300),
             proposal={**prop(m), "kind": "reply"} if m is not None else {"kind": "reply"},
         )
     else:
@@ -228,10 +350,22 @@ def draft(
             for r in raws
             if r.get("type") == "metric" and r.get("op") == "put" and r.get("key") not in live
         }
+        redefined: str | None = None
+        already = 0
         for raw in raws:
-            d = hc.check(s, {"change": raw, "reply": ""}, inputs, text, today, known=known)
+            units = {
+                c["key"]: str(c["body"].get("unit"))
+                for c in drafted
+                if c["type"] == "metric" and c.get("body")
+            }
+            d = hc.check(
+                s, {"change": raw, "reply": ""}, inputs, text, today, known=known, units=units
+            )
             if d.change is None:
                 refused += 1
+                already += d.refused == "no change"
+                if d.refused == "redefinition":
+                    redefined = hc.redefines(s, hc.record_body_of(raw), text)
                 continue
             if any((x["type"], x["key"]) == (d.change["type"], d.change["key"]) for x in drafted):
                 continue  # one change per record
@@ -251,14 +385,57 @@ def draft(
             )
             for n, c in enumerate(drafted, start=1)
         ]
-        said = str(out.get("reply") or "").strip()[:300]
+        for gone in broken_overlaps(s, drafted, t.subject):
+            name = next(
+                (
+                    str(r.body.get("name") or r.key)
+                    for r in service.active(s, ["metric"])
+                    if r.key == gone["key"]
+                ),
+                gone["key"],
+            )
+            new_items.append(
+                {
+                    "id": f"c:{len(new_items) + 1}",
+                    "kind": "change",
+                    "text": "Remove · Numbers",
+                    "before": name,
+                    "after": "",
+                    "lines": [
+                        f"{name} needs a source and isn't computed; the new number above "
+                        "covers it. Untick to keep it."
+                    ],
+                    "effect": "",
+                    "needs": [],
+                    "answer_type": "choice",
+                    "options": [{"key": "apply", "label": name, "note": "", "tag": None}],
+                    "choice": "apply",
+                    "status": "pick",
+                    "change": gone,
+                    "high_impact": False,
+                }
+            )
+        said = whole(str(out.get("reply") or ""), 300)
         if said and not numbers_grounded(said, {**inputs, "said": text}):
             said = ""
-        if not new_items:
+        # nothing applied yet: never "is now" or "done"; an admin is never sent to an admin
+        said = drop_ask_admin(drop_claims(said), admin=admin)
+        if not new_items and redefined:  # 0.43: never a note that contradicts a number
+            said = hc.redefinition_reply(s, redefined, text)
+        elif not new_items and already and already == refused:
+            said = "That's already in your Business Model as it is: nothing to change."
+        elif not new_items and not refused and (first := _first_date_asked(s, text)):
+            # 0.43.1 (eval 23/52/74): nothing drafted for "count it from the first invoice
+            # date": code says how it's counted now and where that date is (names only)
+            said = hc.redefinition_reply(s, first, text, noted=False)
+        elif not new_items:
             said = hc.COULDNT if refused or not said else said
-        elif not said:
-            n = len(new_items)
-            said = f"Here {'is the change' if n == 1 else f'are the {n} changes'} I'd make."
+        else:
+            # 0.43: the sentence above a draft is built by code from the draft itself; someone
+            # who can't apply is told who can, and the draft waits for them
+            said = draft_lead(new_items)
+            if not admin:
+                said += " " + who_can_apply("member")
         if refused and new_items:
             said += f" I left out {refused} I couldn't turn into a change."
         new = ChatMessage(
@@ -290,6 +467,40 @@ def draft(
     return new
 
 
+def _first_date_asked(s: Session, text: str) -> str | None:
+    """The number the owner asks to count from each one's first date in another table ("count
+    new customers from their first invoice date"), when the catalogue holds that date; else
+    None. Code only, from names."""
+    key = hc.redefines(s, {}, text)
+    if key is None or hc.first_date_line(s, key, text) is None:
+        return None
+    return key
+
+
+def _join_asked(s: Session, t: ChatThread, text: str) -> tuple[Any, str | None] | None:
+    """(the link, the number it's for) when the owner's line asks to link two tables ("Join
+    order_items to orders on order_id, using order_date"), or to link the red number this chat
+    is about ("link it to orders"); None otherwise. Code only, from names."""
+    from othor.chat import joins
+    from othor.ontology.compiler.catalog import load_catalog
+
+    if not joins.JOIN_WORDS.search(text):
+        return None
+    cat = load_catalog(s)
+    metric = (
+        t.subject.removeprefix("ontology:metric:")
+        if t.subject.startswith("ontology:metric:")
+        else None
+    )
+    plan = joins.plan_for(s, metric, cat) if metric else None
+    j = joins.from_line(cat, text)
+    if j is None:
+        return (plan, metric) if plan is not None else None
+    if plan is not None and plan.fact == j.fact:
+        j = joins.Join(j.source, j.fact, j.joined, j.on, j.date, plan.measure)
+    return j, (metric if plan is not None else None)
+
+
 def _picked(i: dict[str, Any]) -> dict[str, Any]:
     """An item whose options each carry a whole change (a goal's, 0.28): the chosen one's."""
     opt = next(
@@ -297,10 +508,10 @@ def _picked(i: dict[str, Any]) -> dict[str, Any]:
         None,
     )
     if opt is None:
-        return i
+        return {**i, "change": pending.named(i, i["change"])} if i.get("change") else i
     return {
         **i,
-        "change": opt["change"],
+        "change": pending.named(i, opt["change"]),
         "after": opt["label"],
         "replaces": opt.get("replaces"),
     }

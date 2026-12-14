@@ -129,3 +129,91 @@ def test_both_sheets_pages_load_the_real_picker(env: Env, google) -> None:
         assert "https://apis.google.com/js/api.js" in page.text, url
         assert "data-picker" in page.text and 'id="picked-files"' in page.text, url
         assert SCRIPT_HOSTS in page.headers["content-security-policy"], url
+
+
+def _old_state(env: Env, data: dict[str, str], minutes: int) -> str:
+    import datetime as dt
+
+    svc = env.app.state.services  # type: ignore[attr-defined]
+    then = svc.clock() - dt.timedelta(minutes=minutes)
+    return str(svc.signer("google-oauth").dumps(data, then))
+
+
+def _company_id(env: Env, slug: str) -> str:
+    import sqlalchemy as sa
+
+    from othor.core.models import Company
+
+    with env.app.state.services.sf() as s:  # type: ignore[attr-defined]
+        return str(s.scalars(sa.select(Company.id).where(Company.slug == slug)).one())
+
+
+def test_a_slow_sign_in_within_30_minutes_still_finishes(env: Env, google) -> None:
+    """#195: the owner took 21 minutes in Google's account chooser and got a 404."""
+    _to_sources(env)
+    cid = _company_id(env, "indigothread")
+    state = _old_state(env, {"c": cid, "s": "indigothread", "setup": "1"}, minutes=21)
+    r = env.client.get(CALLBACK, params={"code": "c1", "state": state}, follow_redirects=False)
+    assert r.status_code == 303
+    assert urlparse(r.headers["location"]).path == "/sources/google/finish"
+
+
+@pytest.mark.parametrize(
+    ("extra", "path", "query"),
+    [
+        ({"setup": "1"}, "/setup/sources/sheets", "google=late"),
+        ({}, "/sources", "panel=sheets&google=late"),
+    ],
+)
+def test_a_too_late_sign_in_goes_back_calmly_and_exchanges_nothing(
+    env: Env, google, extra: dict[str, str], path: str, query: str
+) -> None:
+    _to_sources(env)
+    h = env.host("indigothread")
+    cid = _company_id(env, "indigothread")
+    state = _old_state(env, {"c": cid, "s": "indigothread", **extra}, minutes=45)
+    r = env.client.get(CALLBACK, params={"code": "c1", "state": state}, follow_redirects=False)
+    assert r.status_code == 303
+    to = urlparse(r.headers["location"])
+    assert f"{to.scheme}://{to.netloc}" == h and to.path == path and to.query == query
+    assert google == []  # the late code is never exchanged
+    page = env.client.get(r.headers["location"])
+    assert page.status_code == 200
+    assert "Google sign-in took too long. Try again." in page.text
+    assert "Sign in with Google" in page.text
+    # and the expiry is the company's event
+    import uuid
+
+    import sqlalchemy as sa
+
+    from othor.core.models import Event
+    from othor.core.tenancy import tenant_scope
+
+    with env.app.state.services.sf() as s, tenant_scope(uuid.UUID(cid)):  # type: ignore[attr-defined]
+        acts = s.scalars(
+            sa.select(Event.action).where(Event.action == "source.google_signin_expired")
+        ).all()
+    assert len(acts) == 1
+
+
+def test_a_too_late_state_with_a_bad_signature_is_still_not_found(env: Env, google) -> None:
+    _to_sources(env)
+    cid = _company_id(env, "indigothread")
+    state = _old_state(env, {"c": cid, "s": "indigothread"}, minutes=45)
+    r = env.client.get(
+        CALLBACK, params={"code": "c1", "state": state[:-2] + "xx"}, follow_redirects=False
+    )
+    assert r.status_code == 404 and "location" not in r.headers
+    assert google == []
+
+
+def test_an_empty_sheets_source_is_not_shown_as_scanning(env: Env, google) -> None:
+    """#195: signed in, picker closed: the source said Scanning forever."""
+    _to_sources(env)
+    h = env.host("indigothread")
+    state = _start(env, h)["state"][0]
+    r = env.client.get(CALLBACK, params={"code": "c1", "state": state}, follow_redirects=False)
+    env.client.get(r.headers["location"], follow_redirects=False)  # the source, no files yet
+    page = env.client.get(f"{h}/sources")
+    assert page.status_code == 200
+    assert "No spreadsheets chosen" in page.text

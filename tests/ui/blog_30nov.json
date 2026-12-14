@@ -1,0 +1,262 @@
+{
+  "night": "2026-09-16",
+  "briefs": [
+    {
+      "name": "Leadership",
+      "default": true,
+      "title": "Still open, day 24: Four customers now hold 57% of the order book.",
+      "items": [
+        "Four customers now hold 57% of the order book",
+        "Cost of goods in the Surat plant stepped down in the week of 10 Aug"
+      ],
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "template": null,
+          "who": null,
+          "by": "By 31 Mar",
+          "status": "Off track",
+          "figures": null
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 57% of the order book.",
+          "template": null,
+          "who": {
+            "name": "Priya Menon",
+            "role": "Head of Sales"
+          },
+          "by": "Next 60 days of revenue",
+          "status": "Open · day 24",
+          "figures": null
+        },
+        {
+          "kind": "watch",
+          "text": "Ask Leela Tandon why the share of receivables over 60 days reads 17%, above your limit of 12%.",
+          "template": null,
+          "who": null,
+          "by": null,
+          "status": "Above the limit",
+          "figures": null
+        }
+      ]
+    }
+  ],
+  "week": [
+    {
+      "date": "2026-09-10",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 58% of the order book.",
+          "status": "Open · day 18"
+        },
+        {
+          "kind": "finding",
+          "text": "Have someone call the 3 customers still marked active who haven’t invoiced in 90+ days.",
+          "status": "Open · day 48"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-11",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 58% of the order book.",
+          "status": "Open · day 19"
+        },
+        {
+          "kind": "finding",
+          "text": "Have someone call the 3 customers still marked active who haven’t invoiced in 90+ days.",
+          "status": "Open · day 49"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-12",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 58% of the order book.",
+          "status": "Open · day 20"
+        },
+        {
+          "kind": "finding",
+          "text": "Call Kavira Knitwear to find out why they stopped invoicing on 8 Jul.",
+          "status": "Open · day 5"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-13",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 58% of the order book.",
+          "status": "Open · day 21"
+        },
+        {
+          "kind": "finding",
+          "text": "Call Kavira Knitwear to find out why they stopped invoicing on 8 Jul.",
+          "status": "Open · day 6"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-14",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 57% of the order book.",
+          "status": "Better"
+        },
+        {
+          "kind": "finding",
+          "text": "Call Kavira Knitwear to find out why they stopped invoicing on 8 Jul.",
+          "status": "Open · day 7"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-15",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 57% of the order book.",
+          "status": "Open · day 23"
+        },
+        {
+          "kind": "finding",
+          "text": "Call Maravi Linens to find out why they stopped invoicing on 18 Jun.",
+          "status": "New"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-16",
+      "actions": [
+        {
+          "kind": "goal",
+          "text": "Find ₹3.7 Cr more net revenue by 31 Mar: at today’s pace it ends at ₹56.3 Cr against the ₹60 Cr goal.",
+          "status": "Off track"
+        },
+        {
+          "kind": "finding",
+          "text": "Win orders beyond your biggest customers: four customers now hold 57% of the order book.",
+          "status": "Open · day 24"
+        },
+        {
+          "kind": "watch",
+          "text": "Ask Leela Tandon why the share of receivables over 60 days reads 17%, above your limit of 12%.",
+          "status": "Above the limit"
+        }
+      ]
+    }
+  ],
+  "records": {
+    "breakdown": 7,
+    "business_fact": 1,
+    "customer": 3,
+    "goal": 3,
+    "known_pattern": 3,
+    "metric": 31,
+    "owner": 3,
+    "rule": 23,
+    "vocabulary": 4
+  },
+  "records_by_creator": {
+    "00000000-0000-0000-0000-00000000000a": 78
+  },
+  "versions": [
+    {
+      "number": 1,
+      "reason": "Setup confirmed",
+      "by": "00000000-0000-0000-0000-00000000000a",
+      "at": "2026-11-30 02:04:21.387956+00:00"
+    }
+  ],
+  "questions": [
+    {
+      "kind": "needs_confirmation",
+      "status": "open",
+      "text": "Which system is right about these 7 orders?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Shree Varada Textiles?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Tidewell Garments?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Maravi Linens?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Navika Fashions?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Kavira Knitwear?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Devana Apparels?"
+    },
+    {
+      "kind": "not_determinable",
+      "status": "open",
+      "text": "What happened with Anvika Knit Works?"
+    },
+    {
+      "kind": "pattern",
+      "status": "open",
+      "text": "Is the Surat shutdown 10–24 Aug the same every year?"
+    },
+    {
+      "kind": "needs",
+      "status": "open",
+      "text": "Should these two numbers move together?"
+    }
+  ]
+}

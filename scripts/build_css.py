@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import stat
 import subprocess
 import sys
@@ -29,6 +30,7 @@ import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 VERSION = "v4.3.3"
 SHA256 = {
@@ -48,10 +50,16 @@ class Target:
     name: str  # the output's stem and manifest key: app → app.<sha8>.css
     source: Path
     out: Path
+    # files whose words decide which component rules stay (purge); empty: nothing is dropped
+    purge: tuple[Path, ...] = ()
 
     @property
     def manifest(self) -> Path:
-        return self.out / "manifest.json"
+        # app and site each have their folder's manifest.json; another target in the same
+        # folder gets its own (web → manifest-web.json)
+        return self.out / (
+            "manifest.json" if self.name in ("app", "site") else f"manifest-{self.name}.json"
+        )
 
 
 APP = Target(
@@ -62,7 +70,34 @@ SITE = Target(
     ROOT / "othor_site" / "styles" / "site.css",
     ROOT / "othor_site" / "static" / "site" / "css",
 )
-TARGETS = [t for t in (APP, SITE) if t.source.exists()]
+# The website's stylesheets for visitors (site speed, 8 Dec 2026): fonts, tokens, base, the app's
+# components and the site's, utilities, all from othor_site/styles/web.css; then every component
+# rule whose classes appear in none of the target's files is dropped (purge below). Two builds of
+# the one source: `web` for every website page, `home` for the landing page alone (its templates,
+# and the features popup it fetches), so a first visit to othor.ai loads only what it shows.
+# The pages' templates are followed through their extends/from/import/include to the app's macros.
+SITE_TEMPLATES = ROOT / "othor_site" / "templates"
+SITE_WORDS = (
+    ROOT / "othor_site",  # its Python (content, routes, blog, features…): the *.py at the top
+    ROOT / "othor_site" / "static" / "site" / "js",  # classes its scripts set
+)
+WEB = Target(
+    "web",
+    ROOT / "othor_site" / "styles" / "web.css",
+    ROOT / "othor_site" / "static" / "site" / "css",
+    purge=(SITE_TEMPLATES, *SITE_WORDS, ROOT / "othor" / "web" / "static" / "js" / "othor.js"),
+)
+HOME = Target(
+    "home",
+    ROOT / "othor_site" / "styles" / "web.css",
+    ROOT / "othor_site" / "static" / "site" / "css",
+    purge=(
+        SITE_TEMPLATES / "site" / "home.html",
+        SITE_TEMPLATES / "site" / "features" / "fragment.html",
+        *SITE_WORDS,
+    ),
+)
+TARGETS = [t for t in (APP, SITE, WEB, HOME) if t.source.exists()]
 # kept for callers that read them (the app's stylesheet)
 SOURCE, OUT, MANIFEST = APP.source, APP.out, APP.manifest
 
@@ -112,7 +147,181 @@ def compile_css(plat: str | None = None, t: Target = APP) -> bytes:
             cwd=ROOT,
             capture_output=True,
         )
-        return tmp.read_bytes()
+        data = tmp.read_bytes()
+    return purge(data, t.purge) if t.purge else data
+
+
+# --- purge (site speed, 8 Dec 2026) -----------------------------------------------------------
+# Tailwind keeps every rule written in a stylesheet; only utilities are made from what templates
+# use. For the website's stylesheet the rules inside `@layer components` are kept only when every
+# class they need appears, as a word, in one of the target's files (templates, Python, scripts),
+# lower-cased, or as two or three words of a phrase joined by "-" (a filter's class). A class made
+# by joining a prefix to a value ('is-' ~ state, f"tone-{x}", "h-r{{ i }}") keeps every class
+# with that prefix. othor_site/tests/test_speed.py checks every rendered page against this. Classes inside :not(), :is(), :where() and :has() are not required, and
+# a rule is kept whole when any of its selectors is. Standard library only: the image's css stage
+# has no packages. Same inputs, same bytes.
+_WORD = re.compile(r"[A-Za-z_][\w-]*")
+_PREFIX = re.compile(r"([A-Za-z][\w-]*)(?:\{|['\"]\s*[~+]|\$\{)")
+_PHRASE = re.compile(r"[A-Za-z]+(?: [A-Za-z]+){1,2}")
+_FUNC = re.compile(r":(?:not|is|where|has|nth-child|nth-last-child)\(")
+_CLASS = re.compile(r"\.((?:\\.|[\w-])+)")
+_SUFFIXES = {".html", ".py", ".js", ".md", ".txt", ".json", ".svg"}
+
+
+TEMPLATE_DIRS = (SITE_TEMPLATES, ROOT / "othor" / "web" / "templates")
+_USES = re.compile(r"\{%-?\s*(?:from|import|include|extends)\s+[\"']([^\"']+)[\"']")
+
+
+def _template(name: str) -> list[Path]:
+    """The file(s) a template name points at; a name that ends in "/" (an include joined with
+    a value) is the whole folder."""
+    for d in TEMPLATE_DIRS:
+        p = d / name
+        if name.endswith("/") and p.is_dir():
+            return sorted(p.rglob("*.html"))
+        if p.is_file():
+            return [p]
+    return []
+
+
+def _source_files(paths: tuple[Path, ...]) -> list[Path]:
+    """The files whose words count: each named file, each folder's files (a templates folder in
+    full, a package folder at its top only), and every template a template uses, transitively."""
+    out: set[Path] = set()
+    todo: list[Path] = []
+    for p in paths:
+        if p.is_file():
+            todo.append(p)
+        elif p.is_dir():
+            deep = p.name in ("templates", "js")
+            files = p.rglob("*") if deep else p.glob("*")
+            todo += [f for f in files if f.is_file() and f.suffix in _SUFFIXES]
+    while todo:
+        f = todo.pop()
+        if f in out or "tests" in f.parts:
+            continue
+        out.add(f)
+        if f.suffix == ".html":
+            for name in _USES.findall(f.read_text(errors="ignore")):
+                todo += _template(name)
+    return sorted(out)
+
+
+def words(paths: tuple[Path, ...]) -> tuple[set[str], tuple[str, ...]]:
+    """Every word in the files, and every prefix a class is made from."""
+    seen: set[str] = set()
+    prefixes: set[str] = set()
+    for f in _source_files(paths):
+        text = f.read_text(errors="ignore")
+        seen.update(_WORD.findall(text))
+        # a value turned into a class by a filter: "Not determinable" | lower | replace(" ", "-")
+        seen.update(w.lower() for w in _WORD.findall(text))
+        for phrase in _PHRASE.findall(text):
+            parts = phrase.lower().split()
+            seen.update(
+                "-".join(parts[i:j])
+                for i in range(len(parts))
+                for j in range(i + 2, len(parts) + 1)
+            )
+        # "is-" ~ x, or "h-r{{ i }}"; a bare word before a value ("site{{ ' x' }}") is a class
+        # of its own, not a prefix
+        prefixes.update(p for p in _PREFIX.findall(text) if "-" in p)
+    return seen, tuple(sorted(prefixes))
+
+
+def _split(css: str) -> list[tuple[str, str | None]]:
+    """Top-level items of a stylesheet: (prelude, block) or (statement, None)."""
+    items: list[tuple[str, str | None]] = []
+    i, n, start, depth, brace = 0, len(css), 0, 0, 0
+    while i < n:
+        c = css[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c in "\"'":
+            j = i + 1
+            while j < n and css[j] != c:
+                j += 2 if css[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c == "/" and css.startswith("/*", i):
+            end = css.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        if c == "{":
+            if depth == 0:
+                brace = i
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                items.append((css[start:brace].strip(), css[brace + 1 : i]))
+                start = i + 1
+        elif c == ";" and depth == 0:
+            items.append((css[start:i].strip(), None))
+            start = i + 1
+        i += 1
+    if css[start:].strip():
+        items.append((css[start:].strip(), None))
+    return items
+
+
+def _selectors(prelude: str) -> list[str]:
+    out, depth, cur = [], 0, ""
+    for c in prelude:
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        if c == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += c
+    return [*out, cur]
+
+
+def _required(selector: str) -> list[str]:
+    """The classes a selector needs: not those inside :not()/:is()/…, nor in [attributes]."""
+    s = re.sub(r"\[[^\]]*\]", "", selector)
+    while (m := _FUNC.search(s)) is not None:
+        depth, j = 1, m.end()
+        while j < len(s) and depth:
+            depth += {"(": 1, ")": -1}.get(s[j], 0)
+            j += 1
+        s = s[: m.start()] + s[j:]
+    return [c.replace("\\", "") for c in _CLASS.findall(s)]
+
+
+def _purge_block(css: str, keep: Any, purging: bool) -> str:
+    out: list[str] = []
+    for prelude, block in _split(css):
+        if block is None:
+            out.append(prelude + ";")
+            continue
+        if prelude.startswith("@"):
+            name = prelude[1:].split(None, 1)[0].split("(")[0]
+            if name in ("media", "supports", "container", "layer", "scope"):
+                inner_purge = purging or (name == "layer" and prelude.split()[-1] == "components")
+                inner = _purge_block(block, keep, inner_purge)
+                if inner or not inner_purge:
+                    out.append(f"{prelude}{{{inner}}}")
+                continue
+            out.append(f"{prelude}{{{block}}}")  # @font-face, @keyframes, @property: as written
+            continue
+        if purging and not any(all(keep(c) for c in _required(sel)) for sel in _selectors(prelude)):
+            continue
+        out.append(f"{prelude}{{{block}}}")
+    return "".join(out)
+
+
+def purge(data: bytes, sources: tuple[Path, ...]) -> bytes:
+    seen, prefixes = words(sources)
+
+    def keep(cls: str) -> bool:
+        return cls in seen or cls.startswith(prefixes)
+
+    return (_purge_block(data.decode(), keep, False) + "\n").encode()
 
 
 def shipped(t: Target = APP) -> Path | None:

@@ -53,6 +53,11 @@ def test_the_owner_downloads_the_brief(night):  # noqa: F811
     assert (round(float(box.width)), round(float(box.height))) == (595, 842)
     # every page carries the footer
     assert all("replayable" in p.extract_text() for p in pdf.pages)
+    # the page footer says "spec vN · replayable": no run number, no rule copy (owner, 8 Dec
+    # 2026, as the email's); the run stays in the appendix
+    for p in pdf.pages:
+        foot = [ln for ln in p.extract_text().splitlines() if re.search(r"Page \d+ of \d+", ln)]
+        assert foot and all("#" not in ln and "computed" not in ln for ln in foot), foot
     # the same bytes twice (the roadmap's "done when"), even a minute later: the subset fonts'
     # timestamps are the issue's, not the clock's (CI caught it crossing a second, 14 Nov 2026)
     import time

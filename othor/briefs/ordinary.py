@@ -30,6 +30,7 @@ from othor.briefs import values
 from othor.briefs.tiles import grain
 from othor.charts.spec import Annotation, Axis, Category, ChartSpec, Period, Series, Unit
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.finding_charts import dump
 from othor.engine.store import Point
 
@@ -60,14 +61,14 @@ def _before(g: str, previous: dt.date) -> str:
 
 
 def _plural(g: str, n: int) -> str:
-    return f"{fmt.num(n)} {g}{'' if n == 1 else 's'}"
+    return f"{N.count(n)} {g}{'' if n == 1 else 's'}"
 
 
 def _amount(unit: str | None, d: Decimal) -> str:
     """A change's size in the number's own unit, or "" when it rounds to nothing."""
     d = abs(d)
     if unit in ("percent", "ratio"):
-        txt = fmt.num(d * 100, decimals=1).removesuffix(".0")
+        txt = N.show(N.number(d * 100), decimals=1).removesuffix(".0")
         return "" if txt in ("0", "0.0") else f"{txt} point{'' if txt == '1' else 's'}"
     txt = values.text(unit, d)
     return "" if txt.strip(" ₹$dmLCrKMB.").strip("0") == "" else txt
@@ -77,13 +78,15 @@ def _change(unit: str | None, value: Decimal, before: Decimal, g: str, prev: dt.
     """ "up 8% on the week before", "down 2 d on Sep", "about the same as Sep"; a rise of more
     than 100% is written from one value to the other, never "+378%"."""
     diff = value - before
-    if before > 0 and diff > before and unit not in ("days", "percent", "ratio"):
+    # a ratio above 1 is a multiple (#173): it moves in percent, a share in points
+    pointy = unit == "days" or fmt.is_share(unit, value, before)
+    if before > 0 and diff > before and not pointy:
         was = "in " + _before(g, prev) if g == "month" else _before(g, prev)
         return f"up from {values.text(unit, before)} {was}"
-    if unit in ("days", "percent", "ratio"):
+    if pointy:
         size = _amount(unit, diff)
     elif before and abs(diff / abs(before)) >= NO_CHANGE:
-        size = fmt.pct(abs(diff / abs(before)))
+        size = N.show(N.percent(abs(diff / abs(before))))
     else:
         size = ""
     if not size:
@@ -136,14 +139,14 @@ def _range(
     if rec is not None and rec.get("lower") is not None and rec.get("upper") is not None:
         lo, hi = Decimal(str(rec["lower"])), Decimal(str(rec["upper"]))
         if value < lo:
-            return "below its usual range"
+            return values.word("usual.below")
         if value > hi:
-            return "above its usual range"
+            return values.word("usual.above")
         pos = (value - lo) / (hi - lo) if hi > lo else Decimal("0.5")
         where = "near the bottom" if pos < Decimal(1) / 3 else "near the top"
         if Decimal(1) / 3 <= pos <= Decimal(2) / 3:
             where = "near the middle"
-        return f"within its usual range, {where}"
+        return f"{values.word('usual.within')}, {where}"
     before = [v for _, v in s[:-1]][-HISTORY:]
     if len(before) < MIN_HISTORY:
         return ""
@@ -183,11 +186,14 @@ def _line(
 ) -> str:
     """The number's last periods as a line with its axes, the latest value marked."""
     pts = s[-(HISTORY + 1) :]
-    small = values.small_money([v for _, v in pts]) if unit == "inr" else False
+    small = values.chart_scale(unit, [v for _, v in pts], small_before=True)
     last_p, last_v = pts[-1]
     chart_unit = values.chart_unit(unit, small)
     div = Decimal(1)
-    if unit == "metres" and max(abs(v) for _, v in pts) >= LAKH:  # axis in lakh metres
+    # figure style 7 (0.43.5): metres whole, with "m", not lakh metres with no unit beside a
+    # tile's "1,00,034 m"; a run sealed before keeps its lakh axis
+    big = unit == "metres" and max(abs(v) for _, v in pts) >= LAKH
+    if big and not fmt.said_units():
         chart_unit, div = Unit("metres", scale="l", decimals=1), LAKH
 
     def y(v: Decimal) -> float:
@@ -369,7 +375,7 @@ def _bars(
     deltas: list[tuple[str, Decimal]],
 ) -> str:
     """Each part's change as contribution bars from zero (the Weekly Digest's chart)."""
-    small = values.small_money([d for _, d in deltas]) if unit == "inr" else False
+    small = values.chart_scale(unit, [d for _, d in deltas], small_before=True)
     cats = tuple(
         Category(
             v,
@@ -414,8 +420,12 @@ def goal_updates(
         fy = g.get("aggregate") == "fiscal_year_total"
         label = f"{name} FY{by.year % 100:02d}" if fy else name
         when = "" if fy else f" by {fmt.day_month(by)}"
+        if g.get("period") in ("month", "quarter"):  # 0.43 (#206)
+            when = f" for this {g['period']}"
         text = (
-            f"{label}: heading for {values.rounded(unit, g['projection'], like=g['target'])} "
+            f"{label}: {values.goal_words(unit, g['projection'], g['target'])}{when}"
+            if values.style_at_least(9)  # the one goal wording (0.48)
+            else f"{label}: heading for {values.rounded(unit, g['projection'], like=g['target'])} "
             f"against the {values.goal_target(unit, g['target'])} goal{when}"
         )
         if g.get("probability") is not None:

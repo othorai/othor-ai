@@ -175,6 +175,16 @@ def test_provenance_shows_both_bars_and_the_nights_test_count():
     old = {"params": {"fdr_q": "0.01", "tests": 30}}
     chance = next(g for g in gates(rv, f, old) if g["name"] == "It isn’t chance")  # type: ignore[arg-type]
     assert chance["why"] == "After correcting all 30 tests of the night · needs under 0.01"
+    # 0.47.2 (ABG, 4 Dec): Sweep's count covers every test; a finding is weighed with the ones of
+    # its group (goals and outside numbers apart): the line says which, never "all" of a part
+    rv = SimpleNamespace(compiled=doc, doc={"tests": 34})
+    chance = next(g for g in gates(rv, f, old) if g["name"] == "It isn’t chance")  # type: ignore[arg-type]
+    assert chance["why"] == (
+        "After correcting across the 30 tests weighed with it, of the night’s 34 · needs under 0.01"
+    )
+    rv = SimpleNamespace(compiled=doc, doc={"tests": 30})
+    chance = next(g for g in gates(rv, f, old) if g["name"] == "It isn’t chance")  # type: ignore[arg-type]
+    assert chance["why"] == "After correcting all 30 tests of the night · needs under 0.01"
 
 
 def test_the_closing_reasons_read_plainly_everywhere():

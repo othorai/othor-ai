@@ -23,7 +23,10 @@ def test_every_icon_used_is_in_the_sprite():
     for p in TEMPLATES.rglob("*.html"):
         used |= set(re.findall(r'icon\("([a-z0-9-]+)"', p.read_text()))
     shell = (TEMPLATES / "shells" / "app.html").read_text()
-    used |= set(re.findall(r'\("([a-z]+)", "[^"]+", "/[a-z]*"\)', shell))  # nav keys
+    from othor.web.templating import NAV_ICONS
+
+    keys = re.findall(r'\("([a-z-]+)", "[^"]+", "/[a-z-]*"\)', shell)  # nav keys
+    used |= {NAV_ICONS.get(k, k) for k in keys}
     assert used and used <= ids, sorted(used - ids)
 
 

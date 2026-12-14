@@ -81,6 +81,49 @@ def test_ranges_share_one_unit() -> None:
         assert values.band("inr", D("54100000"), D("59200000")) == "$54.1–59.2M"
 
 
+SMALL = [
+    ("3.618675", "₹3.62"),  # freight per litre (#171): never '₹4'
+    ("3.6", "₹3.6"),
+    ("4", "₹4"),
+    ("45.33", "₹45.3"),
+    ("99.96", "₹100"),
+    ("453.2", "₹453"),
+    ("9.2", "₹9.2"),
+    ("-1.04", "−₹1.04"),
+    ("0.42", "₹0.42"),
+]
+
+
+@pytest.mark.parametrize(("v", "want"), SMALL)
+def test_a_small_amount_keeps_three_figures(v: str, want: str) -> None:
+    """#171: a ₹ rate under ₹100 (freight per litre, cost per km) keeps three significant
+    figures in the one money rule, everywhere it is written."""
+    with fmt.money_style("INR"):
+        assert fmt.money(D(v)) == want
+        assert values.text("inr", D(v)) == want
+        assert sweep_text.money(D(v)) == want
+    with fmt.money_style("USD"):
+        assert fmt.money(D(v)) == want.replace("₹", "$")
+
+
+def test_a_small_rate_band_and_per_unit_figure() -> None:
+    with fmt.money_style("INR"):
+        assert values.text_band("inr", D("3.03"), D("4.22")) == "₹3.03–4.22"  # never '₹3–4'
+        assert fmt.inr_plain(D("3.618675")) == "₹3.62"
+        assert fmt.inr_plain(D("3.6")) == "₹3.6"
+        assert fmt.inr_plain(D("52.94")) == "₹52.9"
+        assert fmt.inr_plain(D(42)) == "₹42"
+
+
+def test_a_run_sealed_before_keeps_its_whole_rupees() -> None:
+    """Figure style 2 (a run sealed before 0.42) replays with the words it wrote."""
+    with fmt.money_style("INR"), values.figure_style("2"):
+        assert fmt.money(D("3.618675")) == "₹4"
+        assert fmt.inr_plain(D("3.618675")) == "₹3.6"
+    with fmt.money_style("INR"), values.figure_style(None):
+        assert fmt.money(D("3.618675")) == "₹3.62"
+
+
 def test_a_range_end_takes_the_other_ends_unit() -> None:
     with fmt.money_style("INR"):
         assert fmt.money_like(D("8080000"), D("12400000")) == "₹0.81 Cr"

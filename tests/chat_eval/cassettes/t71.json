@@ -1,0 +1,30 @@
+{
+  "route": "change",
+  "subject": "ontology:metric:new_customers",
+  "outputs": [
+    {
+      "changes": [
+        {
+          "op": "put",
+          "type": "rule",
+          "key": "new_customers_with_net_revenue",
+          "body_json": "{\"kind\":\"pair\",\"text\":\"New customers moves with Net sales (Net revenue)\",\"over\":[\"new_customers\",\"net_revenue\"],\"relation\":\"together\"}"
+        }
+      ],
+      "reply": "I'll add a rule that New customers and Net revenue (your Net sales) move together.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "items": [
+      {
+        "type": "rule",
+        "key": "pair_new_customers_net_revenue"
+      }
+    ],
+    "rules_on": [
+      "new_customers",
+      "net_revenue"
+    ]
+  }
+}

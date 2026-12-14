@@ -16,7 +16,7 @@ LABELS: dict[str, str] = {
 }
 NOTES: dict[str, str] = {
     "understanding": "Reading your sources and files, drafting your Business Model",
-    "reports": "The Morning Brief's words, Big Picture, Discover, Look back",
+    "reports": "The Morning Brief's words, Big Picture, Dashboards, Look back",
     "answering": "Ask Othor AI, Home answers, chat on proposals",
 }
 
@@ -27,6 +27,7 @@ _PROMPTS: dict[str, tuple[str, ...]] = {
         "scan_table_label",
         "read_upload",
         "metric_areas",
+        "good_direction",
         "metric_connect",
         "metric_where",
         "metric_edit",
@@ -37,9 +38,12 @@ _PROMPTS: dict[str, tuple[str, ...]] = {
         "tab_fix",
         "ontology_change",
         "document_changes",
+        "bm_document",  # 0.42: your Business Model document, uploaded back
         "decision_suggest",
         "outside_suggest",
         "size_numbers",
+        "api_source",  # Another system (API): drafting a connector (Enterprise Edition)
+        "people_words",  # People (Enterprise Edition, 0.50): free text → a number or a place
     ),
     "reports": (
         "brief_rewrite",
@@ -48,15 +52,20 @@ _PROMPTS: dict[str, tuple[str, ...]] = {
         "brief_suggest",
         "big_picture",
         "discover_summary",
+        "dashboard_draft",  # Dashboards (Enterprise Edition, 0.50): one line → a layout of names
         "forecasts",
         "look_back_plan",
         "look_back_suggest",
         "look_back_write",
         "plain_facts",
+        "spy_explain",  # Data Spy 2.0 Line-up (Enterprise Edition, 0.46)
+        "spy_update",  # Data Spy's morning update (Enterprise Edition, 0.47)
+        "spy_question",  # Data Spy's question to a colleague (Enterprise Edition, 0.47)
     ),
     "answering": (
         "ask_route",
         "ask_answer",
+        "chat_turn",  # Chat 2.0 (0.43): the guided answer loop
         "othor_chat",
         "home_answer",
         "proposal_chat",

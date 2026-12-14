@@ -1,0 +1,21 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- The issue's date and its (i) "About this brief" (owner, 6 Dec 2026; was the caps eyebrow with
+   the brief's name and a date line over the headline, 0.28.4). Quiet: at the end of the tab row
+   on the signed-in page; on a phone, and on the read-only page, at the end of the headline's line.
+   Import it `with context`: it reads the issue's own values (bv, b, sent, updated, sources,
+   since_line, early) from the page. -#}
+{% from "components/buttons.html" import info_list %}
+{% macro brief_when(id="brief-about", layout="", lead="") -%}
+{%- set since_word = ((b.period or {}).word if b else none) or "yesterday" -%}
+{%- set sent_at, sent_n = sent if sent is defined else (None, 0) -%}
+{%- set about = [] -%}
+{%- if bv.run %}{% set _ = about.append(("Run", "#" ~ ("%04d" | format(bv.run.number)) ~ ((" · Business Model v" ~ bv.spec_version) if bv.spec_version else ""))) %}{% endif -%}
+{%- if updated %}{% set _ = about.append(("Updated", updated)) %}{% endif -%}
+{%- for x in sources or [] %}{% set _ = about.append((x.name, ("data to " ~ fmt.day_month(x.to)) if x.ok else "not read")) %}{% endfor -%}
+{%- if not b.quiet %}{% set _ = about.append(("Order", "by money, how soon, and how sure")) %}{% endif -%}
+{%- if since_line %}{% set _ = about.append(("Since " ~ since_word, since_line | striptags)) %}{% endif -%}
+{%- if b.stale %}{% set _ = about.append(("Stale", (N.count(b.stale | length) | show) ~ " number" ~ ("s" if b.stale | length != 1 else "") ~ " from a source not updated")) %}{% endif -%}
+{%- if early %}{% set _ = about.append(("Building history", (N.count(early | length) | show) ~ " number" ~ ("s" if early | length != 1 else ""))) %}{% endif -%}
+{%- set _ = about.append(("Words", bv.words_note)) -%}
+<span class="brief-when{{ ' ' ~ layout if layout else '' }}">{{ lead }}{{ fmt.date_short(bv.issue.date) }} · {{ ("sent " ~ fmt.clock(sent_at) ~ " to " ~ (N.count(sent_n) | show)) if sent_at else fmt.clock(b.time) }}{% if b.stale %}<span class="fresh"><span class="dot warn"></span>{{ (N.count(b.stale | length) | show) }} number{{ "s" if b.stale | length != 1 else "" }} from a stale source</span>{% endif %}{{ info_list(about, id=id, label="About this brief") }}</span>
+{%- endmacro %}

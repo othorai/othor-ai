@@ -11,8 +11,18 @@ open core). Dev only, run by hand against `make demo`'s app:
 The page is captured with Chromium's screencast (each frame as it is drawn, with its time), a
 cursor drawn on the page, then encoded by ffmpeg to an animated WebP that plays by itself:
 about 1600 px wide, quality 80, 12 fps, looping, under 8 MB (1440 px if it is over). Writes
-export/docs/images/readme-tour.webp, and the WebP and a contact sheet of its frames to
-~/Desktop/othor-preview/demo-tour/ for the owner's OK."""
+export/docs/images/readme-tour.webp and the README's three stills (morning-brief, sweep,
+how-it-was-calculated: 2560×1778 WebP), and all of them and a contact sheet of the tour's frames
+to ~/Desktop/othor-preview/readme-images/ for the owner's OK.
+
+To show a brief other than the 1 Nov one (the README avoids the overused "South fell" brief, owner
+27 Nov 2026), run another night before taking a fresh link, for example:
+
+    docker compose exec -T app othor run --company indigothread --date 2026-10-27
+
+(a nightly run makes a brief; `othor demo` on an existing company runs a manual one, which
+doesn't). The 11 Dec 2026 images: a fresh `othor demo --date 2026-10-13`, then nightly runs for
+20 and 27 Oct, `--finding "Dispatch time spread"`."""
 
 from __future__ import annotations
 
@@ -30,7 +40,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "export" / "docs" / "images" / "readme-tour.webp"
-PREVIEW = Path.home() / "Desktop" / "othor-preview" / "demo-tour"
+PREVIEW = Path.home() / "Desktop" / "othor-preview" / "readme-images"
 W, H = 1920, 1080
 MAX_BYTES = 8_000_000
 FPS = 12
@@ -139,7 +149,9 @@ def _settle(pg: Any) -> None:
     pg.wait_for_timeout(250)
 
 
-def record(link: str, tmp: Path) -> tuple[list[tuple[float, bytes]], float]:
+def record(
+    link: str, tmp: Path, finding: str | None = None, *, tour: bool = True
+) -> tuple[list[tuple[float, bytes]], float]:
     from playwright.sync_api import sync_playwright
 
     parts = urlsplit(link)
@@ -154,6 +166,10 @@ def record(link: str, tmp: Path) -> tuple[list[tuple[float, bytes]], float]:
         # warm every page once (fonts, CSS, charts) so the recording starts on drawn pages
         brief = pg.locator("a[href^='/brief/']").first.get_attribute("href")
         assert brief, "no brief link on Home"
+        if not tour:
+            stills(b, ctx, app, brief, finding)
+            b.close()
+            return [], 0.0
         for path in ("/", brief, "/sweep", "/action-plan", "/ontology"):
             pg.goto(app + path, wait_until="networkidle")
         pg.goto(app + "/", wait_until="networkidle")
@@ -204,8 +220,44 @@ def record(link: str, tmp: Path) -> tuple[list[tuple[float, bytes]], float]:
         pg.wait_for_timeout(2700)
         end = tape.stop()
         frames = tape.frames
+        stills(b, ctx, app, brief, finding)
         b.close()
     return frames, end
+
+
+def stills(b: Any, signed_in: Any, app: str, brief: str, finding: str | None = None) -> None:
+    """The README's three stills from the same signed-in session, as the 21 Nov ones were made:
+    1280×889 at 2x (2560×1778), WebP: the Morning Brief, Sweep, and a Sweep finding on its "How
+    it's calculated" tab: the one whose title has `finding` in it (pick one with a chart; the
+    README's alt text names one), else the first."""
+    from PIL import Image
+
+    ctx = b.new_context(
+        viewport={"width": 1280, "height": 889},
+        device_scale_factor=2,
+        storage_state=signed_in.storage_state(),
+    )
+    pg = ctx.new_page()
+
+    def shot(path: str, name: str, wait: str | None = None) -> None:
+        pg.goto(app + path, wait_until="networkidle")
+        if wait:
+            pg.wait_for_selector(wait)
+        _settle(pg)
+        pg.wait_for_timeout(400)
+        png = Path(tempfile.mkdtemp(prefix="still-")) / f"{name}.png"
+        pg.screenshot(path=str(png))
+        for dest in (OUT.parent, PREVIEW):
+            dest.mkdir(parents=True, exist_ok=True)
+            Image.open(png).save(dest / f"{name}.webp", "WEBP", quality=90, method=6)
+
+    shot(brief, "morning-brief")
+    shot("/sweep", "sweep")
+    sel = ".finding-title" if finding is None else f".finding-title:has-text({finding!r})"
+    href = pg.locator(sel).first.get_attribute("href")
+    assert href, f"no finding on Sweep ({sel})"
+    shot(f"{href}&tab=test", "how-it-was-calculated", ".pane-tabs")
+    ctx.close()
 
 
 def encode(frames: list[tuple[float, bytes]], end: float, tmp: Path, width: int) -> Path:
@@ -297,9 +349,14 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("link", help="the one-time sign-in link `make demo` printed")
     ap.add_argument("--width", type=int, default=1600)
+    ap.add_argument("--finding", help="text in the title of the Sweep finding for the third still")
+    ap.add_argument("--stills-only", action="store_true", help="the three stills, no tour")
     a = ap.parse_args(argv)
     tmp = Path(tempfile.mkdtemp(prefix="readme-tour-"))
-    frames, end = record(a.link, tmp)
+    frames, end = record(a.link, tmp, a.finding, tour=not a.stills_only)
+    if a.stills_only:
+        print(f"stills in {OUT.parent.relative_to(ROOT)} and {PREVIEW}")
+        return 0
     assert frames, "no frames recorded"
     secs = end - frames[0][0]
     out = encode(frames, end, tmp, a.width)

@@ -247,16 +247,15 @@ def write_sheets(company: SampleCompany, out: Path) -> dict[str, int]:
         old.unlink()
     counts = {}
     index = []
+    # Escape non-ASCII text so the fixtures read the same under any default encoding.
     for sid, doc in sorted(company.sheets.items()):
-        (out / f"{sid}.json").write_text(
-            json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True)
-        )
+        (out / f"{sid}.json").write_text(json.dumps(doc, indent=1, sort_keys=True))
         index.append({"spreadsheetId": sid, "title": doc["properties"]["title"]})
         for tab in doc["sheets"]:
             counts[f"sheets.{doc['properties']['title']}.{tab['properties']['title']}"] = len(
                 tab["values"]
             )
-    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1))
+    (out / "index.json").write_text(json.dumps(index, indent=1))
     (out / "auth.json").write_text(json.dumps(company.sheets_auth, indent=1))
     (out / "auth_revoked_2026-10-31.json").write_text(
         json.dumps(company.sheets_auth_revoked, indent=1)

@@ -1,0 +1,45 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Update from a document (0.42; previews 03-upload, 03b-reading, 04-changes, 06-states): the 680 px
+   panel in place over the Business Model page. Upload → the list → one Apply; every state here. #}
+{% from "components/ui.html" import el %}
+{% from "components/buttons.html" import button %}
+{% from "components/panels.html" import pane, pane_title %}
+{% from "components/sweep.html" import overlay %}
+{% from "components/blocks.html" import callout %}
+{% from "components/bm_document.html" import doc_drop, doc_start, doc_waiting, doc_group, doc_foot %}
+{% set d = document %}
+{% call overlay(d.title, "/ontology") %}
+{% call(part) pane() %}
+{% if part == "head" %}
+  {{ pane_title(d.title, d.sub, "/ontology") }}
+{% elif part == "body" %}
+  {% if d.state == "upload" %}
+  {% call el("div", layout="flex flex-col gap-24") %}
+    {% if d.waiting %}{{ doc_waiting(d.waiting, csrf_token) }}{% endif %}
+    {% if d.error %}{% call el("div", layout="flex flex-col gap-12") %}{{ doc_drop(csrf_token, d.accept, d.kinds) }}{{ callout(d.error | e, "err") }}{% endcall %}{% else %}{{ doc_drop(csrf_token, d.accept, d.kinds) }}{% endif %}
+    {{ doc_start(d.start) }}
+  {% endcall %}
+  {% elif d.state == "list" %}
+  {% call el("div", layout="flex flex-col gap-32") %}
+    {% if d.own %}{% call el("div", layout="flex flex-col gap-8") %}{% call el("p", "lede", layout="mt-0") %}{{ d.own_line }}{% endcall %}{% call el("p", "hint") %}{{ d.own_hint }}{% endcall %}{% endcall %}
+    {% else %}{% call el("p", "lede", layout="mt-0") %}{{ d.lead | safe }}{% endcall %}{% endif %}
+    {% for kind, text in d.callouts %}{{ callout(text | e, kind) }}{% endfor %}
+    {% for title, rows in d.groups %}{{ doc_group(title if not d.own else "Found in your document", rows, "bm-apply") }}{% endfor %}
+    {% if d.worked %}{% call el("p", "hint") %}{{ d.worked }}{% endcall %}{% endif %}
+  {% endcall %}
+  {% else %}
+  {% call el("div", layout="flex flex-col gap-12") %}
+    {% call el("p", "lede", layout="mt-0") %}{{ d.lead }}{% endcall %}
+    {% if d.hint %}{% call el("p", "hint") %}{{ d.hint }}{% endcall %}{% endif %}
+  {% endcall %}
+  {% endif %}
+{% else %}
+  {% if d.state == "list" %}{{ doc_foot(d, csrf_token, "bm-apply") }}
+  {% elif d.state == "applied" %}
+  {% call el("div", layout="flex items-center justify-end gap-8 w-full") %}{% call el("form", attrs={"data-inplace": true, "method": "post", "action": "/ontology/document/" ~ d.id ~ "/undo"}) %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Undo", type="submit") }}{% endcall %}{{ button("Close", href="/ontology") }}{% endcall %}
+  {% elif d.state in ("none", "undone") %}
+  {% call el("div", layout="flex items-center justify-end gap-8 w-full") %}{{ button("Close", href="/ontology") }}{% endcall %}
+  {% endif %}
+{% endif %}
+{% endcall %}
+{% endcall %}

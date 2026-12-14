@@ -223,12 +223,15 @@ def test_the_topic_comes_from_the_link(ienv: Env) -> None:
     for topic, line in (
         ("sales", "The Enterprise Edition or pricing"),
         ("self-hosting", "Running Othor AI on our own servers"),
-        ("nonsense", "Something else"),
+        ("nonsense", "How can we help?"),
     ):
         page = ienv.client.get(f"{ROOT}/contact?topic={topic}").text
         assert line in page and 'action="/contact"' in page and "data-inplace" in page
+    # no topic choice on the page (owner, 30 Nov 2026): the link's topic is sent, else "other"
     page = ienv.client.get(f"{ROOT}/contact?topic=self-hosting").text
-    assert '<option value="self-hosting" selected>' in page
+    assert '<input type="hidden" name="topic" value="self-hosting">' in page
+    page = ienv.client.get(f"{ROOT}/contact?topic=nonsense").text
+    assert '<input type="hidden" name="topic" value="other">' in page
 
 
 @needs_site
@@ -262,6 +265,16 @@ def test_a_message_is_stored_and_emailed_once_a_day_per_topic(ienv: Env) -> None
 
 
 @needs_site
+def test_the_website_form_says_where_the_message_came_from(ienv: Env) -> None:
+    """Owner, 30 Nov 2026: a message from the contact page with no topic from a link says
+    'From: Website contact form', never 'About: Something else'."""
+    _ask(ienv, topic="other", message="A question")
+    mail = next(m for m in ienv.relay.outbox if m.to == "support@othor.ai")
+    assert "From: Website contact form" in mail.text and "Something else" not in mail.text
+    assert mail.subject == "Contact: Tanvi Foods"
+
+
+@needs_site
 def test_the_old_request_access_post_still_lands(ienv: Env) -> None:
     r = _ask(ienv, path="/request-access", message="From the sign-up page")
     assert r.status_code == 200 and "Thanks." in r.text  # type: ignore[attr-defined]
@@ -270,13 +283,13 @@ def test_the_old_request_access_post_still_lands(ienv: Env) -> None:
 
 @needs_site
 def test_a_message_needs_who_and_what(ienv: Env) -> None:
-    r = _ask(ienv, name="", email="nope", company="", team_size="lots", message="")
+    # no team-size question on the page (owner, 30 Nov 2026)
+    r = _ask(ienv, name="", email="nope", company="", team_size="", message="")
     assert r.status_code == 400  # type: ignore[attr-defined]
     for line in (
         "Enter your name.",
         "Enter your work email.",
         "Enter the company name.",
-        "Choose how many people work there.",
         "Tell us what you need.",
     ):
         assert line in r.text  # type: ignore[attr-defined]

@@ -7,6 +7,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 
+from othor.briefs import rules
 from othor.briefs.assemble import assemble
 from othor.engine.store import Point
 from othor.ontology.compiler.api import canonical
@@ -89,9 +90,9 @@ def test_a_quiet_day_says_nothing_needs_you_and_asks_nothing():
     }
     got = _issue([revenue])  # a finding outside this brief's scope (net revenue)
     assert got["quiet"] and not got["items"] and got["ask"] is None
-    assert got["title"] == "DSO is on plan; nothing significant came up."
+    assert got["title"] == "DSO is unchanged; nothing significant came up."
     assert got["line"] == (
-        "The headline number is on plan. 212 tests found nothing above the ₹5 L floor in "
+        "The headline number is unchanged. 212 tests found nothing above the ₹5 L floor in "
         "this brief’s scope."
     )
     assert got["more_in_sweep"] == 1  # the finding is in Sweep, outside this brief
@@ -126,7 +127,7 @@ def test_no_headline_numbers_shows_the_first_confirmed_metrics():
     got = _no_headline(None, order=["net_revenue", "dso"])
     assert [t["metric"] for t in got["tiles"]] == ["net_revenue", "dso"]
     assert got["tiles_note"].startswith("No headline numbers chosen yet")
-    assert "headline number is on plan" not in got["line"]
+    assert "headline number is unchanged" not in got["line"]
     assert canonical(got) == canonical(_no_headline(None, order=["net_revenue", "dso"]))
 
 
@@ -222,7 +223,11 @@ def test_an_item_unchanged_for_a_week_steps_out_to_still_open():
         ]
     )
     assert {i["fingerprint"] for i in got["items"]} == {"new", "worse"}
-    assert got["still_open"] == [{"fingerprint": "old", "title": "DSO old", "days": 12}]
+    # rules 13 (#317 e): its nights open, as the headline's "for N days" says (the finding's own)
+    assert got["still_open"] == [{"fingerprint": "old", "title": "DSO old", "days": 9}]
+    with rules.brief_rules("12"):  # before: the days since it last changed
+        was = _issue([_dso("old", "900000"), _dso("new", "600000", change="New", days=1)])
+    assert was["still_open"] == [{"fingerprint": "old", "title": "DSO old", "days": 12}]
     assert all(i["since"] == RUN.isoformat() for i in got["items"])
     # yesterday's brief kept the day it last changed: 3 days ago is still in
     prev = [{"fingerprint": "old", "rank": 1, "score": "1", "since": "2026-10-29"}]
@@ -254,7 +259,7 @@ def test_a_quiet_day_with_items_still_open_says_so_the_largest_first():
     assert three["title"] == (
         "Nothing new came up; 3 items from last week are still open, the largest for 12 days."
     )
-    assert _issue([])["title"] == "DSO is on plan; nothing significant came up."
+    assert _issue([])["title"] == "DSO is unchanged; nothing significant came up."
 
 
 def test_whom_to_ask_without_a_team():
@@ -274,3 +279,40 @@ def test_whom_to_ask_without_a_team():
     assert title.role_for({"metric": "y", "detector": "missing_records"}, spec) == (
         "your account managers"
     )
+
+
+def test_a_pinned_finding_unchanged_for_16_days_stays_an_item():
+    """#322 (rules 12, 0.50.1): a finding the owner added to a daily brief stays one of its items
+    however long it is unchanged; an unpinned one open as long moves to Still open. Rules 11
+    compared its fingerprint with the pinned patterns, so it settled too (replay keeps that)."""
+    from othor.briefs import rules
+    from othor.engine.findings import pattern_of
+
+    def old(fp: str, money: str) -> dict:
+        f = _dso(fp, money, days=16)
+        return {**f, "first_seen": {"date": "2026-10-16"}, "series": f"dso::{fp}"}
+
+    pinned, other = old("pinned", "600000"), old("other", "900000")
+
+    def made() -> dict:
+        return assemble(
+            SPEC,
+            _version(pinned=[pattern_of(pinned)]),
+            run_date=RUN,
+            findings=[dict(pinned), dict(other)],
+            watches=[],
+            goals=[],
+            record=[],
+            points=_points("dso", [50] * 11 + [50.1]),
+            sweep_counts={"findings": 2},
+            tests=212,
+        )
+
+    got = made()
+    assert [i["fingerprint"] for i in got["items"]] == ["pinned"]
+    assert got["items"][0]["since"] == "2026-10-16"
+    assert got["still_open"] == [{"fingerprint": "other", "title": "DSO other", "days": 16}]
+    with rules.brief_rules("11"):
+        was = made()
+    assert was["items"] == []
+    assert {s["fingerprint"] for s in was["still_open"]} == {"pinned", "other"}

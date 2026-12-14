@@ -1,0 +1,80 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+<!doctype html>
+{#- One word, many ways to say it (owner, 6 Dec 2026): rendered from one `WordsDoc`
+    (othor/bm_document/words.py) by words.to_pdf, in the Business Model document's look. -#}
+<html lang="en"><head><meta charset="utf-8"><title>{{ doc.title }}</title>
+<meta name="author" content="Othor AI"><meta name="generator" content="Othor AI">
+<style>
+{% for name, uri in fonts.items() %}{% set fam, weight = name.rsplit("-", 1) %}
+@font-face { font-family: "{{ fam }}"; font-weight: {{ weight }}; src: url("{{ uri }}"); }
+{% endfor %}
+@page {
+  size: {{ paper }}; margin: 18mm 16mm 20mm;
+  @bottom-left { content: "{{ footer | safe }}"; font: 400 7.5pt "Inter"; color: #5B6B7B; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 7.5pt "Inter"; color: #5B6B7B; }
+}
+html { font: 400 9.5pt/1.45 "Inter"; color: #1F2A37; }
+body { margin: 0; }
+.cover { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E3E6EA; padding-bottom: 10px; margin-bottom: 18px; }
+.cover .co { font-weight: 600; font-size: 11pt; }
+.cover .by { font-size: 7.5pt; font-weight: 600; letter-spacing: .06em; color: #5B6B7B; text-transform: uppercase; }
+h1 { font-size: 20pt; line-height: 1.2; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+.date { color: #5B6B7B; margin: 0 0 14px; }
+p { margin: 6px 0; }
+.intro p { color: #3B4756; }
+.note { background: #F2FBFF; border: 1px solid #BFEFFF; border-radius: 8px; padding: 8px 12px; color: #3B4756; margin: 12px 0; }
+.contents { margin: 14px 0 4px; border-top: 1px solid #E3E6EA; }
+.contents div { padding: 4px 0; border-bottom: 1px solid #EEF0F3; font-size: 9pt; }
+.contents .n { color: #8A96A3; width: 22px; display: inline-block; }
+h2 { font-size: 13pt; font-weight: 600; margin: 24px 0 8px; padding-top: 10px; border-top: 1px solid #E3E6EA; break-after: avoid; }
+h3 { font-size: 10pt; font-weight: 600; margin: 14px 0 4px; break-after: avoid; }
+.lede { color: #3B4756; }
+.part-break { break-before: page; }
+.card { border: 1px solid #E3E6EA; border-radius: 10px; padding: 9px 13px; margin: 9px 0; break-inside: avoid; }
+.card .word { font-weight: 600; font-size: 10.5pt; }
+.card .word .chip { font-weight: 700; font-size: 9pt; color: #0B7AA6; background: #E8F8FF; border-radius: 6px; padding: 1px 7px; }
+.card dl { margin: 6px 0 0; display: grid; grid-template-columns: 108px 1fr; gap: 3px 12px; font-size: 9pt; }
+.card dt { color: #5B6B7B; }
+.card dd { margin: 0; }
+.ex { display: grid; grid-template-columns: 100px 1fr 200px; gap: 3px 12px; font-size: 9pt; margin-top: 6px; border-top: 1px solid #EEF0F3; padding-top: 6px; }
+.ex .k { color: #5B6B7B; }
+.ex .fact { font-weight: 600; }
+.v { font-size: 8.5pt; font-weight: 600; }
+.v.kept { color: #0E7A4F; }
+.v.out { color: #B42318; }
+table { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 8.8pt; table-layout: fixed; }
+th { text-align: left; font-weight: 600; color: #5B6B7B; font-size: 8pt; border-bottom: 1px solid #E3E6EA; padding: 4px 6px; }
+td { border-bottom: 1px solid #EEF0F3; padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+tr { break-inside: avoid; }
+td.kept { color: #0E7A4F; }
+td.out { color: #B42318; }
+td.none { color: #8A5E00; }
+.sign { margin-top: 24px; color: #5B6B7B; }
+</style></head>
+<body>
+{% macro vclass(text) -%}{{ "kept" if text == "Kept" or text.startswith("Kept ") else "out" if text.startswith("Left out") else "none" if text == "Not recognised" else "" }}{%- endmacro %}
+<div class="cover"><span class="co">{{ doc.company }}</span><span class="by">Othor AI · Words</span></div>
+<h1>{{ doc.title }}</h1>
+<p class="date">{{ doc.subtitle }}</p>
+<div class="intro">{% for p in doc.intro %}<p>{{ p }}</p>{% endfor %}</div>
+<p class="note">{{ doc.note }}</p>
+<div class="contents">{% for p in doc.parts %}<div><span class="n">{{ p.number }}</span>{{ p.title }}</div>{% endfor %}</div>
+{% for p in doc.parts %}
+<h2{% if p.number == "A" %} class="part-break"{% endif %}>{{ p.number }} · {{ p.title }}</h2>
+<p class="lede">{{ p.intro }}</p>
+{% for c in p.cards %}
+<div class="card"><div class="word">{% if c.ways or c.when %}<span class="chip">{{ c.word }}</span>{% else %}{{ c.word }}{% endif %}</div>
+{% if c.ways or c.when %}<dl>{% if c.ways %}<dt>Also read as</dt><dd>{{ c.ways }}</dd>{% endif %}{% if c.when %}<dt>Worked out when</dt><dd>{{ c.when }}</dd>{% endif %}</dl>{% endif %}
+<div class="ex">{% for e in c.examples %}<span class="k">{{ e.label }}</span><span{% if not e.verdict and e.label == "Worked out" %} class="fact"{% endif %}>{{ e.text }}</span><span class="v {{ vclass(e.verdict) }}">{{ e.verdict }}</span>{% endfor %}</div>
+</div>
+{% endfor %}
+{% for t in p.tables %}
+{% if t.title %}<h3>{{ t.title }}</h3>{% endif %}
+{% if t.intro %}<p class="lede">{{ t.intro }}</p>{% endif %}
+<table>{% if t.widths %}<colgroup>{% for w in t.widths %}<col style="width: {{ w }}%">{% endfor %}</colgroup>{% endif %}
+<thead><tr>{% for h in t.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in t.rows %}<tr>{% for cell in row %}<td class="{{ vclass(cell) }}">{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% endfor %}
+{% endfor %}
+<p class="sign">— Othor AI</p>
+</body></html>

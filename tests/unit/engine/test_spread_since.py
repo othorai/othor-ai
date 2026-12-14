@@ -46,3 +46,25 @@ def test_an_open_spread_keeps_its_first_start():
 def test_a_new_spread_has_no_carried_start():
     got = findings.build([_spread("2026-09-07")], [], D(2026, 10, 31))
     assert "since" not in got[0]["slots"]
+
+
+def test_a_spread_from_version_3_says_the_date_its_window_and_money_start_from():
+    """#155 (a demo, 26 Nov 2026): Tumakuru's title said 'from 19 Oct' (the start first
+    reported) while its window and money ran from 26 Oct (tonight's start). From rising
+    variance 3 the words use tonight's start, the one the window and the money are measured
+    from; a run made with version 2 keeps the carried start, so it replays as it was."""
+    spec = {"metrics": {"dispatch_time": {"name": "Dispatch time", "unit": "days"}}}
+
+    def v(version: str, started: str):
+        r = _spread(started)
+        r.version = version
+        r.window = (D.fromisoformat(started), D(2026, 11, 23))
+        return r
+
+    first = findings.build([v("3", "2026-10-19")], [], D(2026, 11, 17))
+    later = findings.build([v("3", "2026-10-26")], first, D(2026, 11, 24))
+    assert "since" not in later[0]["slots"]
+    assert later[0]["window"][0] == later[0]["slots"]["started"] == "2026-10-26"
+    assert "from 26 Oct" in words(later[0], spec)["title"]
+    old = findings.build([v("2", "2026-10-26")], first, D(2026, 11, 24))
+    assert old[0]["slots"]["since"] == "2026-10-19"  # version 2 as it was

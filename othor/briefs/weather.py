@@ -34,8 +34,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from othor.briefs import consequence
+from othor.briefs import consequence, values
 from othor.core import fmt
+from othor.core.numbers import N
 from othor.engine.store import Point, RunFiles, read_json, read_points
 from othor.engine.sweep_text import money
 
@@ -189,6 +190,8 @@ LINES: dict[str, str] = {
     "clear_night": "A quiet day: no activity on {day}, as usual for a {weekday}.",
     "partly_cloudy": "{count} to glance at, none large; the business is on plan.",
     "overcast_goal": "Grey but steady: {metric} is tracking {projection} against {target}.",
+    # figure style 9 (0.48): the one goal wording, "at today’s pace … against the … goal"
+    "overcast_goal_pace": "Grey but steady: {metric} {pace}.",
     "overcast": "{count}, none large and none urgent; the business is steady.",
     "fog_checks": (
         "Only {ran} of {checks} checks could run; the view clears as the Business Model fills in."
@@ -222,6 +225,23 @@ LINES: dict[str, str] = {
     "no_signal_not_updated": "{source} wasn’t updated yesterday; its newest data is from {day}.",
     "no_signal_not_updated_few": "A few of your sources weren’t updated yesterday: {sources}.",
 }
+
+# Figure style 11 (0.50, #295's principle): a forecast's 80% interval is its "likely range" in
+# plain words, never a "band"; a run sealed before keeps its own lines (`_line`).
+LINES_11: dict[str, str] = {
+    "goal_miss": (
+        "Even at the {edge} of its likely range, {metric} reaches {bound} against the {target} "
+        "goal for {by}."
+    ),
+    "heat_wave": "{title}. Running above its likely range.",
+}
+
+
+def _line(key: str) -> str:
+    """A scene's template in the run's figure style: from style 11 the plain-words one."""
+    if values.style_at_least(11) and key in LINES_11:
+        return LINES_11[key]
+    return LINES[key]
 
 
 # "How this was picked" (part 1b): the rule behind each scene in plain words, the thresholds
@@ -283,10 +303,18 @@ def rule(key: str, cfg: dict[str, Any]) -> str:
 
     def share(v: Any) -> str:
         d = Decimal(str(v)) * 100
-        return fmt.pct(Decimal(str(v)), decimals=0 if d == d.to_integral_value() else 1)
+        return N.show(N.percent(Decimal(str(v))), decimals=0 if d == d.to_integral_value() else 1)
 
-    filled = {k: share(v) if k in SHARES else fmt.num(int(v)) for k, v in cfg.items()}
-    return RULES[key].format(**filled)
+    filled = {k: share(v) if k in SHARES else N.show(N.count(int(v))) for k, v in cfg.items()}
+    return plain_rule(RULES[key].format(**filled))
+
+
+def plain_rule(text: str) -> str:
+    """A scene's rule from figure style 11 (0.50): a forecast's 80% interval is its likely range
+    in plain words, never a "band"; a stored rule shown today reads the same."""
+    if not values.style_at_least(11):
+        return text
+    return text.replace("forecast band", "likely range").replace("band", "likely range")
 
 
 # --- the facts ---------------------------------------------------------------------------------
@@ -318,7 +346,7 @@ def untested(f: dict[str, Any]) -> bool:
 
 
 def _count(n: int, noun: str, plural: str | None = None) -> str:
-    return f"{WORDS.get(n, fmt.num(n))} {noun if n == 1 else (plural or noun + 's')}"
+    return f"{WORDS.get(n, N.show(N.count(n)))} {noun if n == 1 else (plural or noun + 's')}"
 
 
 def _cap(s: str) -> str:
@@ -477,13 +505,30 @@ def _goal_states(goals: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], lis
     return miss, amber
 
 
-def _value(unit: str | None) -> Any:
-    """How a goal's numbers read: money in ₹, else a plain number."""
+def goals_of(forecasts: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The goal forecasts the weather reads from a run's forecasts.json: from brief rules 5 the
+    one the brief shows (`goals_shown`, #170: Home said 'the whole band misses' beside a brief
+    that said '53% likely'); before, the forecast of record, as a run sealed then reads it."""
+    from othor.briefs import rules
+
+    doc = forecasts or {}
+    if rules.at_least(5):
+        return list(doc.get("goals_shown") or doc.get("goals") or [])
+    return list(doc.get("goals") or [])
+
+
+def _value(unit: str | None, like: Any = None) -> Any:
+    """How a goal's numbers read: from brief rules 5 as the brief's goal row writes them (the
+    target's decimals and its unit, #170); before, money in ₹, else a plain number."""
+    from othor.briefs import rules, values
+
+    if rules.at_least(5):
+        return lambda v: values.goal_value(unit, v, like=like)
     if unit == "inr":
         return money
 
     def plain(v: Any) -> str:
-        return fmt.num(_d(v), decimals=1)
+        return N.show(N.number(_d(v)), decimals=1)
 
     return plain
 
@@ -687,7 +732,10 @@ def _today(
         return scene(
             "sunrise",
             LINES["sunrise"],
-            [_count(len(its), "item"), f"{fmt.num(ran)} of {fmt.num(len(checks))} checks ran"],
+            [
+                _count(len(its), "item"),
+                f"{N.count(ran)} of {N.count(len(checks))} checks ran",
+            ],
         )
     if new_sources:
         srcs = _and(new_sources)
@@ -720,7 +768,7 @@ def _today(
                 LINES["frozen"].format(day=fmt.date_short(day)),
                 [
                     f"no activity on {fmt.date_short(day)}",
-                    f"{day:%A}s active in {fmt.num(k)} of the last {fmt.num(n)} weeks",
+                    f"{day:%A}s active in {N.count(k)} of the last {N.count(n)} weeks",
                 ],
             )
 
@@ -739,13 +787,13 @@ def _today(
         )
 
     def goal_miss(key: str, g: dict[str, Any]) -> dict[str, Any]:
-        val = _value((spec.get("metrics", {}).get(g["metric"]) or {}).get("unit"))
+        val = _value((spec.get("metrics", {}).get(g["metric"]) or {}).get("unit"), g["target"])
         at_least = g.get("direction", "at_least") == "at_least"
         metric = names.get(g["metric"], g["metric"])
         by = fmt.day_month(dt.date.fromisoformat(g["by"]))
         return scene(
             key,
-            LINES["goal_miss"].format(
+            _line("goal_miss").format(
                 edge="top" if at_least else "bottom",
                 metric=fmt.lower_first(metric),
                 bound=val(g["upper"] if at_least else g["lower"]),
@@ -753,7 +801,9 @@ def _today(
                 by=by,
             ),
             [
-                f"{metric}: band {val(g['lower'])}–{val(g['upper'])}",
+                f"{metric}: "
+                + ("likely range" if values.style_at_least(11) else "band")
+                + f" {val(g['lower'])}–{val(g['upper'])}",
                 f"goal {val(g['target'])} by {by}",
             ],
             goal=g["key"],
@@ -804,7 +854,7 @@ def _today(
         top = hot[0]
         return scene(
             "heat_wave",
-            LINES["heat_wave"].format(title=_title(top.f)),
+            _line("heat_wave").format(title=_title(top.f)),
             money_why(hot),
             hot,
             top=top.f.get("fingerprint"),
@@ -838,23 +888,33 @@ def _today(
     if checks and Decimal(ran) < Decimal(len(checks)) * Decimal(str(cfg["fog_ran_share"])):
         return scene(
             "fog",
-            LINES["fog_checks"].format(ran=fmt.num(ran), checks=fmt.num(len(checks))),
-            [f"{fmt.num(ran)} of {fmt.num(len(checks))} checks ran"],
+            LINES["fog_checks"].format(
+                ran=N.show(N.count(ran)), checks=N.show(N.count(len(checks)))
+            ),
+            [f"{N.count(ran)} of {N.count(len(checks))} checks ran"],
         )
     if history < int(cfg["fog_history_days"]):
         return scene(
             "fog",
-            LINES["fog_history"].format(days=fmt.num(history)),
-            [f"{fmt.num(history)} days of history"],
+            LINES["fog_history"].format(days=N.show(N.count(history))),
+            [f"{N.count(history)} days of history"],
         )
 
     # 03 · Overcast: a goal amber, or several minor items
     if amber:
         g = amber[0]
         unit = (spec.get("metrics", {}).get(g["metric"]) or {}).get("unit")
-        val = _value(unit)
+        val = _value(unit, g["target"])
         metric = names.get(g["metric"], g["metric"])
         lower = fmt.lower_first(metric)
+        if values.style_at_least(9):
+            pace = values.goal_words(unit, g["projection"], g["target"])
+            return scene(
+                "overcast",
+                LINES["overcast_goal_pace"].format(metric=lower, pace=pace),
+                [f"{metric}: {pace}"],
+                goal=g["key"],
+            )
         return scene(
             "overcast",
             LINES["overcast_goal"].format(
@@ -919,17 +979,21 @@ def _today(
                 LINES["clear_night"].format(day=fmt.date_short(day), weekday=f"{day:%A}"),
                 [
                     f"no activity on {fmt.date_short(day)}",
-                    f"{day:%A}s active in {fmt.num(k)} of the last {fmt.num(n)} weeks",
+                    f"{day:%A}s active in {N.count(k)} of the last {N.count(n)} weeks",
                 ],
             )
 
     # 01 · Clear
     if checks and ran == len(checks):
-        line = LINES["clear"].format(checks=fmt.num(len(checks)))
+        line = LINES["clear"].format(checks=N.show(N.count(len(checks))))
     else:
-        line = LINES["clear_some"].format(ran=fmt.num(ran), checks=fmt.num(len(checks)))
+        line = LINES["clear_some"].format(
+            ran=N.show(N.count(ran)), checks=N.show(N.count(len(checks)))
+        )
     return scene(
-        "clear", line, [f"{fmt.num(ran)} of {fmt.num(len(checks))} checks ran", "no items"]
+        "clear",
+        line,
+        [f"{N.count(ran)} of {N.count(len(checks))} checks ran", "no items"],
     )
 
 
@@ -941,7 +1005,7 @@ def previous_of(files: RunFiles) -> dict[str, Any]:
     read and each goal's state (part 1b: a new source → Sunrise; a goal back on track →
     Recovering)."""
     doc = read_json(files.outputs_json) or {}
-    goals = (read_json(files.outputs / "forecasts.json") or {}).get("goals") or []
+    goals = goals_of(read_json(files.outputs / "forecasts.json"))
     return {
         "sources": sorted(((doc.get("coverage") or {}).get("sources") or {}).keys()),
         "goals": {str(g["key"]): bool(g.get("on_track")) for g in goals},
@@ -965,7 +1029,7 @@ def from_files(
         kind=kind,
         first_brief=first_brief,
         findings=read_json(files.outputs / "findings.json") or [],
-        goals=(read_json(files.outputs / "forecasts.json") or {}).get("goals") or [],
+        goals=goals_of(read_json(files.outputs / "forecasts.json")),
         outputs_doc=read_json(files.outputs_json) or {},
         points=read_points(files.series),
         ahead=read_json(files.outputs / AHEAD),
@@ -1092,7 +1156,7 @@ def briefs_from_files(
         kind=kind,
         first_brief=first_brief,
         findings=read_json(files.outputs / "findings.json") or [],
-        goals=(read_json(files.outputs / "forecasts.json") or {}).get("goals") or [],
+        goals=goals_of(read_json(files.outputs / "forecasts.json")),
         outputs_doc=read_json(files.outputs_json) or {},
         points=read_points(files.series),
         ahead=read_json(files.outputs / AHEAD),

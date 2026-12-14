@@ -24,9 +24,12 @@ def actor(r: Recipient) -> str:
 
 
 def unsubscribe(s: Session, r: Recipient, now: dt.datetime, *, via: str) -> bool:
-    """Off this brief from the next delivery. False when they already were."""
-    if r.status != "active":
+    """Off this brief from the next delivery. False when they already were. Someone sent the
+    brief once (Share's "Send today's only", 0.42) can unsubscribe too: no one-off reaches them
+    again."""
+    if r.status not in ("active", "once"):
         return False
+    before = r.status
     r.status, r.unsubscribed_at = "unsubscribed", now
     record_event(
         s,
@@ -34,7 +37,7 @@ def unsubscribe(s: Session, r: Recipient, now: dt.datetime, *, via: str) -> bool
         action="recipient.unsubscribed",
         object_type="recipient",
         object_id=r.id,
-        before={"status": "active"},
+        before={"status": before},
         after={"status": "unsubscribed", "brief": r.brief_id, "email": r.email, "via": via},
         at=now,
     )
@@ -46,7 +49,17 @@ def resubscribe(s: Session, r: Recipient, now: dt.datetime) -> bool:
     bounced recipient is added back by the owner."""
     if r.status != "unsubscribed":
         return False
-    r.status, r.unsubscribed_at = "active", None
+    from othor.core.models import Event
+
+    last = s.scalars(
+        sa.select(Event)
+        .where(Event.action == "recipient.unsubscribed", Event.object_id == str(r.id))
+        .order_by(Event.at.desc())
+        .limit(1)
+    ).first()
+    # a one-off's undo makes them a one-off again, never a regular recipient
+    back = "once" if last is not None and (last.before or {}).get("status") == "once" else "active"
+    r.status, r.unsubscribed_at = back, None
     record_event(
         s,
         actor=actor(r),
@@ -55,7 +68,7 @@ def resubscribe(s: Session, r: Recipient, now: dt.datetime) -> bool:
         object_id=r.id,
         before={"status": "unsubscribed"},
         after={
-            "status": "active",
+            "status": back,
             "brief": r.brief_id,
             "email": r.email,
             "undo_of": "unsubscribed",

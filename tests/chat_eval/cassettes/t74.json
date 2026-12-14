@@ -1,0 +1,19 @@
+{
+  "route": "change",
+  "subject": "ontology:metric:new_customers",
+  "outputs": [
+    {
+      "changes": [],
+      "reply": "I can't set this up yet: counting a customer only in the month of their first-ever invoice needs a first-invoice date for each customer, which none of the listed tables has. If your source adds a first invoice date column to the customers table, I can point New customers at it.",
+      "clarify": null
+    }
+  ],
+  "expect": {
+    "items": [],
+    "text_has": [
+      "counted by signup date",
+      "invoices"
+    ],
+    "model_saw_table": "invoices"
+  }
+}

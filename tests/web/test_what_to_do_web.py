@@ -15,10 +15,12 @@ from othor.briefs.models import Brief, BriefIssue
 from othor.core.tenancy import tenant_scope
 from othor.engine import holds
 from tests.web.test_chat_web import need_sources, sample  # noqa: F401
-from tests.web.test_sweep_web import night  # noqa: F401
+from tests.web.test_sweep_web import night, night6  # noqa: F401
 
 DISPATCH = "83f4e966442fc01cd415cf2c"
 SOUTH = "2b7b32c5f8a79322b25382aa"
+# 0.39.1 (#158): the 14 quiet customers are item 3; their check drafts a watch (missing_records)
+QUIET = "317748fe74417267983c0570"  # already watched in the sample: "Watching · alert above 8"
 
 
 def _text(page: str) -> str:
@@ -48,7 +50,7 @@ def test_the_issue_stores_its_actions_and_the_brief_shows_them(night):  # noqa: 
     assert [a["kind"] for a in acts] == ["goal", "finding", "finding"]
     assert acts[0]["text"].startswith("Find ₹3.3 Cr more net revenue by 31 Mar")
     assert acts[1]["fingerprints"] == [SOUTH] and acts[1]["who"]["name"] == "Priya Menon"
-    assert acts[2]["by"] is None  # "Spread usually comes before complaints" is no deadline
+    assert acts[2]["by"] is None and acts[2]["fingerprints"] == [QUIET]  # no deadline
     page = env.client.get(h + f"/brief/{bid}").text
     sec = page[page.index('aria-label="Action plan"') :]
     t = _text(sec)
@@ -58,14 +60,14 @@ def test_the_issue_stores_its_actions_and_the_brief_shows_them(night):  # noqa: 
         "Call Tessora EU and Ravira Exports",
         "Ask Priya Menon, Head of Sales",
         "November close in 29 days",
-        "₹4.06 Cr at risk",  # the spread since 14 Sep (rising variance v2, 25 Nov 2026)
+        "Have someone call the 14 customers",  # 0.39.1 (#158): the spread is sized by its gap
     ):
         assert x in t, x
     # holds return to the brief; Watch only on the one whose check can draft a watch
     n = _run(svc, cid)
     assert f"/sweep/finding/{SOUTH}/snooze?run={n}&amp;back=brief-{bid}" in sec
-    # 0.33.1: Watch opens the panel in place over the brief
-    assert f"/brief/{bid}?panel=watch&amp;fp={DISPATCH}&amp;run={n}" in sec
+    # 0.33.1: Watch opens the panel in place over the brief; an item already watched says so
+    assert "Watching · alert above 8" in t and f"panel=watch&amp;fp={QUIET}" not in sec
     assert f"fp={SOUTH}" not in sec
     # the figures in the sentences are bold (0.33.1, the owner's approved design)
     assert "<b>₹3.3 Cr</b>" in sec and "<b>31 Mar</b>" in sec
@@ -88,7 +90,7 @@ def test_the_what_to_do_page_and_homes_card(night):  # noqa: F811
         assert x in t, x
     home = env.client.get(h + "/home").text
     card = home[home.index('aria-label="Today’s action plan"') :]
-    assert "See all 3 →" in _text(card) and "back=home" in card
+    assert "Open Action plan →" in _text(card) and "back=home" in card
 
 
 def test_a_hold_from_the_page_holds_every_finding_of_its_action(night):  # noqa: F811
@@ -160,12 +162,14 @@ def test_watch_opens_in_place_on_each_page_and_comes_back_there(night):  # noqa:
     assert "Watch this" not in env.client.get(h + "/action-plan?panel=watch&fp=nope").text
 
 
-def test_a_brief_card_has_watch_beside_snooze_and_mute(night):  # noqa: F811
-    env, h, cid, _rid, svc = night
+def test_a_brief_card_has_watch_beside_snooze_and_mute(night6):  # noqa: F811
+    env, h, cid, _rid, svc = night6
     bid, _ = _brief(svc, cid)
     n = _run(svc, cid)
     page = env.client.get(h + f"/brief/{bid}").text
     cards = page[: page.index('aria-label="Action plan"')]
+    # 0.41 (#168): the Coimbatore spread is one of the four on a night sealed by 0.43 (from 0.44 the
+    # ₹ over 60 above its range, P2b, ranks above it and drafts no watch); the card with Watch
     assert f"/brief/{bid}?panel=watch&amp;fp={DISPATCH}&amp;run={n}" in cards
     assert f"fp={SOUTH}" not in cards  # its check can't draft a watch
 
@@ -176,6 +180,14 @@ def test_figures_in_a_sentence_are_bold_and_escaped():
     out = str(bold_figures("Find ₹3.3 Cr by 31 Mar: 16 customers <b>x</b>, 12%."))
     assert "<b>₹3.3 Cr</b>" in out and "<b>31 Mar</b>" in out and "<b>12%</b>" in out
     assert "<b>16 customers</b>" in out and "&lt;b&gt;x&lt;/b&gt;" in out
+
+
+def test_a_digit_inside_a_word_is_not_bold():
+    """#312.1: the "2" of TiO2 was bolded in the Action plan; a figure starts a word."""
+    from othor.web.todo_view import bold_figures
+
+    out = str(bold_figures("TiO2 stock at Nashik fell 12% to 40 tonnes"))
+    assert "TiO2 stock" in out and "<b>12%</b>" in out and "<b>40</b>" in out
 
 
 def test_a_run_again_now_issue_counts_as_this_mornings(night):  # noqa: F811
@@ -366,13 +378,14 @@ def test_homes_card_links_each_brief_to_its_own_action_plan(night):  # noqa: F81
     home = env.client.get(h + "/home").text
     card = home[home.index('aria-label="Today’s action plan"') :].split("</section>", 1)[0]
     to = f'href="/brief/{bid}#action-plan"'
-    # the heading: "From your briefs: Leadership · 3" before See all
+    # Home review #3 (owner, 7 Dec 2026): one header link, "Open Action plan →"; a row's brief
+    # chips only when the rows come from more than one brief (one here: none)
     head = card.split("</div>", 1)[0]
-    assert "From your briefs:" in _text(head) and "Leadership · 3" in _text(head)
-    assert to in head and head.index("From your briefs") < head.index("See all 3 →")
-    # every row's brief chip is a link to that brief's Action plan, still a chip
-    assert card.count(f'<a class="chip soft" {to}') == 3
-    assert "Leadership ›" in _text(card)
+    assert "Open Action plan →" in _text(head) and "From your briefs" not in _text(head)
+    assert card.count(f'<a class="chip soft" {to}') == 0
+    # each row's link says only what the sentence doesn't: "See the finding", its title in the
+    # tooltip
+    assert "See the finding" in _text(card)
 
 
 def test_the_briefs_action_plan_has_its_anchor_and_the_way_back(night):  # noqa: F811
@@ -423,3 +436,50 @@ def test_without_forecasts_the_weeks_and_whats_ahead_stay_as_they_were(night):  
     assert 'href="/forecasts' not in p and "Open that week in Forecasts" not in p
     brief = env.client.get(h + f"/brief/{bid}").text
     assert 'href="/forecasts' not in brief and "All forecasts" not in brief
+
+
+def test_a_goal_row_opens_its_goal_panel_over_the_page(night):  # noqa: F811
+    """0.53.1 (owner, 7 Dec 2026): a goal row opened the Business Model page; it opens the goal's
+    panel over the Action plan (and Home) in place, as a finding row does: the number's forecast
+    panel with the row's own goal line and date, and a quiet link to edit the goal. Alone for the
+    panel's own request, closing back to the page it opened over; the read-only view links none."""
+    env, h, cid, _rid, svc = night
+    bid, body = _brief(svc, cid)
+    goal = body["actions"][0]
+    assert goal["kind"] == "goal"
+    key, line = goal["why"][0]["goal"], goal["why"][0]["title"]
+    href = f"/brief/{bid}?panel=forecast&amp;metric={goal['metric']}&amp;goal={key}"
+    for where in ("/action-plan", "/home", f"/brief/{bid}"):
+        page = env.client.get(h + where).text
+        assert href in page, where
+        assert "/ontology#goals" not in page[page.index('id="main"') :], where
+        if where != f"/brief/{bid}":
+            assert f'href="{href}" data-over' in page, where
+    url = h + html.unescape(href)
+    alone = env.client.get(
+        url, headers={"X-Othor-Panel": "overlay", "X-Othor-Over": "/action-plan"}
+    )
+    assert alone.status_code == 200
+    p = alone.text
+    assert 'id="main"' not in p and 'id="overlay"' in p
+    t = _text(p)
+    assert line in t  # the row's own words, figure for figure
+    assert goal["by"] in t  # "By 31 Mar"
+    assert "Edit the goal in Business Model" in t and 'href="/ontology#goals"' in p
+    assert "Change the goal" not in t
+    # a goal isn't a Sweep finding (owner, 7 Dec 2026): the edit link is its only action
+    assert "Open in Sweep" not in t
+    # the same number's own forecast panel (no goal) keeps its button
+    plain = env.client.get(
+        h + f"/brief/{bid}?panel=forecast&metric={goal['metric']}",
+        headers={"X-Othor-Panel": "overlay", "X-Othor-Over": "/action-plan"},
+    ).text
+    assert "Open in Sweep" in _text(plain) and "Edit the goal in Business Model" not in plain
+    assert 'class="scrim" href="/action-plan"' in p  # closes back to the page under it
+    # a direct load: the brief with the panel open
+    full = env.client.get(url).text
+    assert 'id="main"' in full and "Edit the goal in Business Model" in _text(full)
+    # the read-only view: the goal row is words only, no panel to open
+    ro = env.client.get(h + f"/brief/{bid}/shared").text
+    if "Find ₹3.3 Cr more net revenue" in _text(ro):
+        assert "panel=forecast" not in ro and "/ontology#goals" not in ro

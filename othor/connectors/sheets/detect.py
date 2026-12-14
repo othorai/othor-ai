@@ -268,10 +268,14 @@ def detect(
     header_row: int | None = None,
     last_row: int | None = None,
     units: dict[str, str] | None = None,
+    kinds: dict[str, str] | None = None,
 ) -> TabShape:
     """Find the table in one tab. `header_row` / `last_row` (1-based) are the owner's fixes
     from the 10c stepper and last-row selector; `units` (header → lakh, crore, thousand, inr)
-    the owner's unit for a column ("values are in ₹ crore", 10c Fix with Othor AI)."""
+    the owner's unit for a column ("values are in ₹ crore", 10c Fix with Othor AI); `kinds`
+    (header → date, number, text) a confirmed tab's column kinds, which stay as confirmed when
+    later edits mix other values in (#203: a date column read as text one night broke every
+    number on the source; the cells that don't fit are read as empty and counted)."""
     title = str(sheet.get("properties", {}).get("title", ""))
     grid = _grid(sheet)
     filled = [i for i, r in enumerate(grid) if _nonblank(r)]
@@ -358,6 +362,14 @@ def detect(
                             newest = d
             elif sum(1 for v in present if parse_number(v) is not None) >= 0.8 * len(present):
                 kind = "number"
+        kept = (kinds or {}).get(head)
+        if kept in ("date", "number", "text") and kept != kind:
+            kind = kept
+            fmts = (
+                tuple(sorted({f for v in present if (f := date_format(v))}))
+                if kept == "date"
+                else ()
+            )
         # merged cells count as present after fill-down
         merged_blanks = sum(1 for (L, r) in filled_down if letter == L)
         cols.append(

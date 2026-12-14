@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "directions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {"type": "string"},
+          "choice": {"type": "string", "enum": ["up", "down", "range", "watch"]},
+          "reason": {"type": "string"}
+        },
+        "required": ["key", "choice", "reason"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["directions"],
+  "additionalProperties": false
+}

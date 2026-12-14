@@ -18,9 +18,9 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from othor.engine import page_index
 from othor.engine.detectors.base import SeriesIndex
@@ -35,6 +35,7 @@ _LOCK = threading.Lock()  # a page's threads share the cache
 def clear() -> None:
     with _LOCK:
         _CACHE.clear()
+        _MEMO.clear()
 
 
 def _index(path: Path) -> page_index.PageIndex | None:
@@ -85,3 +86,29 @@ def scope_options(spec: dict[str, Any], path: Path) -> dict[str, list[str]]:
 
     idx = _index(path)
     return edit.scope_options_from(spec, {} if idx is None else idx.month_values())
+
+
+# Results a page computes from a sealed run that are costly and the same on every load, such as
+# a brief's preview for "Add to a brief" (#151: it ran the brief's whole step on each load of an
+# open finding's page). Keyed by the run's series file (path, modification time, size) and the
+# caller's key, so a rewritten run is computed again; at most MEMO_SIZE results, newest last.
+MEMO_SIZE = 256
+_MEMO: OrderedDict[tuple[Any, ...], Any] = OrderedDict()
+
+
+def memo[T](path: Path, key: tuple[Any, ...], make: Callable[[], T]) -> T:
+    try:
+        st = path.stat()
+        full = (str(path), st.st_mtime_ns, st.st_size, *key)
+    except FileNotFoundError:
+        return make()
+    with _LOCK:
+        if full in _MEMO:
+            _MEMO.move_to_end(full)
+            return cast(T, _MEMO[full])
+    got = make()
+    with _LOCK:
+        _MEMO[full] = got
+        while len(_MEMO) > MEMO_SIZE:
+            _MEMO.popitem(last=False)
+    return got

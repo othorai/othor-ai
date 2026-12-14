@@ -5,7 +5,7 @@ A metric with no area shows under "Other numbers"."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 SHORT = ("Sales", "Collections", "Operations", "Finance", "Customers")
@@ -46,3 +46,25 @@ def in_use(bodies: Iterable[dict[str, Any]]) -> list[str]:
 
 def label(area: str | None) -> str:
     return area or OTHER
+
+
+def owned_name(key: str, *names: Mapping[str, str]) -> str:
+    """One thing an owner owns (an `owner` record's `areas`: a number, a breakdown, a rule, a
+    Sweep check or a breakdown value), by its plain name: the first of `names` that holds the key,
+    else the check's name, else the key in words ("issued_vs_collected" → "Issued vs collected");
+    a value the owner typed ("Coimbatore") as it is (fixes 0.42.1)."""
+    for n in names:
+        if key in n:
+            return n[key]
+    from othor.engine.sweep_text import LABELS
+
+    if key in LABELS:
+        return LABELS[key]
+    return in_words(key)
+
+
+def in_words(key: str) -> str:
+    if "_" not in key:
+        return key
+    words = key.replace("_", " ").strip()
+    return words[:1].upper() + words[1:]

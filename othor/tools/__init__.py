@@ -33,6 +33,18 @@ class Card:
     # 2.1 (External Signals): one-click actions the chat shows under the card, each {"text",
     # "why", "label", "url"}: a POST to the app's own route; the owner's click is the apply
     actions: list[dict[str, str]] = field(default_factory=list)
+    # Chat 2.0 (0.43): the evidence a guided answer shows, all computed by code. `table`:
+    # {"columns": [..], "lines": [[..], ..], "total": [..] | None}; `chart`: a ChartSpec's
+    # `to_dict()` (drawn by render_svg in the view, never in a template); `chips`: next steps
+    # (othor.chat.chips); `focus`: {"metric", "period", "by"} for follow-ups; `draft`: a draft
+    # change (othor.chat.tools_registry.Draft.as_json()), applied only by the owner; `data`:
+    # machine-readable facts the turn's checks read (never shown as is)
+    table: dict[str, Any] | None = None
+    chart: dict[str, Any] | None = None
+    chips: list[dict[str, str]] = field(default_factory=list)
+    focus: dict[str, str] = field(default_factory=dict)
+    draft: dict[str, Any] | None = None
+    data: dict[str, Any] = field(default_factory=dict)
 
     def as_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -45,6 +57,12 @@ class Card:
         }
         if self.actions:
             out["actions"] = [dict(a) for a in self.actions]
+        for k in ("table", "chart", "draft"):
+            if getattr(self, k) is not None:
+                out[k] = getattr(self, k)
+        for k in ("chips", "focus", "data"):
+            if getattr(self, k):
+                out[k] = getattr(self, k)
         return out
 
 
@@ -69,10 +87,34 @@ class Tool:
     # False (2.1): the chat says the card's own first line, from code, instead of a model's words
     # (a card whose rows already say everything; no repeat, no tokens)
     worded: bool = True
+    # Chat 2.0: "read" (reads what the night stored) or "draft" (returns a draft in `Card.draft`;
+    # nothing is written until the owner applies it, rule 6)
+    kind: str = "read"
 
 
 REGISTRY: dict[str, Tool] = {}
 ROLES = frozenset({"admin"})  # who may call (0.27: per-user keys, admins first)
+# Members 2.0 (0.49): what a member's chat may call. Each reads the stored night through the
+# loaders that filter by the member's view (`othor.core.viewing`); the rest (the Audit log, the
+# sources' catalogue, Home's questions, System Health, Big Picture, plug-ins' tools) are admins'.
+# A draft a member makes goes to the admins' To review when they press Send
+# (othor.chat.from_member).
+MEMBER_TOOLS = frozenset(
+    {
+        "brief",
+        "breakdown",
+        "compare",
+        "definition",
+        "finding",
+        "findings",
+        "goal_status",
+        "metric",
+        "numbers",
+        "why_changed",
+        "draft_goal",
+    }
+)
+OUTSIDE = "that isn't part of what you cover"
 
 
 class Refused(ValueError):
@@ -140,12 +182,23 @@ def call(
     """The one gate. Raises Refused before anything runs when the call isn't allowed. `extra`
     goes into the audit row as well (0.27: the MCP key or grant a call came with)."""
     _load()
-    if role not in ROLES:
+    from othor.core import viewing
+
+    if viewing.current() is not None:  # Members 2.0: a member's view, whatever the caller said
+        role = "member"
+    if role == "member" and (via == "mcp" or viewing.current() is None):
+        raise Refused("only an admin can ask this")  # a member's call needs their view (0.49)
+    if role not in ROLES | {"member"}:
         raise Refused("only an admin can ask this")
     tool = REGISTRY.get(name)
     if tool is None:
         raise Refused(f"there's no tool called {name}")
+    if tool.kind == "draft" and via == "mcp":  # 0.43: MCP stays read-only
+        raise Refused(f"there's no tool called {name}")
     clean = check_args(tool.args_schema, args if args is not None else {})
+    if role == "member":
+        name, clean = _member_args(ctx, name, clean)
+        tool = REGISTRY[name]
     card = tool.run(ctx, clean)
     record_event(
         ctx.s,
@@ -162,6 +215,73 @@ def call(
         },
     )
     return card
+
+
+def _member_args(ctx: Ctx, name: str, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Members 2.0: a member's tool and its arguments, checked before it runs: one of
+    MEMBER_TOOLS; a number they may see; a split by one of their `only` breakdowns. A number's
+    whole-company figure they may not see is asked as their part of it instead (the number by
+    their region: "metric" → "breakdown")."""
+    from othor import figures
+    from othor.briefs.scope import in_view, only_of
+    from othor.core import viewing
+
+    view = viewing.scope()
+    if name not in MEMBER_TOOLS or view is None:
+        raise Refused(OUTSIDE)
+    spec = figures.latest_spec(ctx.s)
+    metric = args.get("metric")
+    if isinstance(metric, str) and metric:
+        from othor.tools.answers import resolve
+
+        rec, _near = resolve(ctx, metric)  # within the member's numbers only
+        key = rec.key if rec is not None else None
+        if key is None and _names_another(spec, view, metric):
+            raise Refused(OUTSIDE)  # a number by its key or name, outside their part
+        metric = key
+    only = only_of(view)
+    by = args.get("by") or args.get("breakdown")
+    if only and isinstance(by, str) and by:
+        names = {
+            k: str((b or {}).get("name") or k).lower()
+            for k, b in (spec.get("breakdowns") or {}).items()
+        }
+        key = next((k for k, n in names.items() if by.lower() in (k.lower(), n)), by)
+        if key not in only:
+            raise Refused(OUTSIDE)
+        return name, args
+    if metric is not None and not in_view(view, "total", metric, spec):
+        splits = (spec["metrics"].get(metric) or {}).get("breakdowns") or []
+        by_ = next((b for b in only if b in splits), None)
+        if by_ is None or name not in ("metric", "compare", "why_changed", "breakdown"):
+            raise Refused(OUTSIDE)
+        if name == "metric":
+            return "breakdown", {"metric": metric, "by": by_}
+        if "by" in (REGISTRY[name].args_schema.get("properties") or {}):
+            return name, {**args, "by": by_}
+    return name, args
+
+
+def _names_another(spec: dict[str, Any], view: dict[str, Any], want: str) -> bool:
+    """Whether `want` names (by key, name, or the start of a word in it, as the tools resolve
+    it) any number outside the member's part: each tool resolves names its own way, so the gate
+    refuses the words rather than trust every tool to filter."""
+    import re
+
+    from othor.briefs.scope import in_view
+
+    w = want.strip().lower()
+    word = re.compile(rf"\b{re.escape(w)}", re.I)
+    for key, m in (spec.get("metrics") or {}).items():
+        name = str((m or {}).get("name") or "")
+        hit = (
+            w in (key.lower(), name.lower())
+            or word.search(name)
+            or word.search(key.replace("_", " "))
+        )
+        if hit and not in_view(view, "metric", key, spec):
+            return True
+    return False
 
 
 def _who(actor: str, via: str, extra: dict[str, Any] | None) -> str:
@@ -187,4 +307,4 @@ def match(question: str) -> str | None:
 
 
 def _load() -> None:
-    from othor.tools import audit, read  # noqa: F401  (registers the read tools)
+    from othor.tools import answers, audit, read  # noqa: F401  (registers the read tools)

@@ -7,7 +7,7 @@
 {% block main %}
 <div class="flex items-start justify-between">
   <div><h1>Check “{{ tab.tab_name }}”</h1>{% call el("p", "lede") %}{{ tab.spreadsheet_title }} · Google Sheets · confirm once, read the same way every night{% endcall %}</div>
-  {% if to_check %}{{ chip(fmt.num(idx) ~ " of " ~ fmt.num(to_check) ~ " tab" ~ ("s" if to_check != 1 else "") ~ " to check", dot="warn") }}{% else %}{{ chip("Checked", dot="ok") }}{% endif %}
+  {% if to_check %}{{ chip((N.count(idx) | show) ~ " of " ~ (N.count(to_check) | show) ~ " tab" ~ ("s" if to_check != 1 else "") ~ " to check", dot="warn") }}{% else %}{{ chip("Checked", dot="ok") }}{% endif %}
 </div>
 {% include "sources/_check_live.html" %}
 {% call el('form', 'onb-foot', attrs={'method': 'post', 'action': '/setup/sources/' ~ (src.id) ~ '/check/' ~ (tab.id) ~ '/confirm'}) %}

@@ -35,12 +35,13 @@ def test_every_hook_reaches_the_running_app(tmp_path: Path) -> None:
         # its page answers before the core's catch-all, and its static file is served
         assert "The demo plug-in page" in c.get(h + "/plugin-demo").text
         assert c.get(h + "/static/p/demo/hello.txt").text.strip() == "demo static"
+        # its middleware sees the requests, inside the edge's (0.42)
+        r = c.get(h + "/plugin-demo")
+        assert r.headers.get("x-demo-seen") == "1" and r.headers.get("x-request-id")
         home = c.get(h + "/home").text
-        # its menu item sits in the company group, right after Summary
+        # its menu item sits in the company group, right after Sweep
         assert (
-            home.index('href="/summary"')
-            < home.index('href="/plugin-demo"')
-            < home.index(">Setup<")
+            home.index('href="/sweep"') < home.index('href="/plugin-demo"') < home.index(">Setup<")
         )
         # its badge count sits on its item (Advanced Intelligence Phase 0)
         demo_item = home[home.index('href="/plugin-demo"') : home.index(">Setup<")]
@@ -126,6 +127,8 @@ def test_without_plugins_no_trace(tmp_path: Path) -> None:
             page = env.client.get(h + path).text
             assert "demo" not in page.lower(), path
             assert "nav-badge" not in page, path
+            # the open core alone: no Enterprise group in the side menu, not even an empty one
+            assert "nav-enterprise" not in page and ">Enterprise</p>" not in page, path
         assert env.client.get(h + "/plugin-demo").status_code == 404
 
 

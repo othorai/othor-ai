@@ -1,0 +1,7 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- Members 2.0 (0.49, board d): a page or an object outside what a member covers. -#}
+{% extends "shells/app.html" %}
+{% from "components/blocks.html" import calm_state, page_title %}
+{% block title %}{{ company.name }} · Othor AI{% endblock %}
+{% block crumb %}{{ crumb or "Home" }}{% endblock %}
+{% block main %}{{ page_title(crumb or "Home") }}{% set bk = back or ("Back to Home", "/home") %}{{ calm_state(text, bk[0], bk[1]) }}{% endblock %}

@@ -101,6 +101,12 @@ def test_customers_stays_a_dimension_with_two_personal_columns(all_tables):
         ("dob", False, "dob"),
         ("date_of_birth", False, "dob"),
         ("salary", False, "salary"),
+        ("ssn", False, "ssn"),
+        ("ssn_last4", False, "ssn"),
+        ("social_security_number", False, "ssn"),
+        ("buyer_contact_name", False, "name"),
+        ("sales_rep_name", False, "name"),
+        ("buyer_name", False, "name"),
         ("full_name", False, "name"),
         ("name", True, "name"),
         ("name", False, None),  # a customer's or item's name is not personal data

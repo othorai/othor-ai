@@ -58,7 +58,6 @@ def test_pages_for_a_run_not_in_memory_never_rebuild_it(night, monkeypatch):  # 
         "/ontology?metric=net_revenue",
         f"/brief/{bid}",
         f"/brief/{bid}/edit?tab=numbers",
-        "/summary",
     ]
     run_cache.clear()  # as when other companies have pushed this run out
     store.clear_cache()

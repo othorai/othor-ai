@@ -63,7 +63,7 @@ def delivery_check(s: Session, company: Company, run: Any, now: dt.datetime) -> 
     """Each brief due this morning (its schedule, its time reached) sent to every active
     recipient, with the provider's message id; none failed or bounced."""
     from othor.briefs import service
-    from othor.briefs.models import BriefIssue, Recipient
+    from othor.briefs.models import BriefIssue
     from othor.briefs.schedule import sends_on
     from othor.mail.models import Delivery
 
@@ -80,14 +80,9 @@ def delivery_check(s: Session, company: Company, run: Any, now: dt.datetime) -> 
         if (local.hour, local.minute) < (hh, mm):
             waiting += 1
             continue
-        people = int(
-            s.scalar(
-                sa.select(sa.func.count())
-                .select_from(Recipient)
-                .where(Recipient.brief_id == b.id, Recipient.status == "active")
-            )
-            or 0
-        )
+        from othor import figures
+
+        people = figures.recipients(s, b.id)
         if not people:
             continue
         due += 1

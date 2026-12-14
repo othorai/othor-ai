@@ -1,0 +1,80 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Update from a document (0.42, docs/plans/bm-document.md; previews 03–06): the drop zone, the
+   reading state, the change list's rows and its footer. The page style: caps headings, a hairline
+   under each row, no boxes. #}
+{% from "components/icons.html" import icon %}
+{% from "components/buttons.html" import button %}
+
+{# the drop zone: choosing or dropping a file reads it at once (no Read button); while it reads,
+   the file's row and the skeleton show in place #}
+{% macro doc_drop(csrf, accept, kinds) -%}
+<div class="upload">
+<form class="drop" method="post" action="/ontology/document" enctype="multipart/form-data" data-inplace data-busy-say="Reading…">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input class="drop-input" id="bm-file" type="file" name="file" data-autosubmit aria-label="Choose a file" accept="{{ accept }}">
+  <div class="drop-body">
+    {{ icon("upload") }}
+    <p class="drop-t">Drop your document here</p>
+    <label class="btn lg drop-browse" for="bm-file">Choose a file</label>
+  </div>
+  <noscript><button class="btn mt-16" type="submit">Upload</button></noscript>
+  {# the wrapper carries `hidden` and no display class (a layout class would win over it) #}
+  <div data-busy-line hidden><div class="flex flex-col gap-12 mt-16">
+    <div class="files"><div class="file-row">{{ icon("file") }}<span class="strong flex-1 min-w-0" data-busy-name>Your document</span><span class="chip reading" data-busy-text>Reading…</span></div></div>
+    <div class="flex flex-col gap-12"><div class="skeleton line mid"></div><div class="skeleton line"></div><div class="skeleton line short"></div><div class="skeleton line mid"></div><div class="skeleton line"></div></div>
+  </div></div>
+</form>
+<p class="hint mt-12">{{ kinds }}</p>
+</div>
+{%- endmacro %}
+
+{% macro doc_start(start) -%}
+<section class="section lines" aria-label="Start from this Business Model">
+  <div class="section-head"><span>No document yet?</span></div>
+  <div class="section-row"><span class="flex flex-col gap-4 min-w-0"><span class="title">This Business Model, ready to edit</span><span class="sub">{{ start }}</span></span><span class="flex items-center gap-8">{{ button("Word", size="sm", href="/ontology/document.docx", attrs={"download": true, "data-no-panel": true}) }}{{ button("Text", size="sm", href="/ontology/document.md", attrs={"data-no-panel": true, "download": true}) }}</span></div>
+</section>
+{%- endmacro %}
+
+{% macro doc_waiting(w, csrf) -%}
+<div class="callout" role="status">{{ w.text }} <a class="link" href="/ontology?panel=document&amp;import={{ w.id }}">Open it</a> · <form class="inline" method="post" action="/ontology/document/{{ w.id }}/discard" data-inplace><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link" type="submit">Discard</button></form></div>
+{%- endmacro %}
+
+{# one row: tick, badge, id and name; before → after; what it changes (code's lines); the
+   document's own words; a named conflict #}
+{% macro doc_row(r, form) -%}
+{% set good = r.kind in ("change", "add", "remove", "answer", "accept", "decline", "rename") %}
+<div class="section-row items-start" data-row>
+<label class="check-row flex-1 min-w-0">
+  {% if r.kind != "chat" %}<input type="checkbox" name="row" value="{{ r.id }}" form="{{ form }}" data-tick{% if r.ticked %} checked{% endif %} aria-label="Apply {{ r.ref or r.title }}">{% endif %}
+  <span class="flex flex-col gap-6 min-w-0 flex-1">
+    <span class="oc-pick"><span class="oc-badge {{ 'pick' if good else 'needs' }}">{{ r.badge }}</span>{% if r.ref %}<span class="mono-ink">{{ r.ref }}</span>{% endif %}<span class="strong">{{ r.title }}</span></span>
+    {% for d in r.diffs %}
+    <span class="oc-pick">{% if d.label %}<span class="hint">{{ d.label }}</span>{% endif %}{% if d.before and d.after %}<s>{{ d.before }}</s> → <b>{{ d.after }}</b>{% elif d.after %}<b>{{ d.after }}</b>{% else %}<s>{{ d.before }}</s>{% endif %}</span>
+    {% endfor %}
+    {% if r.after %}<span class="oc-pick"><b>{{ r.after }}</b></span>{% endif %}
+    {% for l in r.lines %}<span class="hint">{{ l }}</span>{% endfor %}
+    {% if r.quote %}<span class="hint">From your document: “{{ r.quote }}”</span>{% endif %}
+    {% if r.conflict %}<div class="callout warn" role="status">{{ r.conflict }}</div>{% endif %}
+  </span>
+</label>
+{% if r.kind == "chat" %}{{ button("Say it in the chat", "soft", size="sm", href="/ontology?panel=othor&subject=ontology&say=" ~ (r.chat | urlencode), attrs={"data-panel": true}) }}{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro doc_group(title, rows, form) -%}
+<section class="section lines" aria-label="{{ title }}">
+  <div class="section-head"><span>{{ title }}</span></div>
+  {% for r in rows %}{{ doc_row(r, form) }}{% endfor %}
+</section>
+{%- endmacro %}
+
+{# the footer: the reason a count is off on the left; Cancel and the one solid button #}
+{% macro doc_foot(d, csrf, form) -%}
+<div class="flex items-center justify-between gap-12 w-full">
+  <p class="prov-foot" data-tick-foot>{{ d.foot }}</p>
+  <span class="flex items-center gap-8">
+    {{ button("Cancel", href="/ontology") }}
+    <form id="{{ form }}" method="post" action="/ontology/document/{{ d.id }}/apply" data-inplace data-tick-form data-total="{{ d.total }}" data-chats="{{ d.chats }}"><input type="hidden" name="csrf" value="{{ csrf }}">{{ button(d.apply, "primary", type="submit", disabled=not d.ticked, attrs={"data-tick-label": true, "data-busy": "Applying…"}) }}</form>
+  </span>
+</div>
+{%- endmacro %}

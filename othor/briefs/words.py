@@ -5,7 +5,10 @@ pages never import the AI module to read an issue."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+from othor.core import fmt
 
 FIELDS = ("title", "line", "situation")
 
@@ -17,11 +20,21 @@ def ordinary_lines(issue_body: dict[str, Any]) -> list[str]:
     return [str(x["text"]) for x in (issue_body.get("ordinary") or {}).get("lines") or []]
 
 
+_MIDDLE = re.compile(r"\bin the middle part of its last [^.,;]+")
+
+
 def card_title(issue_body: dict[str, Any], title: str) -> str:
     """A brief card's headline: on a quiet day, the key message and the first update, so the card
-    says something about the numbers, not only that nothing came up (Morning Brief 2.4)."""
+    says something about the numbers, not only that nothing came up (Morning Brief 2.4).
+
+    Home review #9 (owner, 7 Dec 2026): a quiet card's picture already says "Quiet day", so its
+    headline is the one number line alone (no "Nothing significant came up." before a figure that
+    moved), and the middle of its last weeks reads "within its usual range". Display only: the
+    stored issue and its email keep their words."""
     lines = ordinary_lines(issue_body)
-    return f"{title} {lines[0]}" if lines and title else title
+    if not (lines and title):
+        return title
+    return _MIDDLE.sub("within its usual range", lines[0])
 
 
 def actions(issue_body: dict[str, Any], prose: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -33,7 +46,12 @@ def actions(issue_body: dict[str, Any], prose: dict[str, Any] | None) -> list[di
         said = [str(x) for x in (prose.get("model") or {}).get("actions") or []]
     if len(said) != len(stored):
         said = [str(a.get("text") or "") for a in stored]
-    return [{**a, "said": s} for a, s in zip(stored, said, strict=True)]
+    # #338: a step's tag in the words its item shows ("Back again", never the stored "Came
+    # back"), made here once for the page, the email and the PDF
+    return [
+        {**a, "said": s, **({"status": fmt.change_word(a["status"])} if a.get("status") else {})}
+        for a, s in zip(stored, said, strict=True)
+    ]
 
 
 def shown(issue_body: dict[str, Any], prose: dict[str, Any] | None) -> dict[str, str]:

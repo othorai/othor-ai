@@ -1,42 +1,44 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
-{#- v0.19 (M19.4) · What's ahead: one row per headline number, after the findings. Plain words on
-   the surface (a sentence, a small chart, how sure); the method and the range behind
-   "How this forecast was made", in place. rows: the issue body's `ahead`. -#}
+{#- v0.19 (M19.4) · What's ahead: one row per headline number, after the findings. rows: the issue
+   body's `ahead`. -#}
 {#- 16 Nov 2026 (owner): each row also shows Big Picture's forecast card (expected, likely range,
    goal, how likely), with the line chart beside it, its likely range in the same cyan. -#}
 {#- #109 (owner, 25 Nov 2026): `fc` (the signed-in brief page, Forecasts installed): "All forecasts
-   →" by the heading and, per number, its line and range on Forecasts. Never on the read-only link,
-   the PDF or the email. -#}
-{% macro whats_ahead(rows, note=none, fc=False) -%}
+   →" by the heading. Never on the read-only link, the PDF or the email. -#}
+{#- 0.42 (owner, 27 Nov 2026): a row is its one sentence and an (i) at its end; the (i) holds how
+   sure (the test record), how it was made and "How Othor AI forecasts →". No confidence word: a
+   weak forecast ends its sentence with a plain warning (othor.briefs.ahead.weak). With `fc` the
+   card and chart were one link to the number on Forecasts (to 6 Dec 2026). The read-only link has the (i) too
+   (owner, 27 Nov 2026); only the PDF and email, which can't open one, put a weak forecast's test
+   record in a small line under the sentence. -#}
+{#- owner, 6 Dec 2026: `panel` (the signed-in brief page's address, ending in "?" or "&"): the card
+   and chart open that number's own forecast in the side panel, in place
+   (?panel=forecast&metric=…); "All forecasts →" (`fc`) still goes to the Forecasts page. -#}
+{% from "components/buttons.html" import info_list %}
+{% from "components/blocks.html" import section_title, section_head %}
+{% macro whats_ahead(rows, note=none, fc=False, panel=none) -%}
 {% if rows %}
 <section class="ahead" aria-label="What's ahead">
-  {% if fc %}<div class="ahead-head"><p class="caps-title">What’s ahead</p><a class="link" href="/forecasts?window=4w">All forecasts →</a></div>
-  {% else %}<p class="caps-title">What’s ahead</p>{% endif %}
+  {% if fc %}{{ section_head("What’s ahead", link="All forecasts", href="/forecasts?window=4w") }}
+  {% else %}{{ section_title("What’s ahead") }}{% endif %}
   <div class="ahead-rows">
-  {% for r in rows %}
+  {% for r in rows %}{% set warn = ahead_weak(r) if r.says else none %}
     <div class="ahead-row" id="ahead-{{ r.metric }}">
       <div class="ahead-text">
-        <p class="ahead-says"><b>{{ r.name }}</b>{% if r.says %}: {{ r.says }}{% else %}: <span class="ahead-why">{{ r.why }}</span>{% endif %}</p>
-        {% if r.confidence %}<p class="ahead-conf"><span class="conf conf-{{ r.confidence.level }}">{{ r.confidence.word }}</span> {{ r.confidence.why }}</p>{% endif %}
-        {% if fc and r.says and r.metric %}<p class="ahead-go"><a class="link" href="/forecasts?number={{ r.metric }}#fc-chart">See its line and range on Forecasts →</a></p>{% endif %}
-        {% if r.depth %}<details class="ahead-depth"><summary>How this forecast was made</summary>
-          <ul>
-            {% for k in ("method", "range", "last", "changed") %}{% if r.depth[k] %}<li>{{ r.depth[k] }}</li>{% endif %}{% endfor %}
-            {% if r.depth.parts %}<li>What drives it: {{ r.depth.parts | join(" · ") }}</li>{% endif %}
-          </ul>
-          {% if r.depth.technical %}<p class="ahead-tech">{{ r.depth.technical }}</p>{% endif %}
-          <p class="ahead-learn"><a class="link" href="{{ install.help_url }}/learn/forecasts" target="_blank" rel="noopener">How Othor AI forecasts →</a></p>
-        </details>{% endif %}
+        <div class="ahead-says"><b>{{ r.name }}</b>{% if r.says %}: {{ r.says }}{% if warn %} · {{ warn }}{% endif %}{% else %}: <span class="ahead-why">{{ r.why }}</span>{% endif %}
+          {%- if r.says %} {{ info_list(ahead_about(r), id="ahead-i-" ~ r.metric, label="How sure, and how this forecast was made", more=("How Othor AI forecasts →", install.help_url ~ "/learn/forecasts")) }}{% endif %}</div>
       </div>
-      {% if r.card or r.chart %}<div class="ahead-visual">
+      {% if r.card or r.chart %}{% set go = panel and r.says and r.metric %}
+      {% if go %}<a class="ahead-visual is-link" href="{{ panel }}panel=forecast&amp;metric={{ r.metric | urlencode }}" data-panel aria-label="{{ r.name }}: see its forecast">{% else %}<div class="ahead-visual">{% endif %}
         {% if r.card %}{% set c = r.card %}<div class="ahead-card">
           <span class="bp-forecast-label">{{ c.label }}</span>
           <div class="bp-forecast-value"><span class="bp-big">{{ c.expected }}</span><span class="bp-muted">expected</span></div>
           <div class="bp-range">{{ forecast_range(c) }}</div>
           {% if c.verdict %}<p class="bp-verdict"><strong class="tone-{{ c.tone }}">{{ c.verdict }}</strong></p>{% endif %}
         </div>{% endif %}
-        {% if r.chart %}<div class="ahead-chart" role="img" aria-label="{{ r.name }}">{{ stored_chart(r.chart, 360, 150) }}</div>{% endif %}
-      </div>{% endif %}
+        {% if r.chart %}<div class="ahead-chart"{% if not go %} role="img" aria-label="{{ r.name }}"{% endif %}>{{ stored_chart(r.chart, 360, 150) }}</div>{% endif %}
+      {% if go %}</a>{% else %}</div>{% endif %}
+      {% endif %}
     </div>
   {% endfor %}
   </div>

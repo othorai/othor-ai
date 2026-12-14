@@ -18,7 +18,7 @@ from typing import Any
 
 from othor.charts.png import render_png
 from othor.charts.spec import ChartSpec
-from othor.engine.finding_charts import load as load_chart
+from othor.engine.finding_charts import shown as load_chart
 from othor.mail.relay import InlineImage
 
 ICONS = Path(__file__).resolve().parents[1] / "web" / "templates" / "components" / "icons.html"
@@ -111,12 +111,24 @@ def spec_png(spec: ChartSpec, size: tuple[int, int], *, legend: bool = False) ->
 AHEAD_BESIDE_CARD = (260, 112)  # What's ahead's line beside its forecast card (16 Nov 2026)
 
 
+ITEM = (520, 150)  # 0.41: an item drawn as its own chart (a forecast breach), not a sparkline
+OUTSIDE = (300, 56)  # 0.41: an Outside item's sparkline
+
+
 def chart(
-    raw: str | None, *, ahead: bool = False, size: tuple[int, int] | None = None
+    raw: str | None,
+    *,
+    ahead: bool = False,
+    size: tuple[int, int] | None = None,
+    own: bool = False,
 ) -> EmailChart | None:
-    """A stored ChartSpec (JSON) → an inline PNG for an email, or None (no chart by design)."""
+    """A stored ChartSpec (JSON) → an inline PNG for an email, or None (no chart by design).
+    `own`: the chart as it is, at `size` (a forecast breach item keeps its range and its marked
+    week, 0.41), not collapsed to a sparkline."""
     if not raw:
         return None
+    if own:
+        return spec_png(load_chart(raw), size or ITEM)
     spec, size = (
         (ahead_spec(load_chart(raw)), size or SPARK) if ahead else email_spec(load_chart(raw))
     )
@@ -142,6 +154,33 @@ def _asset(kind: str, file: str) -> bytes:
 def weather_header(file: str) -> InlineImage:
     """The brief's scene as the email's header picture (the owner's 1200 × 240 PNG)."""
     return InlineImage(f"wx-{file}@othor.ai", _asset("header", file), f"wx-{file}.png")
+
+
+SPRITE = Path(__file__).resolve().parents[1] / "web" / "static" / "icons" / "sprite.svg"
+LINE_ICON_COLOUR = "#6A737D"  # --color-muted-2, as the page's .lead-icon
+
+
+@lru_cache(maxsize=64)
+def _sprite_png(name: str) -> bytes:
+    import resvg_py  # type: ignore[import-untyped]
+
+    m = re.search(rf'<symbol id="{re.escape(name)}" viewBox="0 0 24 24">(.*?)</symbol>',
+                  SPRITE.read_text())  # fmt: skip
+    if m is None:
+        raise KeyError(f"no sprite symbol {name!r}")
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="{ICON}" '
+        f'height="{ICON}" fill="none" stroke="{LINE_ICON_COLOUR}" stroke-width="1.75" '
+        f'stroke-linecap="round" stroke-linejoin="round">{m.group(1)}</svg>'
+    )
+    return bytes(resvg_py.svg_to_bytes(svg_string=svg, zoom=2, background="#ffffff"))
+
+
+def line_icon(name: str) -> InlineImage:
+    """A sprite icon (an outside number's kind, style C, owner 26 Nov 2026) as a grey PNG for
+    an email row, the outlook icons' size: email clients don't show SVG."""
+    safe = re.sub(r"[^a-z0-9-]", "", name)
+    return InlineImage(f"ico-{safe}@othor.ai", _sprite_png(name), f"ico-{safe}.png")
 
 
 def weather_icon(file: str) -> InlineImage:

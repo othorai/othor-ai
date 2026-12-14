@@ -1,6 +1,7 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% extends "base.html" %}
-{% from "components/blocks.html" import banner, empty_state, skeleton, toast, callout, stale %}
+{% from "components/blocks.html" import banner, empty_state, skeleton, toast, callout, stale, calm_state %}
+{% from "components/weather.html" import weather_banner %}
 {% block title %}9a · System states{% endblock %}
 {% block body %}
 <div class="board-page flex flex-col gap-20">
@@ -14,6 +15,11 @@
     <div class="card board min-h-230 not-found">{{ empty_state("404 · not found", "There's no brief for 31 Feb", None, "Today's brief") }}</div>
     <div class="card board min-h-230 flex flex-col gap-12"><p class="label-code">Offline (browser)</p>{{ callout("You're offline.", "warn") }}</div>
     <div class="card board min-h-230 flex flex-col gap-12"><p class="label-code">Stale page</p>{{ stale("A newer run finished.") }}</div>
+    <div class="card board min-h-230 flex flex-col gap-12"><p class="label-code">Outside what a member covers (Members 2.0, board d)</p>{{ calm_state("This is about Sales · East, outside what you cover.") }}</div>
   </div>
+  {% set wx = {"icon": "", "key": "watch", "name": "Under watch", "line": "Two numbers moved outside their usual range.", "picked": ""} %}
+  {% set lead = {"id": "00000000-0000-0000-0000-000000000000", "title": "North fell in October; two depots carry most of it.", "meta": "Sales · North · 3 findings"} %}
+  <div class="flex flex-col gap-10"><p class="label-code">Home’s band · the super admin’s and admins’ look</p>{{ weather_banner(wx, lead=lead) }}</div>
+  <div class="flex flex-col gap-10"><p class="label-code">Home’s band · a member’s look (Members 2.0)</p>{{ weather_banner(wx, lead=lead, member={"who": "Rohit Mehra · Sales, North", "covers": "Sales, North"}) }}</div>
 </div>
 {% endblock %}

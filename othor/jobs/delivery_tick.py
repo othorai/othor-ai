@@ -93,7 +93,10 @@ def tick(sf: sessionmaker[Session], now: dt.datetime) -> list[tuple[uuid.UUID, s
                     if _queue(s, "alert", {"kind": "ontology_waiting"}, key):
                         queued.append((c.id, key))
                 continue
-            if c.email_delivery:
+            # a visitor's sample copy emails its briefs from the morning after it is made
+            # (owner, 13 Dec 2026): the day it is made, the brief is read in the app
+            first_day = c.origin == "sample" and local_now(c, c.created_at).date() >= today
+            if c.email_delivery and not first_day:
                 for b in service.active(s):
                     v = service.current(s, b)
                     body = v.body if v else {}

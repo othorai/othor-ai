@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from othor.ai.gateway import model_status
 from othor.core import fmt
 from othor.core.config import Settings
+from othor.core.numbers import N
 from othor.jobs.models import Job
 from othor.ontology import service
 from othor.setup import confirm, decision_suggest, drafts, uploads
@@ -39,18 +40,11 @@ ORDER = {"conflict": 0, "check": 1, "low": 2, "high": 3}
 def value_text(v: Decimal | str | None, unit: str) -> str:
     if v is None:
         return "—"
-    d = Decimal(str(v))
-    if unit == "inr":
-        return fmt.inr(d)
-    if unit == "metres":
-        return fmt.num(d) + " m"
-    if unit == "days":
-        return fmt.days(d)
-    if unit == "percent":
-        return fmt.pct(d, decimals=1)
-    if unit in ("ratio", "inr_per_metre"):
-        return fmt.inr_plain(d, decimals=2) if unit == "inr_per_metre" else fmt.num(d, decimals=2)
-    return fmt.num(d)
+    """A metric's value on the setup cards, by the one formatter (0.48): a share to one decimal,
+    a ratio above 1 a multiple ('2.9×', never '2.90'), days keeping a part of a day."""
+    from othor.briefs import values
+
+    return values.figure(unit or None, Decimal(str(v)), "card")
 
 
 def period_text(value: dict[str, Any]) -> str:
@@ -343,7 +337,7 @@ def metrics_ctx(s: Session, settings: Settings, now: dt.datetime) -> dict[str, A
     available, why = model_status(settings, s, now)
     c = confirm.counts(rows)
     by_rules = bool(meta and meta.body.get("by") == "rules")
-    sources = sorted({(r.body.get("table") or {}).get("source", "") for r in rows} - {""})
+    sources = plain_names(s, {(r.body.get("table") or {}).get("source", "") for r in rows} - {""})
     doc = document_card(s, meta)
     ready = c["confident"]
     summary = (
@@ -755,6 +749,21 @@ def checks_ctx(
     }
 
 
+def plain_names(s: Session, keys: set[str]) -> list[str]:
+    """Each source by the owner's own name where it has one, else its key (#217: "From your
+    files, ERP and Sales database", never "erp_db and sales_dw"), sorted."""
+    from othor.connectors.models import Source
+
+    given = {
+        x.name: x.display_name
+        for x in s.scalars(
+            sa.select(Source).where(Source.name.in_(sorted(keys)), Source.deleted_at.is_(None))
+        )
+        if x.display_name
+    }
+    return sorted(given.get(k, k) for k in keys)
+
+
 def _and(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
@@ -764,7 +773,7 @@ def stage_line(state: str, names: list[str], done: int, total: int, elapsed: int
     it names each file and source in turn (two seconds each), then the drafting itself; while the
     values are computed, the count. Names and counts only, never a made-up percentage."""
     if state == "computing" or total:
-        return f"Computing each metric on your data · {fmt.num(done)} of {fmt.num(total)}"
+        return f"Computing each metric on your data · {N.count(done)} of {N.count(total)}"
     steps = [f"Reading {n}…" for n in names] + ["Othor AI is drafting your metrics…"]
     return steps[min(elapsed // 2, len(steps) - 1)] if elapsed < 2 * len(steps) else steps[-1]
 
@@ -797,10 +806,11 @@ def progress_ctx(s: Session, now: dt.datetime | None = None) -> dict[str, Any]:
                 }
             )
     done = sum(1 for i in items if i["kind"] != "drafting")
+    from othor.connectors import naming
     from othor.connectors.models import Source
 
     names = sorted(
-        x.name
+        naming.plain(x)  # #217: the owner's own name for it, once it has one
         for x in s.scalars(
             sa.select(Source).where(Source.deleted_at.is_(None), Source.status != "draft")
         )
@@ -965,9 +975,9 @@ def _pages(up: Upload) -> str | None:
     summ = up.summary or {}
     n = summ.get("pages") or summ.get("page")
     if n:
-        return f"{fmt.num(n)} page{'s' if n != 1 else ''}"
+        return f"{N.count(n)} page{'s' if n != 1 else ''}"
     if summ.get("sections"):
-        return f"{fmt.num(summ['sections'])} sections"
+        return f"{N.count(summ['sections'])} sections"
     return None
 
 

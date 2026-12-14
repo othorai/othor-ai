@@ -64,3 +64,19 @@ def test_the_cache_holds_a_bounded_number_of_points(tmp_path: Path, monkeypatch)
     read_points_cached(a)
     read_points_cached(b)  # 6 points > 4: a is let go, b (the newest) is kept
     assert store.cached_points() == 3
+
+
+def test_points_are_written_with_zstd_and_read_back_exactly(tmp_path: Path) -> None:
+    """0.48.1 (owner, 4 Dec 2026): Parquet files are zstd-compressed; the values are unchanged."""
+    import duckdb
+
+    f = tmp_path / "series.parquet"
+    write_points(f, _pts("46200000.123456"))
+    codecs = {
+        r[0]
+        for r in duckdb.connect()
+        .execute(f"SELECT compression FROM parquet_metadata('{f}')")
+        .fetchall()
+    }
+    assert codecs == {"ZSTD"}
+    assert read_points(f) == _pts("46200000.123456")
