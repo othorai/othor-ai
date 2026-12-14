@@ -72,9 +72,7 @@ def wsl_kind() -> str:
     release = platform.uname().release.lower()
     if "microsoft" not in release:
         return ""
-    # WSL 2 runs a real kernel ("...-microsoft-standard-WSL2"); WSL 1 has no WSL_INTEROP socket
-    return "wsl2" if "wsl2" in release or os.environ.get("WSL_INTEROP") else "wsl1"
-
+    return "wsl2" if "microsoft-standard" in release else "wsl1"
 
 def check_windows(kind: str) -> Result | None:
     if kind == "windows":

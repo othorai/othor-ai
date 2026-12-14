@@ -262,6 +262,7 @@ def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.Monke
     [
         ("5.15.153.1-microsoft-standard-WSL2", "", "wsl2"),
         ("4.4.0-19041-Microsoft", "", "wsl1"),
+        ("4.4.0-19041-Microsoft", "/run/WSL/123_interop", "wsl1"),
         ("5.10.16.3-microsoft-standard", "/run/WSL/1_interop", "wsl2"),
         ("6.8.0-45-generic", "", ""),
         ("24.1.0", "", ""),
