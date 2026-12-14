@@ -14,11 +14,21 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 dir="$target/othor-$stamp"
 compose=(docker compose -f compose.selfhost.yml)
 
-mkdir -p "$dir"
-chmod 700 "$dir"
+mkdir -p -- "$target"
+staging="$(mktemp -d -- "$target/.othor-$stamp.XXXXXXXX")"
+trap 'rm -rf -- "$staging"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 echo "database → $dir/db.dump"
-"${compose[@]}" exec -T db pg_dump -U othor -d othor --format=custom > "$dir/db.dump"
+"${compose[@]}" exec -T db pg_dump -U othor -d othor --format=custom > "$staging/db.dump"
 echo "data volume → $dir/data.tar.gz"
-"${compose[@]}" run --rm --no-deps -T --entrypoint tar web -czf - -C /data . > "$dir/data.tar.gz"
+"${compose[@]}" run --rm --no-deps -T --entrypoint tar web -czf - -C /data . > "$staging/data.tar.gz"
+# Publish both files together. An existing backup with the same timestamp wins.
+mv -T -n -- "$staging" "$dir"
+if [[ -d "$staging" ]]; then
+  printf 'Backup already exists: %s\n' "$dir" >&2
+  exit 1
+fi
+trap - EXIT
 ls -l "$dir"
 echo "done. Restore: docs/self-host.md, Backups."
