@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # One image, four roles chosen by command: web, worker, cli (docs/02).
+#
+# Multi-arch (#241): one Dockerfile builds linux/amd64 and linux/arm64 (Graviton, Apple Silicon
+# servers, a Raspberry Pi 5). `docker buildx build --platform linux/amd64,linux/arm64` builds
+# both; TARGETARCH picks the architecture's wheels (uv) and Tailwind binary (the css stage).
 
 # Which image (M20.4): core → othor (the open core), ee → othor-ee (+ the licence-gated
 # enterprise tree), hosted → othor.ai (+ the private website). The source stage copies the build
@@ -23,8 +27,13 @@ COPY --from=src /src/othor/web othor/web
 COPY --from=src /src/othor_site othor_site
 # the Enterprise Edition's templates (empty in the open core): app.css scans them for utilities
 COPY --from=src /src/othor_ee othor_ee
-RUN python scripts/build_css.py --platform "linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" \
- && python scripts/build_css.py --check --platform "linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" \
+# The Tailwind standalone CLI is a native binary, so the stage runs in the target's architecture
+# (buildx builds it for TARGETARCH, with QEMU when the host is another) and downloads the
+# matching one: linux-arm64 on Graviton and a Pi 5, linux-x64 elsewhere (build_css.py names x64,
+# not amd64).
+RUN css_platform="linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" \
+ && python scripts/build_css.py --platform "$css_platform" \
+ && python scripts/build_css.py --check --platform "$css_platform" \
  && mkdir -p othor_site/static/site/css
 
 # Licences: the build fails if a shipped package or asset isn't allowed (docs/licences); the

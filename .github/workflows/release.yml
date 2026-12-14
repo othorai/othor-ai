@@ -1,12 +1,17 @@
 name: release
 # A tag v<version> (pushed with each export) becomes a GitHub Release whose notes are that
-# version's section of CHANGELOG.md.
+# version's section of CHANGELOG.md, and the multi-arch image (linux/amd64 + linux/arm64,
+# #241) that self-hosters pull: ghcr.io/othorai/othor:<version>.
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
+  packages: write  # push the image to ghcr.io
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/othor
 
 jobs:
   release:
@@ -24,3 +29,28 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && { echo "already released"; exit 0; }
           gh release create "$GITHUB_REF_NAME" --title "Othor AI ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # QEMU runs the arm64 half on the amd64 runner: the css stage's Tailwind binary and the
+      # arm64 wheels install under emulation (slower, but the bytes are the architecture's own).
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push both architectures
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # the tag install.sh and .env.selfhost.example pin (OTHOR_VERSION): the number only,
+          # no `v`, as compose.selfhost.yml writes ghcr.io/othorai/othor:${OTHOR_VERSION}
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
