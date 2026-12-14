@@ -439,6 +439,11 @@ def ports_checked(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> list[int]
         ("  OTHOR_APP_PORT = 8080  \n", "8080"),
         ("OTHOR_APP_PORT: 8080\n", "8080"),
         ("OTHOR_APP_PORT=8080 # mine\n", "8080"),
+        ("OTHOR_APP_PORT=8080\t# mine\n", "8080\t# mine"),  # Compose refuses this one too
+        (
+            "OTHOR_APP_PORT=8080   # mine\n",
+            "8080",
+        ),  # several spaces before the # are fine for Compose
         ("OTHOR_APP_PORT=8080\r\n", "8080"),  # saved by a Windows editor
         ("OTHOR_APP_PORT=8080\nOTHOR_APP_PORT=8081\n", "8081"),  # the later line wins
         ("# OTHOR_APP_PORT=8080\n\nOTHOR_MAILPIT_PORT=9026\n", None),
