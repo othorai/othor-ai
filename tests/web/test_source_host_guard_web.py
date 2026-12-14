@@ -69,3 +69,21 @@ def test_off_by_default(tmp_path: Path) -> None:
     with make_env(tmp_path, signup="open") as env:
         signup(env)
         assert "Testing the connection" in _save(env, "erp-db")
+
+
+def test_a_sample_copy_saves_the_sample_host_as_the_read_only_role_only(tmp_path: Path) -> None:
+    from othor.core.models import Company
+
+    with make_env(tmp_path, signup="open", source_host_guard=True) as env:
+        signup(env)
+        sf = env.app.state.services.sf  # type: ignore[attr-defined]
+        with sf() as s, system_scope("test"):
+            s.scalars(sa.select(Company)).one().origin = "sample"  # a visitor's copy
+            s.commit()
+        h = env.host("indigothread")
+        panel = "/setup/sources?panel=connect&kind=mysql"
+        root = {"csrf": env.csrf(h + panel), **FORM, "user": "root"}
+        r = env.client.post(h + "/sources/sql/mysql/test", data=root, follow_redirects=False)
+        assert hostguard.MESSAGE in r.text  # another login to the sample containers: refused
+        assert "Testing the connection" in _save(env, "erp-db")  # as othor_ro: let through
+        assert hostguard.MESSAGE in _save(env, "10.0.4.12")  # any other private host: refused

@@ -112,7 +112,9 @@ def make_engine(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> sa.Engine:
     eng = sa.create_engine(
         url, connect_args=_connect_args(c, timeout_s), poolclass=sa.pool.NullPool
     )
-    if hostguard.applies(c.company_id):
+    if hostguard.applies(c.company_id) and not hostguard.sample_copy(
+        c.host, c.user, company_id=c.company_id
+    ):
         # othor.ai (owner, 16 Nov 2026): every connection checks the host again and goes to the
         # address it checked; Postgres keeps the name for TLS (hostaddr), MySQL connects by the
         # address unless verify-ca needs the name

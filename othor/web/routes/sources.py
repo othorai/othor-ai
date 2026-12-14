@@ -674,7 +674,11 @@ def sql_test(
             return chip(need, src.id if src else None)
         # othor.ai's source-host guard (owner, 16 Nov 2026): a private or sample host is refused
         # before anything is saved; checked again on every connection (make_engine)
-        if kind != "bigquery" and hostguard.applies(slug=o.company.slug):
+        if (
+            kind != "bigquery"
+            and hostguard.applies(slug=o.company.slug)
+            and not hostguard.sample_copy(cfg["host"], cfg.get("user"), company_id=o.company.id)
+        ):
             why, _addrs = hostguard.refusal(cfg["host"], cfg["port"])
             if why:
                 record_event(

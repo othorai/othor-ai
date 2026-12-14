@@ -7,7 +7,10 @@ IPv6 unique-local or mapped) is refused, at save and again on every connection; 
 then goes to the address that was checked, so a DNS change between check and connect can't slip
 past. Off unless OTHOR_SOURCE_HOST_GUARD is set (self-hosters connect to their own private
 databases); OTHOR_SOURCE_HOST_ALLOW names companies (slugs) it skips, the sample company's while
-it lives. Never logs or stores the host or an address."""
+it lives. A visitor's copy of a sample company (company.origin "sample", the sample sign-up) may
+reach the sample service names only, and only as the read-only role `othor_ro` (owner, 13 Dec
+2026): the visitor owns the copy and could edit its sources, so any other host, or any other
+login to the sample containers, stays refused. Never logs or stores the host or an address."""
 
 from __future__ import annotations
 
@@ -21,6 +24,8 @@ MESSAGE = (
     "Othor AI connects only to databases reachable from the internet."
 )
 SAMPLE_NAMES = frozenset({"sales-dw", "erp-db"})
+SAMPLE_ROLE = "othor_ro"  # the sample containers' read-only role (grants on invented data only)
+SAMPLE_ORIGIN = "sample"  # company.origin of a visitor's copy of a sample company
 
 
 class PrivateHost(Exception):
@@ -42,6 +47,7 @@ class _Policy:
         self.allow: frozenset[str] = frozenset()
         self.sf: Any = None
         self.slugs: dict[uuid.UUID, str] = {}
+        self.origins: dict[uuid.UUID, str | None] = {}
 
 
 _policy = _Policy()
@@ -55,6 +61,7 @@ def configure(settings: Any, sf: Any = None) -> None:
     if sf is not None:
         _policy.sf = sf
     _policy.slugs = {}
+    _policy.origins = {}
 
 
 def _slug(company_id: uuid.UUID) -> str | None:
@@ -72,6 +79,44 @@ def _slug(company_id: uuid.UUID) -> str | None:
     if slug is not None:
         _policy.slugs[company_id] = slug
     return slug
+
+
+def _origin(company_id: uuid.UUID | None, slug: str | None) -> str | None:
+    if company_id is not None and company_id in _policy.origins:
+        return _policy.origins[company_id]
+    if _policy.sf is None or (company_id is None and slug is None):
+        return None
+    import sqlalchemy as sa
+
+    from othor.core.models import Company
+    from othor.core.tenancy import system_scope
+
+    q = sa.select(Company.id, Company.origin)
+    if company_id is not None:
+        q = q.where(Company.id == company_id)
+    else:
+        q = q.where(Company.slug == slug)
+    with _policy.sf() as s, system_scope("source-host guard"):
+        row = s.execute(q).first()
+    if row is None:
+        return None
+    origin: str | None = row[1]
+    _policy.origins[row[0]] = origin
+    return origin
+
+
+def sample_copy(
+    host: str,
+    user: str | None,
+    company_id: uuid.UUID | None = None,
+    slug: str | None = None,
+) -> bool:
+    """A visitor's copy of a sample company reading the sample containers as the read-only role:
+    the one private reach the guard lets through. Anything else: False."""
+    name = (host or "").strip().rstrip(".").lower()
+    if name not in SAMPLE_NAMES or (user or "") != SAMPLE_ROLE:
+        return False
+    return _origin(company_id, slug) == SAMPLE_ORIGIN
 
 
 def applies(company_id: uuid.UUID | None = None, slug: str | None = None) -> bool:

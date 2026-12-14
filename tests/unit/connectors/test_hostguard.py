@@ -167,3 +167,50 @@ def test_off_the_engine_has_no_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     hostguard.configure(SimpleNamespace())
     p = _cparams(make_engine(_creds("sales-dw")))
     assert p["host"] == "sales-dw" and "hostaddr" not in p
+
+
+# A visitor's copy of a sample company (the sample sign-up, owner 13 Dec 2026): the sample
+# containers as the read-only role only; the visitor owns the copy and could edit its sources
+
+
+def _copies(monkeypatch: pytest.MonkeyPatch, origin: str | None) -> uuid.UUID:
+    cid = uuid.uuid4()
+    monkeypatch.setitem(hostguard._policy.origins, cid, origin)
+    return cid
+
+
+@pytest.mark.parametrize("host", ["sales-dw", "erp-db", "SALES-DW."])
+def test_a_sample_copy_reaches_the_sample_containers_as_the_read_only_role(
+    monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    _on()
+    cid = _copies(monkeypatch, "sample")
+    assert hostguard.sample_copy(host, "othor_ro", company_id=cid)
+    c = SqlCreds(
+        **{**_creds(host.lower().rstrip(".")).__dict__, "user": "othor_ro", "company_id": cid}
+    )
+    p = _cparams(make_engine(c))  # no guard on the engine: the service name is used as it is
+    assert p["host"] == host.lower().rstrip(".") and "hostaddr" not in p
+
+
+@pytest.mark.parametrize(
+    ("host", "user", "origin"),
+    [
+        ("sales-dw", "dw_admin", "sample"),  # another login to the sample containers
+        ("erp-db", "root", "sample"),
+        ("sales-dw", "othor_ro", None),  # a company of their own, not a sample copy
+        ("sales-dw", "othor_ro", "signup"),
+        ("10.0.0.5", "othor_ro", "sample"),  # any other private host
+        ("localhost", "othor_ro", "sample"),
+        ("db", "othor_ro", "sample"),
+    ],
+)
+def test_anything_else_from_a_sample_copy_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch, host: str, user: str, origin: str | None
+) -> None:
+    _on()
+    cid = _copies(monkeypatch, origin)
+    assert not hostguard.sample_copy(host, user, company_id=cid)
+    c = SqlCreds(**{**_creds(host).__dict__, "user": user, "company_id": cid})
+    with pytest.raises(hostguard.PrivateHost):
+        make_engine(c).connect()
