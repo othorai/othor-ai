@@ -10,6 +10,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 - The README's Thanks has a Community list for contributions that aren't code (posts, writing, talks, videos, ideas), and CONTRIBUTING has a "Contributing without code" section; no CLA is needed for these ([#255](https://github.com/othorai/othor-ai/issues/255)). Both link our Discord.
 
 ### Fixed
+- `othor migrate`, the web server and a Postgres source no longer fail with "cannot use a string pattern on a bytes-like object" on a database encoded SQL_ASCII (Ubuntu's apt Postgres, locale C): they connect asking for UTF-8 text ([#260](https://github.com/othorai/othor-ai/issues/260)).
 - `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
 
 ### Thanks
