@@ -32,9 +32,6 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 # the bind-mounted data folder: `make seed` writes the sample's Sheets fixtures under data/sample
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-ROOT = Path(__file__).resolve().parents[1]
-DOTENV_PATH = ROOT / ".env"  # the file Docker Compose reads too; tests swap this
-
 # (override variable, default host port, what listens there), as in docker-compose.yml
 PORTS = (
     ("OTHOR_APP_PORT", 8000, "the app"),
