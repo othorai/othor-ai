@@ -11,6 +11,9 @@ h2 { font-size: var(--text-card); }
 h3 { font-size: var(--text-body); }
 p { margin: 0; }
 input, select, textarea, button { font-family: inherit; font-size: var(--text-row); color: var(--color-ink); }
+/* the logo's stroke (#236): in the base layer, so every component that colours it still wins, as
+   over the stroke attribute it replaces */
+.logo { stroke: var(--color-ink); }
 a { color: var(--color-ink); }
 a:hover { color: var(--color-accent-deep); }
 :focus:not(:focus-visible) { outline: none; }
