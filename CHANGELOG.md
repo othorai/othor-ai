@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A number drafted by rules from a table or column whose plural ends in -es is named in plain English: "Order taxes" and "Quantity · stock batch", not "Order taxs" and "Quantity · stock batche".
+
 ## [0.58.0] - 2026-12-15
 
 ### Added

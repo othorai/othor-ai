@@ -132,5 +132,13 @@ def test_plain_metric_names() -> None:
         ("ar_open_items", "amount_open", "AR open items"),
         ("agg_sales_monthly", "amount", "Sales"),
         ("fact_order", None, "Orders · count"),
+        # plurals in -es: never "batche", "taxe taxs" or "Addresse"
+        ("stock_batches", "qty", "Quantity · stock batch"),
+        ("fact_dispatches", "qty_mtr", "Metres dispatched"),
+        ("sales_taxes", "tax_amount", "Sales taxes"),
+        ("orders", "tax_amount", "Order taxes"),
+        ("fact_box", "amount", "Boxes"),
+        ("branches", None, "Branches · count"),
+        ("addresses", None, "Addresses · count"),
     ):
         assert plain_name(table, col) == name, (table, col)
