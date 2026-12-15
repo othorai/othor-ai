@@ -120,10 +120,26 @@ def test_round_keeps_three_figures() -> None:
         ("days", "45 d", "45"),
         ("metres", "50,000", "50000"),
         (None, "3.5", "3.5"),
+        ("inr", "5 lacs", "500000"),
+        ("inr", "Rs 5,000", "5000"),
+        ("inr", "Rs. 5,000", "5000"),
+        ("percent", "21 percent", "0.21"),
+        ("days", "1 day", "1"),
+        ("days", "45days", "45"),
+        ("hours", "1 hour", "1"),
     ],
 )
 def test_a_typed_target_is_read_in_its_unit(unit: str | None, text: str, want: str) -> None:
     assert values.parse(unit, text) == Decimal(want)
+
+
+@pytest.mark.parametrize(
+    ("unit", "value"),
+    [("inr", "-480000"), ("inr", "480000"), ("percent", "-0.05"), ("days", "-3")],
+)
+def test_a_figure_othor_printed_reads_back(unit: str, value: str) -> None:
+    """Copied from a page, a negative carries the true minus sign (U+2212)."""
+    assert values.parse(unit, values.text(unit, Decimal(value))) == Decimal(value)
 
 
 @pytest.mark.parametrize("text", ["", "lots", "60 Crores of", "-", "1e400"])

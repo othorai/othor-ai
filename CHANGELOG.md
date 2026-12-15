@@ -11,6 +11,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ### Fixed
 - `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
+- A goal's target is read as people type it: "5 lacs", "Rs 5,000", "21 percent", "1 day", "1 hour", and a negative figure copied from a page ("−₹4.8 L").
 
 ### Thanks
 
