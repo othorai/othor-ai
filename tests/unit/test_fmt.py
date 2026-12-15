@@ -169,6 +169,8 @@ def test_a_count_in_short():
     assert fmt.count_short(950) == "950"
     assert fmt.count_short(12_400) == "12.4k"
     assert fmt.count_short(99_980) == "100k"
+    assert fmt.count_short(999_499) == "999k"
+    assert fmt.count_short(999_500) == "1M"  # never "1,000k"
     assert fmt.count_short(1_250_000) == "1.2M"  # half-even, as every number here
     assert fmt.count_short(1_260_000) == "1.3M"
 
