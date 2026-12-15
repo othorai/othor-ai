@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A goal due on 29 February is projected like any other. A fiscal year that starts in March ends on that day in a leap year (2028 next), and the forecast step failed working out where the goal's year began.
+
 ## [0.58.0] - 2026-12-15
 
 ### Added
