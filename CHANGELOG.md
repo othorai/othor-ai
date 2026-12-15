@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A goal's target is read as people type it: "5 lacs", "Rs 5,000", "21 percent", "1 day", "1 hour", and a negative figure copied from a page ("−₹4.8 L").
+
 ## [0.58.0] - 2026-12-15
 
 ### Added
@@ -18,7 +21,6 @@ Notable changes for people running Othor AI, newest first. The format follows
 - The company address review board at `/_components/screens/2a` is drawn from the sign-up page itself; it returned an error ([PR #264](https://github.com/othorai/othor-ai/pull/264)).
 - In a public clone, `make test-fast` skips the three US sample stream tests that need scripts kept out of the open core, in place of failing ([PR #265](https://github.com/othorai/othor-ai/pull/265)).
 - `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
-- A goal's target is read as people type it: "5 lacs", "Rs 5,000", "21 percent", "1 day", "1 hour", and a negative figure copied from a page ("−₹4.8 L").
 
 ### Thanks
 
