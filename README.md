@@ -2,7 +2,7 @@
 
 <sub>A NEW SPECIES OF BUSINESS INTELLIGENCE</sub>
 
-# Meet your Head of Intelligence.
+# Head of Intelligence for Business Data.
 
 **Analytic tradecraft as code** · **Classical signal analysis, not LLM guesswork** · **Every number computed, none generated**
 
