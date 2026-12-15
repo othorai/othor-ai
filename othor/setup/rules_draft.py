@@ -223,17 +223,22 @@ _DONE = {
 }
 # nouns whose amount column is their value ("Order value", "Invoice value")
 _VALUED = {"order", "invoice", "quote", "booking", "purchase"}
+_ES = ("ches", "shes", "sses", "xes")  # a plural that adds -es
 
 
 def _singular(w: str) -> str:
     if w.endswith("ies") and len(w) > 4:
         return w[:-3] + "y"
+    if w.endswith(_ES):  # "batches", "taxes", "addresses"
+        return w[:-2]
     if w.endswith("ss") or len(w) <= 3:
         return w
     return w[:-1] if w.endswith("s") else w
 
 
 def _plural(w: str) -> str:
+    if f"{w}es".endswith(_ES):
+        return w + "es"
     if w.endswith("s") or w.upper() == w:
         return w
     return w[:-1] + "ies" if w.endswith("y") and w[-2:-1] not in "aeiou" else w + "s"

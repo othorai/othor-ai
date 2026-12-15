@@ -11,6 +11,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ### Fixed
 - `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
+- A number drafted by rules from a table or column whose plural ends in -es is named in plain English: "Order taxes" and "Quantity · stock batch", not "Order taxs" and "Quantity · stock batche".
 
 ### Thanks
 
