@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- An approval limit answered in words is read in millions, billions, lacs and dollars: "₹2 million" was read as ₹2, and a company in US dollars that clicked a "$2M" limit was asked for the limit again.
+
 ## [0.58.0] - 2026-12-15
 
 ### Added
