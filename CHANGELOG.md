@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A goal's target changed in the Business Model document is read as written: "no less than ₹5 L" is at least (it was read as at most), "−₹5 L" keeps its sign, and "2.5×" is a multiple (it was read as 2.5%).
+
 ## [0.58.0] - 2026-12-15
 
 ### Added
