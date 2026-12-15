@@ -97,44 +97,21 @@ def confirm_sample(
     return ids
 
 
-# The four watches of board 5e (P7, P5, P6, P2), with their dates. Indicators are the engine's.
-WATCHES = (
-    (
-        "Dispatch time spread, Coimbatore · 7 days",
-        {
-            "kind": "value",
-            "metric": "dispatch_time_spread",
-            "grain": "day",
-            "breakdown": "plant",
-            "breakdown_value": "Coimbatore",
-            "window_days": 7,
-        },
-        "1.6",
-        "Aditya Naik",
-        "2026-11-01",
-    ),
-    (
-        "Active customers silent 90+ days",
-        {"kind": "finding_slot", "detector": "missing_records", "slot": "count"},
-        "8",
-        "Priya Menon",
-        "2026-11-01",
-    ),
-    (
-        "Freight per metre vs 6-month average",
-        {"kind": "vs_average", "metric": "freight_per_metre", "grain": "month", "periods": 6},
-        "0.10",
-        "Leela Tandon",
-        "2026-10-30",
-    ),
-    (
-        "Receivables over 60 days, share",
-        {"kind": "value", "metric": "receivables_share_over_60", "grain": "day"},
-        "0.12",
-        "Leela Tandon",
-        "2026-08-16",
-    ),
-)
+# The four watches of board 5e (P7, P5, P6, P2), with their dates: the sample's own watches
+# (`sample_company.ontology.watches`, Business Model level 3), each started on its board date.
+_WATCH_DATES = ("2026-11-01", "2026-11-01", "2026-10-30", "2026-08-16")
+
+
+def _watches() -> tuple[tuple[str, dict, str, str, str], ...]:
+    from tests.fixtures.sample_company.ontology import watches
+
+    return tuple(
+        (w["label"], w["indicator"], w["threshold"], w["owner_name"], since)
+        for w, since in zip(watches(), _WATCH_DATES, strict=True)
+    )
+
+
+WATCHES = _watches()
 
 
 def add_watches(s, on: dt.date | None = None, before: dt.date | None = None) -> None:

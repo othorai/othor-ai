@@ -93,6 +93,11 @@ def setup(tmp: Path, erp_admin: str, dw_admin: str, first: dt.date, *, with_flas
         service.apply(s, e2e.retarget(sample_ontology(with_flash=with_flash)), actor=OWNER,
                       reason="Sample Business Model")  # fmt: skip
         service.confirm(s, actor=OWNER)
+        # the sample's watches, as the install starts them (Business Model level 3)
+        from tests.fixtures.sample_company.app_demo import start_watches
+        from tests.fixtures.sample_us.ontology import watches
+
+        start_watches(s, watches(), since=first, actor=OWNER)
         s.commit()
     return sf, ctx, cid, erp_url, dw_url
 

@@ -22,6 +22,15 @@ ROOT = Path(__file__).resolve().parents[2]
 # to the server can never change; a plant that would move one moves instead. Add each night here
 # once its dump is handed over.
 PINNED = json.loads((ROOT / "tests/fixtures/sample_us/hashes_us_stream.json").read_text())
+# the nights script and the server's load script stay private (scripts/export_public.py): in the
+# public tree these tests have nothing to test
+needs_nights = pytest.mark.skipif(
+    not (ROOT / "scripts/us_nights.py").exists(), reason="scripts/us_nights.py isn't in this tree"
+)
+needs_host = pytest.mark.skipif(
+    not (ROOT / "deploy/aws/host/sample-load.sh").exists(),
+    reason="the server's sample-load.sh isn't in this tree",
+)
 
 
 @pytest.mark.parametrize("day", sorted(PINNED))
@@ -71,6 +80,7 @@ def test_each_night_extends_the_one_before(a: D, b: D) -> None:
         assert len(after) >= len(before), (a, b, name)
 
 
+@needs_nights
 def test_the_last_load_date_is_the_day_after_the_data_ends() -> None:
     from scripts import us_nights
 
@@ -80,6 +90,7 @@ def test_the_last_load_date_is_the_day_after_the_data_ends() -> None:
         generate(as_of=us_nights.LAST + dt.timedelta(days=1))
 
 
+@needs_nights
 def test_only_the_missing_nights_are_made(tmp_path: Path) -> None:
     from scripts import us_nights
 
@@ -101,6 +112,7 @@ def test_only_the_missing_nights_are_made(tmp_path: Path) -> None:
         us_nights.nights(tmp_path, first, us_nights.LAST + dt.timedelta(days=1))
 
 
+@needs_host
 def test_the_server_loads_the_us_stream_into_its_own_databases() -> None:
     sh = (ROOT / "deploy/aws/host/sample-load.sh").read_text()
     assert 'load /opt/othor/sample/us-nights sunnyoak_dw sunnyoak_erp us "dw, public"' in sh

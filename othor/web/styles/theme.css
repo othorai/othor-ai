@@ -17,7 +17,8 @@
   /* colours: one light theme. Data roles: positive = accent, negative = neg, neutral = ink.
      ok (green) is for status dots only, never data. */
   --color-bg: #FFFFFF;
-  --color-white: #FFFFFF;
+  --color-white: #FFFFFF;  /* charts only (othor/charts reads it); pages use bg or on-strong (#236) */
+  --color-on-strong: #FFFFFF;  /* text and icons on a strong colour (ink, the band, the night) */
   --color-ink: #1F2A37;
   --color-on-accent: #0B1220;  /* text on the cyan buttons: 9.8:1 (white was 1.9:1; owner, 12 Nov 2026) */
   --color-ink-2: #3B4756;
@@ -98,6 +99,57 @@
   --color-conn-rs-tint: #F0EBFA;
   --color-conn-ch: #8A6D00;
   --color-conn-ch-tint: #FAF4DC;
+
+  /* #236: the colours components.css wrote in place, each named for its role */
+  --color-mask: #000000;  /* mask-image only: the alpha counts, never shown */
+  --color-card-new: #FAFCFE;  /* the dashed "new" card */
+  --color-checks-border: #CDEFFC;  /* the checks strip */
+  --color-checks-act: #9A5B00;  /* what turns on by acting: amber, AA on accent-tint-2 */
+  --color-checks-quiet: #137A4A;  /* all quiet: green text */
+  --color-checks-ran: #5BC6F5;  /* the checks bars and dots */
+  --color-checks-ran-2: #5FD49A;
+  --color-checks-waiting: #F2A93B;
+  --color-checks-waiting-bar: #FAD49B;  /* what you can turn on: light orange (owner) */
+  --color-checks-history: #8696AB;
+  --color-checks-history-bar: #9FB0C4;
+  --color-checks-cannot: #C7CFD9;
+  --color-checks-cannot-bar: #D8DEE6;
+  --color-ai-green: #00FF99;  /* the AI button's gradient: green, teal, then the cyan */
+  --color-ai-teal: #22DDE0;
+  --color-ai-icon: #10B5A0;  /* the quiet AI button's icon */
+  --color-accent-soft-hover: #D9F3FF;  /* the soft button's hover */
+  --color-on-accent-mark: #063B52;  /* a mark's text on the cyan */
+  --color-on-warn: #3D2A00;  /* a mark's text on the amber */
+  --color-ext-ring: #00C27A;  /* an external check's ring */
+  --color-on-night-accent: #9FD8EE;  /* on the night bands: cyan text */
+  --color-on-night-2: #B9C6D3;  /* on the night bands: secondary text */
+  --color-on-night-3: #9FB3C8;  /* on the night bands: the weather's sub line */
+  --color-on-night-faint: #7F95AA;  /* on the night bands: footnotes */
+  --color-on-night-ok: #6EE7B7;  /* on the night bands: done */
+  --color-on-night-text: rgba(255, 255, 255, 0.78);  /* on the night bands: body text */
+  --color-on-night-sub: rgba(255, 255, 255, 0.72);  /* the toast's second line */
+  --color-on-night-line-strong: rgba(255, 255, 255, 0.7);  /* the toast's button border, on hover */
+  --color-on-night-line-hover: rgba(255, 255, 255, 0.45);  /* outlined buttons on dark: the border, and on hover */
+  --color-on-night-link: rgba(255, 255, 255, 0.35);  /* a dotted link underline on dark */
+  --color-on-night-line: rgba(255, 255, 255, 0.28);  /* outlined buttons on dark; the estimate's stripes */
+  --color-on-night-quiet-line: rgba(255, 255, 255, 0.18);
+  --color-on-night-hover: rgba(255, 255, 255, 0.14);  /* a fill or rule on dark, a hover fill */
+  --color-on-night-fill: rgba(255, 255, 255, 0.08);  /* a quiet fill or rule on dark */
+  --color-on-night-hair: rgba(255, 255, 255, 0.06);
+  --color-glow-green-strong: rgba(0, 255, 153, 0.16);  /* the night bands' glows */
+  --color-glow-cyan-band: rgba(44, 202, 255, 0.2);
+  --color-glow-cyan-soft: rgba(44, 202, 255, 0.16);
+  --color-glow-cyan-none: rgba(44, 202, 255, 0);
+  --color-glow-cyan-page: rgba(44, 202, 255, 0.14);  /* the sign-in, onboarding and side menu glows */
+  --color-glow-green-page: rgba(0, 255, 153, 0.04);
+  --color-glow-green-side: rgba(0, 255, 153, 0.05);
+  --color-accent-band: rgba(44, 202, 255, 0.22);  /* a forecast's band key; the tutorial's ring */
+  --color-accent-fade: rgba(44, 202, 255, 0.3);  /* a forecast zone's bar fades to this */
+  --color-accent-estimate: rgba(44, 202, 255, 0.1);  /* a forecast's estimate key */
+  --color-bp-border: rgba(34, 221, 224, 0.35);  /* the Big Picture summary: border and gradient */
+  --color-bp-green: rgba(0, 255, 153, 0.07);
+  --color-bp-teal: rgba(34, 221, 224, 0.09);
+  --color-bp-cyan: rgba(44, 202, 255, 0.09);
 
   /* the public website only (othor.ai, M11d; design/site): never used inside the app */
   --color-site-head: #111827;     /* headlines */
@@ -197,6 +249,14 @@
   --shadow-error: 0 0 0 3px rgba(214, 69, 69, 0.18);
   --shadow-focus: 0 0 0 3px rgba(44, 202, 255, 0.35);
   --shadow-focus-neg: 0 0 0 3px rgba(214, 69, 69, 0.25);
+  --shadow-checks: 0 16px 40px rgba(15, 23, 32, 0.18);  /* the checks pop-over */
+  --shadow-switch: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.04);  /* the view switch's chosen side */
+  --shadow-ai-hover: 0 8px 20px -10px rgba(0, 200, 120, 0.6);  /* the AI button, on hover */
+  --shadow-use-menu: 0 8px 24px rgba(16, 32, 44, 0.14);
+  --shadow-card-hover: 0 8px 24px -12px rgba(15, 23, 42, 0.18);  /* a card, on hover */
+  --shadow-toast: 0 4px 16px rgba(16, 32, 44, 0.08);
+  --shadow-hair: 0 1px 2px rgba(16, 32, 44, 0.04);  /* a card's resting shadow */
+  --shadow-composer: 0 8px 24px -16px rgba(16, 32, 44, 0.18);  /* the typing box */
 
   /* motion (M12 adds more) */
   --ease-quick: cubic-bezier(0.2, 0, 0, 1);

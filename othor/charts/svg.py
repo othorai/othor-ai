@@ -990,9 +990,14 @@ def _contribution(spec: ChartSpec, w: int, h: int) -> str:
         # a label, when set, says the value with its unit ("−₹1.40 Cr"; preview)
         txt = texts[i]
         room = len(txt) * 11 * TEXT_W + 12
-        inside = width > room and c.role == "negative"
+        # beside the bar when there's room for it there, else inside it (figure style 19's charts:
+        # a long bar near the edge); white on a dark bar, ink on a light one
+        tw = room - 12  # the label's own width
+        beside = (left - 6 - tw >= label_w) if c.value < 0 else (left + width + 6 + tw <= w)
+        inside = width > room and (c.role == "negative" or not beside)
         if inside:
-            svg.text(left + 6, cy + 4, txt, size=11, fill=WHITE, weight=600)
+            dark = c.role in ("negative", "neutral")
+            svg.text(left + 6, cy + 4, txt, size=11, fill=WHITE if dark else INK, weight=600)
         elif c.value < 0:
             svg.text(left - 6, cy + 4, txt, size=11, fill=INK, anchor="end", weight=600)
         else:
