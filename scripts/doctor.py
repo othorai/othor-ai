@@ -247,7 +247,16 @@ def port_value(raw: str, default: int) -> int | None:
     isascii: str.isdigit() takes '²' (int() then raises) and '８０００' (Compose refuses it)."""
     if not raw:
         return default
-    return int(raw) if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535 else None
+
+    if not raw.isascii() or not raw.isdigit():
+        return None
+
+    try:
+        port = int(raw)
+    except ValueError:
+        return None
+
+    return port if 1 <= port <= 65535 else None
 
 
 def check_port(
