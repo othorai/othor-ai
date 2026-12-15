@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Google Sheets: a negative in brackets with a currency sign, as the accounting and currency formats write it, is read as a negative. "₹(500)" was read as +500 and "($500)" as an empty cell.
+
 ## [0.58.0] - 2026-12-15
 
 ### Added

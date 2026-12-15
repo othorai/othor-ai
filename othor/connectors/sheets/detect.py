@@ -26,6 +26,8 @@ HEADER_SCAN_ROWS = 12  # look for the header in the first rows only
 _TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 _NUM = re.compile(r"^[−-]?[₹$€]?\s*\(?[−-]?\d{1,3}(,\d{2,3})*(\.\d+)?\)?%?$|^[−-]?\d+(\.\d+)?%?$")
+# a negative in brackets, the currency sign inside or outside: "(500)", "₹(500)", "($1,000.12)"
+_BRACKETS = re.compile(r"^([₹$€]?)\s*\(([^()]+)\)(%?)$")
 _UNITS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\(\s*₹\s*/\s*m\s*\)", re.I), "inr_per_m"),
     (re.compile(r"\(\s*₹\s*(l|lakh|lakhs|lac)\s*\)", re.I), "lakh"),
@@ -76,9 +78,11 @@ def blankish(v: str) -> bool:
 
 def parse_number(v: str) -> float | None:
     t = v.strip().replace("−", "-")
+    neg = _BRACKETS.match(t)
+    if neg:
+        t = "".join(p.strip() for p in neg.groups())
     if not _NUM.match(t):
         return None
-    neg = t.startswith("(") and t.endswith(")")
     t = re.sub(r"[₹$€,()%\s]", "", t)
     try:
         n = float(t)
