@@ -11,6 +11,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ### Fixed
 - `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
+- Google Sheets: a negative in brackets with a currency sign, as the accounting and currency formats write it, is read as a negative. "₹(500)" was read as +500 and "($500)" as an empty cell.
 
 ### Thanks
 

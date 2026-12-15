@@ -50,10 +50,9 @@ def header_fingerprint(s: TabShape) -> str:
 def _decimal(v: float | None, raw: str) -> Decimal | None:
     if v is None:
         return None
-    # from the cell text, not the float, so 21.6 stays exactly 21.6
-    t = re.sub(r"[₹$€,()%\s]", "", raw.strip().replace("−", "-"))
-    d = Decimal(t)
-    return -d if raw.strip().startswith("(") else d
+    # from the cell text, not the float, so 21.6 stays exactly 21.6; the sign is `parse_number`'s
+    d = abs(Decimal(re.sub(r"[₹$€,()%\s]", "", raw.strip().replace("−", "-"))))
+    return -d if v < 0 else d
 
 
 def extract(
