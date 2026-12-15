@@ -1,0 +1,161 @@
+{
+ "night": {
+  "night": "2026-11-01",
+  "tests": 363,
+  "cleared": 26,
+  "findings": 9,
+  "brief_items": 4,
+  "cards": [
+   {
+    "label": "Rising variance",
+    "where": "Sweep",
+    "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+    "money": "₹92.8 L at risk",
+    "number": "Dispatch time spread",
+    "table": "sales_dw · fact_dispatch",
+    "system": "Warehouse"
+   },
+   {
+    "label": "Concentration",
+    "where": "Morning brief · item 3",
+    "title": "Four customers now hold 58% of the order book",
+    "money": "₹91.5 L",
+    "number": "Order book",
+    "table": "sales_dw · fact_order",
+    "system": "Warehouse"
+   },
+   {
+    "label": "Missing records",
+    "where": "Morning brief · item 2",
+    "title": "14 customers still marked active haven’t invoiced in 90+ days",
+    "money": "₹3.6 Cr",
+    "number": "Active customers",
+    "table": "erp_db · invoices",
+    "system": "ERP"
+   },
+   {
+    "label": "Forecast breach",
+    "where": "Morning brief · item 4",
+    "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+    "money": "₹29.8 L",
+    "number": "Receivables over 60 days",
+    "table": "erp_db · receivables",
+    "system": "ERP"
+   },
+   {
+    "label": "Changepoint",
+    "where": "Sweep",
+    "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+    "money": "₹34 L",
+    "number": "Share of receivables over 60 days",
+    "table": "erp_db · receivables",
+    "system": "ERP"
+   }
+  ]
+ },
+ "cube": {
+  "months": [
+   "2026-04",
+   "2026-05",
+   "2026-06",
+   "2026-07",
+   "2026-08",
+   "2026-09",
+   "2026-10"
+  ],
+  "dims": {
+   "region": 5,
+   "family": 3,
+   "month": 7
+  },
+  "cells": 105,
+  "views": 192,
+  "paths": 6,
+  "lines": 3344,
+  "october": {
+   "North": {
+    "Cotton": "₹0.18 Cr",
+    "Poly-cotton blends": "₹0.09 Cr",
+    "Linen blends": "₹0.16 Cr"
+   },
+   "East": {
+    "Cotton": "₹0.14 Cr",
+    "Poly-cotton blends": "₹0.12 Cr",
+    "Linen blends": "₹0.08 Cr"
+   },
+   "South": {
+    "Cotton": "₹0.79 Cr",
+    "Poly-cotton blends": "₹0.32 Cr",
+    "Linen blends": "₹0.43 Cr"
+   },
+   "West": {
+    "Cotton": "₹0.29 Cr",
+    "Poly-cotton blends": "₹0.87 Cr",
+    "Linen blends": "₹0.78 Cr"
+   },
+   "Export": {
+    "Cotton": "₹0.12 Cr",
+    "Poly-cotton blends": "₹0.18 Cr",
+    "Linen blends": "₹0.24 Cr"
+   }
+  },
+  "october_rows": {
+   "North": "₹0.42 Cr",
+   "East": "₹0.34 Cr",
+   "South": "₹1.54 Cr",
+   "West": "₹1.94 Cr",
+   "Export": "₹0.54 Cr"
+  },
+  "october_cols": {
+   "Cotton": "₹1.52 Cr",
+   "Poly-cotton blends": "₹1.57 Cr",
+   "Linen blends": "₹1.69 Cr"
+  },
+  "october_total": "₹4.78 Cr",
+  "fy_total": "₹33.7 Cr"
+ },
+ "model": {
+  "numbers": 33,
+  "breakdowns": 7,
+  "headline": 17,
+  "net_revenue_parts": [
+   "Invoiced value",
+   "Credit notes",
+   "Rebates",
+   "Net revenue",
+   "Invoiced line value",
+   "Export invoiced value"
+  ],
+  "confirmed": {
+   "confirmed_by": "Uday Kamath",
+   "confirmed_at": "2026-10-12"
+  },
+  "owner": "Uday Kamath",
+  "finance": {
+   "name": "Leela Tandon",
+   "role": "Head of Finance",
+   "code": "LT"
+  },
+  "gst_divisor": "1.18"
+ },
+ "shown": {
+  "one": "₹3.6 Cr",
+  "pair_crore": [
+   "₹0.93 Cr",
+   "₹3.60 Cr"
+  ],
+  "pair_lakh": [
+   "₹92.8 L",
+   "₹29.8 L"
+  ],
+  "ratio": "2.9×",
+  "ratio_as_percent_before": "290%",
+  "share": "58%",
+  "points": "+18 points",
+  "usd_one": "$36M",
+  "usd_pair": [
+   "$9.3M",
+   "$36M"
+  ]
+ }
+}

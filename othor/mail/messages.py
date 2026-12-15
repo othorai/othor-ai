@@ -506,6 +506,11 @@ TRIAL_VIDEOS = (
     ("setup", "Setup", "connect a source and confirm your numbers"),
     ("morning-brief", "Morning Brief", "what it says and how sure each line is"),
 )
+SAMPLE_VIDEOS = (  # a sample needs no setup: the tour, the brief, and the Sweep behind it
+    ("overview", "Othor AI in 2 minutes", "every feature in one tour"),
+    ("morning-brief", "Morning Brief", "what it says and how sure each line is"),
+    ("sweep", "Sweep", "every finding of the night, and why each one is there"),
+)
 TRIAL_READING = (
     ("/blog/how-othor-ai-works-in-five-minutes", "How Othor AI works, in five minutes"),
     ("/compare/tested", "We asked Claude, ChatGPT and Othor AI why revenue fell"),
@@ -518,11 +523,11 @@ TRIAL_OPEN_SOURCE = (
 )
 
 
-def _help_line(settings: Settings) -> str:
+def _help_line(settings: Settings, topic: str = "trial") -> str:
     """Where to ask: the website's Contact us form and the support address on othor.ai, the
     support address alone, or whoever runs a self-hosted install."""
     if settings.public_site and settings.support_email:
-        url = settings.instance_url(None, "/contact?topic=trial")
+        url = settings.instance_url(None, f"/contact?topic={topic}")
         return f"Questions? Write to {settings.support_email} or use {url}."
     if settings.support_email:
         return f"Questions? Write to {settings.support_email}."
@@ -576,6 +581,64 @@ def trial_started(
         support_email=settings.support_email,
         contact_url=(
             site("/contact?topic=trial")
+            if settings.public_site and settings.support_email
+            else None
+        ),
+    )
+
+
+def sample_ready(
+    *,
+    to: str,
+    company_name: str,
+    kind: str,
+    place: str,
+    reads: str,
+    slug: str,
+    ends_on: str,
+    days: int,
+    settings: Settings,
+) -> Message:
+    """0.58: when a visitor's sample copy is ready, to them, once: what the sample company is, what
+    Othor AI does with it, the copy's computed close date, where to start, and how to set up their
+    own company. The trial-started email's layout, in the sample's words."""
+
+    def site(path: str) -> str:  # the website (the root host)
+        return settings.instance_url(None, path)
+
+    return owner_email(
+        "trial_started",
+        to=to,
+        subject=f"[Othor AI] Your sample company is ready: {company_name}",
+        preheader=f"Explore {company_name} for {days} days, until {ends_on}.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Sample ready",
+        intro=(
+            f"Welcome to Othor AI. You're exploring {company_name}, {kind} {place}. It's an "
+            f"invented company with a full set of numbers. Every night Othor AI reads {reads} "
+            "and writes a Morning Brief: what changed, how sure it is, and who to ask."
+        ),
+        dates=(
+            f"Your copy stays open for {days} days, until {ends_on}. From tomorrow morning its "
+            "brief also comes to you by email. When the copy closes, it is removed."
+        ),
+        start=(
+            "Sign in and open this morning's brief, then follow one finding to the numbers behind "
+            "it. When you want to see your own numbers, choose Set up your own company: it takes "
+            "two minutes, and your free trial starts then."
+        ),
+        sign_in=settings.instance_url(slug, "/login"),
+        videos=[(t, why, site(f"/demo#{vid}")) for vid, t, why in SAMPLE_VIDEOS],
+        reading=[(t, site(path)) for path, t in TRIAL_READING],
+        open_source=TRIAL_OPEN_SOURCE if settings.public_site else None,
+        github=TRIAL_GITHUB,
+        data_line="Everything in the sample is invented: no real company's data is in it.",
+        help_line=_help_line(settings, "other"),
+        support_email=settings.support_email,
+        contact_url=(
+            site("/contact?topic=other")
             if settings.public_site and settings.support_email
             else None
         ),

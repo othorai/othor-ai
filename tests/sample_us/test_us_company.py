@@ -331,4 +331,18 @@ def test_install_us_sets_up_the_company_once(tmp_path) -> None:
         assert s.scalars(sa.select(SetupState.current_step)).one() == "done"
         metrics = {r.key for r in service.active(s, ["metric"])}
         assert {"net_revenue", "on_time_shipping", "transit_days", "cases_shipped"} <= metrics
+        # Business Model level 3 (owner, 14 Dec 2026): five goals, seven headline numbers and
+        # the two watches, owned by the people who answer for them
+        from othor.engine.models import Watch
+        from othor.ontology import levels
+
+        lv = levels.check(s)
+        assert lv.level == 3, [(i.key, i.done) for i in lv.items if not i.done]
+        assert len(service.active(s, ["goal"])) == 5
+        headline = [r.key for r in service.active(s, ["metric"]) if r.body.get("headline")]
+        assert len(headline) == 7
+        assert sorted((w.label, w.owner_name) for w in s.scalars(sa.select(Watch))) == [
+            ("Days sales outstanding", co.PEOPLE["finance"]["name"]),
+            ("On-time shipping at Cedar Rapids", co.PEOPLE["operations"]["name"]),
+        ]
     assert not install_us(ctx, as_of=co.GOLDEN).created

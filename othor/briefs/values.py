@@ -117,7 +117,12 @@ from othor.engine.sweep_text import (
 # first number, the one whose ratio to the other moved ("What changed in freight …?"). Before,
 # the stored finding's entities in name order: "Cases shipped tracked freight …", "What changed
 # in cases shipped …?" beside a freight-per-case figure.
-FIGURE_STYLE = "18"
+# 19 (owner, 14 Dec 2026, option B of the parts-chart previews): a finding where one part hid
+# another charts exactly those two parts, every other part folded into one grey bar named by the
+# breakdown ("6 other channels"), then the total; a finding naming no pair charts the three largest
+# moves, then "N others" (option C). A bar's figure goes inside it, in white, when there is no room
+# beside it. Before, one bar per part that moved a fifth of the floor.
+FIGURE_STYLE = "19"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 

@@ -6,18 +6,32 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-15
+
 ### Added
+- On othor.ai, a visitor gets one "Your sample company is ready" email when their first sample copy has had its first night: what the company is, the day the copy closes (computed from the copy), where to start, how to set up their own company and three /demo videos. Not for a Start over copy, not to a person with a company of their own, and a self-hosted install sends none.
 - The README's Thanks has a Community list for contributions that aren't code (posts, writing, talks, videos, ideas), and CONTRIBUTING has a "Contributing without code" section; no CLA is needed for these ([#255](https://github.com/othorai/othor-ai/issues/255)). Both link our Discord.
 
 ### Fixed
+- `othor migrate`, the web server and a Postgres source no longer fail with "cannot use a string pattern on a bytes-like object" on a database encoded SQL_ASCII (Ubuntu's apt Postgres, locale C): they connect asking for UTF-8 text, and a source stays read-only ([#260](https://github.com/othorai/othor-ai/issues/260), [PR #266](https://github.com/othorai/othor-ai/pull/266)).
+- A self-host backup whose database dump or data export fails no longer leaves a folder that looks complete: both files are written to a private staging folder and moved into place together, and a backup with the same time is never overwritten ([#262](https://github.com/othorai/othor-ai/issues/262), [PR #263](https://github.com/othorai/othor-ai/pull/263)).
+- The company address review board at `/_components/screens/2a` is drawn from the sign-up page itself; it returned an error ([PR #264](https://github.com/othorai/othor-ai/pull/264)).
+- In a public clone, `make test-fast` skips the three US sample stream tests that need scripts kept out of the open core, in place of failing ([PR #265](https://github.com/othorai/othor-ai/pull/265)).
 - `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
 - A goal's target is read as people type it: "5 lacs", "Rs 5,000", "21 percent", "1 day", "1 hour", and a negative figure copied from a page ("−₹4.8 L").
 
 ### Thanks
 
 - [@ASURAA777](https://github.com/ASURAA777): the report and diagnosis of the test that read a developer's `.env` ([#234](https://github.com/othorai/othor-ai/issues/234))
+- [@ANDROIDHASSAN](https://github.com/ANDROIDHASSAN): Postgres on a SQL_ASCII database ([PR #266](https://github.com/othorai/othor-ai/pull/266)), the address review board ([PR #264](https://github.com/othorai/othor-ai/pull/264)) the open-core test skip ([PR #265](https://github.com/othorai/othor-ai/pull/265)) and every colour in the stylesheet through a token, the first part of dark mode ([#236](https://github.com/othorai/othor-ai/issues/236), [PR #258](https://github.com/othorai/othor-ai/pull/258))
+- [@adhirajgaharwar](https://github.com/adhirajgaharwar): the report and diagnosis of the SQL_ASCII failure ([#260](https://github.com/othorai/othor-ai/issues/260))
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the report and fix of the half-written self-host backup ([#262](https://github.com/othorai/othor-ai/issues/262), [PR #263](https://github.com/othorai/othor-ai/pull/263))
 
 ### Changed
+- A finding where one part hid another charts exactly those two parts, every other part in one grey bar named by the breakdown ("6 other channels"), then the total: four bars for any number of parts. A finding that names no pair charts its three largest moves, then "N others". A bar's figure goes inside it when there is no room beside it. Nights made before keep their charts (figure style 19).
+- The sample companies stand at the Business Model's full potential (level 3 of 3): each starts with two watches owned by the people who answer for them, and a visitor's copy carries them. Sunny Oak shows seven headline numbers (gross margin, on-time shipping, freight per case and days sales outstanding added) and has five goals (gross margin, days sales outstanding, net revenue a quarter and a month, beside the year's).
+- Every colour in the app's stylesheet now comes from a named token in `theme.css` (49 colour and 8 shadow tokens added); nothing looks different. A guard stops a fixed colour coming back into `components.css`. This is the first part of dark mode ([#236](https://github.com/othorai/othor-ai/issues/236), [PR #258](https://github.com/othorai/othor-ai/pull/258)).
+- The founder's trial emails are signed with the founder's full name (`OTHOR_NURTURE_SIGN_NAME`, else the sender's name), with a phone number below it when `OTHOR_NURTURE_PHONE` is set; the postal address at the foot is grey, set apart by a blank line, and mail apps no longer turn it into a map link. The note that offered a booking link asks for a day and time that suits instead.
 - The founder's trial emails carry a plain HTML copy beside the text, so their links sit on short words: the footer's stop link reads "unsubscribe" and the signature "othor.ai", in place of full addresses. Still no images, no styling and no tracking; the text part keeps the full addresses.
 
 ## [0.57.2] - 2026-12-12

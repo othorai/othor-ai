@@ -3,9 +3,12 @@
 0.55.1, so a self-host install got a release two months old): the example settings pin this
 release's image, and install.sh writes every setting compose.selfhost.yml requires."""
 
+import os
 import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,3 +56,40 @@ def test_the_installer_survives_curl_pipe_sh() -> None:
     for line in script.splitlines():
         if "docker compose" in line and any(w in line for w in (" exec ", " up ", " pull ")):
             assert "</dev/null" in line, line
+
+
+@pytest.mark.parametrize("failed_step", ["exec", "run", ""])
+def test_backup_publishes_only_after_both_exports(tmp_path: Path, failed_step: str) -> None:
+    docker = tmp_path / "docker"
+    docker.write_text(
+        """#!/bin/sh
+case "$4" in
+    exec) printf 'database dump' ;;
+    run) printf 'data archive' ;;
+    *) exit 2 ;;
+esac
+if [ "$4" = "$FAIL_STEP" ]; then exit 7; fi
+""",
+        encoding="utf-8",
+    )
+    docker.chmod(0o700)
+    target = tmp_path / "backup snapshots"
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(
+        ["/bin/bash", str(ROOT / "scripts/selfhost/backup.sh"), str(target)],
+        cwd=tmp_path,
+        env={**env, "FAIL_STEP": failed_step},
+        capture_output=True,
+        text=True,
+    )
+
+    if failed_step:
+        assert result.returncode == 7
+        assert list(target.iterdir()) == []
+    else:
+        assert result.returncode == 0, result.stderr
+        (backup,) = target.iterdir()
+        assert backup.name.startswith("othor-")
+        assert {file.name for file in backup.iterdir()} == {"db.dump", "data.tar.gz"}
+        assert (backup / "db.dump").read_text() == "database dump"
+        assert (backup / "data.tar.gz").read_text() == "data archive"
