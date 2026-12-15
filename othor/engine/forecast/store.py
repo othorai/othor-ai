@@ -43,6 +43,7 @@ from othor.engine.forecast.goals_v2 import one_source
 from othor.engine.forecast.parts import drivers
 from othor.engine.forecast.record import carry
 from othor.engine.forecast.select import Selection, q, select
+from othor.engine.periods import year_to
 from othor.engine.store import Point
 
 # v0.19 (M19.1): the method chosen by its backtest and calibrated P10/P50/P90, stored next to
@@ -570,7 +571,7 @@ def goals(
             )
             to_date = actual if done else None
         elif g.get("aggregate") == "fiscal_year_total":
-            start = by.replace(year=by.year - 1) + dt.timedelta(days=1)
+            start = year_to(by)
             ps, vs = _series(index, metric, "month")
             actual = sum(
                 (Decimal(repr(v)) for p, v in zip(ps, vs, strict=True) if start <= p <= by),
