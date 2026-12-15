@@ -158,7 +158,7 @@ def parse_date(text: str) -> dt.date:
 
 AMOUNT = re.compile(
     r"[₹$]?\s*-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?\s*"
-    r"(?:cr|crore|crores|l|lakh|lakhs|lac|k|m|mn|million|b|bn|billion|%|d|days|metres|m)?\b",
+    r"(?:cr|crore|crores|l|lakh|lakhs|lac|lacs|k|m|mn|million|b|bn|billion|%|d|days|metres|m)?\b",
     re.I,
 )
 

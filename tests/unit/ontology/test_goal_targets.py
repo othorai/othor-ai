@@ -142,6 +142,13 @@ def test_a_figure_othor_printed_reads_back(unit: str, value: str) -> None:
     assert values.parse(unit, values.text(unit, Decimal(value))) == Decimal(value)
 
 
+def test_lacs_in_the_business_model_document() -> None:
+    """The document's Target line was read as ₹5: the word was dropped, not refused."""
+    from othor.bm_document.fields import parse_target
+
+    assert parse_target("at least ₹5 lacs", "inr", {})["target"] == "500000"
+
+
 @pytest.mark.parametrize("text", ["", "lots", "60 Crores of", "-", "1e400"])
 def test_a_target_that_isnt_a_number_is_refused(text: str) -> None:
     with pytest.raises(ValueError):
