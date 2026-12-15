@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A goal's target is read as people type it: "5 lacs", "Rs 5,000", "21 percent", "1 day", "1 hour", and a negative figure copied from a page ("−₹4.8 L").
+
 ## [0.58.0] - 2026-12-15
 
 ### Added

@@ -223,6 +223,7 @@ _SCALE = {
     "lakh": Decimal("1e5"),
     "lakhs": Decimal("1e5"),
     "lac": Decimal("1e5"),
+    "lacs": Decimal("1e5"),
     "k": Decimal("1e3"),
     "m": Decimal("1e6"),
     "mn": Decimal("1e6"),
@@ -231,14 +232,16 @@ _SCALE = {
     "bn": Decimal("1e9"),
     "billion": Decimal("1e9"),
 }
-_HOURS = ("hours", "hrs", "hr", "h")  # '6 h', '6 hours', '6hrs' (#146)
+_HOURS = ("hours", "hour", "hrs", "hr", "h")  # '6 h', '6 hours', '6hrs' (#146)
+_TAILS = ("days", "day", "d", " m", " metres", "percent", "%")
 _NUMBER = re.compile(r"^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$")
 
 
 def parse(unit: str | None, text: str) -> Decimal:
     """Raises ValueError when `text` isn't a number in this unit."""
-    t = text.strip().lower().replace("₹", "").replace("$", "").replace("rs.", "").strip()
-    tails = _HOURS if unit == "hours" else (" d", "d", " days", " m", " metres", "%")
+    t = text.strip().lower().replace(fmt.MINUS, "-").replace("₹", "").replace("$", "")
+    t = re.sub(r"\brs\b\.?", "", t).strip()
+    tails = _HOURS if unit == "hours" else _TAILS
     for tail in tails:
         if unit in ("days", "hours", "metres", "percent", "ratio") and t.endswith(tail):
             t = t[: -len(tail)].strip()
