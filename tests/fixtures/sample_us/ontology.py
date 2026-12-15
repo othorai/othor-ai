@@ -172,6 +172,7 @@ def metrics() -> list[Change]:
             grain="month",
             description="(Net revenue − cost of goods) ÷ net revenue",
             formula=op("/", op("-", m("net_revenue", "zero"), m("cogs", "zero")), m("net_revenue")),
+            headline=True,  # +4 headline numbers (owner, 14 Dec 2026)
             **CONFIRMED,
         ),
         _metric(
@@ -207,6 +208,7 @@ def metrics() -> list[Change]:
             description="Freight (GL 6210) ÷ cases shipped",
             formula=op("/", m("freight", "zero"), m("cases_shipped")),
             breakdowns=["plant"],
+            headline=True,  # +4 headline numbers (owner, 14 Dec 2026)
             **CONFIRMED,
         ),
         _metric(
@@ -226,6 +228,7 @@ def metrics() -> list[Change]:
             date="ship_date",
             breakdowns=["plant"],
             at_stake={"metric": "line_revenue"},
+            headline=True,  # +4 headline numbers (owner, 14 Dec 2026)
             **CONFIRMED,
         ),
         _metric(
@@ -302,6 +305,7 @@ def metrics() -> list[Change]:
             formula=op(
                 "*", op("/", m("receivables_open"), m("net_revenue")), {"fn": "days_in_period"}
             ),
+            headline=True,  # +4 headline numbers (owner, 14 Dec 2026)
             **CONFIRMED,
         ),
         _metric(
@@ -630,6 +634,55 @@ def business() -> list[Change]:
             },
             {"upload": "Board-deck-Q3-2026.pdf", "locator": "slide 3"},
         ),
+        # four more goals from the same board deck (owner, 14 Dec 2026): each one a number the
+        # brief already shows, so What's ahead has a row per area, not just revenue
+        put(
+            "goal",
+            "net_revenue_quarter_20m",
+            {
+                "name": "$20 million net revenue a quarter, to 31 Mar",
+                "metric": "net_revenue",
+                "target": "20000000",
+                "period": "quarter",
+                "by": "2027-03-31",
+            },
+            {"upload": "Board-deck-Q3-2026.pdf", "locator": "slide 3"},
+        ),
+        put(
+            "goal",
+            "gross_margin_29",
+            {
+                "name": "Gross margin at 29% or better by 31 Mar",
+                "metric": "gross_margin",
+                "target": "0.29",
+                "by": "2027-03-31",
+            },
+            {"upload": "Board-deck-Q3-2026.pdf", "locator": "slide 4"},
+        ),
+        put(
+            "goal",
+            "dso_under_40",
+            {
+                "name": "DSO under 40 days by 31 Mar",
+                "metric": "dso",
+                "target": "40",
+                "direction": "at_most",
+                "by": "2027-03-31",
+            },
+            {"upload": "Board-deck-Q3-2026.pdf", "locator": "slide 4"},
+        ),
+        put(
+            "goal",
+            "net_revenue_month_6_5m",
+            {
+                "name": "$6.5 million net revenue every month, to 31 Mar",
+                "metric": "net_revenue",
+                "target": "6500000",
+                "period": "month",
+                "by": "2027-03-31",
+            },
+            {"upload": "Board-deck-Q3-2026.pdf", "locator": "slide 4"},
+        ),
         put("materiality", "floor", {"amount": "25000", "source": "owner"}),
     ]
 
@@ -815,3 +868,32 @@ def sample_ontology(*, with_flash: bool = FLASH_READABLE) -> list[Change]:
 
 
 LISTED = sorted(AREAS)
+
+
+def watches() -> list[dict[str, Any]]:
+    """The sample's watches (Business Model level 3, owner 14 Dec 2026): a number the owner
+    cares about, checked every night against their limit. Started by the install and copied
+    with the sample (they are app rows, not Business Model records)."""
+    ops, fin = co.PEOPLE["operations"]["name"], co.PEOPLE["finance"]["name"]
+    return [
+        {
+            "label": "On-time shipping at Cedar Rapids",
+            "indicator": {
+                "kind": "value",
+                "metric": "on_time_shipping",
+                "grain": "week",
+                "breakdown": "plant",
+                "breakdown_value": "Cedar Rapids",
+            },
+            "threshold": "0.95",
+            "direction": "below",
+            "owner_name": ops,
+        },
+        {
+            "label": "Days sales outstanding",
+            "indicator": {"kind": "value", "metric": "dso", "grain": "month"},
+            "threshold": "40",
+            "direction": "above",
+            "owner_name": fin,
+        },
+    ]

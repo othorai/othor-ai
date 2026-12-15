@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from othor.core.config import Settings
-from othor.mail.nurture_emails import KEYS, Facts, body, nurture_email
+from othor.mail.nurture_emails import KEYS, POSTAL_GREY, Facts, body, nurture_email
 from othor.mail.relay import Message
 
 GOLDEN = Path(__file__).parent / "golden"
@@ -56,12 +56,18 @@ def assert_twin(msg: Message) -> None:
     assert '<a href="https://othor.ai">othor.ai</a>' in h
     shown = re.findall(r">([^<]*)</a>", h)
     assert shown and not any(w.startswith("http") or "?" in w for w in shown), shown
-    assert "<img" not in h and "style=" not in h and "<style" not in h
+    # no styling but the postal address's lighter grey (owner, 15 Dec 2026)
+    bare = h.replace(f'<span style="color:{POSTAL_GREY};text-decoration:none">', "<span>")
+    assert "<img" not in h and "style=" not in bare and "<style" not in h
 
 
 def test_the_html_twin_says_what_the_text_says() -> None:
     msg = EMAILS["2"]
-    words = re.sub(r"<[^>]+>", " ", msg.html.replace("&#x27;", "'").replace("&quot;", '"'))
+    words = re.sub(
+        r"<[^>]+>",
+        " ",
+        msg.html.replace("&#x27;", "'").replace("&quot;", '"').replace("&zwnj;", ""),
+    )
     for line in msg.text.split("\n"):
         for w in re.sub(r"https?://\S+", " ", line).split():
             assert w.rstrip(":") in words, w
@@ -149,9 +155,10 @@ def test_the_fills() -> None:
         assert "?" not in m.subject and "worry" not in m.subject.lower(), m.subject
     assert "https://othor.ai/compare/tested" in EMAILS["3"].text
     assert "https://othor.ai/blog/how-othor-ai-works-in-five-minutes" in EMAILS["4"].text
-    assert "Pick a time that suits: https://calendar.app.google/fzq7swvhyp5KQnaw9" in (
-        EMAILS["6"].text
-    )
+    # no booking link in an outbound email unless they ask (owner, 15 Dec 2026): ask for a time
+    assert "Reply with a day and time that suits you" in EMAILS["6"].text
+    for m in [*EMAILS.values(), *SAMPLE_EMAILS.values()]:
+        assert "calendar.app.google" not in m.text + m.html, m.subject
     assert "The trial for Indigo Thread Co. ends on 15 Dec 2026." in EMAILS["7"].text
     assert "Your trial's data stays until 14 Jan 2027" in EMAILS["8"].text
     # the company is named in email 7 only (email 1 needs no name), never as a possessive
@@ -240,7 +247,9 @@ def test_sample_fills() -> None:
     assert "the same Indigo Thread you've been exploring" in SAMPLE_EMAILS["S3"].text
     assert "Othor AI runs 294 statistical tests on the sample" in SAMPLE_EMAILS["S4"].text
     assert "costs about 2¢ a day in AI" in SAMPLE_EMAILS["S5"].text
-    assert "walk you through it: https://calendar.app.google/" in SAMPLE_EMAILS["S5"].text
+    assert "reply with a day and time that suits you, and I'll walk you through it." in (
+        SAMPLE_EMAILS["S5"].text
+    )
     assert "Your copy of Indigo Thread Co. closes on 12 Jan 2027." in SAMPLE_EMAILS["S6"].text
 
 
@@ -264,3 +273,32 @@ def test_sunny_oaks_emails_name_sunny_oak() -> None:
     assert "The company in that test is Indigo Thread, our other sample company." in got["S3"].text
     assert "Indigo" not in "".join(m.subject + m.text for k, m in got.items() if k != "S3")
     assert got["S2"].subject == "Three things to look at in Sunny Oak Snacks"
+
+
+def test_the_postal_address_is_grey_and_not_linkable() -> None:
+    """Owner, 15 Dec 2026: mail apps turned the address into a maps link in black; in the HTML
+    twin it is a lighter grey, never a link, each digit followed by a zero-width non-joiner."""
+    html = EMAILS["2"].html
+    assert f'<span style="color:{POSTAL_GREY};text-decoration:none">' in html
+    foot = html.split("unsubscribe</a>.<br><br>", 1)[1]  # a blank line before it
+    assert "<a " not in foot
+    assert "1&zwnj;0&zwnj;/1&zwnj;2&zwnj;" in foot
+    assert "5&zwnj;6&zwnj;0&zwnj;0&zwnj;3&zwnj;4&zwnj;" in foot
+    assert foot.replace("&zwnj;", "").count("Koramangala 1A Block") == 1
+
+
+def test_the_phone_number_sits_below_the_full_name() -> None:
+    """Owner, 15 Dec 2026: the sign-off gives the full name with the phone number right below it;
+    both come from the install's settings (env on othor.ai), never from the code. The test names
+    are invented (the real-names guard)."""
+    from othor.mail.nurture_emails import body
+
+    st = Settings(**{**ST.model_dump(), "nurture_phone": "+91 00000 00000"})
+    f = Facts(company="Indigo Thread Co.", name="Uday", stop_url=STOP)
+    assert body("2", f, st).endswith("Asha Varma\n+91 00000 00000\nhttps://othor.ai")
+    assert body("1", f, st).endswith(
+        "Asha Varma\n+91 00000 00000\nFounder, Othor AI\nhttps://othor.ai"
+    )
+    assert body("2", f, ST).endswith("Asha Varma\nhttps://othor.ai")  # no number set: none shown
+    signed = Settings(**{**ST.model_dump(), "nurture_sign_name": "Asha R. Varma"})
+    assert body("2", f, signed).endswith("Asha R. Varma\nhttps://othor.ai")  # the full name wins

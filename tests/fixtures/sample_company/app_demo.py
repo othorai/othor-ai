@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 import sqlalchemy as sa
 
@@ -25,6 +26,7 @@ from othor.ontology import service
 from tests.fixtures.sample_company import generate
 from tests.fixtures.sample_company.catalog import catalog_from_generator
 from tests.fixtures.sample_company.ontology import sample_ontology, surat_answer
+from tests.fixtures.sample_company.ontology import watches as sample_watches
 
 SLUG = "indigothread"
 NAME = "Indigo Thread Co."
@@ -99,6 +101,7 @@ def install(ctx: EngineContext, *, as_of: dt.date = AS_OF, currency: str = "USD"
         service.confirm(s, actor=str(uid))
         # the owner's Home answer of 28 Oct: the Surat shutdown is the same dates every year
         service.apply(s, surat_answer(), actor=str(uid), reason="Answered on Home")
+        start_watches(s, sample_watches(), since=as_of, actor=str(uid))
         s.add(SetupState(company_id=cid, current_step="done", step_data={}))
         record_event(
             s,
@@ -116,6 +119,14 @@ def install(ctx: EngineContext, *, as_of: dt.date = AS_OF, currency: str = "USD"
         )
         s.commit()
     return Installed(cid, created=True, user_id=uid, currency=currency)
+
+
+def start_watches(s: Any, specs: list[dict[str, Any]], *, since: dt.date, actor: str) -> None:
+    """The sample's watches (Business Model level 3), started as the owner starts one."""
+    from othor.engine import watches
+
+    for w in specs:
+        watches.create(s, **w, since=since, actor=actor)
 
 
 def hold(ctx: EngineContext, company_id: uuid.UUID) -> bool:

@@ -25,11 +25,12 @@ from othor.core.models import AppUser, Company, Membership, SetupState
 from othor.core.tenancy import system_scope, tenant_scope
 from othor.engine.context import EngineContext
 from othor.ontology import service
-from tests.fixtures.sample_company.app_demo import PASSWORD, Installed
+from tests.fixtures.sample_company.app_demo import PASSWORD, Installed, start_watches
 from tests.fixtures.sample_us import company as co
 from tests.fixtures.sample_us.catalog import catalog_from_generator
 from tests.fixtures.sample_us.generate import DW, ERP, generate
 from tests.fixtures.sample_us.ontology import sample_ontology
+from tests.fixtures.sample_us.ontology import watches as us_watches
 
 SLUG = co.SLUG
 OWNER_EMAIL = co.OWNER["email"]
@@ -94,6 +95,7 @@ def install_us(
         service.apply(s, retarget(sample_ontology(), config[ERP]["database"]), actor=str(uid),
                       reason="Sample Business Model")  # fmt: skip
         service.confirm(s, actor=str(uid))
+        start_watches(s, us_watches(), since=as_of, actor=str(uid))
         s.add(SetupState(company_id=cid, current_step="done", step_data={}))
         record_event(
             s,

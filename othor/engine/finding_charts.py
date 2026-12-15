@@ -521,21 +521,83 @@ def fold_below(spec: dict[str, Any]) -> Decimal:
     return Decimal(str(spec.get("detectors", {}).get("materiality_inr", "500000"))) / 5
 
 
+PARTS_SHOWN = 3  # figure style 19, option C: the largest moves drawn when no pair is named
+
+
+def _others(spec: dict[str, Any], f: dict[str, Any], n: int) -> str:
+    """The folded bar's name: "6 other channels", "1 other channel", in the Business Model's own
+    words for the breakdown when it has them ("6 other branches"), else "N others"."""
+    bd = str(f.get("breakdown") or "")
+    words = (spec.get("probes", {}).get("entities", {}).get(bd, {}) or {}).get("words") or {}
+    one = str(words.get("noun") or f.get("family_breakdown") or bd.replace("_", " ")).strip()
+    many = str(words.get("plural") or (fmt.plural(one) if one else "")).strip()
+    if not one:
+        return f"{N.count(n)} other{'s' if n != 1 else ''}"
+    return f"{N.count(n)} other {one if n == 1 else many}"
+
+
+def _by(spec: dict[str, Any], f: dict[str, Any]) -> str:
+    """The chart title's breakdown: "by region" from figure style 19 (the Business Model's own
+    noun when it has one), "by breakdown" before."""
+    from othor.briefs import values as vals
+
+    if not vals.style_at_least(19):
+        return str(f.get("family_breakdown") or "breakdown")
+    bd = str(f.get("breakdown") or "")
+    words = (spec.get("probes", {}).get("entities", {}).get(bd, {}) or {}).get("words") or {}
+    return str(words.get("noun") or f.get("family_breakdown") or bd.replace("_", " ") or "part")
+
+
+def _folded(
+    f: dict[str, Any], spec: dict[str, Any], contrib: dict[str, Decimal]
+) -> tuple[list[str], str | None, Decimal]:
+    """Figure style 19 (owner, 14 Dec 2026; previews parts-chart-1214): the parts drawn, the
+    folded bar's name and its amount. A pair named by the finding (option B): exactly those two,
+    the fall first. No pair (option C): the three largest moves by size, then 'N others'."""
+    sl = f["slots"]
+    fall = (sl.get("fall") or {}).get("name")
+    rise = (sl.get("rise") or {}).get("name")
+    paired = fall in contrib and rise in contrib and fall != rise
+    shown: list[str]
+    if paired:
+        shown = [str(fall), str(rise)]
+    else:
+        shown = sorted(contrib, key=lambda k: (-abs(contrib[k]), k))[:PARTS_SHOWN]
+    rest = [k for k in contrib if k not in shown]
+    if not rest:
+        return shown, None, Decimal(0)
+    n = len(rest)
+    rest_name = _others(spec, f, n) if paired else f"{N.count(n)} other{'s' if n != 1 else ''}"
+    return shown, rest_name, Decimal(sl["net"]) - sum((contrib[k] for k in shown), Decimal(0))
+
+
 def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartSpec | None:
     sl = f["slots"]
     contrib = {k: Decimal(v) for k, v in sl["contributions"].items()}
-    fold = fold_below(spec)
-    big = sorted((k for k, v in contrib.items() if abs(v) >= fold), key=lambda k: contrib[k])
+    import dataclasses
+
+    from othor.briefs import values as vals
+
     unit, div = money_unit()
+    folded_name: str | None = None
+    if vals.style_at_least(19):
+        big, folded_name, folded = _folded(f, spec, contrib)
+    else:
+        fold = fold_below(spec)
+        big = sorted((k for k, v in contrib.items() if abs(v) >= fold), key=lambda k: contrib[k])
     bars = [
         Category(k, round(float(contrib[k]) / div, 2), "negative" if contrib[k] < 0 else "positive")
         for k in big
     ]
+    if folded_name is not None:
+        # a rest under a thousandth of the largest part is nothing beside it: said as ₹0, not
+        # ₹2.76 beside crores (a rounding remainder of the parts)
+        if abs(folded) * 1000 < max(abs(contrib[k]) for k in big):
+            folded = Decimal(0)
+        bars.append(Category(folded_name, round(float(folded) / div, 2), "muted"))
+        contrib = {**contrib, folded_name: folded}
     total = Category("Total", round(float(Decimal(sl["net"])) / div, 2), "neutral", total=True)
     cats = (*bars, total)
-    import dataclasses
-
-    from othor.briefs import values as vals
 
     if vals.style_at_least(14):
         # figure style 14 (the finding panel review, owner 7 Dec 2026): each bar says its figure
@@ -556,7 +618,7 @@ def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartS
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="bars_contribution",
-        title=f"{name} change by {f.get('family_breakdown') or 'breakdown'} · {now} vs {prev}",
+        title=f"{name} change by {_by(spec, f)} · {now} vs {prev}",
         unit=unit,
         x=Axis("category"),
         categories=cats,

@@ -6,7 +6,7 @@ images, no tracking, links as plain URLs; the footer carries the stop link and t
 address.
 
 Everything in braces is filled by code (`othor.nurture`) from the company's own setup: its name,
-the person's first name from the sign-up, the trial's dates, the calendar link. Nothing is
+the person's first name from the sign-up, the trial's dates. Nothing is
 counted from a customer's data and no model writes a word.
 """
 
@@ -24,7 +24,8 @@ from othor.mail.relay import Message
 # 2026; email 1 kept). Email 7's subject carries the trial's end date, filled by code.
 # Each email, in one place: its subject and its text between the greeting and the signature
 # (the owner's words, v3.2, 11 Dec 2026). The greeting is code's ("Hi Rahul," or "Hi,");
-# {company}, {end_date}, {purge_date} and {calendar} are filled by code. Email 3's figures are
+# {company}, {end_date} and {purge_date} are filled by code (no booking link in an outbound
+# email unless they ask, owner 15 Dec 2026). Email 3's figures are
 # fixed text from the published test (othor.ai/compare/tested), the same for every company.
 TEXTS: dict[str, tuple[str, str]] = {
     "1": (
@@ -75,7 +76,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "A walk through your first week of briefs",
         "You've had a week of briefs. I'd like to walk you through them the way an "
         "intelligence desk would: what moved, how sure we are, and what to ask whom.\n\n"
-        "Pick a time that suits: {calendar}",
+        "Reply with a day and time that suits you, and I'll send an invite.",
     ),
     "6b": (
         "Now or later: your call",
@@ -104,8 +105,8 @@ KEYS = tuple(TEXTS)
 # sample company, until they set up their own (then the trial track above starts that day).
 # {sample} is the copy's name ("Indigo Thread Co."), {short} without its "Co." ("Indigo
 # Thread"), {url} the copy's address, {end_date} the day it closes, {tests} the statistical tests
-# of its newest night (counted by the run), {bill} the measured morning bill ("2¢"), {calendar}
-# the calendar link: all filled by code.
+# of its newest night (counted by the run), {bill} the measured morning bill ("2¢"): all filled by
+# code.
 SAMPLE_TEXTS: dict[str, tuple[str, str]] = {
     "S1": (
         "Quick question",
@@ -156,7 +157,7 @@ SAMPLE_TEXTS: dict[str, tuple[str, str]] = {
         "brief arrives the next morning. It takes an afternoon, and then costs about {bill} a "
         "day in AI.\n\n"
         "You can start from inside the sample: Next steps, then Set up your own company. Or "
-        "pick a time and I'll walk you through it: {calendar}\n\n"
+        "reply with a day and time that suits you, and I'll walk you through it.\n\n"
         "Is this a this-quarter thing for you, or later?",
     ),
     "S6": (
@@ -176,8 +177,21 @@ SAMPLE_TEXTS: dict[str, tuple[str, str]] = {
 }
 SAMPLE_KEYS = tuple(SAMPLE_TEXTS)
 
-SIGN = "Unni\nhttps://othor.ai"
-SIGN_FIRST = "Unni\nFounder, Othor AI\nhttps://othor.ai"  # email 1 only
+# the founder's full name, with the phone number right below it (owner, 15 Dec 2026): both come
+# from the install's settings (env on othor.ai), never from the public tree; the full name
+# falls back to the sender's name, then to the first name the emails were first signed with
+SIGN_NAME = "Unni"
+SIGN = "{name}\nhttps://othor.ai"
+SIGN_FIRST = "{name}\nFounder, Othor AI\nhttps://othor.ai"  # email 1 only
+
+
+def signature(key: str, settings: Settings) -> str:
+    """The sign-off: full name, the phone number below it when the install sets one, then (email
+    1 only) the title, then the website."""
+    full = settings.nurture_sign_name.strip() or settings.nurture_from_name.strip() or SIGN_NAME
+    name = full + (f"\n{settings.nurture_phone.strip()}" if settings.nurture_phone.strip() else "")
+    return (SIGN_FIRST if key in ("1", "S1") else SIGN).format(name=name)
+
 
 FOOTER = '--\n{why}\nTo stop them, reply "stop" or unsubscribe: {stop}\n{postal}'
 
@@ -219,7 +233,7 @@ class Facts:
 def body(key: str, f: Facts, settings: Settings) -> str:
     """The email above the footer: greeting, the owner's text, the signature."""
     text = _text(key).format(**_fills(f, settings))
-    return f"{greeting(f.name)}\n\n{text}\n\n{SIGN_FIRST if key in ('1', 'S1') else SIGN}"
+    return f"{greeting(f.name)}\n\n{text}\n\n{signature(key, settings)}"
 
 
 def _text(key: str) -> str:
@@ -267,7 +281,7 @@ def footer(f: Facts, settings: Settings, key: str = "1") -> str:
 _URL = re.compile(r"https?://[^\s<>\"]+")
 FOOTER_HTML = (
     "--<br>{why}<br>To stop them, reply &quot;stop&quot; or "
-    '<a href="{stop}">unsubscribe</a>.<br>{postal}'
+    '<a href="{stop}">unsubscribe</a>.<br><br>{postal}'
 )
 
 
@@ -298,9 +312,20 @@ def html_twin(key: str, f: Facts, settings: Settings) -> str:
     foot = FOOTER_HTML.format(
         why=_h.escape(why),
         stop=_h.escape(f.stop_url),
-        postal=_h.escape(settings.nurture_postal_address).replace("\n", "<br>"),
+        postal=_quiet_postal(settings.nurture_postal_address),
     )
     return f"<div>{_linked(body(key, f, settings))}<br><br>{foot}</div>\n"
+
+
+POSTAL_GREY = "#8A94A3"
+
+
+def _quiet_postal(address: str) -> str:
+    """The postal address in the HTML twin, quiet and not a link (owner, 15 Dec 2026: mail apps
+    turned it into a maps link, in black): a lighter grey, and a zero-width non-joiner after each
+    digit so Gmail and Apple Mail don't read it as an address to link. It reads the same."""
+    shown = re.sub(r"(\d)", "\\1&zwnj;", _h.escape(address)).replace("\n", "<br>")
+    return f'<span style="color:{POSTAL_GREY};text-decoration:none">{shown}</span>'
 
 
 def nurture_email(key: str, f: Facts, *, to: str, settings: Settings) -> Message:
