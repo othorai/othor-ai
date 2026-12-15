@@ -79,6 +79,7 @@ def _connect_args(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> dict[str
             ],
             "connect_timeout": CONNECT_TIMEOUT_S,
             "application_name": "othor_ai",
+            "client_encoding": "utf8",  # a SQL_ASCII database gives bytes otherwise (#260)
             "options": f"-c statement_timeout={timeout_s * 1000} "
             "-c default_transaction_read_only=on",
         }

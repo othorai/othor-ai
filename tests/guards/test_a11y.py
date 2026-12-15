@@ -111,6 +111,6 @@ def test_text_on_the_cyan_is_dark_everywhere() -> None:
     for rule in re.findall(r"[^{}]+\{[^{}]*\}", css):
         body = rule[rule.index("{") :]
         if "background: var(--color-accent)" in body:
-            assert "color: var(--color-white)" not in body, rule.strip()[:120]
+            assert "color: var(--color-on-strong)" not in body, rule.strip()[:120]
             # white given through a variable counts too (the member band, 4 Dec 2026)
-            assert "-text: var(--color-white)" not in body, rule.strip()[:120]
+            assert "-text: var(--color-on-strong)" not in body, rule.strip()[:120]

@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     # companies created at or after `nurture_since`, on Postmark's broadcast stream
     nurture_from: str = ""
     nurture_from_name: str = ""
+    nurture_phone: str = ""  # the founder's phone, under the name in the sign-off (env only)
+    nurture_sign_name: str = ""  # the founder's full name in the sign-off (env only)
     nurture_reply_to: str = ""  # the founder's inboxes, set by env on othor.ai (never in the
     nurture_bcc: str = ""  # public tree: the export allows only public @othor.ai addresses)
     nurture_since: datetime | None = None
