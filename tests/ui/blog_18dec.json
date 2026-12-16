@@ -1,0 +1,126 @@
+{
+ "night": {
+  "night": "2026-11-01",
+  "tests": 363,
+  "cleared": 26,
+  "findings": 9,
+  "brief_items": 4,
+  "floor": "₹5 L",
+  "too_small": 8,
+  "scan_tables": 112,
+  "personal_columns": 14,
+  "night_queries": 155,
+  "night_not_select": 0,
+  "night_naming_personal": 0
+ },
+ "base": {
+  "sources": [
+   {
+    "source": "PostgreSQL · sales_dw",
+    "tables": 48,
+    "used": 28,
+    "ignored": 17,
+    "excluded": 3,
+    "personal_columns": 12
+   },
+   {
+    "source": "MySQL · erp_db",
+    "tables": 64,
+    "used": 52,
+    "ignored": 12,
+    "excluded": 0,
+    "personal_columns": 2
+   }
+  ],
+  "mis_tabs": {
+   "Sales": 767,
+   "Receivables": 134,
+   "Notes": 4,
+   "Old-2024": 12
+  },
+  "mis_notes": [
+   "Sales figures include GST (as booked in the MIS template).",
+   "Receivables from erp_db ageing report, pasted every Friday.",
+   "W1 Oct: Diwali dispatches brought forward at Surat.",
+   "Coimbatore dispatch counted in yards in the DW; converted here by Aditya.",
+   "Skarfab paused orders until 1 Dec (call with Leela, 30 Oct)."
+  ],
+  "mis_old_last_edit": "2024-04-12",
+  "findings": 9,
+  "grades": {
+   "Very likely": 3,
+   "Fact": 2,
+   "Likely": 2,
+   "Check this": 1,
+   "Unclear": 1
+  },
+  "cross": {
+   "title": "37 orders in sales_dw have no matching invoice in erp_db after 30 days",
+   "grade": "Check this",
+   "term": "Needs confirmation",
+   "money_text": "₹1.9 Cr",
+   "to": [
+    "Head of Finance",
+    "Head of Sales"
+   ]
+  },
+  "unclear": {
+   "grade": "Unclear",
+   "term": "Not determinable",
+   "money_text": "₹36.2 L"
+  }
+ },
+ "mis": {
+  "header": [
+   "Month",
+   "Week",
+   "Region",
+   "Sales incl. GST (₹ L)"
+  ],
+  "rows": 767,
+  "first_month": "Apr 2024",
+  "last_month": "Oct 2026",
+  "regions": 5,
+  "rows_fy27": 177,
+  "rows_october": 24,
+  "cap": 350,
+  "runs_whole_tab": 3,
+  "north_october": [
+   {
+    "week": "Thu 1 Oct",
+    "with_gst": "₹6.4 L",
+    "net": "₹5.4 L"
+   },
+   {
+    "week": "Mon 5 Oct",
+    "with_gst": "₹13.3 L",
+    "net": "₹11.3 L"
+   },
+   {
+    "week": "Mon 12 Oct",
+    "with_gst": "₹4.1 L",
+    "net": "₹3.5 L"
+   },
+   {
+    "week": "Mon 19 Oct",
+    "with_gst": "₹18.2 L",
+    "net": "₹15.4 L"
+   },
+   {
+    "week": "Mon 26 Oct",
+    "with_gst": "₹7.7 L",
+    "net": "₹6.5 L"
+   }
+  ],
+  "north_october_sheet": [
+   "6.40",
+   "13.28",
+   "4.13",
+   "18.21",
+   "7.67"
+  ],
+  "gst": "18%",
+  "divisor": "1.18",
+  "customers": 143
+ }
+}
