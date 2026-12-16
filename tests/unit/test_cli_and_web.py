@@ -37,6 +37,7 @@ def test_run_resume_replay_and_ledger_say_what_is_missing(cli_db: str) -> None:
         s.commit()
     run = CliRunner().invoke(app, ["run", "--company", "indigothread", "--date", "2026-11-02"])
     assert run.exit_code == 1 and "Nothing to run: no confirmed Ontology." in run.output
+    assert "No brief email" not in run.output
     other = CliRunner().invoke(app, ["run", "--company", "nobody", "--date", "2026-11-02"])
     assert other.exit_code == 1 and "No company 'nobody'." in other.output
     rid = "00000000-0000-0000-0000-000000000001"
@@ -240,8 +241,9 @@ def test_web_gives_a_slow_starting_process_a_minute_to_answer(
     assert got and got[0]["timeout_worker_healthcheck"] == 60
 
 
+@pytest.mark.parametrize(("status", "paused"), [("partial", False), ("done", True)])
 def test_cli_run_does_the_workers_after_run_steps_and_emails_no_one(
-    cli_db: str, monkeypatch: pytest.MonkeyPatch
+    cli_db: str, monkeypatch: pytest.MonkeyPatch, status: str, paused: bool
 ) -> None:
     """#201: `othor run` seals the run and then does what the worker's run job does after it
     (the page index, the plug-ins' after_seal, the prose rewrite and suggested briefs), through
@@ -265,7 +267,7 @@ def test_cli_run_does_the_workers_after_run_steps_and_emails_no_one(
 
     sf = make_session_factory(make_engine(cli_db))
     with sf() as s, system_scope("test"):
-        c = Company(slug="indigothread", name="Indigo Thread Co.")
+        c = Company(slug="indigothread", name="Indigo Thread Co.", paused=paused)
         s.add(c)
         s.commit()
         cid = c.id
@@ -273,7 +275,7 @@ def test_cli_run_does_the_workers_after_run_steps_and_emails_no_one(
     day = dt.date(2026, 11, 2)
 
     def start(s, company, **kw):  # type: ignore[no-untyped-def]
-        rid = w.night(day, status="partial")
+        rid = w.night(day, status=status)
         with sf() as s2, tenant_scope(cid):
             r = s2.scalars(sa.select(Run).where(Run.id == rid)).one()
             sweep = dict.fromkeys(
@@ -289,7 +291,7 @@ def test_cli_run_does_the_workers_after_run_steps_and_emails_no_one(
         return s.scalars(sa.select(Run).where(Run.id == rid)).one()
 
     monkeypatch.setattr(orchestrator, "start", start)
-    monkeypatch.setattr(orchestrator, "execute", lambda ctx, run_id: "partial")
+    monkeypatch.setattr(orchestrator, "execute", lambda ctx, run_id: status)
     calls: list[str] = []
     monkeypatch.setattr(plugins, "after_seal", lambda ctx, c_id, r_id: calls.append("after_seal"))
     real_suggest = run_job.suggest_briefs
@@ -304,6 +306,11 @@ def test_cli_run_does_the_workers_after_run_steps_and_emails_no_one(
 
     res = CliRunner().invoke(app, ["run", "--company", "indigothread", "--date", day.isoformat()])
     assert res.exit_code == 0, res.output
+    assert res.output.count("No brief email was sent by this run.") == 1
+    if paused:
+        assert "Scheduled delivery is paused" in res.output
+    else:
+        assert "The worker handles scheduled delivery" in res.output
     rid = w.runs[day]
     assert page_index.path_for(RunFiles(get_settings().runs_dir(cid), rid).series).exists()
     assert calls == ["after_seal", "suggest_briefs"]  # no check-in ping
