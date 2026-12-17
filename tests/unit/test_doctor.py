@@ -654,3 +654,20 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize("source", ["shell", "file"])
+def test_oversized_numeric_port_is_rejected(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    value = "9" * 5000
+
+    if source == "shell":
+        monkeypatch.setenv("OTHOR_APP_PORT", value)
+    else:
+        doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n")
+
+    out = lines(doctor)
+    assert any("isn't a port number." in line for line in out)
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1
