@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -27,6 +28,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +43,8 @@ SHA256 = {
     "macos-x64": "7922e0953f2110c05976e3bf58f14e643d90427575e766b7d433f5f80cbee7e1",
 }
 URL = "https://github.com/tailwindlabs/tailwindcss/releases/download/{v}/tailwindcss-{p}"
+DOWNLOAD_ATTEMPTS = 3
+DOWNLOAD_TIMEOUT = 120
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("OTHOR_CSS_CACHE", ROOT / ".cache"))
@@ -116,6 +121,31 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def download(url: str) -> bytes:
+    """Retry transient download failures; leave verification to cli()."""
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:
+                return response.read()
+        except (OSError, http.client.IncompleteRead) as exc:
+            retryable = not isinstance(exc, urllib.error.HTTPError) or (
+                exc.code in (408, 429) or 500 <= exc.code < 600
+            )
+            if not retryable or attempt == DOWNLOAD_ATTEMPTS:
+                raise SystemExit(
+                    f"Tailwind download failed after {attempt} attempt(s): {exc}. "
+                    "Check network/DNS access to GitHub, then retry the CSS build."
+                ) from None
+            delay = 2 ** (attempt - 1)
+            print(
+                f"Tailwind download attempt {attempt}/{DOWNLOAD_ATTEMPTS} failed: {exc}; "
+                f"retrying in {delay}s",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+    raise AssertionError("unreachable")
+
+
 def cli(plat: str | None = None) -> Path:
     """The verified binary, downloaded once."""
     plat = plat or current_platform()
@@ -125,8 +155,7 @@ def cli(plat: str | None = None) -> Path:
         CACHE.mkdir(parents=True, exist_ok=True)
         url = URL.format(v=VERSION, p=plat)
         print(f"downloading {url}", file=sys.stderr)
-        with urllib.request.urlopen(url, timeout=120) as r:
-            data = r.read()
+        data = download(url)
         got = hashlib.sha256(data).hexdigest()
         if got != want:
             raise SystemExit(f"checksum mismatch for tailwindcss {VERSION} {plat}: {got}")
