@@ -20,3 +20,9 @@
 {% macro ee_tag(short=False) -%}
 <span class="tag ee" title="Enterprise Edition">{{ "EE" if short else "Enterprise Edition" }}</span>
 {%- endmacro %}
+
+{# Plans (16 Dec 2026): a menu item whose feature the company's plan doesn't include, with the
+   plan it is on ("Growth"); its page asks for it in place #}
+{% macro plan_tag(word) -%}
+<span class="tag plan" title="On {{ word }}">{{ word }}</span>
+{%- endmacro %}

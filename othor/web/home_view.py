@@ -1330,13 +1330,17 @@ def trial(company: Any, now: Any, settings: Any) -> dict[str, Any] | None:
     if ends is None:
         return None
     left = max(0, -(-int((ends - now).total_seconds()) // 86400))
+    from othor import plans
     from othor.core import contact
 
+    # plans (16 Dec 2026): "Scale 100 · Free trial · 9 days left · See plans", to Billing & plans
+    name = plans.of(company, settings).name if plans.billing_on(settings) else None
     return {
         "left": left,
         "urgent": left <= 3,
         "support": settings.support_email,
         "form": contact.available(settings),  # Contact us in the side panel (17 Nov 2026)
+        "plan": name,
     }
 
 

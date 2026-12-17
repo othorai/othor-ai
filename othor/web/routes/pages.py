@@ -1261,9 +1261,10 @@ async def account_name(request: Request, o: Owner = Depends(signed_in)) -> Respo
 
 def _ai_cap(s: Any, svc: Any, company: Any, tz: Any) -> dict[str, Any] | None:
     """This month's AI cap (open sign-up, owner 16 Nov 2026), or None when there's no cap."""
+    from othor import plans
     from othor.ai import usage
 
-    limit = usage.cap_tokens(company.ai_cap_tokens, svc.settings.ai_monthly_tokens)
+    limit = usage.cap_tokens(plans.ai_cap(company, svc.settings), svc.settings.ai_monthly_tokens)
     if limit <= 0:
         return None
     now = svc.clock()
@@ -1273,6 +1274,7 @@ def _ai_cap(s: Any, svc: Any, company: Any, tz: Any) -> dict[str, Any] | None:
         "used": used,
         "capped": used >= limit,
         "resumes": usage.resumes_on(tz, now),
+        "plans": plans.billing_on(svc.settings),  # 16 Dec 2026: a larger allowance is a plan
     }
 
 

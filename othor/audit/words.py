@@ -392,6 +392,10 @@ WORDS: dict[str, tuple[str, str]] = {
     "company.created": ("settings", "Made the company"),
     "company.ai_cap_changed": ("settings", "Changed this month's AI allowance"),
     "company.trial_changed": ("settings", "Changed the trial"),
+    # 0.59: plans (othor.plans), set by hand or when a trial ends
+    "plan.changed": ("settings", "Changed the plan"),
+    "plan.started": ("settings", "Started the plan"),
+    "plan.trial_ended": ("settings", "Moved to Free when the trial ended"),
     "company.founder_led": ("settings", "Turned off the trial emails for an invited company"),
     "company.logo_set": ("settings", "Changed the company logo"),
     "company.logo_removed": ("settings", "Removed the company logo"),

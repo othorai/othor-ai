@@ -36,6 +36,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.orm import Session, sessionmaker
 
+from othor import plans
 from othor.ai.guards import check_input, without_tokens
 from othor.ai.kinds import kind_of
 from othor.ai.models import ModelCall
@@ -371,7 +372,11 @@ def model_status(
         row is None
         and company is not None
         and over_cap(
-            s, company.ai_cap_tokens, settings.ai_monthly_tokens, ZoneInfo(company.timezone), now
+            s,
+            plans.ai_cap(company, settings),
+            settings.ai_monthly_tokens,
+            ZoneInfo(company.timezone),
+            now,
         )
     ):
         return False, "capped"
@@ -473,7 +478,7 @@ class ModelGateway:
                 and company is not None
                 and over_cap(
                     s,
-                    company.ai_cap_tokens,
+                    plans.ai_cap(company),
                     self.monthly_tokens,
                     ZoneInfo(company.timezone),
                     self._now(),

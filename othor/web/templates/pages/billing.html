@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Billing & plans (owner, 16 Dec 2026): its own page below Settings. #}
+{% extends "shells/app.html" %}
+{% from "components/blocks.html" import page_title %}
+{% from "components/billing.html" import your_plan, choose, what_you_use %}
+{% block title %}Billing & plans · {{ company.name }}{% endblock %}
+{% block crumb %}Billing & plans{% endblock %}
+{% block main %}
+{{ page_title("Billing & plans", lede="Your plan, what you use, and how you pay.") }}
+<div class="flex flex-col gap-56">
+{{ your_plan(b) }}
+{{ choose(b) }}
+{{ what_you_use(b.use) }}
+</div>
+{% endblock %}

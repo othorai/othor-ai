@@ -1,0 +1,69 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Billing & plans (othor.plans, owner 16 Dec 2026): b = othor.web.billing_view.Billing. Every
+   figure is made by othor.plans and the one formatter; the pickers redraw #choose in place. #}
+{% from "components/ui.html" import el %}
+{% from "components/buttons.html" import button %}
+{% from "components/icons.html" import icon %}
+
+{% macro plan_chip(text, tone) -%}
+<span class="plan-chip {{ tone }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro your_plan(b) -%}
+<section class="section lines" id="plan" aria-label="Your plan">
+  <div class="section-head">Your plan</div>
+  <div class="section-row"><div><p class="title">{{ b.title }} {{ plan_chip(b.tag, b.tone) }}</p><p class="sub">{{ b.sub }}</p></div>
+    {% call el("div", "", layout="flex items-center gap-16") %}{% if not b.can_buy %}<p class="sub">{{ b.owner_line }}</p>{% endif %}{{ button(b.action, "primary" if b.can_buy else "", href="#choose", attrs={"data-unfold": true}) }}{% endcall %}</div>
+  {% if b.after %}<div class="section-row"><div><p class="title">{{ b.after[0] }}</p><p class="sub">{{ b.after[1] }}</p></div></div>{% endif %}
+</section>
+{%- endmacro %}
+
+{% macro picker(label, items) -%}
+<div class="plan-pick"><p class="plan-pick-label">{{ label }}</p>
+<nav class="view-switch" aria-label="{{ label }}">{% for text, href, on in items %}<a href="{{ href }}" hx-get="{{ href }}" hx-target="#choose" hx-select="#choose" hx-swap="outerHTML" hx-push-url="true"{% if on %} class="is-on" aria-current="true"{% endif %}>{{ text }}</a>{% endfor %}</nav></div>
+{%- endmacro %}
+
+{% macro plan_card(c, can_buy) -%}
+<a class="plan-card{{ ' is-on' if c.on else '' }}" href="{{ c.href }}" hx-get="{{ c.href }}" hx-target="#choose" hx-select="#choose" hx-swap="outerHTML" hx-push-url="true" aria-pressed="{{ 'true' if c.on else 'false' }}">
+  <span class="plan-card-head"><span class="plan-card-name">{{ c.name }}</span><span class="plan-dot" aria-hidden="true"></span></span>
+  <span class="plan-card-tag">{% if c.tag %}{{ plan_chip(c.tag, c.tone) }}{% endif %}</span>
+  <span class="plan-card-price">{{ c.price }}</span>
+  <span class="plan-card-per">{{ c.per }}</span>
+  <span class="plan-card-line">{{ c.line }}</span>
+  <span class="plan-card-points">{% for p in c.points %}<span>{{ icon("check") }}{{ p }}</span>{% endfor %}</span>
+</a>
+{%- endmacro %}
+
+{% macro choose(b) -%}
+{% set ch = b.choice %}
+<details class="plan-choose" id="choose"{% if not b.folded %} open{% endif %}>
+  <summary class="plan-choose-title">Choose a plan</summary>
+  <div class="plan-picks">{{ picker("Up to how many numbers", ch.sizes) }}{{ picker("Billing", ch.cycles) }}{{ picker("Currency", ch.curs) }}</div>
+  <p class="plan-note">{{ ch.note }}</p>
+  <div class="plan-cards">{% for c in ch.cards %}{{ plan_card(c, b.can_buy) }}{% endfor %}</div>
+  <div class="plan-bar"><div><p class="plan-bar-title">{{ ch.bar_title }}</p><p class="plan-bar-sub">{{ ch.bar_sub }}</p></div>
+    {% if b.can_buy and ch.action %}{{ button(ch.action, "primary", href=ch.action_href, attrs={"data-panel": true} if ch.action_href.startswith("?") else "") }}{% endif %}</div>
+</details>
+{%- endmacro %}
+
+{% macro what_you_use(rows) -%}
+<section class="section lines" aria-label="What you use">
+  <div class="section-head">What you use</div>
+  {% for r in rows %}<div class="section-row"><div><p class="title">{{ r.title }}</p><p class="sub">{{ r.sub }}{% if r.href %} · <a class="link-u" href="{{ r.href }}">AI usage</a>{% endif %}</p></div>
+    <div class="use-meter"><p class="use-meter-value">{{ r.value }}</p>{% if r.share is not none %}<progress class="use-meter-bar" value="{{ r.share | round(3) }}" max="1" aria-label="{{ r.title }}: {{ r.value }}"></progress>{% endif %}</div></div>{% endfor %}
+</section>
+{%- endmacro %}
+
+{# People's line (plans, 16 Dec 2026): "4 of 10 users on Growth 400"; at the cap, what allows more #}
+{% macro seats_line(seats) -%}
+{% if seats %}<span class="seats-line{{ ' is-full' if seats.full else '' }}">{{ seats.text }}{% if seats.full and seats.more %} · <a class="link-u" href="/billing#choose">{{ seats.more }}</a>{% endif %}</span>{% endif %}
+{%- endmacro %}
+
+{# a feature the plan doesn't include, in place (plans, 16 Dec 2026) #}
+{% macro plan_lock(w) -%}
+<div class="plan-lock">
+  <p class="plan-lock-title">{{ w.head }}</p>
+  <p class="plan-lock-line">{{ w.line }}</p>
+  <div class="plan-lock-foot">{{ button("On " ~ w.plan_word ~ " · See plans", "primary", href="/billing#choose") }}{% if w.from_line %}<span>{{ w.from_line }}</span>{% endif %}</div>
+</div>
+{%- endmacro %}

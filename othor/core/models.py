@@ -120,6 +120,15 @@ class Company(IdMixin, Base):
     # company set up by its owner
     origin: Mapped[str | None] = mapped_column(sa.String(16))
     sample_ends_at: Mapped[datetime | None] = mapped_column()
+    # plans (othor.plans, 16 Dec 2026; read only where OTHOR_BILLING is on): free · growth · scale ·
+    # enterprise, the group of numbers bought, monthly · yearly, a trial's or a grant's end, and
+    # the billing provider's ids (release 3)
+    plan: Mapped[str | None] = mapped_column(sa.String(16))
+    plan_numbers: Mapped[int | None] = mapped_column()
+    plan_cycle: Mapped[str | None] = mapped_column(sa.String(8))
+    plan_until: Mapped[datetime | None] = mapped_column()
+    billing_customer_id: Mapped[str | None] = mapped_column(sa.String(64))
+    billing_subscription_id: Mapped[str | None] = mapped_column(sa.String(64))
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
 

@@ -248,6 +248,7 @@ def create_app(
         audit,
         auth,
         big_picture,
+        billing,
         bm_document,
         brief,
         chat_turn,
@@ -306,6 +307,7 @@ def create_app(
     app.include_router(ask_page.router)  # the Ask Othor AI page (Chat 2.0, 0.43)
     app.include_router(chat_turn.router)  # Chat 2.0 (0.43): Apply on a guided turn's draft
     app.include_router(audit.router)  # the Audit log (0.35), before pages' catch-all
+    app.include_router(billing.router)  # Billing & plans (16 Dec 2026), before pages' catch-all
     app.include_router(model_settings.router)  # Settings › AI Model (0.37)
     app.include_router(links.router)  # recipients' signed links (no sign-in) and the mail webhook
     core_paths = {getattr(r, "path", "") for r in app.routes}

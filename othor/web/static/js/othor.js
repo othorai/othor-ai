@@ -2036,3 +2036,16 @@ window.addEventListener("pageswap", (e) => {
     dragged = null;
   });
 })();
+
+/* A link to a folded section opens it in place, then scrolls to it (Billing & plans' "Change
+   plan", owner 16 Dec 2026): <a href="#choose" data-unfold> and <details id="choose">. */
+document.addEventListener("click", (e) => {
+  const a = e.target instanceof Element && e.target.closest("a[data-unfold]");
+  if (!a) return;
+  const d = document.getElementById((a.getAttribute("href") || "").slice(1));
+  if (!d) return;
+  e.preventDefault();
+  if (d.tagName === "DETAILS") d.open = true;
+  d.scrollIntoView({ behavior: "smooth", block: "start" });
+  history.replaceState(null, "", "#" + d.id);
+});

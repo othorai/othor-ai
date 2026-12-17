@@ -189,7 +189,10 @@ def test_the_counts_of_1_nov(nights):
 
 
 def test_the_picture_of_1_nov_is_golden(nights):
-    """Every item of 1 Nov (pattern, detector, state, money to ₹1 L) against golden_1nov.json."""
+    """Every item of 1 Nov (pattern, detector, state, money to ₹1 L) against golden_1nov.json.
+    The weekly 100-night run has its own picture ("nights_100", owner 16 Dec 2026): a forecast
+    breach's money is measured against the forecast of record, which comes from an earlier night
+    when more nights ran (P2b: ₹20 L on 10 nights, ₹21 L on 100); every figure still exact."""
     ctx, cid, runs = nights
     rid = runs[D(2026, 11, 1)]
     got = picture(
@@ -197,7 +200,7 @@ def test_the_picture_of_1_nov_is_golden(nights):
         _out(ctx, cid, rid, "detection.json"),
         _out(ctx, cid, rid, "watches.json"),
     )
-    check(got, "nights")
+    check(got, "nights" if COUNT == 10 else f"nights_{COUNT}")
 
 
 def test_change_tags_across_nights(nights):

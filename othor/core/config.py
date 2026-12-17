@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     # othor.ai 14 days, then closed and purged 30 days later)
     ai_monthly_tokens: int = 0
     trial_days: int = 0
+    # the hosted plans (othor.plans, 16 Dec 2026): set on othor.ai ("plans"; "stripe" from
+    # release 3). Unset on a self-hosted install: every company is on Enterprise, the licence
+    # alone decides, and there is no Billing & plans page
+    billing: str = ""
     # 0.57, the founder's emails to a trial (othor.nurture): sent only when `nurture_from` and
     # `nurture_since` are set (othor.ai; blank on a self-hosted install, so nothing sends), to
     # companies created at or after `nurture_since`, on Postmark's broadcast stream

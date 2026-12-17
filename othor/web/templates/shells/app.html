@@ -3,7 +3,7 @@
 {% from "components/icons.html" import logo, icon %}
 {% from "components/account.html" import account_menu %}
 {% from "components/blocks.html" import banner %}
-{% from "components/tags.html" import ee_tag %}
+{% from "components/tags.html" import ee_tag, plan_tag %}
 {% block body %}
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
@@ -15,19 +15,19 @@
     {# plug-in items join their group after the core item they name (M20.1); Ask Othor AI after
        Home (Chat 2.0, 0.43) #}
     {% for key, label, href, ic, tag, badge in nav_items("company", [("home", "Home", "/home"), ("ask", "Ask Othor AI", "/ask"), ("action-plan", "Action plan", "/action-plan"), ("brief", "Morning Brief", "/brief"), ("sweep", "Sweep", "/sweep")]) %}
-    <a class="nav-item{{ ' is-on' if nav == key else '' }}" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %} data-skel="{{ key }}">{{ icon(ic) }}{{ label }}{% if badge %}<span class="nav-badge" aria-label="{{ (N.count(badge) | show) }} new">{{ (N.count(badge) | show) }}</span>{% endif %}{% if tag == "ee" %}{{ ee_tag(short=True) }}{% endif %}</a>{% endfor %}
+    <a class="nav-item{{ ' is-on' if nav == key else '' }}" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %} data-skel="{{ key }}">{{ icon(ic) }}{{ label }}{% if badge %}<span class="nav-badge" aria-label="{{ (N.count(badge) | show) }} new">{{ (N.count(badge) | show) }}</span>{% endif %}{% if tag == "ee" %}{{ ee_tag(short=True) }}{% elif tag and tag.startswith("plan:") %}{{ plan_tag(tag[5:]) }}{% endif %}</a>{% endfor %}
     {# the Enterprise Edition's items in their own group, its label in the deep accent (owner,
        27 Nov 2026, option D2; was a bordered EE chip on each item). The open core has none, so
        no group #}
     {% set enterprise = nav_items("enterprise", []) %}
     {% if enterprise %}<p class="group group-ee" id="nav-enterprise">Enterprise</p>
     {% for key, label, href, ic, tag, badge in enterprise %}
-    <a class="nav-item{{ ' is-on' if nav == key else '' }}" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}{% if badge %}<span class="nav-badge" aria-label="{{ (N.count(badge) | show) }} new">{{ (N.count(badge) | show) }}</span>{% endif %}</a>{% endfor %}{% endif %}
+    <a class="nav-item{{ ' is-on' if nav == key else '' }}" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}{% if badge %}<span class="nav-badge" aria-label="{{ (N.count(badge) | show) }} new">{{ (N.count(badge) | show) }}</span>{% endif %}{% if tag and tag.startswith("plan:") %}{{ plan_tag(tag[5:]) }}{% endif %}</a>{% endfor %}{% endif %}
     <p class="group">Setup</p>
     {# owner, 18 Nov 2026 (0.26): AI usage is a plain menu item above Settings, this month's
        tokens on its right (loaded after the page, so no page waits for it) #}
     {% for key, label, href, ic, tag, badge in nav_items("setup", [("ontology", "Business Model", "/ontology"), ("sources", "Data sources", "/sources"), ("usage", "AI usage", "/usage"), ("audit", "Audit log", "/audit"), ("settings", "Settings", "/settings")]) %}
-    <a class="nav-item{{ ' is-on' if nav == key else '' }}" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}{% if key == "usage" %}<span class="nav-count" hx-get="/usage/count" hx-trigger="load" hx-swap="outerHTML"></span>{% endif %}{% if badge %}<span class="nav-badge" aria-label="{{ (N.count(badge) | show) }} new">{{ (N.count(badge) | show) }}</span>{% endif %}{% if tag == "ee" %}{{ ee_tag(short=True) }}{% endif %}</a>{% endfor %}
+    <a class="nav-item{{ ' is-on' if nav == key else '' }}" href="{{ href }}"{% if nav == key %} aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}{% if key == "usage" %}<span class="nav-count" hx-get="/usage/count" hx-trigger="load" hx-swap="outerHTML"></span>{% endif %}{% if badge %}<span class="nav-badge" aria-label="{{ (N.count(badge) | show) }} new">{{ (N.count(badge) | show) }}</span>{% endif %}{% if tag == "ee" %}{{ ee_tag(short=True) }}{% elif tag and tag.startswith("plan:") %}{{ plan_tag(tag[5:]) }}{% endif %}</a>{% endfor %}
     </div>
     <div class="side-fill"></div>
     {{ account_menu(user, csrf_token) }}

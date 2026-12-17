@@ -6,6 +6,16 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-17
+
+### Added
+- Plans, on installs that set `OTHOR_BILLING` (othor.ai): one plan table (`othor/plans.py`) for the app and the website; a company's plan, its size and its end (migration 0055); a Billing & plans page below Settings for the super admin (admins read it, members don't see it); a feature the plan doesn't include asks for itself in place; the people and AI limits follow the plan; a trial ends on Free with nothing deleted. `othor admin plan` and `othor admin plans-start` set plans by hand. An install without `OTHOR_BILLING` (every self-hosted one) is unchanged.
+
+### Changed
+- On othor.ai, sign-up starts with one choice: two cards, explore a sample company (picked) or set up your own, and one button that follows the pick.
+- The website's home headline and its three points are set a little tighter, the points 6 px apart.
+- The weekly history test also checks 100 nights of the sample company against saved answers (`nights_100` in the golden file), beside the 10-night picture; only one figure differs from the 10-night answers, as the longer history expects.
+
 ## [0.58.0] - 2026-12-15
 
 ### Added

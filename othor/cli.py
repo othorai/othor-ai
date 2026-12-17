@@ -974,6 +974,8 @@ def admin_trial(
             else:
                 base = max(c.trial_ends_at or now, now)
                 c.trial_ends_at = base + dt.timedelta(days=extend)
+                if c.plan_until is not None and c.plan == "scale":  # the plan's trial follows
+                    c.plan_until = c.trial_ends_at
             c.trial_reminded_at = None
             record_event(
                 s,
@@ -991,6 +993,107 @@ def admin_trial(
         if end_trial
         else f"{slug}: trial now ends {c.trial_ends_at:%d %b %Y}."
     )
+
+
+@admin.command("plan")
+def admin_plan(
+    slug: Annotated[str, typer.Argument(help="The company's slug")],
+    plan: Annotated[str, typer.Argument(help="free, growth, scale or enterprise")],
+    numbers: Annotated[int, typer.Option("--numbers", help="The group bought: 100, 400 …")] = 100,
+    until: Annotated[
+        str | None, typer.Option("--until", help="A grant's end (YYYY-MM-DD), else none")
+    ] = None,
+    cycle: Annotated[str, typer.Option("--cycle", help="monthly or yearly")] = "monthly",
+) -> None:
+    """Put a company on a plan by hand (othor.plans, 16 Dec 2026): a customer who paid outside
+    the app, a grant, a demo company on Enterprise. Writes an event row."""
+    import datetime as dt
+
+    import sqlalchemy as sa
+
+    from othor import plans as P
+    from othor.core.events import record_event
+    from othor.core.models import Company
+    from othor.core.tenancy import system_scope, tenant_scope
+
+    if plan not in P.PLANS or cycle not in ("monthly", "yearly"):
+        typer.echo("Plan: free, growth, scale or enterprise; cycle: monthly or yearly.", err=True)
+        raise typer.Exit(2)
+    now = _admin_now()
+    with _admin_session() as s:
+        with system_scope("cli: find the company for a plan"):
+            c = s.scalars(sa.select(Company).where(Company.slug == slug)).first()
+        if c is None:
+            typer.echo(f"No company {slug!r}.", err=True)
+            raise typer.Exit(1)
+        before = P.snapshot(c)
+        c.plan = plan
+        c.plan_numbers = P.group(numbers) if plan in P.PAID else None
+        c.plan_cycle = cycle if plan in P.PAID else None
+        c.plan_until = (
+            dt.datetime.fromisoformat(until).replace(hour=23, minute=59, tzinfo=dt.UTC)
+            if until
+            else None
+        )
+        if c.trial_ends_at is not None:  # a plan by hand ends a trial
+            c.trial_ends_at = None
+        with tenant_scope(c.id):
+            record_event(
+                s, actor="operator", action="plan.changed", object_type="company",
+                object_id=c.id, before=before, after=P.snapshot(c), at=now,
+            )  # fmt: skip
+            s.commit()
+    typer.echo(f"{slug}: {P.name(plan, numbers)}" + (f" until {until}" if until else "") + ".")
+
+
+@admin.command("plans-start")
+def admin_plans_start(
+    keep: Annotated[
+        str, typer.Option("--enterprise", help="Slugs to put on Enterprise (demo companies), a,b")
+    ] = "",
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Only list what would change")] = False,
+) -> None:
+    """Once, when plans go live on othor.ai (owner, 16 Dec 2026): every company without a plan
+    gets one. On a trial: Scale 100 until its trial's end. Others: Growth 400 until 31 Jan 2027.
+    Visitors' sample copies and the slugs named: Enterprise. Writes an event row each."""
+    import sqlalchemy as sa
+
+    from othor import plans as P
+    from othor.core.events import record_event
+    from othor.core.models import Company
+    from othor.core.tenancy import system_scope, tenant_scope
+
+    named = {x.strip() for x in keep.split(",") if x.strip()}
+    now = _admin_now()
+    done: list[str] = []
+    with _admin_session() as s:
+        with system_scope("cli: companies without a plan"):
+            rows = list(
+                s.scalars(
+                    sa.select(Company).where(Company.plan.is_(None), Company.deleted_at.is_(None))
+                )
+            )
+        for c in sorted(rows, key=lambda c: c.slug):
+            before = P.snapshot(c)
+            if c.slug in named or c.origin == "sample":
+                c.plan, c.plan_numbers, c.plan_until = P.ENTERPRISE, None, None
+            elif c.trial_ends_at is not None:
+                c.plan, c.plan_numbers = P.TRIAL_PLAN, P.TRIAL_NUMBERS
+                c.plan_until = c.trial_ends_at
+            else:
+                c.plan, c.plan_numbers, c.plan_until = P.GRANT_PLAN, P.GRANT_NUMBERS, P.GRANT_UNTIL
+            done.append(f"{c.slug}: {P.name(c.plan, c.plan_numbers or 0)}")
+            if not dry_run:
+                with tenant_scope(c.id):
+                    record_event(
+                        s, actor="operator", action="plan.started", object_type="company",
+                        object_id=c.id, before=before, after=P.snapshot(c), at=now,
+                    )  # fmt: skip
+        if dry_run:
+            s.rollback()
+        else:
+            s.commit()
+    typer.echo("\n".join(done) or "Every company has a plan.")
 
 
 @admin.command("nurture")

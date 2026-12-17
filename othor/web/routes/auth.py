@@ -16,6 +16,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from othor import plans
 from othor.core import auth, fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import AppUser, Company, Membership, SetupState
@@ -1076,8 +1077,11 @@ def signup_address_submit(
         s.flush()
         company.workspace_id = company.id
         if svc.settings.signup == "open" and svc.settings.trial_days > 0:
-            # open sign-up's free trial (owner, 16 Nov 2026): closed at its end, purged 30 days on
+            # open sign-up's free trial (owner, 16 Nov 2026): closed at its end, purged 30 days
+            # on; where plans apply it moves to Free instead (othor.trials)
             company.trial_ends_at = now + dt.timedelta(days=svc.settings.trial_days)
+            if plans.billing_on(svc.settings):  # 16 Dec 2026: Scale 100 for the trial, then Free
+                plans.start_trial(company, now, svc.settings.trial_days)
         invited = False  # set up from an `othor admin invite` invitation
         nurture = True
         if svc.settings.signup == "invite":

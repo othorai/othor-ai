@@ -1,0 +1,253 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Plans in the app, release 1 (owner, 16 Dec 2026; docs/plans/app-plans-billing.md): where
+OTHOR_BILLING is on, a trial is Scale 100 and ends on Free with nothing deleted; Billing & plans
+is its own page below Settings; a feature the plan doesn't include asks for itself in place;
+the people and AI limits follow the plan. Without OTHOR_BILLING nothing changes."""
+
+from __future__ import annotations
+
+import datetime as dt
+import html
+import re
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+import sqlalchemy as sa
+
+from othor import plans, trials
+from othor.core import licence
+from othor.core.models import Company, Event
+from othor.core.tenancy import system_scope
+from tests.conftest import _TEST_SIGNER
+from tests.web.conftest import make_env, signup
+
+H = "http://indigothread.othor.localhost"
+
+
+def _licence(features: list[str]) -> str:
+    return licence.sign(
+        _TEST_SIGNER[0],  # type: ignore[arg-type]
+        {
+            "id": "lic_plans",
+            "customer": "Tests",
+            "edition": "enterprise",
+            "features": ["multi_company", *features],
+            "limits": {},
+            "issued": "2026-01-01",
+            "expires": None,
+        },
+    )
+
+
+def _env(tmp: Path, **kw: Any) -> Any:
+    base = {
+        "signup": "open",
+        "trial_days": 14,
+        "support_email": "support@othor.ai",
+        "billing": "plans",
+        "licence": _licence(["forecasts", "members"]),
+    }
+    return make_env(tmp, **{**base, **kw})
+
+
+def _text(page: str) -> str:
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page)))
+
+
+def _company(env: Any) -> Company:
+    svc = env.app.state.services
+    with svc.sf() as s, system_scope("test"):
+        return s.scalars(sa.select(Company).where(Company.slug == "indigothread")).one()
+
+
+def _set(env: Any, **values: Any) -> None:
+    svc = env.app.state.services
+    with svc.sf() as s, system_scope("test"):
+        c = s.scalars(sa.select(Company).where(Company.slug == "indigothread")).one()
+        for k, v in values.items():
+            setattr(c, k, v)
+        s.commit()
+
+
+def test_a_trial_is_scale_100_with_billing_and_plans_below_settings(tmp_path: Path) -> None:
+    with _env(tmp_path) as env:
+        signup(env)
+        c = _company(env)
+        assert (c.plan, c.plan_numbers) == ("scale", 100) and c.plan_until == c.trial_ends_at
+        home = _text(env.client.get(H + "/home").text)
+        assert "Scale 100 · Free trial · 14 days left · See plans" in home
+        page = env.client.get(H + "/billing")
+        assert page.status_code == 200
+        text = _text(page.text)
+        assert "Billing & plans" in text and "Your plan" in text
+        assert "Scale 100 Free trial · 14 days left" in text
+        assert "Free: your top 20 numbers, 1 user · nothing is deleted" in text
+        # the menu: Billing & plans right after Settings
+        menu = page.text
+        assert menu.index(">Settings</a>") < menu.index(">Billing &amp; plans</a>")
+        # the four plans; Growth picked first, yearly first, in the company's currency
+        assert "Growth 100" in text and "Scale 100" in text and "Enterprise" in text
+        assert "₹25,000" in text and "₹30,000" in text and "Talk to us" in text
+        assert "Your trial plan" in text and "After your trial" in text
+        assert "Growth 100 · ₹25,000 a year" in text and "Talk to us to buy" in text
+        # the pickers redraw the choice in place
+        part = env.client.get(
+            H + "/billing?size=400&cycle=monthly&cur=usd&pick=scale",
+            headers={"HX-Request": "true"},
+        ).text
+        assert "Scale 400 · $120 a month" in _text(part)
+        assert "Up to 40 users" in _text(part) and "2M AI tokens a month" in _text(part)
+
+
+def test_the_trial_ends_on_free_with_nothing_deleted(tmp_path: Path) -> None:
+    with _env(tmp_path) as env:
+        signup(env)
+        svc = env.app.state.services
+        env.clock.tick(days=11, hours=1)
+        trials.tick(svc.sf, svc.settings, env.relay, svc.auth, env.clock())
+        sent = [m for m in env.relay.outbox if "trial ends" in m.subject]
+        assert len(sent) == 1 and "Scale 100" in sent[0].subject and "moves to Free" in sent[0].text
+        env.clock.tick(days=3)
+        assert trials.tick(svc.sf, svc.settings, env.relay, svc.auth, env.clock()) == 1
+        c = _company(env)
+        assert c.deleted_at is None and c.purge_after is None  # not closed
+        assert (c.plan, c.trial_ends_at) == ("free", None)
+        assert any(m.subject.endswith("is now on Free") for m in env.relay.outbox)
+        with svc.sf() as s, system_scope("test"):
+            ev = s.scalars(sa.select(Event).where(Event.action == "plan.trial_ended")).one()
+        assert ev.before["plan"] == "scale" and ev.after["plan"] == "free"
+        assert env.client.get(H + "/home").status_code == 200  # still signed in, still there
+        text = _text(env.client.get(H + "/billing").text)
+        assert "Free Your plan" in text and "Your top 20 numbers, 1 user" in text
+
+
+def test_a_feature_not_on_the_plan_asks_for_itself_in_place(tmp_path: Path) -> None:
+    pytest.importorskip("othor_ee")  # the open core has no Forecasts or People
+    with _env(tmp_path) as env:
+        signup(env)
+        _set(env, plan="free", plan_numbers=20, plan_until=None, trial_ends_at=None)
+        r = env.client.get(H + "/forecasts")
+        assert r.status_code == 200
+        text = _text(r.text)
+        assert "Forecasts are on Growth" in text and "On Growth · See plans" in text
+        assert "From ₹2,500 a month, on Growth 100" in text
+        # its menu item stays, with the plan's tag
+        assert re.search(
+            r'href="/forecasts"[^>]*>.*?<span class="tag plan"[^>]*>Growth</span>', r.text
+        )
+        # a partial or an action is refused, never half-drawn
+        assert env.client.get(H + "/forecasts", headers={"HX-Request": "true"}).status_code == 403
+        # on Growth it is there again
+        _set(env, plan="growth", plan_numbers=400)
+        r = env.client.get(H + "/forecasts")
+        assert "Forecasts are on Growth" not in _text(r.text)
+        assert 'class="tag plan"' not in r.text
+
+
+def test_the_people_limit_and_the_ai_allowance_follow_the_plan(tmp_path: Path) -> None:
+    pytest.importorskip("othor_ee")  # the open core has no Forecasts or People
+    with _env(tmp_path) as env:
+        signup(env)
+        _set(env, plan="free", plan_numbers=20, plan_until=None, trial_ends_at=None)
+        c = _company(env)
+        assert plans.ai_cap(c, env.app.state.services.settings) == 50_000
+        _set(env, ai_cap_tokens=7_000)  # a hand-set allowance still wins
+        assert plans.ai_cap(_company(env), env.app.state.services.settings) == 7_000
+        _set(env, plan="growth", plan_numbers=100, ai_cap_tokens=None)
+        page = _text(env.client.get(H + "/people").text)
+        assert "1 of 5 users on Growth 100" in page
+        from othor_ee.members import invites
+
+        svc = env.app.state.services
+        assert invites.users_limit(svc.settings, dt.date(2026, 12, 16), _company(env)) == 5
+
+
+def test_people_at_the_cap_say_what_allows_more() -> None:
+    from othor.web import billing_view
+
+    on = SimpleNamespace(billing="plans")
+    full = billing_view.seats(SimpleNamespace(plan="growth", plan_numbers=400), on, 10)
+    assert full == {
+        "text": "10 of 10 users on Growth 400",
+        "full": True,
+        "more": "Invite more on Growth 1,000 or Scale 400",
+    }
+    assert billing_view.seats(SimpleNamespace(plan="free", plan_numbers=20), on, 1)["more"] == (
+        "Invite more on Growth 100"
+    )
+    assert (
+        billing_view.seats(SimpleNamespace(plan="growth"), SimpleNamespace(billing=""), 3) is None
+    )
+
+
+def test_an_admin_sees_billing_read_only() -> None:
+    from othor.web import billing_view
+
+    on = SimpleNamespace(billing="plans", ai_monthly_tokens=0)
+    co = SimpleNamespace(
+        plan="growth", plan_numbers=400, plan_until=plans.GRANT_UNTIL, trial_ends_at=None,
+        plan_cycle=None, currency="INR", timezone="Asia/Kolkata", ai_cap_tokens=None,
+    )  # fmt: skip
+    now = dt.datetime(2026, 12, 16, tzinfo=dt.UTC)
+    admin = SimpleNamespace(is_super_admin=False)
+    b = billing_view.view(co, on, admin, "Uday Kamath", 4, 320_000, now)
+    assert (
+        not b.can_buy and b.owner_line == "Only Uday Kamath, the super admin, can change the plan"
+    )
+    assert b.title == "Growth 400" and b.tag == "Given until 31 Jan 2027"
+    assert [u["value"] for u in b.use] == ["4 of 10", "320k of 1M tokens"]
+    boss = billing_view.view(co, on, SimpleNamespace(is_super_admin=True), "Uday", 4, 0, now)
+    assert boss.can_buy and boss.choice.pick == "growth"
+
+
+def test_without_billing_nothing_changes(tmp_path: Path) -> None:
+    with _env(tmp_path, billing="") as env:
+        signup(env)
+        c = _company(env)
+        assert c.plan is None and c.trial_ends_at is not None
+        assert env.client.get(H + "/billing").status_code == 404
+        home = env.client.get(H + "/home").text
+        assert "Billing & plans" not in home and "Talk to us to continue" in home
+        _set(env, plan="free", plan_numbers=20)  # even a plan set by hand: the licence decides
+        assert "Scale" not in _text(env.client.get(H + "/home").text)
+        try:
+            import othor_ee  # noqa: F401
+        except ImportError:
+            return
+        r = env.client.get(H + "/forecasts")
+        assert r.status_code == 200 and "Forecasts are on Growth" not in _text(r.text)
+
+
+def test_choose_a_plan_is_folded_on_a_paid_plan(tmp_path: Path) -> None:
+    """Owner, 16 Dec 2026: open on Free and on the trial; folded on a paid plan behind "Change
+    plan" (an admin's reads "See plans"), opened in place; a picker's redraw stays open."""
+    choose = re.compile(r'<details class="plan-choose" id="choose"( open)?>')
+    with _env(tmp_path) as env:
+        signup(env)
+        page = env.client.get(H + "/billing").text  # the trial
+        assert choose.search(page).group(1) == " open" and ">See plans</a>" in page
+        _set(env, plan="free", plan_numbers=20, plan_until=None, trial_ends_at=None)
+        assert choose.search(env.client.get(H + "/billing").text).group(1) == " open"
+        _set(env, plan="growth", plan_numbers=400, plan_cycle="yearly")
+        page = env.client.get(H + "/billing").text
+        assert choose.search(page).group(1) is None
+        assert re.search(r'href="#choose" data-unfold[^>]*>Change plan</a>', page)
+        part = env.client.get(H + "/billing?size=1000", headers={"HX-Request": "true"}).text
+        assert choose.search(part).group(1) == " open"
+
+
+def test_an_admin_on_a_paid_plan_sees_the_fold_with_see_plans() -> None:
+    from othor.web import billing_view
+
+    on = SimpleNamespace(billing="plans", ai_monthly_tokens=0)
+    co = SimpleNamespace(
+        plan="growth", plan_numbers=400, plan_until=None, trial_ends_at=None,
+        plan_cycle="yearly", currency="INR", timezone="Asia/Kolkata", ai_cap_tokens=None,
+    )  # fmt: skip
+    now = dt.datetime(2026, 12, 16, tzinfo=dt.UTC)
+    b = billing_view.view(co, on, SimpleNamespace(is_super_admin=False), "Uday", 2, 0, now)
+    assert b.folded and b.action == "See plans"
+    boss = billing_view.view(co, on, SimpleNamespace(is_super_admin=True), "Uday", 2, 0, now)
+    assert boss.folded and boss.action == "Change plan"

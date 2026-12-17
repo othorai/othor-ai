@@ -228,6 +228,7 @@
   --tracking-display: -0.02em;
   --tracking-display-2: -0.035em;
   --tracking-hero: -0.04em;
+  --tracking-hero-2: -0.045em;  /* the home headline (owner, 16 Dec 2026) */
 
   /* radii: chips and tags 4, controls 6, cards 8, panels 12, the onboarding box 16, round things full */
   --radius-4: 4px;

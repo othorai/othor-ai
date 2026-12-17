@@ -190,6 +190,7 @@ def nav_items(
             out += [(n.key, n.label, n.href, n.icon, n.tag, _badge(ctx, n)) for n in pending]
             break
     user = ctx.get("user")
+    out = _plan_menu(ctx, group, out, getattr(user, "is_member", False))
     if getattr(user, "is_member", False):  # Members 2.0: a member's menu (othor.web.member.NAV)
         from othor.web import member
 
@@ -198,6 +199,38 @@ def nav_items(
             keys.discard("ontology")
         out = [x for x in out if x[0] in keys]
     return out
+
+
+def _plan_menu(
+    ctx: Any, group: str, out: list[tuple[str, str, str, str, str | None, int]], member: bool
+) -> list[tuple[str, str, str, str, str | None, int]]:
+    """Plans (othor.plans, 16 Dec 2026), where billing is on: an item whose feature the plan
+    doesn't include carries its plan's tag ("Growth"), and a member doesn't see it; Billing &
+    plans sits below Settings for the super admin and admins."""
+    from othor import plans
+    from othor.core import plugins
+
+    request, company = ctx.get("request"), ctx.get("company")
+    if request is None or company is None:
+        return out
+    from othor.web.context import services
+
+    settings = services(request).settings
+    if not plans.billing_on(settings):
+        return out
+    feature = {n.key: n.feature for n in plugins.nav(group) if n.feature}
+    shown = []
+    for item in out:
+        f = feature.get(item[0])
+        if f and not plans.allows(company, f, settings):
+            if member:
+                continue
+            item = (*item[:4], "plan:" + plans.PLAN_WORDS[plans.first_plan(f)], item[5])
+        shown.append(item)
+    if group == "setup" and not member:
+        at = next((i + 1 for i, x in enumerate(shown) if x[0] == "settings"), len(shown))
+        shown.insert(at, ("billing", "Billing & plans", "/billing", "file", None, 0))
+    return shown
 
 
 def _badge(ctx: Any, n: Any) -> int:

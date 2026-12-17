@@ -17,7 +17,7 @@
 {% macro usage_body(u) -%}
 {% set t = u.totals %}
 <div id="usage-body" class="use-body">
-  {% if u.cap and u.cap.capped %}{% call el("p", "callout warn") %}AI drafting is paused until {{ fmt.day_month(u.cap.resumes) }}: this month's allowance of {{ (N.count(u.cap.limit) | show(short=True)) }} tokens is used. Every number, run and brief carries on; only drafting and wording wait.{% if u.form %} <a class="link-u" href="?panel=contact&amp;topic=ai" data-panel>Ask us to raise it</a>.{% elif u.support %} To raise it, write to <a class="link-u" href="mailto:{{ u.support }}">{{ u.support }}</a>.{% endif %}{% endcall %}{% endif %}
+  {% if u.cap and u.cap.capped %}{% call el("p", "callout warn") %}AI drafting is paused until {{ fmt.day_month(u.cap.resumes) }}: this month's allowance of {{ (N.count(u.cap.limit) | show(short=True)) }} tokens is used. Every number, run and brief carries on; only drafting and wording wait.{% if u.cap.plans %} <a class="link-u" href="/billing#choose">See plans</a> for a larger allowance.{% elif u.form %} <a class="link-u" href="?panel=contact&amp;topic=ai" data-panel>Ask us to raise it</a>.{% elif u.support %} To raise it, write to <a class="link-u" href="mailto:{{ u.support }}">{{ u.support }}</a>.{% endif %}{% endcall %}{% endif %}
   {# owner, 14 Nov 2026: the first section, tokens a day for the last 30 days, in grey #}
   <section class="use-trend" aria-label="Tokens per day, last 30 days">
     <div class="use-trend-head"><p class="caps-title">Last 30 days</p><span>{{ (N.count(u.trend_total) | show(short=True)) }} tokens</span></div>

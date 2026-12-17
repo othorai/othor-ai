@@ -476,6 +476,56 @@ def trial_reminder(
     )
 
 
+def trial_reminder_plans(
+    *, to: str, company_name: str, slug: str, ends_on: str, trial_name: str, settings: Settings
+) -> Message:
+    """Plans (16 Dec 2026): 3 days before a trial ends, where the company then moves to Free."""
+    from othor import plans
+
+    see = settings.instance_url(slug, "/billing")
+    return owner_email(
+        "company_closed",
+        to=to,
+        subject=f"[Othor AI] {company_name}'s {trial_name} trial ends on {ends_on}",
+        preheader=f"Then {company_name} moves to Free. Nothing is deleted.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Trial ends in 3 days",
+        lead=(
+            f"{company_name}'s free trial of {trial_name} ends on {ends_on}. Then it moves to "
+            f"Free: Othor AI keeps watching your top {plans.FREE_NUMBERS} numbers for one person, "
+            "and nothing is deleted."
+        ),
+        after=f"To keep every number and everyone on it, choose a plan at {see}.",
+    )
+
+
+def trial_ended_plans(
+    *, to: str, company_name: str, slug: str, ended_on: str, trial_name: str, settings: Settings
+) -> Message:
+    """Plans (16 Dec 2026): the trial ended and the company is now on Free, nothing deleted."""
+    from othor import plans
+
+    see = settings.instance_url(slug, "/billing")
+    return owner_email(
+        "company_closed",
+        to=to,
+        subject=f"[Othor AI] {company_name} is now on Free",
+        preheader=f"The {trial_name} trial ended on {ended_on}. Nothing is deleted.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Now on Free",
+        lead=(
+            f"{company_name}'s free trial of {trial_name} ended on {ended_on}, and it is now on "
+            f"Free: Othor AI watches your top {plans.FREE_NUMBERS} numbers for one person. "
+            "Nothing is deleted, and everything comes back when you choose a plan."
+        ),
+        after=f"See the plans at {see}.",
+    )
+
+
 def trial_ended(
     *, to: str, company_name: str, slug: str, ended_on: str, purge_on: str, settings: Settings
 ) -> Message:

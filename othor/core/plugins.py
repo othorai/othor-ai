@@ -108,6 +108,9 @@ class NavItem:
     # 0.47: first in its group, above the core's and other plug-ins' items (Data Spy, first in
     # the Enterprise group, above Look back: owner, 3 Dec 2026); `after` is then ignored
     first: bool = False
+    # plans (16 Dec 2026): the Enterprise Edition feature the item belongs to (set by othor_ee
+    # when it loads); where the company's plan doesn't include it, the item shows its plan's tag
+    feature: str | None = None
 
 
 @dataclass(frozen=True)
