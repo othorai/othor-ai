@@ -199,6 +199,7 @@
   --text-40: 40px;  /* the public website's headline only (othor.ai, M11a) */
   /* the public website only (M11d, design/site); its look is reviewed after v0.2 (owner) */
   --text-site-15: 15px;   /* nav, buttons */
+  --text-site-17: 17px;   /* the home hero's two buttons (owner, 18 Dec 2026) */
   --text-site-18: 18px;   /* lede, hero pillars, large body */
   --text-site-19: 19px;   /* the home hero's two buttons (owner, 13 Dec 2026) */
   --text-site-20: 20px;   /* the home hero's description and points (owner, 17 Dec 2026) */
