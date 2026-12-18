@@ -241,6 +241,7 @@ def _empty(request: Request, o: Owner) -> Response:
             "text": text,
             "resume": resume,
             "trial": hv.trial(o.company, svc.clock(), svc.settings),
+            "banners": [] if o.viewer.is_member else hv.billing_banners(o.company, svc.settings),
         },
     )
 

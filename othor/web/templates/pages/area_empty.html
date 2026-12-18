@@ -1,12 +1,14 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% extends "shells/app.html" %}
 {% from "components/ui.html" import el %}
-{% from "components/blocks.html" import empty_state, page_title %}
+{% from "components/blocks.html" import banner, empty_state, page_title %}
 {% from "components/home.html" import trial_chip %}
 {% block title %}{{ title }} · {{ company.name }}{% endblock %}
 {% block crumb %}{{ title }}{% endblock %}
 {% block main %}
 {% set heading = heading or title %}{% if trial %}{% call page_title(heading, lede=page_ledes.get(nav)) %}{{ trial_chip(trial) }}{% endcall %}{% else %}{{ page_title(heading, lede=page_ledes.get(nav)) }}{% endif %}
+{# 0.60: a payment that didn't go through, on Home before its first brief too #}
+{% for b in banners or [] %}{% call el("div", layout="mb-20") %}{{ banner("warn", ("<b>%s</b> · %s" | safe) | format(b.lead, b.text), b.action, b.href) }}{% endcall %}{% endfor %}
 {% call el("div", "card board") %}{{ empty_state(None, empty, text, "Continue setup" if resume else None, resume or "#", primary=True) }}{% endcall %}
 {# before the first brief, Home's plug-in card (othor.ai's tutorials, owner 14 Dec 2026) #}
 {% if nav == "home" %}{% set beside = slot("home.beside_briefs") %}{% if beside %}{% call el("div", "brief-cards", layout="mt-16") %}{{ beside }}{% endcall %}{% endif %}{% endif %}

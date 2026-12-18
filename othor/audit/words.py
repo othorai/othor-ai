@@ -396,6 +396,13 @@ WORDS: dict[str, tuple[str, str]] = {
     "plan.changed": ("settings", "Changed the plan"),
     "plan.started": ("settings", "Started the plan"),
     "plan.trial_ended": ("settings", "Moved to Free when the trial ended"),
+    # 0.60: paying through Stripe (othor.billing); Stripe's own changes carry the actor "stripe"
+    "billing.checkout_started": ("settings", "Went to pay for a plan"),
+    "billing.portal_opened": ("settings", "Opened the payment settings"),
+    "billing.subscribed": ("settings", "Paid for a plan"),
+    "billing.changed": ("settings", "The plan or its payment changed"),
+    "billing.payment_failed": ("settings", "A payment didn't go through"),
+    "billing.canceled": ("settings", "The paid plan ended; moved to Free"),
     "company.founder_led": ("settings", "Turned off the trial emails for an invited company"),
     "company.logo_set": ("settings", "Changed the company logo"),
     "company.logo_removed": ("settings", "Removed the company logo"),

@@ -54,10 +54,36 @@ def test_a_filled_honeypot_sends_nothing(env: Env) -> None:
     assert len(env.relay.outbox) == sent
 
 
-def test_a_form_sent_back_at_once_sends_nothing(env: Env) -> None:
+def test_a_form_sent_back_at_once_is_asked_again_with_what_was_typed(env: Env) -> None:
+    """0.60 (owner, 17 Dec 2026): a quick person isn't dropped in silence. The form comes back
+    in place with what they typed and one line; its new time passes, so the next press goes."""
     sent = len(env.relay.outbox)
-    r = _post(env, t=str(_shown(env)))
-    assert r.status_code == 303  # type: ignore[attr-defined]
+    r = _post(env, name="Asha Rao", email="asha@plain.example", t=str(_shown(env)))
+    assert r.status_code == 200  # type: ignore[attr-defined]
+    page = r.text  # type: ignore[attr-defined]
+    assert "Please check your details and press Create company again" in page
+    for typed in ('value="Asha Rao"', 'value="asha@plain.example"', 'value="Plain Co"'):
+        assert typed in page, typed
+    assert len(env.relay.outbox) == sent  # nothing sent yet
+    t = re.search(r'name="t" value="(\d+)"', page)
+    assert t
+    r = _post(env, name="Asha Rao", email="asha@plain.example", t=t.group(1))
+    assert r.status_code == 303 and r.headers["location"] == "/signup/verify"  # type: ignore[attr-defined]
+    assert len(env.relay.outbox) == sent + 1 and env.relay.outbox[-1].to == "asha@plain.example"
+
+
+def test_a_filled_honeypot_is_still_dropped_in_silence_even_when_quick(env: Env) -> None:
+    sent = len(env.relay.outbox)
+    r = _post(env, website="https://spam.example", t=str(_shown(env)))
+    assert r.status_code == 303 and r.headers["location"] == "/signup/verify"  # type: ignore[attr-defined]
     assert len(env.relay.outbox) == sent
-    r = _post(env, t=str(_shown(env) - 4))
-    assert len(env.relay.outbox) == sent + 1
+
+
+def test_head_answers_like_get(env: Env) -> None:
+    """0.60: HEAD /signup (and any page) answers as GET does, with no body; a GET that does
+    something once (a hand-off, a stop link) is left out."""
+    for path in ("/signup", "/login", "/"):
+        got, head = env.client.get(ROOT + path), env.client.head(ROOT + path)
+        assert head.status_code == got.status_code == 200, path
+        assert head.content == b"", path
+    assert env.client.head(ROOT + "/emails/stop?t=x").status_code != 200

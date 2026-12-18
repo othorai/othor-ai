@@ -204,6 +204,9 @@ TABLES: dict[str, Rule] = {
     "worker_heartbeat": Rule(skip="the worker's heartbeat, not company data"),
     "platform_event": Rule(skip="the instance's own log, across companies"),
     "nurture_block": Rule(skip="the instance's own list of people its trial emails skip"),
+    # Stripe (0.60): the webhook's delivery log stays behind; paid invoices come with the export
+    "billing_event": Rule(skip="Stripe's deliveries, kept only so each applies once"),
+    "billing_invoice": Rule(drop={"pdf_url": "a link to Stripe's copy of the invoice"}),
     # External Signals (Enterprise Edition, named here only): public series, no company data
     "outside_point": Rule(skip="public series (rates, prices, rainfall), not company data"),
     "outside_fetch": Rule(skip="the instance's fetch log of public series"),

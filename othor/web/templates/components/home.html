@@ -196,7 +196,7 @@
 {# open sign-up's free trial (owner, 16 Nov 2026): days left on Home's title row, amber for the
    last 3, with where to write to continue #}
 {% macro trial_chip(t) -%}
-<span class="trial-chip{{ ' is-urgent' if t.urgent else '' }}">{% if t.plan %}{{ t.plan }} · Free trial · {{ (N.count(t.left) | show) }} day{{ "" if t.left == 1 else "s" }} left · <a class="link-u" href="/billing">See plans</a>{% else %}Trial · {{ (N.count(t.left) | show) }} day{{ "" if t.left == 1 else "s" }} left{% if t.form %} · <a class="link-u" href="?panel=contact&amp;topic=trial" data-panel>Talk to us to continue</a>{% elif t.support %} · <a class="link-u" href="mailto:{{ t.support }}">Talk to us to continue</a>{% endif %}{% endif %}</span>
+<span class="trial-chip{{ ' is-urgent' if t.urgent else '' }}">{% if t.plan %}{{ t.plan }} · Free trial · {{ (N.count(t.left) | show) }} day{{ "" if t.left == 1 else "s" }} left · <a class="link-u" href="/billing#choose">See all plans</a>{% else %}Trial · {{ (N.count(t.left) | show) }} day{{ "" if t.left == 1 else "s" }} left{% if t.form %} · <a class="link-u" href="?panel=contact&amp;topic=trial" data-panel>Talk to us to continue</a>{% elif t.support %} · <a class="link-u" href="mailto:{{ t.support }}">Talk to us to continue</a>{% endif %}{% endif %}</span>
 {%- endmacro %}
 
 {# Intelligence in the top bar (owner, 17 Nov 2026): "Intelligence at 92%", the share of the

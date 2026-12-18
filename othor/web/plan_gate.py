@@ -4,7 +4,7 @@ docs/plans/app-plans-billing.md A.4).
 
 `gate(feature)` is the dependency every Enterprise Edition route carries (othor_ee adds it in
 one place). Where billing is off it does nothing. On a plan without the feature, a page asks
-for it in place ("On Growth · See plans"), never a dead page; a partial or an action answers
+for it in place ("On Growth · See all plans"), never a dead page; a partial or an action answers
 403; a member sees nothing (404): members never see a lock or a price.
 """
 

@@ -129,6 +129,14 @@ class Company(IdMixin, Base):
     plan_until: Mapped[datetime | None] = mapped_column()
     billing_customer_id: Mapped[str | None] = mapped_column(sa.String(64))
     billing_subscription_id: Mapped[str | None] = mapped_column(sa.String(64))
+    # Stripe (0.60, othor.billing): the currency the plan is paid in (inr · usd; fixed once
+    # bought), when it renews, the card on file as Stripe reports it (brand and last four digits
+    # only; never a card number), and when the last payment failed (the banner; Free 7 days on)
+    plan_currency: Mapped[str | None] = mapped_column(sa.String(3))
+    billing_renews_at: Mapped[datetime | None] = mapped_column()
+    billing_card_brand: Mapped[str | None] = mapped_column(sa.String(16))
+    billing_card_last4: Mapped[str | None] = mapped_column(sa.String(4))
+    billing_failed_at: Mapped[datetime | None] = mapped_column()
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
 
@@ -179,6 +187,38 @@ class Event(AppendOnly, IdMixin, TenantMixin, Base):
     before: Mapped[dict[str, Any] | None] = mapped_column()
     after: Mapped[dict[str, Any] | None] = mapped_column()
     at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class BillingEvent(IdMixin, TenantMixin, Base):
+    """0.60: each Stripe webhook event for a company, stored once by its id, so a delivery
+    Stripe repeats is applied once (othor.billing.events). An event naming no company we know
+    is answered and not stored."""
+
+    __tablename__ = "billing_event"
+    __table_args__ = (sa.UniqueConstraint("stripe_id"),)
+
+    stripe_id: Mapped[str] = mapped_column(sa.String(255))
+    kind: Mapped[str] = mapped_column(sa.String(64))
+    object_id: Mapped[str | None] = mapped_column(sa.String(255))  # the session, invoice, …
+
+
+class BillingInvoice(IdMixin, TenantMixin, Base):
+    """0.60: a paid Stripe invoice, as Billing & plans lists it: what for, the amounts in the
+    currency's smallest unit (paise, cents) as Stripe sent them, and Stripe's PDF link."""
+
+    __tablename__ = "billing_invoice"
+    __table_args__ = (sa.UniqueConstraint("stripe_id"),)
+
+    stripe_id: Mapped[str] = mapped_column(sa.String(255))
+    issued_at: Mapped[datetime] = mapped_column()
+    plan: Mapped[str | None] = mapped_column(sa.String(16))
+    plan_numbers: Mapped[int | None] = mapped_column()
+    plan_cycle: Mapped[str | None] = mapped_column(sa.String(8))
+    currency: Mapped[str] = mapped_column(sa.String(3))
+    amount: Mapped[int] = mapped_column(sa.BigInteger)  # before tax
+    tax: Mapped[int] = mapped_column(sa.BigInteger)
+    total: Mapped[int] = mapped_column(sa.BigInteger)
+    pdf_url: Mapped[str | None] = mapped_column(sa.String(1000))
 
 
 class LoginCode(IdMixin, Base):

@@ -1,6 +1,6 @@
 [project]
 name = "othor"
-version = "0.59.0"
+version = "0.60.0"
 description = "Othor AI v0.1"
 requires-python = "==3.12.*"
 # Every dependency is pinned exactly (non-negotiable 2: same inputs, same numbers).
@@ -41,6 +41,7 @@ dependencies = [
   "sqlalchemy-pytds==1.0.3",
   "sqlglot==30.29.0",
   "statsmodels==0.15.0",
+  "stripe==17.1.0",  # 0.60: Stripe Checkout, Customer Portal and webhooks (othor/billing), only with OTHOR_BILLING=stripe
   "typer==0.27.3",
   "uvicorn==0.54.0",
   "weasyprint==70.0",

@@ -87,6 +87,23 @@ def latest_run(s: Session) -> Run | None:
 # --- banners --------------------------------------------------------------------------------
 
 
+def billing_banners(company: Any, settings: Any) -> list[dict[str, Any]]:
+    """0.60, Stripe: a payment that didn't go through, for admins (members get no banners)."""
+    from othor.web.billing_view import failed_line
+
+    text = failed_line(company, settings)
+    if not text:
+        return []
+    return [
+        {
+            "lead": "Your last payment didn’t go through",
+            "text": text,
+            "action": "Update card",
+            "href": "/billing#payment",
+        }
+    ]
+
+
 def stale_banners(s: Session, run: Run | None, spec: dict[str, Any]) -> list[dict[str, Any]]:
     """10k: each source the last run couldn't read, what it affects and since when."""
     from othor.connectors import naming
@@ -971,7 +988,7 @@ def page(
         "run": run,
         "counts": " · ".join(counts),
         "updated": updated,
-        "banners": stale_banners(s, run, spec),
+        "banners": [*billing_banners(company, settings), *stale_banners(s, run, spec)],
         "notices": recipient_notices(s, now),
         "cards": cards,
         "briefs": brief_row(cards),
@@ -1333,7 +1350,7 @@ def trial(company: Any, now: Any, settings: Any) -> dict[str, Any] | None:
     from othor import plans
     from othor.core import contact
 
-    # plans (16 Dec 2026): "Scale 100 · Free trial · 9 days left · See plans", to Billing & plans
+    # plans (16 Dec 2026): "Scale 100 · Free trial · 9 days left · See all plans", to the plans
     name = plans.of(company, settings).name if plans.billing_on(settings) else None
     return {
         "left": left,

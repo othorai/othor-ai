@@ -77,7 +77,7 @@ def test_a_trial_is_scale_100_with_billing_and_plans_below_settings(tmp_path: Pa
         c = _company(env)
         assert (c.plan, c.plan_numbers) == ("scale", 100) and c.plan_until == c.trial_ends_at
         home = _text(env.client.get(H + "/home").text)
-        assert "Scale 100 · Free trial · 14 days left · See plans" in home
+        assert "Scale 100 · Free trial · 14 days left · See all plans" in home
         page = env.client.get(H + "/billing")
         assert page.status_code == 200
         text = _text(page.text)
@@ -87,17 +87,31 @@ def test_a_trial_is_scale_100_with_billing_and_plans_below_settings(tmp_path: Pa
         # the menu: Billing & plans right after Settings
         menu = page.text
         assert menu.index(">Settings</a>") < menu.index(">Billing &amp; plans</a>")
-        # the four plans; Growth picked first, yearly first, in the company's currency
-        assert "Growth 100" in text and "Scale 100" in text and "Enterprise" in text
-        assert "₹25,000" in text and "₹30,000" in text and "Talk to us" in text
+        # three plans up to 10,000; Growth picked first, yearly first, in the company's currency
+        assert "Growth 100" in text and "Scale 100" in text
+        assert "₹25,000" in text and "₹30,000" in text
+        assert (
+            "10,000" in text
+            and "More than 10,000" in text
+            and "Priced for your company" not in text
+        )
         assert "Your trial plan" in text and "After your trial" in text
-        assert "Growth 100 · ₹25,000 a year" in text and "Talk to us to buy" in text
+        assert "Growth 100 · ₹25,000 a year" in text and "Upgrade to Growth 100" in text
         # the pickers redraw the choice in place
         part = env.client.get(
             H + "/billing?size=400&cycle=monthly&cur=usd&pick=scale",
             headers={"HX-Request": "true"},
         ).text
         assert "Scale 400 · $120 a month" in _text(part)
+        # Enterprise appears only on "More than 10,000" (owner, 17 Dec 2026)
+        big = _text(env.client.get(H + "/billing?size=10001", headers={"HX-Request": "true"}).text)
+        assert "Priced for your company" in big and "Growth 100" not in big and "Talk to us" in big
+        ten = _text(
+            env.client.get(
+                H + "/billing?size=10000&pick=growth", headers={"HX-Request": "true"}
+            ).text
+        )
+        assert "Growth 10,000" in ten and "Priced for your company" not in ten
         assert "Up to 40 users" in _text(part) and "2M AI tokens a month" in _text(part)
 
 
@@ -131,7 +145,7 @@ def test_a_feature_not_on_the_plan_asks_for_itself_in_place(tmp_path: Path) -> N
         r = env.client.get(H + "/forecasts")
         assert r.status_code == 200
         text = _text(r.text)
-        assert "Forecasts are on Growth" in text and "On Growth · See plans" in text
+        assert "Forecasts are on Growth" in text and "On Growth · See all plans" in text
         assert "From ₹2,500 a month, on Growth 100" in text
         # its menu item stays, with the plan's tag
         assert re.search(
@@ -197,7 +211,17 @@ def test_an_admin_sees_billing_read_only() -> None:
         not b.can_buy and b.owner_line == "Only Uday Kamath, the super admin, can change the plan"
     )
     assert b.title == "Growth 400" and b.tag == "Given until 31 Jan 2027"
-    assert [u["value"] for u in b.use] == ["4 of 10", "320k of 1M tokens"]
+    assert [u["value"] for u in b.use] == [
+        "Counted after the first night", "4 of 10", "320k of 1M tokens",
+    ]  # fmt: skip
+    b = billing_view.view(co, on, admin, "Uday Kamath", 4, 320_000, now, watched=324)
+    assert b.use[0]["value"] == "324 of 400" and not b.use[0]["over"]
+    assert b.suggestion and b.suggestion["title"] == "Suggested: Growth 400"
+    assert b.suggestion["button"] == "Keep Growth 400"  # given months of the same plan
+    co.plan, co.plan_numbers = "growth", 100
+    b = billing_view.view(co, on, admin, "Uday Kamath", 4, 0, now, watched=324)
+    assert b.suggestion["button"] == "Upgrade to Growth 400"
+    co.plan, co.plan_numbers = "growth", 400
     boss = billing_view.view(co, on, SimpleNamespace(is_super_admin=True), "Uday", 4, 0, now)
     assert boss.can_buy and boss.choice.pick == "growth"
 
@@ -220,22 +244,27 @@ def test_without_billing_nothing_changes(tmp_path: Path) -> None:
         assert r.status_code == 200 and "Forecasts are on Growth" not in _text(r.text)
 
 
-def test_choose_a_plan_is_folded_on_a_paid_plan(tmp_path: Path) -> None:
-    """Owner, 16 Dec 2026: open on Free and on the trial; folded on a paid plan behind "Change
-    plan" (an admin's reads "See plans"), opened in place; a picker's redraw stays open."""
-    choose = re.compile(r'<details class="plan-choose" id="choose"( open)?>')
+def test_choose_a_plan_is_folded_until_asked_for(tmp_path: Path) -> None:
+    """Owner, 17 Dec 2026 (was: open on Free and the trial, then a folded line): the plans are
+    hidden on every plan until "See all plans" ("Change plan" on a paid plan) shows them in place;
+    a picker's redraw stays shown."""
+    choose = re.compile(r'<section class="plan-choose" id="choose"[^>]*?( hidden)?>')
     with _env(tmp_path) as env:
         signup(env)
         page = env.client.get(H + "/billing").text  # the trial
-        assert choose.search(page).group(1) == " open" and ">See plans</a>" in page
+        assert choose.search(page).group(1) == " hidden"
+        assert re.search(r'href="#choose" data-unfold[^>]*>See all plans</a>', page)
         _set(env, plan="free", plan_numbers=20, plan_until=None, trial_ends_at=None)
-        assert choose.search(env.client.get(H + "/billing").text).group(1) == " open"
+        assert choose.search(env.client.get(H + "/billing").text).group(1) == " hidden"
         _set(env, plan="growth", plan_numbers=400, plan_cycle="yearly")
         page = env.client.get(H + "/billing").text
-        assert choose.search(page).group(1) is None
+        assert (
+            choose.search(page).group(1) == " hidden"
+            and "›" not in page.split('id="choose"')[1][:200]
+        )
         assert re.search(r'href="#choose" data-unfold[^>]*>Change plan</a>', page)
         part = env.client.get(H + "/billing?size=1000", headers={"HX-Request": "true"}).text
-        assert choose.search(part).group(1) == " open"
+        assert choose.search(part).group(1) is None
 
 
 def test_an_admin_on_a_paid_plan_sees_the_fold_with_see_plans() -> None:
@@ -248,6 +277,6 @@ def test_an_admin_on_a_paid_plan_sees_the_fold_with_see_plans() -> None:
     )  # fmt: skip
     now = dt.datetime(2026, 12, 16, tzinfo=dt.UTC)
     b = billing_view.view(co, on, SimpleNamespace(is_super_admin=False), "Uday", 2, 0, now)
-    assert b.folded and b.action == "See plans"
+    assert b.folded and b.action == "See all plans"
     boss = billing_view.view(co, on, SimpleNamespace(is_super_admin=True), "Uday", 2, 0, now)
     assert boss.folded and boss.action == "Change plan"

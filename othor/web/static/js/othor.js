@@ -2037,15 +2037,27 @@ window.addEventListener("pageswap", (e) => {
   });
 })();
 
-/* A link to a folded section opens it in place, then scrolls to it (Billing & plans' "Change
-   plan", owner 16 Dec 2026): <a href="#choose" data-unfold> and <details id="choose">. */
+/* A link to a hidden section shows it in place, then scrolls to it (Billing & plans' "See plans",
+   owner 17 Dec 2026): <a href="#choose" data-unfold> and <section id="choose" hidden>. */
 document.addEventListener("click", (e) => {
   const a = e.target instanceof Element && e.target.closest("a[data-unfold]");
   if (!a) return;
   const d = document.getElementById((a.getAttribute("href") || "").slice(1));
   if (!d) return;
   e.preventDefault();
+  d.hidden = false;
   if (d.tagName === "DETAILS") d.open = true;
   d.scrollIntoView({ behavior: "smooth", block: "start" });
   history.replaceState(null, "", "#" + d.id);
 });
+/* Arriving from another page at /billing#choose ("See plans" on a locked page, People, AI usage):
+   the hidden section shows (owner, 17 Dec 2026: the plans show only when asked for). */
+(() => {
+  const open = () => {
+    const d = location.hash && document.getElementById(location.hash.slice(1));
+    if (d && d.hasAttribute("data-unfold-target") && d.hidden) { d.hidden = false; d.scrollIntoView({ block: "start" }); }
+  };
+  open();
+  window.addEventListener("hashchange", open);
+  document.addEventListener("htmx:afterSettle", open);
+})();

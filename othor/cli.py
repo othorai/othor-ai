@@ -1096,6 +1096,37 @@ def admin_plans_start(
     typer.echo("\n".join(done) or "Every company has a plan.")
 
 
+stripe_cli = typer.Typer(
+    help="Stripe billing (OTHOR_BILLING=stripe, othor.ai)", no_args_is_help=True
+)
+admin.add_typer(stripe_cli, name="stripe")
+
+
+@stripe_cli.command("sync")
+def admin_stripe_sync(
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Write to Stripe (else a dry run)")
+    ] = False,
+) -> None:
+    """0.60: make Stripe's catalogue from the plans table: a product per plan and group, a price
+    per cycle and currency (lookup key othor_<plan>_<group>_<cycle>_<cur>), and the GST and
+    export tax rates. A dry run unless --apply. Prints names, amounts and tax rate ids only."""
+    from othor.billing import stripe as sb
+
+    settings = get_settings()
+    gw = sb.gateway(settings) if settings.stripe_secret.get_secret_value() else None
+    if gw is None:
+        typer.echo("No Stripe key set (OTHOR_STRIPE_SECRET): the catalogue from the plans table.")
+    try:
+        lines = sb.sync(gw, apply=apply)
+    except Exception as e:
+        typer.echo(f"Stripe refused the sync ({type(e).__name__}).", err=True)
+        raise typer.Exit(1) from None
+    typer.echo("\n".join(lines))
+    if not apply:
+        typer.echo("Dry run: nothing written. Add --apply to write.")
+
+
 @admin.command("nurture")
 def admin_nurture(
     due: Annotated[

@@ -180,6 +180,21 @@ def _host_redirect(
     return f"{scope.get('scheme', 'https')}://{netloc}{to}"
 
 
+# HEAD answers as GET does, without the body (0.60: HEAD /signup was a 404, as was every page).
+# Not for a GET that does something once (a sign-in hand-off, a stop or unsubscribe link, a
+# shared link's view, making a sample copy): a mail scanner's HEAD must never use them up.
+HEAD_KEEPS_OUT = ("/auth/", "/emails/", "/u/", "/l/", "/signup/sample/meet", "/billing/")
+
+
+def head_as_get(scope: Scope) -> bool:
+    """Turn a HEAD into a GET for the app (the body is dropped on the way out)."""
+    if scope.get("method") != "HEAD" or str(scope.get("path", "")).startswith(HEAD_KEEPS_OUT):
+        return False
+    scope["method"] = "GET"
+    scope["othor.head"] = True  # for counters: a HEAD is never a visit
+    return True
+
+
 class Edge:
     def __init__(self, app: ASGIApp, *, settings: Any, state: Any) -> None:
         self.app = app
@@ -214,9 +229,12 @@ class Edge:
         t0 = time.perf_counter()
         started = False
         status = 500
+        head = head_as_get(scope)
 
         async def send_wrapped(message: Message) -> None:
             nonlocal started, status
+            if head and message["type"] == "http.response.body":
+                message = {**message, "body": b"", "more_body": message.get("more_body", False)}
             if message["type"] == "http.response.start":
                 started = True
                 status = message["status"]

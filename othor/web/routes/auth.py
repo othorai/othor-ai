@@ -737,6 +737,7 @@ def _single_taken(request: Request, site: Site) -> Response | None:
 
 @router.get("/signup", response_class=HTMLResponse)
 def signup_page(request: Request, invite: str = "", own: str = "") -> Response:
+    invite = clean_invite(invite)
     site = resolve_site(request)
     if (taken := _single_taken(request, site)) is not None:
         return taken
@@ -792,9 +793,11 @@ def signup_submit(
     t: str = Form(""),  # when the form was shown (epoch seconds), for the fill-time check
 ) -> Response:
     svc = services(request)
-    if website or _too_fast(t, svc.clock()):
+    invite = clean_invite(invite)
+    if website:
         # a bot (#375): it looks sent, nothing is stored and no email goes out
-        return RedirectResponse("/signup/verify", 303)
+        return bot_dropped(request)
+    fast = _too_fast(t, svc.clock())
     name, email, company = name.strip(), email.strip().lower(), company.strip()
     errors = {}
     if not name:
@@ -826,6 +829,9 @@ def signup_submit(
         return page(
             request, "pages/signup.html", {"form": form, "errors": errors, "shown": t}, status=400
         )
+    if fast:  # 0.60: a person can be quick too; asked once more, never dropped in silence
+        ctx = {"form": form, "errors": {"form": AGAIN}, "shown": passing_time(svc.clock())}
+        return too_fast(request, page(request, "pages/signup.html", ctx))
     resp = RedirectResponse("/signup/verify", 303)
     _set_signup(request, resp, svc, {**form, "verified": False})
     try:
@@ -847,6 +853,34 @@ def signup_submit(
 
 
 MIN_FILL_SECONDS = 3
+# the line on a form sent back too quickly names the form's own button (owner, 17 Dec 2026)
+AGAIN = "Please check your details and press Create company again"
+AGAIN_SAMPLE = "Please check your details and press Send my code again"
+# a pasted invitation link often brings the punctuation around it (`…?invite=abc`.)
+INVITE_TAIL = "`'\").,"
+
+
+def clean_invite(code: str) -> str:
+    """The invitation code without the stray quote, bracket or full stop pasted after it."""
+    return code.strip().rstrip(INVITE_TAIL)
+
+
+def passing_time(now: dt.datetime) -> int:
+    """A shown-at time the fill check passes at once: the form re-shown after a quick press."""
+    return int(now.timestamp()) - MIN_FILL_SECONDS
+
+
+def bot_dropped(request: Request) -> Response:
+    """The honeypot was filled: it looks sent to the bot, nothing is stored or sent, and the
+    website's step counter adds one to the day's dropped count (a number only)."""
+    request.state.signup_step = "bot_dropped"
+    return RedirectResponse("/signup/verify", 303)
+
+
+def too_fast(request: Request, resp: Response) -> Response:
+    """The form came back under 3 seconds and was re-shown: counted as such (a number only)."""
+    request.state.signup_step = "too_fast"
+    return resp
 
 
 def _too_fast(shown: str, now: dt.datetime) -> bool:

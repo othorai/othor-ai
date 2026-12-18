@@ -526,6 +526,30 @@ def trial_ended_plans(
     )
 
 
+def payment_failed(
+    *, to: str, company_name: str, slug: str, plan_name: str, by: str, settings: Settings
+) -> Message:
+    """0.60 (Stripe): the last payment didn't go through; one email to the super admin. Stripe
+    tries again; unpaid 7 days on, the company moves to Free, nothing deleted."""
+    see = settings.instance_url(slug, "/billing#payment")
+    return owner_email(
+        "company_closed",
+        to=to,
+        subject=f"[Othor AI] Payment for {company_name} didn't go through",
+        preheader=f"Update your card by {by} to stay on {plan_name}.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Payment didn't go through",
+        lead=(
+            f"The last payment for {company_name}'s {plan_name} plan didn't go through. "
+            f"Stripe will try again. Update your card by {by} to stay on {plan_name}; after that "
+            "the company moves to Free. Nothing is deleted."
+        ),
+        after=f"Update your card from Billing & plans: {see}",
+    )
+
+
 def trial_ended(
     *, to: str, company_name: str, slug: str, ended_on: str, purge_on: str, settings: Settings
 ) -> Message:

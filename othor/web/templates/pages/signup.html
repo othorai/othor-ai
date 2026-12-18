@@ -32,6 +32,7 @@
   {% if form.invite %}<input type="hidden" name="invite" value="{{ form.invite }}">{% endif %}
   <h1>Create your company</h1>
   {% call el("p", "lede") %}{% if install.trial_days %}{{ install.trial_days }}-day free trial · no{% else %}No{% endif %} credit card needed.{% endcall %}
+  {% if errors.form %}{% call el("p", "field-error", attrs={"role": "alert"}) %}{{ errors.form }}{% endcall %}{% endif %}
   {{ text_input("name", "Your name", form.name or "", error=errors.name, autofocus=True, attrs='autocomplete="name"') }}
   {{ text_input("email", "Work email", form.email or "", type="email", error=errors.email, attrs='autocomplete="email"') }}
   {{ text_input("company", "Company name", form.company or "", error=errors.company, attrs='autocomplete="organization"') }}

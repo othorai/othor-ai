@@ -651,3 +651,27 @@ def goal_short_by(g: Mapping[str, Any]) -> Any:
 
     t, p = Decimal(str(g["target"])), Decimal(str(g["projection"]))
     return t - p if g.get("direction", "at_least") == "at_least" else p - t
+
+
+def numbers_watched(points: Iterable[Any]) -> int:
+    """Numbers watched (plans, owner 15 Dec 2026: metrics × parts): each number the night computed,
+    once for each of its parts, from the run's own series (computed results, never source rows).
+    A number not split by anything is one; split by 40 branches it is 40; split two ways it is the
+    parts of both. The total beside its parts is not counted again, and grains (day, week, month)
+    are the same number. The parts are those of each split's latest period (the night keeps its
+    top values and "Other"), so a customer that left the top years ago isn't counted."""
+    last: dict[tuple[str, str], Any] = {}
+    values: dict[tuple[str, str, Any], set[str]] = {}
+    metrics: set[str] = set()
+    for p in points:
+        metrics.add(p.metric)
+        if not p.breakdown or p.breakdown_value is None:
+            continue
+        key = (p.metric, p.breakdown)
+        if key not in last or p.period > last[key]:
+            last[key] = p.period
+        values.setdefault((p.metric, p.breakdown, p.period), set()).add(p.breakdown_value)
+    parts: dict[str, int] = {}
+    for (metric, breakdown), period in last.items():
+        parts[metric] = parts.get(metric, 0) + len(values[(metric, breakdown, period)])
+    return sum(max(1, parts.get(m, 0)) for m in metrics)

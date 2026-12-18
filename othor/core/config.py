@@ -94,6 +94,17 @@ class Settings(BaseSettings):
     # release 3). Unset on a self-hosted install: every company is on Enterprise, the licence
     # alone decides, and there is no Billing & plans page
     billing: str = ""
+    # Stripe (0.60, othor.billing; only with OTHOR_BILLING=stripe): the secret key and the
+    # webhook signing secret (SSM, never logged); the ids of two tax rates made by `othor admin
+    # stripe sync` (not secret): GST 18% on rupee checkouts, and an optional 0% for dollar sales
+    # abroad (unset: no tax line); our GSTIN and SAC code printed on every invoice (the owner's
+    # values; blank = not printed). Stripe Tax isn't offered to a business based in India
+    stripe_secret: SecretStr = SecretStr("")
+    stripe_webhook_secret: SecretStr = SecretStr("")
+    stripe_gst_rate: str = ""
+    stripe_export_rate: str = ""
+    invoice_gstin: str = ""
+    invoice_sac: str = ""
     # 0.57, the founder's emails to a trial (othor.nurture): sent only when `nurture_from` and
     # `nurture_since` are set (othor.ai; blank on a self-hosted install, so nothing sends), to
     # companies created at or after `nurture_since`, on Postmark's broadcast stream
@@ -193,6 +204,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "OTHOR_MAIL_RELAY=postmark needs OTHOR_POSTMARK_TOKEN and "
                 "OTHOR_POSTMARK_WEBHOOK_SECRET"
+            )
+        if self.billing == "stripe" and not (
+            self.stripe_secret.get_secret_value() and self.stripe_webhook_secret.get_secret_value()
+        ):
+            raise ValueError(
+                "OTHOR_BILLING=stripe needs OTHOR_STRIPE_SECRET and OTHOR_STRIPE_WEBHOOK_SECRET"
             )
         return self
 

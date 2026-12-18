@@ -3,18 +3,25 @@
    figure is made by othor.plans and the one formatter; the pickers redraw #choose in place. #}
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button %}
-{% from "components/icons.html" import icon %}
+{% from "components/icons.html" import icon, logo %}
+{% from "components/forms.html" import action_form %}
 
 {% macro plan_chip(text, tone) -%}
 <span class="plan-chip {{ tone }}">{{ text }}</span>
 {%- endmacro %}
 
-{% macro your_plan(b) -%}
+{% macro your_plan(b, csrf="") -%}
 <section class="section lines" id="plan" aria-label="Your plan">
   <div class="section-head">Your plan</div>
   <div class="section-row"><div><p class="title">{{ b.title }} {{ plan_chip(b.tag, b.tone) }}</p><p class="sub">{{ b.sub }}</p></div>
-    {% call el("div", "", layout="flex items-center gap-16") %}{% if not b.can_buy %}<p class="sub">{{ b.owner_line }}</p>{% endif %}{{ button(b.action, "primary" if b.can_buy else "", href="#choose", attrs={"data-unfold": true}) }}{% endcall %}</div>
+    {% call el("div", "", layout="flex items-center gap-16") %}{% if not b.can_buy %}<p class="sub">{{ b.owner_line }}</p>{% endif %}{% if not (b.suggestion and b.can_buy) %}{{ button(b.action, "primary" if b.can_buy else "", href="#choose", attrs={"data-unfold": true}) }}{% endif %}{% endcall %}</div>
+  {#- one button (owner, 17 Dec 2026): with a suggestion, its Upgrade is the row's one button and "See all plans" a link beside it #}
+  {% if b.suggestion and b.can_buy %}{% set g = b.suggestion %}<div class="section-row plan-suggest"><div><p class="title">{{ logo() }}{{ g.title }}</p><p class="sub">{{ g.sub }}</p></div>
+    {% call el("div", "", layout="flex items-center gap-16") %}<a class="link-u" href="#choose" data-unfold>{{ b.action }}</a>{% if g.panel %}{{ button(g.button, "primary", href=g.href, attrs={"data-panel": true}) }}{% else %}{{ button(g.button, "primary", href=g.href, attrs={"hx-get": g.href, "hx-target": "#choose", "hx-select": "#choose", "hx-swap": "outerHTML show:#choose:top", "hx-push-url": "true"}) }}{% endif %}{% endcall %}</div>{% endif %}
   {% if b.after %}<div class="section-row"><div><p class="title">{{ b.after[0] }}</p><p class="sub">{{ b.after[1] }}</p></div></div>{% endif %}
+  {#- 0.60, Stripe: the card on a paid plan, changed on Stripe's own page #}
+  {% if b.payment %}<div class="section-row" id="payment"><div><p class="title">{{ b.payment.title }}</p><p class="sub">Payment method · {{ b.payment.sub }}</p></div>
+    {% if b.can_buy %}{% call action_form("/billing/portal", csrf, nav=True, attrs={"hx-post": "/billing/portal", "hx-swap": "none"}) %}{{ button("Change on Stripe", type="submit", attrs={"data-busy": "Opening Stripe…"}) }}{% endcall %}{% endif %}</div>{% endif %}
 </section>
 {%- endmacro %}
 
@@ -34,23 +41,24 @@
 </a>
 {%- endmacro %}
 
-{% macro choose(b) -%}
+{% macro choose(b, csrf="") -%}
 {% set ch = b.choice %}
-<details class="plan-choose" id="choose"{% if not b.folded %} open{% endif %}>
-  <summary class="plan-choose-title">Choose a plan</summary>
+<section class="plan-choose" id="choose" data-unfold-target aria-label="Choose a plan"{% if b.folded %} hidden{% endif %}>
+  <h2 class="plan-choose-title">Choose a plan</h2>
   <div class="plan-picks">{{ picker("Up to how many numbers", ch.sizes) }}{{ picker("Billing", ch.cycles) }}{{ picker("Currency", ch.curs) }}</div>
   <p class="plan-note">{{ ch.note }}</p>
   <div class="plan-cards">{% for c in ch.cards %}{{ plan_card(c, b.can_buy) }}{% endfor %}</div>
   <div class="plan-bar"><div><p class="plan-bar-title">{{ ch.bar_title }}</p><p class="plan-bar-sub">{{ ch.bar_sub }}</p></div>
-    {% if b.can_buy and ch.action %}{{ button(ch.action, "primary", href=ch.action_href, attrs={"data-panel": true} if ch.action_href.startswith("?") else "") }}{% endif %}</div>
-</details>
+    {% if b.can_buy and ch.action and ch.post %}{# 0.60: to Stripe Checkout (or the Customer Portal on a paid plan) #}{% call action_form(ch.post, csrf, nav=True, attrs={"hx-post": ch.post, "hx-swap": "none"}) %}{% for k, v in ch.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{{ button(ch.action, "primary", type="submit", attrs={"data-busy": "Opening Stripe…"}) }}{% endcall %}
+    {% elif b.can_buy and ch.action %}{{ button(ch.action, "primary", href=ch.action_href, attrs={"data-panel": true} if ch.action_href.startswith("?") else "") }}{% endif %}</div>
+</section>
 {%- endmacro %}
 
 {% macro what_you_use(rows) -%}
 <section class="section lines" aria-label="What you use">
   <div class="section-head">What you use</div>
   {% for r in rows %}<div class="section-row"><div><p class="title">{{ r.title }}</p><p class="sub">{{ r.sub }}{% if r.href %} · <a class="link-u" href="{{ r.href }}">AI usage</a>{% endif %}</p></div>
-    <div class="use-meter"><p class="use-meter-value">{{ r.value }}</p>{% if r.share is not none %}<progress class="use-meter-bar" value="{{ r.share | round(3) }}" max="1" aria-label="{{ r.title }}: {{ r.value }}"></progress>{% endif %}</div></div>{% endfor %}
+    <div class="use-meter"><p class="use-meter-value{{ ' is-over' if r.over else '' }}">{{ r.value }}</p>{% if r.share is not none %}<progress class="use-meter-bar{{ ' is-over' if r.over else '' }}" value="{{ r.share | round(3) }}" max="1" aria-label="{{ r.title }}: {{ r.value }}"></progress>{% endif %}</div></div>{% endfor %}
 </section>
 {%- endmacro %}
 
@@ -64,6 +72,27 @@
 <div class="plan-lock">
   <p class="plan-lock-title">{{ w.head }}</p>
   <p class="plan-lock-line">{{ w.line }}</p>
-  <div class="plan-lock-foot">{{ button("On " ~ w.plan_word ~ " · See plans", "primary", href="/billing#choose") }}{% if w.from_line %}<span>{{ w.from_line }}</span>{% endif %}</div>
+  <div class="plan-lock-foot">{{ button("On " ~ w.plan_word ~ " · See all plans", "primary", href="/billing#choose") }}{% if w.from_line %}<span>{{ w.from_line }}</span>{% endif %}</div>
 </div>
+{%- endmacro %}
+
+
+{# 0.60, Stripe: paid invoices, newest first, each with Stripe's PDF #}
+{% macro invoices(rows) -%}
+{% if rows %}<section class="section lines" id="invoices" aria-label="Invoices">
+  <div class="section-head">Invoices</div>
+  {% for r in rows %}<div class="section-row"><div><p class="title">{{ r.title }}</p><p class="sub">{{ r.sub }}</p></div>
+    {% call el("div", "", layout="flex items-center gap-16") %}<p class="title">{{ r.total }}</p>{% if r.pdf %}<a class="link-u" href="{{ r.pdf }}" target="_blank" rel="noopener">PDF</a>{% endif %}{% endcall %}</div>{% endfor %}
+</section>{% endif %}
+{%- endmacro %}
+
+{# 0.60: back from Stripe Checkout. d = othor.web.routes.billing._done_view; while Stripe hasn't
+   told us, the part asks again every 2 seconds, in place #}
+{% macro done_part(d) -%}
+<section class="section lines" id="billing-done" aria-live="polite"{% if d.poll %} hx-get="{{ d.poll }}" hx-trigger="load delay:2s" hx-select="#billing-done" hx-swap="outerHTML"{% endif %}>
+  <div class="section-head">{{ d.head }}</div>
+  <div class="section-row"><div><p class="title">{{ d.title }}</p><p class="sub">{{ d.sub }}</p></div>
+    {% if d.done %}{{ button("Back to Billing & plans", "primary", href="/billing") }}{% endif %}</div>
+  {% for line in d.lines %}<div class="section-row"><div><p class="title">{{ icon("check") }} {{ line }}</p></div></div>{% endfor %}
+</section>
 {%- endmacro %}

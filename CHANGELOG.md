@@ -6,6 +6,25 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-17
+
+### Added
+- Paying through Stripe, on installs that set `OTHOR_BILLING=stripe` (othor.ai) with `OTHOR_STRIPE_SECRET` and `OTHOR_STRIPE_WEBHOOK_SECRET`. On Billing & plans the super admin's "Upgrade to Growth 400" goes to Stripe Checkout (the buyer's GSTIN collected; GST 18% on rupee checkouts through a Stripe tax rate, `OTHOR_STRIPE_GST_RATE`, and an optional export rate on dollars, `OTHOR_STRIPE_EXPORT_RATE`; our GSTIN and SAC code on every invoice, `OTHOR_INVOICE_GSTIN`, `OTHOR_INVOICE_SAC`), and `/billing/done` waits in place until Stripe confirms ("You're on Growth 400" with what changed). A paid plan shows its card (brand and last four digits, as Stripe reports them) and its invoices with Stripe's PDF, and changes on Stripe's own page (Change on Stripe). Admins see it read-only; members don't see it.
+- Stripe's webhook, `POST /billing/stripe` (on any host): the signature is checked, each event is applied once (migration 0056), and every change of plan is in the audit log with the actor "stripe". A payment that doesn't go through shows a banner on Home and Billing & plans for admins and sends one email to the super admin; still unpaid 7 days later, the company moves to Free, with nothing deleted.
+- `othor admin stripe sync` makes Stripe's products, prices and the two tax rates from the plan table (a dry run unless `--apply`; prints names, amounts and tax rate ids, never a key).
+- Billing & plans: What you use shows Numbers watched (each number for each of its parts, as last night's run computed them; `figures.numbers_watched`), amber when over the plan's size; and Othor AI's suggested plan (`plans.suggest`: the size that covers the numbers, Scale when External Signals or MCP is used), with "Upgrade to Growth 400" opening the plans in place with it picked.
+
+### Changed
+- Billing & plans: the plans are hidden on every plan until See all plans (or Change plan) shows them in place, and a link to `/billing#choose` from another page shows them; sizes go to 10,000, with Enterprise shown only on "More than 10,000"; the bar's one button names the plan ("Upgrade to Growth 400", "Change to …" for a smaller paid plan).
+- Billing & plans: "See plans" reads "See all plans" (also on Home's trial line, a locked feature and AI usage, all opening the plans).
+- An install without `OTHOR_BILLING=stripe` (every self-hosted one) has no Stripe route and makes no Stripe call; `OTHOR_BILLING=plans` keeps buying through Contact us.
+- Sign-up: a form sent back within 3 seconds is no longer dropped in silence. It comes back in place with what was typed and "Please check your details and press Create company again" (or "Send my code" on the sample's form), and the next press goes through; a filled honeypot is still dropped in silence.
+- Website visitors (othor.ai): the sign-up steps also count the way picked (a sample or your own company), the own-company form (no longer a second "saw the sign-up form"), the sample's form sent, its code entered, the sample opened, a press asked again, and a bot dropped. Counts only, on the admin page and in the GTM summary.
+
+### Fixed
+- `HEAD /signup` (and every page) answers as `GET` does, without the body, not 404; a link that does something once (a sign-in hand-off, a stop or unsubscribe link, a shared link) is left out.
+- An invitation link pasted with a trailing backtick, quote, bracket, full stop or comma now works.
+
 ## [0.59.0] - 2026-12-17
 
 ### Added

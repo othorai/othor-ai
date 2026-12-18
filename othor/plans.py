@@ -16,6 +16,7 @@ copy) every company is on Enterprise and only the install's licence decides, exa
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -252,3 +253,13 @@ def snapshot(company: Any) -> dict[str, Any]:
         "plan_cycle": getattr(company, "plan_cycle", None),
         "plan_until": until.isoformat() if until else None,
     }
+
+
+def suggest(watched: int, uses: Iterable[str]) -> tuple[str, int]:
+    """The plan Othor AI suggests (owner, 17 Dec 2026): the first plan with every feature the
+    company uses (Scale when it uses External Signals or MCP, else Growth), at the group that
+    covers its numbers watched; above the largest group (10,000), Enterprise."""
+    if watched > GROUPS[-1]:
+        return ENTERPRISE, 0
+    plan = SCALE if set(uses) & _ADDS[SCALE] else GROWTH
+    return plan, group(watched)

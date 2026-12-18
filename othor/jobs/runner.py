@@ -233,6 +233,7 @@ def worker_loop(ctx: WorkerContext, poll_s: float = 1.0) -> None:  # pragma: no 
     from apscheduler.schedulers.background import BackgroundScheduler
 
     from othor import exporting, nurture, purging, retention, trials
+    from othor.billing import events as billing_events
     from othor.bm_document import flow as bm_flow
     from othor.core import plugins
     from othor.core.ratelimit import prune
@@ -255,6 +256,7 @@ def worker_loop(ctx: WorkerContext, poll_s: float = 1.0) -> None:  # pragma: no 
         bm_flow.expire_all(ctx.sf, ctx.settings, ctx.clock())  # documents past 7 days (0.42)
         purging.tick(ctx.sf, ctx.settings, ctx.mail(), ctx.clock())  # deleted companies (M18.3)
         trials.tick(ctx.sf, ctx.settings, ctx.mail(), ctx.auth(), ctx.clock())  # free trials
+        billing_events.overdue(ctx.sf, ctx.settings, ctx.clock())  # unpaid 7 days: Free (0.60)
         nurture.tick(ctx.sf, ctx.settings, ctx.mail(), ctx.key, ctx.clock())  # trial emails (0.57)
         retention.tick(ctx.sf, ctx.clock())  # personal and AI data past its time (#191)
         licence_check.check(ctx.sf, ctx.settings, ctx.clock())  # its state changes (M20.3)

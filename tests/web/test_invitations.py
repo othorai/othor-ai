@@ -365,3 +365,14 @@ def test_the_cli_creates_lists_and_revokes(tmp_path: Path, monkeypatch: pytest.M
         assert actions == ["invitation.created", "invitation.revoked"]
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("tail", ["`", "'", '"', ")", ".", ",", "`."])
+def test_an_invitation_link_pasted_with_a_trailing_mark_still_works(ienv: Env, tail: str) -> None:
+    """0.60: a link copied out of a message often keeps the backtick or full stop after it."""
+    _, code = _auth(ienv).create_invitation("uk@indigothread.example")
+    page = ienv.client.get(f"{ROOT}/signup?invite={code}{tail}").text
+    assert BAD not in page and ASK not in page
+    assert f'name="invite" value="{code}"' in page
+    r = _signup(ienv, code + tail, "uk@indigothread.example")
+    assert r.status_code == 303 and _companies(ienv) == 1  # type: ignore[attr-defined]

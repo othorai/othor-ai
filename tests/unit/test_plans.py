@@ -88,3 +88,34 @@ def test_trial_then_free_with_nothing_but_the_plan_changed() -> None:
 def test_current_companies_get_growth_400_until_31_january() -> None:
     assert plans.GRANT_PLAN == "growth" and plans.GRANT_NUMBERS == 400
     assert plans.GRANT_UNTIL.date() == dt.date(2027, 1, 31)
+
+
+def test_numbers_watched_counts_each_number_once_per_part() -> None:
+    """Owner, 17 Dec 2026: metrics × parts. A number not split is one; split by 3 regions it is 3
+    (the total isn't counted again); split two ways it is the parts of both; grains are one
+    number; only each split's latest parts count."""
+    import datetime as dt
+    from decimal import Decimal
+
+    from othor import figures
+    from othor.engine.store import Point
+
+    d1, d2 = dt.date(2026, 10, 26), dt.date(2026, 11, 2)
+
+    def pt(m, b="", v=None, d=d2, g="week"):
+        return Point(m, g, b, v, d, Decimal(1))
+
+    points = [
+        pt("cash"), pt("cash", g="month"),
+        pt("revenue"), *[pt("revenue", "region", r) for r in ("N", "S", "E")],
+        *[pt("revenue", "plant", p) for p in ("A", "B")],
+        pt("orders", "customer", "Old", d=d1), pt("orders", "customer", "New"),
+    ]  # fmt: skip
+    assert figures.numbers_watched(points) == 1 + 5 + 1
+
+
+def test_suggested_plan_follows_numbers_and_features() -> None:
+    assert plans.suggest(324, ()) == (plans.GROWTH, 400)
+    assert plans.suggest(90, ("mcp",)) == (plans.SCALE, 100)
+    assert plans.suggest(5000, ()) == (plans.GROWTH, 10000)
+    assert plans.suggest(10001, ())[0] == plans.ENTERPRISE
