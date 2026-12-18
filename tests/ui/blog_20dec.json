@@ -1,0 +1,322 @@
+{
+ "assistants": {
+  "claude_ga": "2026-05-07",
+  "claude_ga_days": 227,
+  "ms_finance_post": "2026-06-25",
+  "shortcut_bench": {
+   "tasks": 20,
+   "runs": 3,
+   "month": "July 2026",
+   "scores": [
+    {
+     "name": "Shortcut",
+     "score": "76%",
+     "raw": 0.76
+    },
+    {
+     "name": "Claude for Excel",
+     "score": "66%",
+     "raw": 0.66
+    },
+    {
+     "name": "Microsoft Copilot",
+     "score": "59%",
+     "raw": 0.59
+    }
+   ]
+  }
+ },
+ "photos": {
+  "dates": {
+   "sam_found": "1962-08-29",
+   "more_sams": "1962-09-05",
+   "restricted": "1962-09-10",
+   "peripheral": "1962-10-07",
+   "approved": "1962-10-09",
+   "flown": "1962-10-14",
+   "found": "1962-10-15",
+   "unrestricted": "1962-10-16"
+  },
+  "photos": 928,
+  "minutes": 6,
+  "not_photographed_days": 45,
+  "team": 4,
+  "sam_to_found_days": 47,
+  "restricted_to_flown_days": 34,
+  "approved_to_flown_days": 5
+ },
+ "baseline": {
+  "metric": "Metres dispatched",
+  "week": "2026-10-26",
+  "festive": "2026-10-19",
+  "now": "85,506 m",
+  "prev": "1,75,436 m",
+  "now_raw": 85506.4,
+  "prev_raw": 175435.6,
+  "change": "−51%",
+  "mean": "91,460 m",
+  "lo": "59,901 m",
+  "hi": "1,23,019 m",
+  "mean_raw": 91459.7,
+  "lo_raw": 59900.6,
+  "hi_raw": 123018.8,
+  "festive_vs_mean": "1.9×",
+  "now_vs_mean": "−7%",
+  "inside": true,
+  "base_weeks": 26,
+  "base_from": "2026-02-09",
+  "base_to": "2026-10-05",
+  "weeks": [
+   {
+    "monday": "2026-06-01",
+    "value": 82599.9,
+    "label": "82,600 m",
+    "known": false
+   },
+   {
+    "monday": "2026-06-08",
+    "value": 82069.6,
+    "label": "82,070 m",
+    "known": false
+   },
+   {
+    "monday": "2026-06-15",
+    "value": 83636.7,
+    "label": "83,637 m",
+    "known": false
+   },
+   {
+    "monday": "2026-06-22",
+    "value": 103474.7,
+    "label": "1,03,475 m",
+    "known": true
+   },
+   {
+    "monday": "2026-06-29",
+    "value": 104405.7,
+    "label": "1,04,406 m",
+    "known": true
+   },
+   {
+    "monday": "2026-07-06",
+    "value": 102706.6,
+    "label": "1,02,707 m",
+    "known": false
+   },
+   {
+    "monday": "2026-07-13",
+    "value": 81875.7,
+    "label": "81,876 m",
+    "known": false
+   },
+   {
+    "monday": "2026-07-20",
+    "value": 73283.6,
+    "label": "73,284 m",
+    "known": false
+   },
+   {
+    "monday": "2026-07-27",
+    "value": 102669.4,
+    "label": "1,02,669 m",
+    "known": false
+   },
+   {
+    "monday": "2026-08-03",
+    "value": 115557.6,
+    "label": "1,15,558 m",
+    "known": false
+   },
+   {
+    "monday": "2026-08-10",
+    "value": 80748.0,
+    "label": "80,748 m",
+    "known": true
+   },
+   {
+    "monday": "2026-08-17",
+    "value": 88692.3,
+    "label": "88,692 m",
+    "known": true
+   },
+   {
+    "monday": "2026-08-24",
+    "value": 162250.4,
+    "label": "1,62,250 m",
+    "known": true
+   },
+   {
+    "monday": "2026-08-31",
+    "value": 83071.4,
+    "label": "83,071 m",
+    "known": false
+   },
+   {
+    "monday": "2026-09-07",
+    "value": 113870.7,
+    "label": "1,13,871 m",
+    "known": false
+   },
+   {
+    "monday": "2026-09-14",
+    "value": 92079.2,
+    "label": "92,079 m",
+    "known": false
+   },
+   {
+    "monday": "2026-09-21",
+    "value": 115596.9,
+    "label": "1,15,597 m",
+    "known": true
+   },
+   {
+    "monday": "2026-09-28",
+    "value": 98271.3,
+    "label": "98,271 m",
+    "known": true
+   },
+   {
+    "monday": "2026-10-05",
+    "value": 87185.0,
+    "label": "87,185 m",
+    "known": false
+   },
+   {
+    "monday": "2026-10-12",
+    "value": 36734.6,
+    "label": "36,735 m",
+    "known": false
+   },
+   {
+    "monday": "2026-10-19",
+    "value": 175435.6,
+    "label": "1,75,436 m",
+    "known": true
+   },
+   {
+    "monday": "2026-10-26",
+    "value": 85506.4,
+    "label": "85,506 m",
+    "known": false
+   }
+  ]
+ },
+ "copilot": {
+  "retired": "2026-09-14",
+  "days_since": 97,
+  "chain": [
+   {
+    "steps": 1,
+    "share": "95%",
+    "raw": 0.95
+   },
+   {
+    "steps": 2,
+    "share": "90%",
+    "raw": 0.9025
+   },
+   {
+    "steps": 3,
+    "share": "86%",
+    "raw": 0.8574
+   },
+   {
+    "steps": 4,
+    "share": "81%",
+    "raw": 0.8145
+   },
+   {
+    "steps": 5,
+    "share": "77%",
+    "raw": 0.7738
+   },
+   {
+    "steps": 6,
+    "share": "74%",
+    "raw": 0.7351
+   },
+   {
+    "steps": 7,
+    "share": "70%",
+    "raw": 0.6983
+   },
+   {
+    "steps": 8,
+    "share": "66%",
+    "raw": 0.6634
+   },
+   {
+    "steps": 9,
+    "share": "63%",
+    "raw": 0.6302
+   },
+   {
+    "steps": 10,
+    "share": "60%",
+    "raw": 0.5987
+   }
+  ],
+  "three": "86%",
+  "ten": "60%"
+ },
+ "compare": {
+  "night": "2026-11-01",
+  "checks": 10,
+  "check_names": [
+   "Two groups, one average",
+   "Stopped moving together",
+   "Step change",
+   "A few carry most of it",
+   "Two sources disagree",
+   "Outside its forecast",
+   "Records went missing",
+   "One part hid another",
+   "Looks like a data quirk",
+   "Widening spread"
+  ],
+  "catches": [
+   "An average sitting between two very different groups",
+   "Two numbers that moved together, until they didn’t",
+   "The week a baseline moved, and stayed moved",
+   "A few names carrying most of the value",
+   "Two systems giving the same number different values",
+   "An actual outside the likely range stated before it arrived, or a goal slipping",
+   "Customers still marked active who went silent",
+   "A flat total hiding moves that cancel out underneath",
+   "Values piling up just under a limit you’ve set",
+   "A spread widening before the average moves"
+  ],
+  "tests": 363,
+  "cleared": 26,
+  "too_small": 8,
+  "same_finding": 5,
+  "known_event": 4,
+  "set_aside": 17,
+  "findings": 9,
+  "brief_items": 4,
+  "in_sweep": 5,
+  "floor": "₹5 L",
+  "example": {
+   "title": "Four customers now hold 58% of the order book",
+   "why_unseen": "No report ranks customers by their share of the order book.",
+   "word": "Likely",
+   "money": "₹91.5 L",
+   "share_start": "40%",
+   "share_now": "58%",
+   "limit": "50%",
+   "window": 26,
+   "top_n": 4,
+   "one_in": "8,000",
+   "rank": 3,
+   "start": "2026-04-27",
+   "role": "Head of Sales",
+   "question": "Is it a plan that four customers hold 58% of the order book?",
+   "next_four": "6%"
+  },
+  "card": {
+   "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+   "line": "The slowest tenth now take 4.9 days, up from 4.5 days.",
+   "label": "Widening spread"
+  }
+ }
+}

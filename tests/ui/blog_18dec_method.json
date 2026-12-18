@@ -720,6 +720,227 @@
   "floor": "₹5 L",
   "checks": 10
  },
+ "extra": {
+  "shewhart": {
+   "years": 10000,
+   "two_mean": 2.2,
+   "three_mean": 0.09,
+   "three_share_years": 9,
+   "numbers": 348,
+   "two_company_weeks": 763,
+   "three_company_weeks": 31
+  },
+  "bonferroni": {
+   "bar_one_in": 36000,
+   "kept": 8,
+   "kept_real": 8,
+   "real": 12
+  },
+  "delay": {
+   "weeks": [
+    {
+     "weeks_after": 1,
+     "found": false,
+     "split": null,
+     "p": 1.0,
+     "one_in": null,
+     "money": null
+    },
+    {
+     "weeks_after": 2,
+     "found": false,
+     "split": null,
+     "p": 1.0,
+     "one_in": null,
+     "money": null
+    },
+    {
+     "weeks_after": 3,
+     "found": false,
+     "split": null,
+     "p": 1.0,
+     "one_in": null,
+     "money": null
+    },
+    {
+     "weeks_after": 4,
+     "found": true,
+     "split": 40,
+     "p": 1.51349e-07,
+     "one_in": 6600000,
+     "money": 1887160.0
+    },
+    {
+     "weeks_after": 5,
+     "found": true,
+     "split": 40,
+     "p": 3.7729e-08,
+     "one_in": 27000000,
+     "money": 2476880.0
+    },
+    {
+     "weeks_after": 6,
+     "found": true,
+     "split": 40,
+     "p": 4.165e-09,
+     "one_in": 240000000,
+     "money": 3078380.0
+    },
+    {
+     "weeks_after": 7,
+     "found": true,
+     "split": 40,
+     "p": 0.000330451,
+     "one_in": 3000,
+     "money": 3110480.0
+    },
+    {
+     "weeks_after": 8,
+     "found": false,
+     "split": 38,
+     "p": 0.000287754,
+     "one_in": 3500,
+     "money": 3883600.0
+    },
+    {
+     "weeks_after": 9,
+     "found": true,
+     "split": 40,
+     "p": 0.00024852,
+     "one_in": 4000,
+     "money": 3892250.0
+    },
+    {
+     "weeks_after": 10,
+     "found": false,
+     "split": 38,
+     "p": 0.000165911,
+     "one_in": 6000,
+     "money": 4684040.0
+    },
+    {
+     "weeks_after": 11,
+     "found": true,
+     "split": 40,
+     "p": 0.00047795,
+     "one_in": 2100,
+     "money": 4973780.0
+    },
+    {
+     "weeks_after": 12,
+     "found": true,
+     "split": 40,
+     "p": 0.000190711,
+     "one_in": 5200,
+     "money": 5362470.0
+    }
+   ],
+   "first_week": 4,
+   "first_one_in": 6600000,
+   "first_money": 1887160.0,
+   "strict_week": 4
+  },
+  "slide": {
+   "forecast_last": {
+    "point": 2393110.0,
+    "lower": 2107140.0,
+    "upper": 2679080.0,
+    "actual": 2084840.0,
+    "p": 0.167134
+   },
+   "weeks": [
+    2876540.0,
+    2826500.0,
+    2556900.0,
+    2941400.0,
+    3040450.0,
+    2337270.0,
+    2845140.0,
+    2570540.0,
+    2680490.0,
+    2776590.0,
+    3167670.0,
+    2987120.0,
+    3002380.0,
+    2881270.0,
+    2962580.0,
+    2578580.0,
+    2843490.0,
+    2778620.0,
+    3024280.0,
+    2864940.0,
+    2330160.0,
+    2898490.0,
+    3066790.0,
+    2590090.0,
+    2628210.0,
+    2721530.0,
+    2735420.0,
+    2730400.0,
+    2950780.0,
+    2652260.0,
+    3165780.0,
+    2816960.0,
+    2800400.0,
+    2681350.0,
+    2701010.0,
+    2549240.0,
+    2508930.0,
+    2411710.0,
+    2249370.0,
+    2649840.0,
+    2330810.0,
+    2349950.0,
+    2954540.0,
+    2545700.0,
+    2374580.0,
+    2426460.0,
+    2177440.0,
+    2309650.0,
+    2505490.0,
+    2526590.0,
+    2166790.0,
+    2084840.0
+   ],
+   "loss_end": 500000.0,
+   "p": 1.0,
+   "one_in": null,
+   "split": 35,
+   "reported": false,
+   "last8_outside": 4,
+   "last8_mean": 2321480.0,
+   "first26_mean": 2799150.0
+  },
+  "big_order": {
+   "week": 30,
+   "value": 4560000.0,
+   "range_before": [
+    2376960.0,
+    3236490.0
+   ],
+   "range_after": [
+    2194480.0,
+    3490310.0
+   ],
+   "width_growth_pct": 51,
+   "outside_before": 2,
+   "outside_after_others": 0
+  },
+  "carry_worth": [
+   {
+    "phi": 0.3,
+    "of_26": 14.0
+   },
+   {
+    "phi": 0.6,
+    "of_26": 6.5
+   },
+   {
+    "phi": 0.8,
+    "of_26": 2.9
+   }
+  ]
+ },
  "replay": {
   "hash": "b4a6e720e55db8e9"
  }
