@@ -61,8 +61,9 @@ done
 
 # Questions read from the terminal, also when the script itself comes through a pipe
 ask() {
-	if [ -r /dev/tty ]; then
-		printf '%s' "$1" > /dev/tty
+	# /dev/tty can exist but have no terminal behind it (CI, a container without a tty): then
+	# the question is skipped and the caller's default applies.
+	if [ -r /dev/tty ] && printf '%s' "$1" > /dev/tty 2>/dev/null; then
 		IFS= read -r REPLY < /dev/tty || REPLY=""
 	else
 		REPLY=""
@@ -70,6 +71,16 @@ ask() {
 }
 
 need() { command -v "$1" >/dev/null 2>&1; }
+
+# This install's Compose project (#239): the folder's name and a checksum of its full path, so a
+# second install on the same machine gets another name and never shares the first one's volumes
+# (where a new POSTGRES_PASSWORD wouldn't match the old database). Stable for a folder.
+project_name() {
+	here=$(pwd -P)
+	base=$(basename "$here" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-' | cut -c1-32)
+	sum=$(printf '%s' "$here" | cksum | cut -d' ' -f1)
+	printf 'othor_%s_%s\n' "${base:-install}" "$sum"
+}
 
 step "1/5 Checking this computer"
 need docker || fail "Docker is not installed. Install Docker (https://docs.docker.com/get-docker/), start it, and run this again."
@@ -168,13 +179,33 @@ if [ -f .env ]; then
 	say "Keeping your .env (it's never overwritten); the release is set to $VERSION"
 	setenv OTHOR_VERSION "$VERSION"
 else
+	PROJECT=$(project_name)
+	OLD_PASSWORD=""
+	# A database from another install (or an earlier one whose .env is gone) on this machine.
+	if docker volume inspect othor_db-data >/dev/null 2>&1; then
+		say ""
+		say "There is already an Othor AI database on this machine (Docker volume othor_db-data)."
+		say "A second install can't share it: its new password wouldn't match the old database."
+		ask "Reuse that database (1) or start this install fresh (2)? [2] "
+		case "$REPLY" in
+			1) PROJECT=othor
+				ask "The existing install's POSTGRES_PASSWORD (from its .env): "
+				OLD_PASSWORD="$REPLY"
+				[ -n "$OLD_PASSWORD" ] || fail "reusing the database needs its POSTGRES_PASSWORD; otherwise run this again and choose 2 (fresh)."
+				say "Reusing it: stop the other install first (docker compose -f compose.selfhost.yml down in its folder)." ;;
+			*) say "Starting fresh: this install gets its own Docker volumes ($PROJECT)." ;;
+		esac
+	elif docker volume inspect "${PROJECT}_db-data" >/dev/null 2>&1; then
+		fail "this folder's Docker project ($PROJECT) already has a database but there is no .env to go with it. Restore the .env (or a backup), or remove its volumes to start fresh: docker volume rm ${PROJECT}_db-data ${PROJECT}_othor-data"
+	fi
 	umask 077
 	cp .env.selfhost.example .env
 	chmod 600 .env
 	setenv OTHOR_VERSION "$VERSION"
+	setenv COMPOSE_PROJECT_NAME "$PROJECT"
 	setenv OTHOR_IMAGE "$EDITION_IMAGE"
 	setenv OTHOR_SECRET_KEY "$(secret)"
-	setenv POSTGRES_PASSWORD "$(secret)"
+	setenv POSTGRES_PASSWORD "${OLD_PASSWORD:-$(secret)}"
 	if [ "$MODE" = local ]; then
 		setenv OTHOR_DOMAIN othor.localhost
 		setenv CADDYFILE Caddyfile.internal

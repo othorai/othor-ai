@@ -47,6 +47,48 @@ def test_the_installer_is_valid_posix_sh() -> None:
     subprocess.run(["/bin/sh", "-n", str(ROOT / "install.sh")], check=True)
 
 
+def test_each_install_folder_is_its_own_compose_project() -> None:
+    """#239: `name: othor` made a second install in another folder reuse the first one's volumes,
+    so its new password didn't match the old database. A new install is named after its folder;
+    an install without COMPOSE_PROJECT_NAME keeps the old name and its data."""
+    compose = (ROOT / "compose.selfhost.yml").read_text()
+    assert "name: ${COMPOSE_PROJECT_NAME:-othor}" in compose
+    script = (ROOT / "install.sh").read_text()
+    assert 'setenv COMPOSE_PROJECT_NAME "$PROJECT"' in script
+
+
+def _project_name(folder: Path) -> str:
+    script = (ROOT / "install.sh").read_text()
+    fn = re.search(r"^project_name\(\) \{\n(?:.*\n)*?\}\n", script, re.M)
+    assert fn
+    out = subprocess.run(
+        ["/bin/sh", "-c", fn.group(0) + '\ncd "$1" && project_name', "sh", str(folder)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.strip()
+
+
+def test_the_project_name_is_per_folder(tmp_path: Path) -> None:
+    one, two = tmp_path / "one", tmp_path / "two"
+    one.mkdir()
+    two.mkdir()
+    name = _project_name(one)
+    assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name), name
+    assert name == _project_name(one)
+    assert name != _project_name(two)
+
+
+def test_the_installer_notices_an_existing_database() -> None:
+    """#239: before writing a new .env, say plainly that an existing database was found and
+    offer to reuse it or start fresh."""
+    script = (ROOT / "install.sh").read_text()
+    assert "docker volume inspect othor_db-data" in script
+    assert "Reuse that database" in script
+    assert "start this install fresh" in script
+
+
 def test_the_installer_survives_curl_pipe_sh() -> None:
     """`curl … | sh` (9 Dec 2026, live 0.55.2): `docker compose exec` read the rest of the script
     from stdin, so the install ended without its last lines (the address to open). The script runs
