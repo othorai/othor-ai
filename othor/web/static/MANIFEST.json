@@ -188,7 +188,7 @@
   "source": "https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf"
  },
  "icons/sprite.svg": {
-  "sha256": "5c460a2d6bf731a2eb9f22292aa1e35e2aefcf3d6004c4e95ca38d5a3386672c",
+  "sha256": "e2de53993abea7cf72957eaa3fdb074c299af801b1fc65e426d31dbcb083b539",
   "source": "https://unpkg.com/lucide-static@0.469.0/icons/*.svg"
  },
  "js/alpine-csp.min.js": {

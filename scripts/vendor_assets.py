@@ -36,6 +36,7 @@ ICONS = {
     "dna": "dna",  # the website's hero pill (owner, 10 Nov 2026)
     "brief": "newspaper",
     "sweep": "activity",
+    "bot": "bot",  # the home hero's "Fully automated" line (owner, 19 Dec 2026)
     "ontology": "book-open-text",
     "sources": "database",
     "settings": "settings",
@@ -260,6 +261,14 @@ def site_fonts(save: Any) -> None:
     save("css/fonts-site.css", (head + "\n".join(out) + "\n").encode(), "generated")
 
 
+# our own icons, drawn on Lucide's 24 px grid and stroke (geometry only, like the rest)
+CUSTOM_ICONS = {
+    # the home hero's "Hunt & kill" line: a ring, four outward ticks, a centre dot (owner, 19 Dec 2026)
+    "reticle": '<circle cx="12" cy="12" r="7" /> <path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5" />'
+    ' <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />',
+}
+
+
 def icons(save: Any) -> None:
     """One SVG sprite: a <symbol> per icon, geometry only (stroke and size come from CSS)."""
     symbols = []
@@ -268,6 +277,8 @@ def icons(save: Any) -> None:
         inner = re.search(r"<svg[^>]*>(.*)</svg>", svg, re.S)
         assert inner, lucide
         body = re.sub(r"\s+", " ", re.sub(r"<!--.*?-->", "", inner.group(1), flags=re.S)).strip()
+        symbols.append(f'<symbol id="{name}" viewBox="0 0 24 24">{body}</symbol>')
+    for name, body in sorted(CUSTOM_ICONS.items()):
         symbols.append(f'<symbol id="{name}" viewBox="0 0 24 24">{body}</symbol>')
     sprite = (
         '<svg xmlns="http://www.w3.org/2000/svg">'
