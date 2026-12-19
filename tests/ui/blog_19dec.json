@@ -14,6 +14,29 @@
   "aws_alternatives": 5,
   "ms_alternatives": 3
  },
+ "alarms": {
+  "tests": 363,
+  "bands": [
+   {
+    "band": "95%",
+    "per_night": "18.2",
+    "per_month": "545",
+    "at_least_one": "100%"
+   },
+   {
+    "band": "99%",
+    "per_night": "3.6",
+    "per_month": "109",
+    "at_least_one": "97%"
+   },
+   {
+    "band": "99.9%",
+    "per_night": "0.4",
+    "per_month": "11",
+    "at_least_one": "30%"
+   }
+  ]
+ },
  "trail": {
   "night": "2026-11-01",
   "title": "Four customers now hold 58% of the order book",
@@ -74,6 +97,120 @@
     "max": 30,
     "same_day": 12
    }
+  ],
+  "by_weekday": [
+   {
+    "day": "Mon",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Tue",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Wed",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Thu",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Fri",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Sat",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Sun",
+    "mean": "3.0",
+    "max": 6
+   }
+  ],
+  "by_monthday": [
+   {
+    "day": 1,
+    "mean": "14.7",
+    "max": 30
+   },
+   {
+    "day": 7,
+    "mean": "14.7",
+    "max": 30
+   },
+   {
+    "day": 15,
+    "mean": "14.7",
+    "max": 30
+   },
+   {
+    "day": 28,
+    "mean": "14.7",
+    "max": 30
+   }
+  ],
+  "twice": {
+   "issues": 104,
+   "mean": "1.3",
+   "max": 3
+  },
+  "after_close": {
+   "mean": "21.7",
+   "max": 37,
+   "min": 7
+  },
+  "per_day": "₹50,000",
+  "price": [
+   {
+    "rule": "Every day",
+    "days_mean": "0.0",
+    "days_max": 0,
+    "mean": "₹0",
+    "max": "₹0"
+   },
+   {
+    "rule": "Weekdays",
+    "days_mean": "0.4",
+    "days_max": 2,
+    "mean": "₹0.2 L",
+    "max": "₹1 L"
+   },
+   {
+    "rule": "Twice a week",
+    "days_mean": "1.3",
+    "days_max": 3,
+    "mean": "₹0.6 L",
+    "max": "₹1.5 L"
+   },
+   {
+    "rule": "Weekly, Mondays",
+    "days_mean": "3.0",
+    "days_max": 6,
+    "mean": "₹1.5 L",
+    "max": "₹3 L"
+   },
+   {
+    "rule": "Monthly, the 1st",
+    "days_mean": "14.7",
+    "days_max": 30,
+    "mean": "₹7.4 L",
+    "max": "₹15 L"
+   },
+   {
+    "rule": "Month-end pack, the 7th",
+    "days_mean": "21.7",
+    "days_max": 37,
+    "mean": "₹10.8 L",
+    "max": "₹18.5 L"
+   }
   ]
  },
  "week": {
@@ -122,6 +259,96 @@
     "mean": "+8%",
     "mean_raw": 0.08396141361920076,
     "worse_than_minus_20": 4
+   }
+  ],
+  "same_days": [
+   {
+    "night": "Tue",
+    "days_in": 1,
+    "mean": "+27%",
+    "mean_raw": 0.2685927895148001,
+    "worse_than_minus_20": 11
+   },
+   {
+    "night": "Wed",
+    "days_in": 2,
+    "mean": "+21%",
+    "mean_raw": 0.2050197323222913,
+    "worse_than_minus_20": 13
+   },
+   {
+    "night": "Thu",
+    "days_in": 3,
+    "mean": "+15%",
+    "mean_raw": 0.15233137617042458,
+    "worse_than_minus_20": 10
+   },
+   {
+    "night": "Fri",
+    "days_in": 4,
+    "mean": "+14%",
+    "mean_raw": 0.14376149304285074,
+    "worse_than_minus_20": 9
+   },
+   {
+    "night": "Sat",
+    "days_in": 5,
+    "mean": "+13%",
+    "mean_raw": 0.13112182188005456,
+    "worse_than_minus_20": 5
+   },
+   {
+    "night": "Sun",
+    "days_in": 6,
+    "mean": "+8%",
+    "mean_raw": 0.08488773099130717,
+    "worse_than_minus_20": 4
+   }
+  ],
+  "same_days_worse": 52,
+  "same_days_reads": 180,
+  "mtd": [
+   {
+    "month": "May",
+    "vs_whole": "−73%",
+    "vs_whole_raw": -0.7319401889005088,
+    "vs_same": "−7%",
+    "vs_same_raw": -0.06572063780854798
+   },
+   {
+    "month": "Jun",
+    "vs_whole": "−74%",
+    "vs_whole_raw": -0.7428928812701849,
+    "vs_same": "−3%",
+    "vs_same_raw": -0.028598734463213815
+   },
+   {
+    "month": "Jul",
+    "vs_whole": "−77%",
+    "vs_whole_raw": -0.7656499962526645,
+    "vs_same": "−5%",
+    "vs_same_raw": -0.05405005422693532
+   },
+   {
+    "month": "Aug",
+    "vs_whole": "−72%",
+    "vs_whole_raw": -0.7247947642186963,
+    "vs_same": "+13%",
+    "vs_same_raw": 0.12672650949228093
+   },
+   {
+    "month": "Sep",
+    "vs_whole": "−79%",
+    "vs_whole_raw": -0.7872736104140577,
+    "vs_same": "−27%",
+    "vs_same_raw": -0.2703932279436567
+   },
+   {
+    "month": "Oct",
+    "vs_whole": "−70%",
+    "vs_whole_raw": -0.6954383976233798,
+    "vs_same": "+55%",
+    "vs_same_raw": 0.5461536255338919
    }
   ],
   "full_mean": "+9%",
