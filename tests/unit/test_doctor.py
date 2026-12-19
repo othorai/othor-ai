@@ -233,6 +233,20 @@ def test_a_writable_data_folder_passes(doctor: ModuleType) -> None:
     assert doctor.main() == 0
 
 
+@pytest.mark.parametrize("blocked", ["data", "data/sample"])
+def test_file_at_a_required_data_path_blocks_the_demo(doctor: ModuleType, blocked: str) -> None:
+    path = doctor.DATA_DIR.parent / blocked
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+
+    out = lines(doctor)
+    i = out.index(
+        f"✗ {blocked} exists but isn't a directory, so make dev can't create data/sample."
+    )
+    assert out[i + 1] == f"    Move {blocked} aside, then run make doctor again."
+    assert doctor.main() == 1
+
+
 @pytest.mark.parametrize("held", ["data", "data/sample"])
 def test_a_root_owned_data_folder_says_how_to_take_it_back(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, held: str
