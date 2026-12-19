@@ -207,6 +207,13 @@ def run(
         status = orchestrator.execute(ctx, run_id)
     _print_run(ctx, c.id, run_id, status)
     _after_run(ctx, c.id, run_id, status)
+    if status in ("done", "partial"):
+        delivery = (
+            "Scheduled delivery is paused for this company."
+            if c.paused
+            else "The worker handles scheduled delivery when email is enabled."
+        )
+        typer.echo(f"No brief email was sent by this run. {delivery}")
 
 
 def _after_run(ctx, company_id, run_id, status) -> None:  # type: ignore[no-untyped-def]
@@ -291,7 +298,7 @@ def demo(
         f"Link expired? Sign in at {login} as {app_demo.EMAIL}; "
         "the six-digit code arrives in Mailpit: "
         f"http://localhost:{os.environ.get('OTHOR_MAILPIT_PORT') or 8026}\n"
-        f"\nThe {fmt.day_month(night)} brief: {brief}\n"
+        f"\nOpen the {fmt.day_month(night)} brief in the app: {brief}\n"
         f"(nightly runs are paused for the sample company: its data ends on "
         f"{fmt.day_month(app_demo.AS_OF)})"
     )
