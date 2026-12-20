@@ -217,6 +217,7 @@
   --text-site-88: 88px;   /* the hero */
   /* line heights by role */
   --leading-display: 1.04;  /* the site's display headlines */
+  --leading-hero: .98;      /* the home headline's two lines, set closer (owner, 19 Dec 2026) */
   --leading-heading: 1.2;   /* the site's headings */
   --leading-title: 1.3;     /* titles */
   --leading-row: 1.45;      /* rows, labels, short lines */

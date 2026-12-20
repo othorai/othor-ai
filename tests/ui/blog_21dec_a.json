@@ -1,0 +1,273 @@
+{
+ "copilot": {
+  "overview_updated": "2026-11-17",
+  "regions_updated": "2026-12-07",
+  "read": "2026-12-19",
+  "overview_age_days": 34,
+  "not_yet": [
+   "India West",
+   "Indonesia Central",
+   "Korea South",
+   "Malaysia West",
+   "New Zealand North",
+   "Qatar Central",
+   "Taiwan North",
+   "Taiwan North West",
+   "UAE Central",
+   "France South",
+   "Germany North",
+   "Norway West"
+  ],
+  "not_yet_count": 12,
+  "india": [
+   {
+    "region": "Central India",
+    "power_bi": true,
+    "fabric": true
+   },
+   {
+    "region": "South India",
+    "power_bi": true,
+    "fabric": true
+   },
+   {
+    "region": "India West",
+    "power_bi": true,
+    "fabric": false,
+    "note": "Power BI only region"
+   }
+  ],
+  "capacity": "F2 or higher, or Power BI Premium (P1 or higher)",
+  "prompt_chars": "10,000"
+ },
+ "picture": {
+  "night": "2026-11-01",
+  "parts": [
+   {
+    "text": "Four customers now hold ",
+    "from": null
+   },
+   {
+    "text": "58%",
+    "from": "concentration · order book"
+   },
+   {
+    "text": " of the order book, up from ",
+    "from": null
+   },
+   {
+    "text": "40%",
+    "from": "concentration · order book"
+   },
+   {
+    "text": " in April, and net revenue is heading for ",
+    "from": null
+   },
+   {
+    "text": "₹56.7 Cr",
+    "from": "forecast · net revenue FY27"
+   },
+   {
+    "text": " against the ",
+    "from": null
+   },
+   {
+    "text": "₹60 Cr",
+    "from": "goal · Business Model"
+   },
+   {
+    "text": " goal.",
+    "from": null
+   }
+  ],
+  "figures": [
+   "58%",
+   "40%",
+   "₹56.7 Cr",
+   "₹60 Cr"
+  ],
+  "money": "₹91.5 L",
+  "verdict": "95% likely to miss the ₹60 Cr goal",
+  "sections": [
+   {
+    "name": "Summary by Othor AI",
+    "by": "words",
+    "count": null
+   },
+   {
+    "name": "The headline numbers",
+    "by": "code",
+    "count": 4
+   },
+   {
+    "name": "What’s happening",
+    "by": "both",
+    "count": 3
+   },
+   {
+    "name": "Why it matters",
+    "by": "code",
+    "count": 4
+   },
+   {
+    "name": "What to look at first",
+    "by": "both",
+    "count": 3
+   },
+   {
+    "name": "What’s coming",
+    "by": "code",
+    "count": 2
+   },
+   {
+    "name": "Words used",
+    "by": "words",
+    "count": null
+   }
+  ],
+  "languages": [
+   "English",
+   "Hindi"
+  ],
+  "findings": 9,
+  "brief_items": 4
+ },
+ "budget": {
+  "need_per_month": "₹5.41 Cr",
+  "expected_per_month": "₹4.74 Cr",
+  "average_so_far": "₹4.71 Cr",
+  "need_gap_per_month": "₹0.67 Cr",
+  "need_left": "₹27.1 Cr",
+  "need_vs_expected_pct": "+14%",
+  "need_vs_average_pct": "+15%",
+  "usual_swing_pct": "2%",
+  "months_beyond_swing": [
+   "Aug"
+  ],
+  "last_year_same_months": "₹23.5 Cr",
+  "last_year_vs_expected_pct": "−1%",
+  "last_year_vs_need_pct": "−13%",
+  "need_over_last_year": "₹3.56 Cr",
+  "need_over_last_year_pct": "+15%",
+  "last_year_months": [
+   {
+    "month": "Nov 2025",
+    "value": "₹4.53 Cr"
+   },
+   {
+    "month": "Dec 2025",
+    "value": "₹4.72 Cr"
+   },
+   {
+    "month": "Jan 2026",
+    "value": "₹4.49 Cr"
+   },
+   {
+    "month": "Feb 2026",
+    "value": "₹4.53 Cr"
+   },
+   {
+    "month": "Mar 2026",
+    "value": "₹5.23 Cr"
+   }
+  ],
+  "months_at_plan": 1,
+  "months_on_chart": 12,
+  "best_month": {
+   "month": "March 2026",
+   "value": "₹5.23 Cr"
+  },
+  "deductions_per_month": "₹9.2 L",
+  "deductions_share": "2%",
+  "deductions_vs_gap_pct": "14%",
+  "march_repeat_landing": "₹57.1 Cr",
+  "months": [
+   {
+    "month": "Apr",
+    "actual_raw": 46560000,
+    "actual": "₹4.66 Cr",
+    "var_raw": -3440000,
+    "var_pct": "−7%"
+   },
+   {
+    "month": "May",
+    "actual_raw": 47520000,
+    "actual": "₹4.75 Cr",
+    "var_raw": -2480000,
+    "var_pct": "−5%"
+   },
+   {
+    "month": "Jun",
+    "actual_raw": 48960000,
+    "actual": "₹4.90 Cr",
+    "var_raw": -1040000,
+    "var_pct": "−2%"
+   },
+   {
+    "month": "Jul",
+    "actual_raw": 47520000,
+    "actual": "₹4.75 Cr",
+    "var_raw": -2480000,
+    "var_pct": "−5%"
+   },
+   {
+    "month": "Aug",
+    "actual_raw": 44640000,
+    "actual": "₹4.46 Cr",
+    "var_raw": -5360000,
+    "var_pct": "−11%"
+   },
+   {
+    "month": "Sep",
+    "actual_raw": 48100000,
+    "actual": "₹4.81 Cr",
+    "var_raw": -1900000,
+    "var_pct": "−4%"
+   },
+   {
+    "month": "Oct",
+    "actual_raw": 46198240,
+    "actual": "₹4.62 Cr",
+    "var_raw": -3801760,
+    "var_pct": "−8%"
+   }
+  ],
+  "n_months": 7,
+  "plan_month": "₹5 Cr",
+  "plan_month_raw": 50000000,
+  "ytd": "₹32.9 Cr",
+  "ytd_plan": "₹35 Cr",
+  "ytd_var": "−₹2.1 Cr",
+  "ytd_var_pct": "−6%",
+  "ytd_raw": 329498240,
+  "expected": "₹56.7 Cr",
+  "low": "₹54.1 Cr",
+  "high": "₹59.2 Cr",
+  "goal": "₹60 Cr",
+  "rest": "₹23.7 Cr",
+  "rest_months": 5,
+  "expected_raw": 566565000,
+  "low_raw": 540826000,
+  "high_raw": 592305000,
+  "goal_raw": 600000000,
+  "verdict": "95% likely to miss the ₹60 Cr goal",
+  "says": "₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value",
+  "drivers": "Invoiced value: ₹4.83 Cr expected · Credit notes: ₹7.68 L expected · Rebates: ₹1.54 L expected",
+  "how_sure": "Tested on its last 11 periods: inside its range 10 times",
+  "worst": {
+   "month": "Aug",
+   "actual_raw": 44640000,
+   "actual": "₹4.46 Cr",
+   "var_raw": -5360000,
+   "var_pct": "−11%"
+  },
+  "best": {
+   "month": "Jun",
+   "actual_raw": 48960000,
+   "actual": "₹4.90 Cr",
+   "var_raw": -1040000,
+   "var_pct": "−2%"
+  },
+  "all_below": true
+ }
+}
