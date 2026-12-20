@@ -36,6 +36,7 @@ ICONS = {
     "dna": "dna",  # the website's hero pill (owner, 10 Nov 2026)
     "brief": "newspaper",
     "sweep": "activity",
+    "standard": "stamp",  # the home page's reporting-standard banner (owner, 20 Dec 2026)
     "bot": "bot",  # the home hero's "Fully automated" line (owner, 19 Dec 2026)
     "ontology": "book-open-text",
     "sources": "database",
