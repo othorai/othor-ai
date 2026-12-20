@@ -106,10 +106,18 @@ def _page_ctx(request: Request, s: Session, o: Owner, rv: sv.RunView, tab: str) 
         "strip_info": sv.strip_info(st),
         "history": sv.history_counts(rv),
         "findings": sv.finding_rows(rv, s),
-        # 0.41: what passed with no money, a quiet list under the findings (collapsed)
+        # 0.41: what passed with no money; from 0.61.0 the last group, open
         "also": sv.also_found(rv) if tab == "findings" else [],
         "early": early,
-        "detectors": sv.detector_rows(rv, s),
+    }
+    from othor.web import sweep_report as srp
+
+    ctx |= {
+        # 0.61.0: the findings by brief (the night's facts) and the detectors in two groups
+        "groups": srp.brief_groups(rv, s, services(request).settings, ctx["findings"], ctx["also"])
+        if tab == "findings"
+        else {"groups": [], "also": []},
+        "detectors": srp.detector_groups(rv, sv.detector_rows(rv, s), ctx["also"]),
         "watching": sv.watching(rv, s),
         "suppressed": sv.suppressed(rv, s),
         "resolved": sv.resolved(rv),
@@ -199,6 +207,32 @@ def sweep(
         ctx = _page_ctx(request, s, o, rv, tab)
         s.expunge_all()
     return page(request, "sweep/sweep.html", ctx)
+
+
+@router.get("/sweep/report", response_class=HTMLResponse)
+def report(request: Request, run: int | None = None, o: Owner = Depends(signed_in)) -> Response:
+    """The Detailed Sweep report (0.61.0, the owner's preview J1 of 20 Dec 2026): every test of
+    one night by where it stopped, read from the run's stored results (`sweep_report`). A member
+    sees their part only (the run view holds it)."""
+    from othor.web import sweep_report as srp
+
+    svc = services(request)
+    with svc.sf() as s, tenant_scope(o.company.id), memo.reading(s):
+        rv = _view(request, s, o, run)
+        if rv is None:
+            return (
+                _empty(request, o)
+                if run is None
+                else not_found(request, o.site, f"There’s no run #{run}", GONE[1])
+            )
+        ctx = {
+            **shell_ctx(o, "sweep"),
+            "report": srp.report(rv, s, svc.settings),
+            "back": "/sweep" + (f"?run={rv.run.number}" if run is not None else ""),
+            "run": rv.run.number,
+        }
+        s.expunge_all()
+    return page(request, "sweep/report.html", ctx)
 
 
 def over_of(request: Request) -> str | None:

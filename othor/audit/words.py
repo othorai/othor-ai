@@ -282,6 +282,7 @@ WORDS: dict[str, tuple[str, str]] = {
     "nurture.stopped": ("settings", "Stopped the trial emails"),
     "nurture.person_stopped": ("settings", "Stopped the trial emails to one person"),
     "nurture.held": ("settings", "Held the trial emails to one person"),
+    "nurture.hold_lifted": ("settings", "Lifted the hold on the trial emails to one person"),
     "nurture.dnc_replaced": ("settings", "Replaced the do-not-contact list"),
     "nurture.due_listed": ("settings", "Listed the trial emails falling due"),
     "mail.run_failed": ("runs", "Emailed that a nightly run didn't finish"),
@@ -307,6 +308,13 @@ WORDS: dict[str, tuple[str, str]] = {
     "outside.removed": ("sweep", "Took an outside number out of the test"),
     "outside.brought_back": ("sweep", "Brought back a suggested outside number"),
     "outside.suggested": ("sweep", "Othor AI suggested outside numbers to test"),
+    # External Signals (owner, 18 Dec 2026): "Let Othor AI add tested connections"
+    "outside.auto_on": ("sweep", "Let Othor AI add tested connections"),
+    "outside.auto_off": ("sweep", "Stopped Othor AI adding tested connections"),
+    "outside.auto_added": ("sweep", "Othor AI added a connection that passed the test"),
+    "outside.stopped": ("sweep", "Stopped tracking a connection"),
+    "outside.tracked": ("sweep", "Tracked a connection again"),
+    "outside.kept": ("sweep", "Kept a connection Othor AI added"),
     # External Signals 2.0 (25 Nov 2026): an instance event (the operator's CLI), no company's
     "outside.bundle_imported": ("sweep", "Loaded outside numbers from an offline bundle"),
     "discover.dismissed": ("sweep", "Set aside a group found by Othor AI"),
@@ -356,6 +364,13 @@ WORDS: dict[str, tuple[str, str]] = {
     "auth.signed_out_everywhere": ("people", "Signed out on every device"),
     "auth.not_a_member": ("people", "Someone who isn't a member tried to sign in"),
     "auth.rate_limited": ("people", "Too many sign-in tries; asked to wait"),
+    # two-step sign-in (0.61, othor.core.two_step)
+    "auth.two_step_on": ("people", "Turned on two-step sign-in"),
+    "auth.two_step_off": ("people", "Turned off two-step sign-in"),
+    "auth.two_step_reset": ("people", "Reset someone's two-step sign-in"),
+    "auth.two_step_failed": ("people", "Entered a wrong code from the authenticator app"),
+    "auth.two_step_locked": ("people", "Sign-in locked after too many wrong app codes"),
+    "auth.recovery_used": ("people", "Signed in with a recovery code"),
     "user.signup": ("people", "Signed up"),
     "user.renamed": ("people", "Changed their name"),
     "member.invited": ("people", "Invited someone"),
@@ -389,6 +404,7 @@ WORDS: dict[str, tuple[str, str]] = {
     # --- Settings ------------------------------------------------------------------------------
     "settings.changed": ("settings", "Changed the settings"),
     "settings.undone": ("settings", "Undid a change to the settings"),
+    "settings.require_two_step": ("settings", "Changed whether everyone signs in with two steps"),
     "company.created": ("settings", "Made the company"),
     "company.ai_cap_changed": ("settings", "Changed this month's AI allowance"),
     "company.trial_changed": ("settings", "Changed the trial"),
@@ -654,6 +670,19 @@ def _settings(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | Non
     return "Changed the settings: " + ", ".join(k.replace("_", " ") for k in keys[:3])
 
 
+def _require_two_step(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    if "require_two_step" not in a:
+        return None
+    if a["require_two_step"]:
+        return "Asked everyone to sign in with two steps"
+    return "Stopped asking everyone to sign in with two steps"
+
+
+def _two_step_reset(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
+    who = a.get("email")
+    return f"Reset {who}'s two-step sign-in" if who else None
+
+
 def _outside(word: str, tail: str) -> Sentence:
     def say(b: Mapping[str, Any], a: Mapping[str, Any], obj: str) -> str | None:
         name = a.get("name")
@@ -705,6 +734,8 @@ SPECIAL: dict[str, Sentence] = {
     "outside.removed": _outside("Took", " out of the outside test"),
     "outside.brought_back": _outside("Brought back the suggestion to test", ""),
     "settings.changed": _settings,
+    "settings.require_two_step": _require_two_step,
+    "auth.two_step_reset": _two_step_reset,
 }
 
 

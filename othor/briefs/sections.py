@@ -23,7 +23,9 @@ from othor.engine.store import Point
 log = logging.getLogger("othor.briefs")
 
 Build = Callable[..., dict[str, Any] | None]
-ITEM_KEYS = ("text", "line", "state", "chart")  # chart: a stored ChartSpec (rules 4, 0.41)
+# chart: a stored ChartSpec (rules 4, 0.41); link: the plug-in's own key for an action on the item
+# (External Signals rules 18, owner 18 Dec 2026: Stop tracking), kept only when set
+ITEM_KEYS = ("text", "line", "state", "chart", "link")
 STATES = ("measured", "assessed", "not_determinable", "needs_confirmation")
 
 

@@ -59,7 +59,12 @@ def _night_issue(svc, cid, rid, bid) -> dict:  # type: ignore[no-untyped-def]
         row = {**service.version_row(s, b, v, day=run.run_date), "previous": []}
         files = RunFiles(svc.settings.runs_dir(cid), rid)
         night_ctx = with_run_inputs(read_json(files.inputs / "context.json") or {}, files)
-        night_ctx = {**night_ctx, "briefs": [*night_ctx["briefs"], row]}
+        # as the night does (0.61.0): the inputs "Also worth a look" reads
+        night_ctx = {
+            **night_ctx,
+            "briefs": [*night_ctx["briefs"], row],
+            "also_inputs": step.also_inputs(files),
+        }
         doc = step.make(
             spec,
             run.run_date,

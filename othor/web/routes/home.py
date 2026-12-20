@@ -106,6 +106,9 @@ def home(
     from othor.core import memo
 
     svc = services(request)
+    if panel_alone(request, panel) and panel in SHELL_PANELS:
+        # the panel alone, Home under it as it is: nothing of Home is read or drawn (0.61)
+        return _overlay_only(request, o)
     today = _today(request, o)
     # Home review #10 (owner, 7 Dec 2026): a read-only page; what several parts read alike is
     # read once (`othor.core.memo`)
@@ -164,6 +167,9 @@ def home(
             ctx.update(watch_panel(request, s, o, "home") or {})
         if panel == "lights" and ctx.get("lights"):  # Home's lights (owner, 16 Nov 2026)
             ctx["lpanel"] = ctx["lights"]
+            if panel_alone(request, panel):  # the panel alone: Home isn't drawn again (0.61)
+                s.expunge_all()
+                return _overlay_only(request, o, lpanel=ctx["lpanel"])
         if panel == "weather":
             from othor.web import weather_view
 
@@ -179,6 +185,23 @@ def home(
         s.expunge_all()
     ctx["ask_in_title"] = True  # #86: Ask Othor AI sits by Big Picture, not in the top bar
     return page(request, "home/home.html", ctx)
+
+
+# Home's side panels that read nothing of Home (0.61, speed): the shell's Ask Othor AI (and its
+# old Questions link), Contact us, and the website's tutorials
+SHELL_PANELS = ("othor", "questions", "contact", "tutorials")
+
+
+def panel_alone(request: Request, panel: str | None) -> bool:
+    """A side panel asked for by the panel's own script while Home under it stays as it is
+    (X-Othor-Panel: overlay, as the finding panel's, item 20). A refresh, a shared link or an
+    action's redirect has no such header and gets the whole page."""
+    return bool(panel) and request.headers.get("x-othor-panel") == "overlay"
+
+
+def _overlay_only(request: Request, o: Owner, **extra: Any) -> Response:
+    ctx = {**shell_ctx(o, "home"), "overlay_title": f"Home · {o.company.name}", **extra}
+    return page(request, "shells/overlay_only.html", ctx)
 
 
 def _size_lead(s: Session, done: str | None) -> dict[str, Any]:

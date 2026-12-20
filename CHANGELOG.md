@@ -6,6 +6,58 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-20
+
+### Added
+- `othor admin nurture --unhold EMAIL` lifts the hold on an address's trial emails (a `nurture.hold_lifted` event). A new `--hold` replaces the one before, so the latest hold counts, even when it is shorter.
+- Two-step sign-in. Account › Two-step sign-in › Turn on shows a QR code and the key for an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), takes one 6-digit code, then shows ten recovery codes once, with Copy and Download. From then on sign-in asks for the app's code after the email code, or a recovery code (each works once). Wrong codes follow the email code's rules: 5 tries, then a 15-minute lock. Turn off needs a fresh code.
+- Settings › Security › "Everyone signs in with two steps", for the super admin and admins: anyone without it sets it up right after the email code, before any page, and can't turn it off while it's on. Where a company has admins and doesn't ask yet, Settings › Security and People show "Ask everyone to sign in with two steps" with the switch beside it.
+- People (Enterprise Edition) shows "Two-step on" for each person who uses it, and an admin can reset a person's two-step (for a lost phone): an event, and an email to the person.
+- Events `auth.two_step_on`, `auth.two_step_off`, `auth.two_step_reset`, `auth.two_step_failed`, `auth.two_step_locked`, `auth.recovery_used` and `settings.require_two_step`, in the Audit log's words.
+- Migration 0057: `app_user` gains the encrypted authenticator key, when two-step was turned on, the last code step used and the lock; `recovery_code` holds each person's recovery codes as HMACs; `company.require_two_step`.
+- One new package, `segno` 1.6.6 (BSD-3-Clause, pure Python), draws the QR code as inline SVG on our own page.
+- External signals (Enterprise): "Let Othor AI add tested connections", one switch an admin turns on (Othor AI offers it as its suggestion line). While on, every suggested outside number is tested each night, and a connection that passes is added without Accept, listed under Added by Othor AI to Keep or Stop tracking, and marked "Added by Othor AI" under Connected. Members see the state only. Each change is in the audit log (migration e0018).
+- The brief's Outside line has Stop tracking for an admin, in place, with Undo; the email's Outside line links to it in the app.
+- Morning Brief: "Also worth a look", a part after the ranked items with at most three cards, never the lead (brief rules 18). It shows two kinds of finding the ranking leaves out. The first is two systems that disagree about some records, waiting for someone to say which system is right: the card is marked "Check this" and has Confirm, the two "… is right" replies of its Home question. Confirm is for admins only and works in place, with no reload; the answer is a Business Model record and an event, and the card then reads "Confirmed: … is right". The second is what Sweep › Also found lists (a number that moves before another, a pile-up under a limit, an average over two groups): these cards say "No money linked". The part is on the brief page, phones, the emails (HTML and text), the PDF and read-only links; links, emails and the PDF have no Confirm. A member sees the cards in their own scope and no Confirm. A night made by rules 1–17 replays as made.
+- A two-systems card draws its records by days waiting (#434). In grey, the records not yet due, dated inside the limit, counted from the night's own check. In red, the overdue ones in bands of 15 days, each with its count and value. A dashed line marks the limit between them, and empty bands at the right end are left out. It replaces "Matched 0", which counted records the rule's filter had already moved on as unmatched.
+
+### Changed
+- `make doctor` names a `data/sample` path that exists but isn't a folder and says to move it aside ([PR #278](https://github.com/othorai/othor-ai/pull/278)), and no longer crashes on a port override with thousands of digits ([PR #268](https://github.com/othorai/othor-ai/pull/268)).
+- `othor run` says that it sent no brief email, and why (paused, or the worker sends it); the demo's last line says to open the brief in the app ([PR #277](https://github.com/othorai/othor-ai/pull/277)).
+- The Tailwind download in the CSS build retries a dropped connection or a 5xx three times, never a 4xx; the checksum still fails closed ([PR #276](https://github.com/othorai/othor-ai/pull/276)).
+- The Watch form says "Who looks after it" and the Watching column "Looked after by", in place of "Owner".
+- A field you type in (an input, a list to pick from, the code boxes, the typing box) has a clearer edge: 3.3:1 against white, as accessibility guidance asks for the edge of a control (it was 1.35:1). Buttons, chips and menus keep their quiet outline. Every background in the app's stylesheet now names its role (page, card, raised, field, control, or the inverse pair), the next step to dark mode.
+- Sweep groups its findings by brief, as the night's facts place them: "In the Leadership brief" in the brief's own order (what it lists under "Also worth a look" last, under that label), each other brief, "Not in a brief", and "Also found" last and open, "Worth knowing, with no money at stake". Each finding shows its money line under its words and its chart in the white space beside them (under them on a phone), drawn compact from its `ChartSpec`. The tiles row, the three numbers and "What the words on each finding mean" are gone.
+- Sweep's Detectors table is in two groups. Running shows each detector's icon, short name and plain name, its coverage and what it found today ("2 findings", "1 also found", "Nothing today", `figures.found_by_check`); Not running shows "Could not run" or "Not on" and what it needs. Twelve detector icons join the sprite.
+- A Detailed Sweep report, from the soft button in Sweep's title row (`/sweep/report?run=N`, its own page, Sweep stays active): "362 tests on 14 numbers · 11 detectors (10 ran) · run 8:30 AM", then a funnel of where the night's tests stopped (all tests → tested for a move → strong enough on its own → big enough to matter → still held after testing all together → not left out by you → findings → in a brief → top of the lead brief), widths on a log scale, each step's chip opening its tests in place, and a table per stage: detector, number and part, what moved, money, p value and q value, each with its (i) and the exact value on hover ("p < 0.000001" below a millionth), "Show all N". The stages come from each test's stored gate reason (`othor/engine/sweep_funnel.py`) and add up to the night's sealed test count. A member sees their part only. The funnel is a new `ChartSpec` kind, `funnel` (docs/12).
+- A member's tests count only tests in a pool that reports, as the night's sealed count does (`figures.tests_in_view`).
+- The brief's Outside line names both numbers ("Brent crude oil price rose 45.8% in March · Fuel surcharge per case usually follows in about 3 months"), as does the finding on Sweep's and Home's cards, and its chart shows both lines by name, a dot on now and the month to watch shaded, with a legend above it on the page and in the email (brief rules 18). Earlier briefs keep their words and chart.
+
+### Security
+- The database and mail URLs (`OTHOR_DB_URL`, `OTHOR_SMTP_URL`) are secrets in the settings: no repr, dump or traceback prints the password they carry.
+
+### Fixed
+- othor.ai's visitor count records a sample company opened from the sign-up as a sign-up, with its source, as it does a company set up from scratch; sample sign-ups since 13 Dec had none.
+- A goal due on 29 February (a fiscal year from March, in a leap year) is projected, and the night with it no longer fails ([PR #273](https://github.com/othorai/othor-ai/pull/273)).
+- Google Sheets: a bracketed negative with a currency sign, such as `(₹1,200)`, reads as a negative ([PR #269](https://github.com/othorai/othor-ai/pull/269)).
+- Goals and the Business Model document read a typed target in more of the ways people write it: lacs, a minus sign, "2.5×", per hour, per day, percent ([PR #270](https://github.com/othorai/othor-ai/pull/270), [PR #274](https://github.com/othorai/othor-ai/pull/274)).
+- Drafted numbers: names ending in -es get plain plurals and singulars ([PR #271](https://github.com/othorai/othor-ai/pull/271)).
+- AI usage counts read "1M" from 999,500 tokens, never "1,000k" ([PR #272](https://github.com/othorai/othor-ai/pull/272)).
+- Ask Othor AI reads an approval limit written in millions, lacs or dollars ([PR #275](https://github.com/othorai/othor-ai/pull/275)).
+- The brief's Share panel calls the super admin "Super admin", as People does, not "Owner".
+- Two groups, one average (bimodal average, version 2): numbers made of whole values (days to pay, counts, prices in fixed steps) no longer read as two groups when they are one. Tied values are spread within their unit by a seeded draw before the test; version 1 fired on 55 of 100 such series with one group (#426).
+- Two groups, one average: the split between the groups is fitted from 82 fixed starting points and the best fit kept, so the group shares and typical values are right where one start settled on a worse fit (the sample's days to pay: 75% at about 21 days and 25% at about 122, not 66% and 34%) (#427). A night made with version 1 replays as made.
+- An Outside chart is drawn only from the same series and months as its words, so the two never disagree (#432).
+- An outside number's name keeps its capitals in lower-cased text ("When Brent crude oil price rises", "Already testing: the Brent crude oil price", #430).
+
+### Thanks
+
+- [@ANDROIDHASSAN](https://github.com/ANDROIDHASSAN): the leap-day goal ([PR #273](https://github.com/othorai/othor-ai/pull/273)), bracketed negatives in Sheets ([PR #269](https://github.com/othorai/othor-ai/pull/269)), typed targets ([PR #270](https://github.com/othorai/othor-ai/pull/270), [PR #274](https://github.com/othorai/othor-ai/pull/274)), -es plurals ([PR #271](https://github.com/othorai/othor-ai/pull/271)), the "1M" count ([PR #272](https://github.com/othorai/othor-ai/pull/272)) and approval limits in millions and lacs ([PR #275](https://github.com/othorai/othor-ai/pull/275))
+- [@ANUJZENDE2456](https://github.com/ANUJZENDE2456): `make doctor` with an oversized port ([PR #268](https://github.com/othorai/othor-ai/pull/268))
+- [@Lakshit-Patel](https://github.com/Lakshit-Patel): retries for the Tailwind download ([PR #276](https://github.com/othorai/othor-ai/pull/276))
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): why the demo brief doesn't arrive in Mailpit ([PR #277](https://github.com/othorai/othor-ai/pull/277))
+- [@reshamsai150](https://github.com/reshamsai150): `make doctor` and a blocked `data/sample` path ([PR #278](https://github.com/othorai/othor-ai/pull/278))
+
 ## [0.60.0] - 2026-12-17
 
 ### Added

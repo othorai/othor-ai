@@ -11,9 +11,13 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+import pytest
+
 from othor.chat import answer_words as aw
 from othor.chat import pending, questions
 from othor.chat import service as chat
+from othor.core import fmt
+from othor.core.numbers import N
 from othor.ontology import service
 from othor.ontology.models import Question
 from othor.ontology.questions import NEEDS_QUESTIONS
@@ -43,7 +47,32 @@ def test_money_from_the_owners_digits() -> None:
     assert aw.money("The approval limit is ₹2,00,000 on expenses") == Decimal(200000)
     assert aw.money("it's 5 lakh") == Decimal(500000)
     assert aw.money("Key customers are C0039, C0033") is None
+    assert aw.money("the limit is 5 lacs") == aw.money("₹5 lac") == Decimal(500000)
+    assert aw.money("the limit is ₹2 million") == Decimal(2000000)  # never ₹2
+    assert aw.money("$1.5 million") == Decimal(1500000)
+    assert aw.money("$500 on expenses") == Decimal(500)
+    assert aw.money("5 m of cloth") is None  # metres
     assert aw.key_customers("Key customers are C0039, C0033, C0051") == ["C0039", "C0033", "C0051"]
+
+
+@pytest.mark.parametrize(
+    ("currency", "limit"),
+    [
+        ("INR", "500"),
+        ("INR", "200000"),
+        ("INR", "15000000"),
+        ("USD", "500"),
+        ("USD", "25000"),
+        ("USD", "2000000"),
+        ("USD", "1500000000"),
+    ],
+)
+def test_a_limit_chip_says_a_figure_code_can_read(currency: str, limit: str) -> None:
+    """A chip sends "The approval limit on t.c is $2M" as the owner's line: read back, the limit
+    is the same one, so the question isn't asked again."""
+    with fmt.money_style(currency):
+        said = N.show(N.money(Decimal(limit)), scale="auto")
+    assert aw.money(f"The approval limit on expenses.amount is {said}") == Decimal(limit), said
 
 
 def test_no_suggestion_asks_the_missing_fact_with_chips(staples) -> None:  # type: ignore[no-untyped-def]

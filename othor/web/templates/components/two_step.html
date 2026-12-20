@@ -1,0 +1,124 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- Two-step sign-in (0.61, docs/plans/two-factor.md): the Account section, the sign-in card, the
+    recovery codes, Settings › Security's switch and Othor AI's line. Every action swaps its own
+    block in place (htmx); nothing reloads. -#}
+{% from "components/buttons.html" import button, info %}
+{% from "components/forms.html" import code_boxes, chip, toggle %}
+{% from "components/blocks.html" import banner, callout %}
+
+{% set APPS = "Scan with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…)" %}
+{% set TECH = "The app makes a new 6-digit code every 30 seconds from a key only it and Othor AI hold (TOTP, RFC 6238). Recovery codes are kept only as fingerprints, and each works once." %}
+
+{# The QR code and the key in text, for an app that can't scan #}
+{% macro scan(qr, key) -%}
+<div class="ts-scan">
+  <div class="ts-qr">{{ qr | safe }}</div>
+  <div class="ts-scan-text">
+    <p>{{ APPS }}{{ info(text=TECH, id="ts-tech", label="How does this work?") }}</p>
+    <p class="hint">Can’t scan? Type this key into the app:</p>
+    <p class="ts-key" data-copy-text="{{ key | replace(' ', '') }}">{{ key }}</p>
+  </div>
+</div>
+{%- endmacro %}
+
+{# Ten codes, shown once: Copy, Download #}
+{% macro codes_list(codes) -%}
+<div class="ts-codes-box">
+  <ol class="ts-codes" id="ts-codes" aria-label="Recovery codes">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ol>
+  <p class="hint">Each works once if you lose your phone. Keep them somewhere safe: they aren’t shown again.</p>
+  <span class="ts-acts">{{ button("Copy", "", "sm", attrs={"data-copy-target": "#ts-codes"}) }}{{ button("Download", "", "sm", href="data:text/plain;charset=utf-8," ~ (("Othor AI recovery codes\n\n" ~ (codes | join("\n")) ~ "\n\nEach works once if you lose your phone.\n") | urlencode), attrs={"download": "othor-ai-recovery-codes.txt"}) }}</span>
+</div>
+{%- endmacro %}
+
+{# Account › Two-step sign-in. ts: the route's view (state: off | setup | codes | on | off_ask) #}
+{% macro account_two_step(ts, csrf) -%}
+<section class="section lines acct-section" id="two-step" aria-label="Two-step sign-in" hx-target="#two-step" hx-swap="outerHTML">
+  <div class="section-head"><span>Two-step sign-in</span>{% if ts.state in ("on", "off_ask", "codes") %}{{ chip("On", dot="ok", soft=True) }}{% endif %}</div>
+  {% if ts.note %}{{ banner("ok", ts.note) }}{% endif %}
+  {% if ts.state == "off" %}
+  <div class="section-row"><div><p class="title">Ask for a code from your phone too</p><p class="sub">After the email code, Othor AI asks for the 6-digit code from an authenticator app, so a stolen email alone can’t sign you in.</p></div>
+    <form method="post" action="/account/two-step/start" hx-post="/account/two-step/start"><input type="hidden" name="csrf" value="{{ csrf }}">{{ button("Turn on", "primary", type="submit") }}</form></div>
+  {% elif ts.state == "setup" %}
+  <form class="ts-setup" method="post" action="/account/two-step/confirm" hx-post="/account/two-step/confirm" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+    {{ scan(ts.qr, ts.key) }}
+    <div class="field"><span class="field-label">Then enter the 6-digit code it shows</span>{{ code_boxes(ts.digits or ["", "", "", "", "", ""], state=ts.box_state, focus=0, compact=True, auto=False) }}</div>
+    {% if ts.error %}{{ callout(ts.error, "err") }}{% endif %}
+    <span class="ts-acts">{{ button("Turn on", "primary", type="submit") }}{{ button("Cancel", "quiet", attrs={"hx-post": "/account/two-step/cancel"}) }}</span>
+  </form>
+  {% elif ts.state == "codes" %}
+  <p class="sub">Two-step sign-in is on. These are your recovery codes.</p>
+  {{ codes_list(ts.codes) }}
+  <span class="ts-acts">{{ button("Done", "primary", attrs={"hx-get": "/account/two-step"}) }}</span>
+  {% elif ts.state == "off_ask" %}
+  <form class="ts-setup" method="post" action="/account/two-step/off" hx-post="/account/two-step/off" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><span class="field-label">To turn it off, enter the code from your authenticator app</span>{{ code_boxes(ts.digits or ["", "", "", "", "", ""], state=ts.box_state, focus=0, compact=True, auto=False) }}</div>
+    {% if ts.error %}{{ callout(ts.error, "err") }}{% endif %}
+    <span class="ts-acts">{{ button("Turn off", "danger", type="submit") }}{{ button("Cancel", "quiet", attrs={"hx-get": "/account/two-step"}) }}</span>
+  </form>
+  {% else %}
+  <div class="section-row"><div><p class="title">On since {{ fmt.day_month(ts.since.date()) }}</p><p class="sub">You sign in with the email code and the code from your app · {{ N.count(ts.codes_left) | show }} recovery {{ "code" if ts.codes_left == 1 else "codes" }} left</p></div>
+    {% if ts.required %}<span class="hint">{{ ts.company }} asks everyone to sign in with two steps.</span>
+    {% else %}{{ button("Turn off", attrs={"hx-get": "/account/two-step/off"}) }}{% endif %}</div>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{# Othor AI's line (non-negotiable 11), on Settings › Security and People: shown when the company
+   has admins and doesn't ask for two steps yet; the counts are computed by code #}
+{% macro require_line(sug, csrf, target="#two-step-line") -%}
+{% if sug and sug.done %}<div id="two-step-line">{{ banner("ok", "Everyone signs in with two steps now. The others set it up at their next sign-in.") }}</div>
+{% elif sug %}<div class="ts-line" id="two-step-line" role="status">
+  <span class="ts-line-text"><b>Ask everyone to sign in with two steps</b><span class="hint">{{ N.count(sug.on) | show }} of {{ N.count(sug.people) | show }} people use it now. The others set it up at their next sign-in.</span></span>
+  {{ toggle("value", False, label="Everyone signs in with two steps", attrs='hx-post="/settings/two-step" hx-target="' ~ target ~ '" hx-swap="outerHTML" hx-vals=\'{"from": "' ~ ("line" if target == "#two-step-line" else "settings") ~ '"}\'') }}
+</div>{% endif %}
+{%- endmacro %}
+
+{# Settings › Security #}
+{% macro security_section(sec, csrf) -%}
+<section class="section lines" id="security" aria-label="Security">
+  <div class="section-head">Security</div>
+  {{ require_line(sec.suggestion, csrf, target="#security") }}
+  <div class="section-row"><div><p class="title">Everyone signs in with two steps</p><p class="sub">The email code, then the code from an authenticator app · anyone without it sets it up right after the email code{% if sec.counts %} · {{ N.count(sec.counts.on) | show }} of {{ N.count(sec.counts.people) | show }} people use it now{% endif %}</p></div>
+    {{ toggle("value", sec.required, label="Everyone signs in with two steps", disabled=not sec.can_change, attrs='hx-post="/settings/two-step" hx-target="#security" hx-swap="outerHTML"') }}</div>
+  {% if not sec.can_change %}<div class="section-row"><p class="sub">Only the super admin or an admin can change this.</p></div>{% endif %}
+</section>
+{%- endmacro %}
+
+{# The sign-in step (after the email code). card: code | recovery | setup | codes #}
+{% macro sign_in_card(c, csrf) -%}
+<div class="auth-card" id="ts-card">
+  {% if c.card == "setup" %}
+  <h1>Set up two-step sign-in</h1>
+  <p class="lede">{{ c.company }} asks everyone to sign in with two steps. It takes a minute, once.</p>
+  <form class="flex flex-col gap-16" method="post" action="/login/two-step/setup" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+    {{ scan(c.qr, c.key) }}
+    <div class="field"><span class="field-label">Then enter the 6-digit code it shows</span>{{ code_boxes(c.digits or ["", "", "", "", "", ""], state=c.box_state, focus=0) }}</div>
+    {% if c.error %}{{ callout(c.error, "err") }}{% endif %}
+    {% if c.box_state != "locked" %}{{ button("Turn on", "primary", "lg", type="submit", block=True) }}{% endif %}
+  </form>
+  {% elif c.card == "codes" %}
+  <h1>Save your recovery codes</h1>
+  <p class="lede">Two-step sign-in is on.</p>
+  {{ codes_list(c.codes) }}
+  {{ button("Continue", "primary", "lg", href=c.next, block=True) }}
+  {% elif c.card == "recovery" %}
+  <h1>Enter a recovery code</h1>
+  <p class="lede">One of the ten codes you saved when you turned on two-step sign-in.</p>
+  <form class="flex flex-col gap-16" method="post" action="/login/two-step/recovery" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="f-recovery">Recovery code</label><input class="input{{ ' is-error' if c.error else '' }}" id="f-recovery" name="recovery" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxx-xxxxx" autofocus{% if c.box_state == "locked" %} disabled{% endif %}></div>
+    {% if c.error %}{{ callout(c.error, "err") }}{% endif %}
+    {% if c.box_state != "locked" %}{{ button("Continue", "primary", "lg", type="submit", block=True) }}{% endif %}
+  </form>
+  <p><a class="link-muted" href="/login/two-step" hx-get="/login/two-step" hx-target="#ts-card" hx-swap="outerHTML" hx-push-url="true">Use the code from your app instead</a></p>
+  {% else %}
+  <h1>One more step</h1>
+  <p class="lede">Enter the code from your authenticator app.</p>
+  <form class="flex flex-col gap-16" method="post" action="/login/two-step" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field">{{ code_boxes(c.digits or ["", "", "", "", "", ""] if c.box_state != "locked" else ["·"] * 6, state=c.box_state, focus=0 if c.box_state != "locked" else None) }}</div>
+    {% if c.error %}{{ callout(c.error, "err") }}{% endif %}
+    {% if c.box_state != "locked" %}{{ button("Continue", "primary", "lg", type="submit", block=True) }}{% endif %}
+  </form>
+  <p class="flex items-center justify-between"><a class="link-muted" href="/login/two-step?recovery=1" hx-get="/login/two-step?recovery=1" hx-target="#ts-card" hx-swap="outerHTML" hx-push-url="true">Use a recovery code instead</a><a class="link-muted" href="/login">Use a different email</a></p>
+  {% endif %}
+</div>
+{%- endmacro %}

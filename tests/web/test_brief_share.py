@@ -109,7 +109,9 @@ def test_the_panel_reuses_edit_briefs_delivery_partial(night):  # noqa: F811
     for name in ("schedule", "time", "email_format", "r_name", "r_email"):
         assert f'name="{name}"' in panel, name
     assert "Recipients · 1" in t and "Delivery" in t
-    assert "uk@indigothread.example · Owner · Not sent today’s yet" in t
+    # the super admin is called what People calls them (17 Dec 2026), never "Owner"
+    assert "uk@indigothread.example · Super admin · Not sent today’s yet" in t
+    assert "· Owner" not in t
     # no rule lines in the panel; the toasts say what happened
     assert "Recipients get the email" not in t
     # Edit brief › Delivery is unchanged: the same fields, rows and hidden forms, and its hint

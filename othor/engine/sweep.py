@@ -36,6 +36,7 @@ VERSIONED = (
     "broken_relationship",
     "missing_records",
     "lead_lag",
+    "bimodal_average",
 )
 # a detector kept in VERSIONED later than the others: a context that named its versions before
 # it was kept was made by its first version
@@ -44,6 +45,7 @@ FIRST_KEPT = {
     "broken_relationship": "1",
     "missing_records": "1",
     "lead_lag": "1",
+    "bimodal_average": "1",  # version 2: #426, #427 (18 Dec 2026)
 }
 
 

@@ -198,3 +198,46 @@ def test_a_page_result_is_made_once_per_run_and_key_and_again_after_a_rewrite(
     assert len(run_cache._MEMO) == 1
     assert run_cache.memo(tmp_path / "none", ("a",), make("x")) == ["x"]  # no file: not kept
     run_cache.clear()
+
+
+def test_numbers_watched_from_the_index_is_the_same_count_without_building_points(
+    series: Path, monkeypatch
+) -> None:
+    """Billing (0.61, speed): the count read from the index's arrays is the count from every
+    point (`figures.numbers_watched`), and no point is made for it."""
+    from othor import figures
+
+    extra = [
+        Point("orders", "week", "customer", "Old", dt.date(2026, 9, 1), dec(1)),
+        Point("orders", "week", "customer", "New", dt.date(2026, 10, 1), dec(1)),
+        Point("orders", "week", "customer", "Newer", dt.date(2026, 10, 1), dec(1)),
+        Point("cash", "day", "", None, dt.date(2026, 10, 1), dec(1)),
+    ]
+    write_points(series, [*_pts(), *extra])
+    expected = figures.numbers_watched(read_points(series))
+    assert expected == 1 + 3 + (2 + 2)  # cash; 3 regions; 2 channels + the 2 latest customers
+    page_index.build(series)
+    idx = page_index.load(series)
+    monkeypatch.setattr(
+        page_index.PageIndex, "metric_points", lambda *a: pytest.fail("built points")
+    )
+    assert figures.numbers_watched(idx.watch_rows()) == expected
+    assert run_cache.numbers_watched(series) == expected
+    assert run_cache.numbers_watched(series.with_name("none.parquet")) is None
+
+
+def test_breakdown_values_from_the_index_without_building_points(series: Path, monkeypatch) -> None:
+    """People (0.61, speed): each breakdown's values over every grain, read from the arrays, are
+    the values read from every point, and no point is made for them."""
+    expected: dict[str, set[str]] = {}
+    for p in read_points(series):
+        if p.breakdown and p.breakdown_value is not None:
+            expected.setdefault(p.breakdown, set()).add(str(p.breakdown_value))
+    page_index.build(series)
+    idx = page_index.load(series)
+    monkeypatch.setattr(
+        page_index.PageIndex, "metric_points", lambda *a: pytest.fail("built points")
+    )
+    assert idx.breakdown_values() == {b: frozenset(v) for b, v in expected.items()}
+    assert run_cache.breakdown_values(series) == {b: sorted(v) for b, v in sorted(expected.items())}
+    assert run_cache.breakdown_values(series.with_name("none.parquet")) == {}

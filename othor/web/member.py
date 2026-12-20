@@ -35,6 +35,8 @@ PAGES = tuple(
         rf"/brief/{_UUID}/finding/{_FP}",
         rf"/brief/{_UUID}/pdf",
         r"/sweep",
+        # 0.61.0: the Detailed Sweep report, counted over their part (the run view holds it)
+        r"/sweep/report",
         rf"/sweep/finding/{_FP}",
         rf"/sweep/watch/{_FP}",
         r"/forecasts",
@@ -45,6 +47,7 @@ PAGES = tuple(
         r"/ask",
         rf"/othor/turn/{_FP}",
         r"/account",
+        r"/account/two-step(/off)?",  # 0.61: their own two-step sign-in
         r"/logo/[^/]+\.png",
         r"/tab-icon/[^/]+\.png",
     )
@@ -60,6 +63,7 @@ ACTIONS = tuple(
         r"/othor/turn/apply",
         r"/ask/[^/]+/(delete|restore)",
         r"/account/name",
+        r"/account/two-step/(start|cancel|confirm|off)",
         r"/forecasts/view",
         # 0.50 (Members 3.0): a goal for their part, sent to the admins' To review
         r"/forecasts/suggest-goal",

@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader, pass_context
+from jinja2.utils import LRUCache
 from markupsafe import Markup
 
 from othor.charts.spec import ChartSpec
@@ -35,6 +36,12 @@ def _figure(unit: str | None, value: Any, kind: str = "level", **kw: Any) -> str
 
 
 templates = Jinja2Templates(directory=str(HERE / "templates"))
+# Jinja keeps 400 compiled templates by default; the app, its plug-ins and the website passed that
+# at 0.58 (435 on 18 Dec 2026), so the start-up warm-up pushed Home's own templates out and blog
+# traffic kept doing so. A cache well above the count keeps every compiled template; the guard
+# `tests/guards/test_template_cache.py` fails when the count nears it (0.61, speed).
+TEMPLATE_CACHE_SIZE = 2000
+templates.env.cache = LRUCache(TEMPLATE_CACHE_SIZE)
 templates.env.globals["fmt"] = fmt
 numbers.install(templates.env)  # 0.52: figures print as typed values (`N.x(v) | show`)
 # a metric's figure in its unit, the one formatter (0.48): figure(unit, value, kind)
@@ -54,6 +61,17 @@ templates.env.globals["contact"] = {"topics": contact.TOPICS, "sizes": contact.T
 # a plug-in's icon before a name (External Signals' outside numbers, owner 26 Nov 2026):
 # looked up as the page is drawn, never stored
 templates.env.globals["item_icon"] = lead_icons.for_item
+
+
+@pass_context
+def item_actions(ctx: Any, sections: list[dict[str, Any]]) -> dict[str, Any]:
+    """A plug-in's actions on its brief section items (preview: Stop tracking), for an admin."""
+    from othor.core import item_actions as ia
+
+    return ia.for_sections(ctx.get("request"), ctx.get("company"), sections)
+
+
+templates.env.globals["item_actions"] = item_actions
 templates.env.globals["finding_icon"] = lead_icons.for_finding
 # a source kind's tile letters and name (C1: nine kinds, a plug-in's too), and the database
 # kinds with a Schemas panel
@@ -69,12 +87,29 @@ class _SchemaKinds:
 templates.env.globals["schema_kinds"] = _SchemaKinds()
 
 
-def chart(spec: ChartSpec, width: int = 400, height: int = 160, legend: bool = False) -> Markup:
-    """`legend`: the series names go in a legend the page draws above (Big Picture, M19.5)."""
-    return Markup(render_svg(spec, (width, height), legend=legend))  # noqa: S704 - our own SVG
+def chart(
+    spec: ChartSpec,
+    width: int = 400,
+    height: int = 160,
+    legend: bool = False,
+    compact: bool = False,
+) -> Markup:
+    """`legend`: the series names go in a legend the page draws above (Big Picture, M19.5);
+    `compact`: drawn for a list row, its axis titles off (Sweep's findings, 0.61.0)."""
+    return Markup(render_svg(spec, (width, height), legend=legend, compact_row=compact))  # noqa: S704 - our own SVG
 
 
 templates.env.globals["chart"] = chart
+
+
+def funnel_step(spec: ChartSpec, i: int) -> Markup:
+    """One step of a funnel chart, drawn to fill its box (the Detailed Sweep report, 0.61.0)."""
+    from othor.charts.svg import funnel_step as step
+
+    return Markup(step(spec, i))  # noqa: S704 - our own SVG
+
+
+templates.env.globals["funnel_step"] = funnel_step
 
 
 def chart_of(d: dict[str, Any] | None, width: int = 400, height: int = 160) -> Markup:
@@ -87,11 +122,27 @@ def chart_of(d: dict[str, Any] | None, width: int = 400, height: int = 160) -> M
 templates.env.globals["chart_of"] = chart_of
 
 
-def stored_chart(text: str, width: int = 400, height: int = 160) -> Markup:
+def stored_chart(text: str, width: int = 400, height: int = 160, legend: bool = False) -> Markup:
     """A chart stored in an issue body as canonical JSON (finding_charts.dump), drawn."""
     from othor.engine.finding_charts import shown as load
 
-    return chart(load(text), width, height)
+    spec = load(text)
+    if legend:  # a shaded stretch is named in the legend above (chart_legend), not on the chart
+        from othor.engine.finding_charts import without_region_labels
+
+        spec = without_region_labels(spec)
+    return chart(spec, width, height, legend=legend)
+
+
+def chart_legend(text: str) -> list[dict[str, str]]:
+    """A stored line chart's lines, named for the legend above it (`finding_charts.legend`, the
+    email's too); [] for any other chart (drawn as before)."""
+    from othor.engine.finding_charts import legend, shown
+
+    return legend(shown(text))
+
+
+templates.env.globals["chart_legend"] = chart_legend
 
 
 templates.env.globals["stored_chart"] = stored_chart
@@ -360,7 +411,10 @@ PAGE_LEDES = {
     "sources": "Where your numbers come from, and how fresh each source is.",
     "usage": "What Othor AI’s drafting and wording used this month.",
     "audit": "Who did what in Othor AI, and when. Newest first.",
-    "settings": "Your company, the model Othor AI writes with, charts, delivery and your data.",
+    "settings": (
+        "Your company, the model Othor AI writes with, charts, delivery, sign-in security and "
+        "your data."
+    ),
 }
 
 templates.env.globals["page_ledes"] = PAGE_LEDES

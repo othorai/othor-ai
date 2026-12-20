@@ -2,8 +2,8 @@
 """Sunny Oak's Business Model, built by hand as indigodemo's was (docs/plans/sample-us.md).
 
 Net revenue = invoiced sales before sales tax (void invoices left out) − credit memos − trade
-promotion (GL 4410). Cost of goods = GL 5000–5200; freight = GL 6210. Cases shipped from the
-warehouse's shipment lines, Fresno's nut butters converted from eaches (12 to a case).
+promotion (GL 4410). Cost of goods = GL 5000–5200; freight = GL 6210; fuel surcharge = GL 6215.
+Cases shipped from the warehouse's shipment lines, Fresno's nut butters converted from eaches (12 to a case).
 """
 
 from __future__ import annotations
@@ -50,6 +50,7 @@ AREAS = {
     "cash_balance": "Finance",
     "cases_shipped": "Operations",
     "freight_per_case": "Operations",
+    "fuel_surcharge_per_case": "Operations",
     "on_time_shipping": "Operations",
     "transit_days": "Operations",
     "receivables_over_60": "Collections",
@@ -209,6 +210,29 @@ def metrics() -> list[Change]:
             formula=op("/", m("freight", "zero"), m("cases_shipped")),
             breakdowns=["plant"],
             headline=True,  # +4 headline numbers (owner, 14 Dec 2026)
+            **CONFIRMED,
+        ),
+        # U12 (External Signals A, owner 18 Dec 2026): Fresno's carrier bills a fuel surcharge
+        # on its own account, so it can be tested against crude oil without touching freight
+        _metric(
+            "fuel_surcharge",
+            name="Fuel surcharge",
+            table=gl,
+            measure={"agg": "sum", "expr": col("amount")},
+            date="entry_date",
+            filters=[op("=", col("account_code"), lit(6215))],
+            breakdowns=["plant"],
+            grain="month",
+            **hidden,
+        ),
+        _metric(
+            "fuel_surcharge_per_case",
+            name="Fuel surcharge per case",
+            grain="month",
+            description="The fuel surcharge carriers add to freight bills (GL 6215) ÷ cases shipped",
+            formula=op("/", m("fuel_surcharge", "zero"), m("cases_shipped")),
+            breakdowns=["plant"],
+            good_when="down",
             **CONFIRMED,
         ),
         _metric(

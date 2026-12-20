@@ -286,6 +286,7 @@ def settings_page(request: Request, o: Owner, tab: str = "") -> HTMLResponse:
         export_v = _export_state(s, svc, o)
         s.expunge_all()
     from othor.web.routes.model_settings import pane_ctx
+    from othor.web.routes.two_step import security_view
 
     return page(
         request,
@@ -307,6 +308,7 @@ def settings_page(request: Request, o: Owner, tab: str = "") -> HTMLResponse:
             "licence": licence_view(svc),
             "tab_line": _tab_line(request, company),
             "tab": tab,  # #106: the tab to open (the template checks it against its tabs)
+            "security": security_view(svc, company, o.viewer),  # 0.61: two-step for everyone
         },
     )
 
@@ -1204,11 +1206,14 @@ def account_page(
     with svc.sf() as s, tenant_scope(o.company.id):
         user = s.scalars(sa.select(AppUser).where(AppUser.id == o.viewer.id)).one()
         name = user.name or ""
+    from othor.web.routes.two_step import account_view
+
     return page(
         request,
         "pages/account.html",
         {
             **shell_ctx(o, "account"),
+            "ts": account_view(svc, o),
             "acct": {
                 "name": name,
                 "email": o.viewer.email,

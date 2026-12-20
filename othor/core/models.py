@@ -137,6 +137,8 @@ class Company(IdMixin, Base):
     billing_card_brand: Mapped[str | None] = mapped_column(sa.String(16))
     billing_card_last4: Mapped[str | None] = mapped_column(sa.String(4))
     billing_failed_at: Mapped[datetime | None] = mapped_column()
+    # 0.61: everyone signs in with two steps (Settings > Security, the super admin or an admin)
+    require_two_step: Mapped[bool] = mapped_column(default=False)
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
 
@@ -149,6 +151,15 @@ class AppUser(IdMixin, Base):
     email: Mapped[str] = mapped_column(sa.String(320), unique=True)
     name: Mapped[str | None] = mapped_column(sa.String(200))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # Two-step sign-in (0.61, othor.core.two_step): the authenticator key, encrypted under the
+    # instance key (subkey "totp"), never logged; on since when (NULL: set-up not finished, or
+    # off); the last 30-second step used (a code works once); wrong codes and the lock, as the
+    # email code's (5 tries, 15 minutes)
+    totp_secret_enc: Mapped[str | None] = mapped_column(sa.Text)
+    totp_on_at: Mapped[datetime | None] = mapped_column()
+    totp_last_step: Mapped[int | None] = mapped_column(sa.BigInteger)
+    two_step_attempts: Mapped[int] = mapped_column(default=0)
+    two_step_locked_until: Mapped[datetime | None] = mapped_column()
 
     @sa.orm.validates("email")
     def _lower(self, _key: str, value: str) -> str:
@@ -219,6 +230,20 @@ class BillingInvoice(IdMixin, TenantMixin, Base):
     tax: Mapped[int] = mapped_column(sa.BigInteger)
     total: Mapped[int] = mapped_column(sa.BigInteger)
     pdf_url: Mapped[str | None] = mapped_column(sa.String(1000))
+
+
+class RecoveryCode(IdMixin, Base):
+    """Two-step sign-in (0.61): one of a person's ten recovery codes, as an HMAC (never in
+    clear), each used once. Global, as app_user: only othor.core.two_step touches it."""
+
+    __tablename__ = "recovery_code"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("app_user.id", ondelete="CASCADE"), index=True
+    )
+    code_hash: Mapped[str] = mapped_column(sa.String(64))
+    used_at: Mapped[datetime | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class LoginCode(IdMixin, Base):

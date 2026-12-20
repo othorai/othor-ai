@@ -264,6 +264,31 @@ def site_fonts(save: Any) -> None:
 
 # our own icons, drawn on Lucide's 24 px grid and stroke (geometry only, like the rest)
 CUSTOM_ICONS = {
+    # the twelve Sweep detectors, one line icon each (owner's preview G3h, 20 Dec 2026)
+    # a balance: a flat total over moves that cancel out
+    "det-net-hiding-gross": '<path d="M12 4v16M7 20h10M5 7h14" /> <path d="M5 7l-3 6a3 3 0 0 0 6 0z" /> <path d="M19 7l-3 6a3 3 0 0 0 6 0z" />',
+    # a step: the baseline moved and stayed
+    "det-changepoint": '<path d="M2 16h8V8h12" />',
+    # one large slice
+    "det-concentration": '<path d="M12 3a9 9 0 1 0 9 9h-9z" /> <path d="M15 2.5a9 9 0 0 1 6.5 6.5H15z" />',
+    # a line leaving its band (simplified)
+    "det-forecast-breach": '<path d="M2 9h20M2 17h20" stroke-dasharray="2 3" /> <path d="M2 13h8l4-1 6-9" />',
+    # a widening wave
+    "det-rising-variance": '<path d="M2 12h2c1 0 1.5-1 2.5-1s1.5 2 2.5 2 1.5-4 3-4 2 6 3.5 6 2-9 4-9 2 12 3.5 12" />',
+    # two lines that moved together, then split
+    "det-broken-relationship": '<path d="M2 13h9" /> <path d="M2 10h9" /> <path d="M11 10c4 0 6-4 11-5" /> <path d="M11 13c4 0 6 4 11 5" />',
+    # two sources that disagree
+    "det-cross-source": '<ellipse cx="7" cy="6" rx="4" ry="2" /> <path d="M3 6v12c0 1.1 1.8 2 4 2s4-.9 4-2V6" /> <ellipse cx="17" cy="6" rx="4" ry="2" /> <path d="M13 6v12c0 1.1 1.8 2 4 2s4-.9 4-2V6" /> <path d="M5 12h4M15 15h4" />',
+    # a row of regulars with one gone quiet
+    "det-missing-records": '<circle cx="4" cy="12" r="1.6" fill="currentColor" stroke="none" /> <circle cx="9" cy="12" r="1.6" fill="currentColor" stroke="none" /> <circle cx="14.5" cy="12" r="2.2" stroke-dasharray="1.5 1.5" /> <circle cx="20" cy="12" r="1.6" fill="currentColor" stroke="none" />',
+    # two waves, one behind the other
+    "det-lead-lag": '<path d="M2 9c2-4 4-4 6 0s4 4 6 0" /> <path d="M9 16c2-4 4-4 6 0s4 4 6 0" />',
+    # two humps over one line
+    "det-bimodal-average": '<path d="M2 19h20" /> <path d="M2 19c2 0 2.5-11 5-11s3 7 5 7 2.5-7 5-7 3 11 5 11" />',
+    # steps up to a limit (simplified)
+    "det-process-artefact": '<path d="M3 5h18" stroke-dasharray="2 3" /> <path d="M4 19h5v-5h5v-5h5" />',
+    # the outside world
+    "det-outside-moved": '<circle cx="12" cy="12" r="9.5" /> <path d="M12 2.5a14 14 0 0 0 0 19 14 14 0 0 0 0-19" /> <path d="M2.5 12h19" />',
     # the home hero's "Hunt & kill" line: a ring, four outward ticks, a centre dot (owner, 19 Dec 2026)
     "reticle": '<circle cx="12" cy="12" r="7" /> <path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5" />'
     ' <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />',

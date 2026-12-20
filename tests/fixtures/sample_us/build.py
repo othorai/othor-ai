@@ -56,6 +56,24 @@ COST_PER_CASE = {"Cedar Rapids": 24.0, "Fresno": 31.5}
 COST_SPLIT = {5000: 0.60, 5100: 0.15, 5200: 0.25}  # ingredients, packaging, plant labor
 FREIGHT_PER_CASE = {"Cedar Rapids": 1.70, "Fresno": 2.15}
 FREIGHT_UP = {"Cedar Rapids": 1.25, "Fresno": 1.5}
+# U12 (External Signals A, owner 16 and 18 Dec 2026): Fresno's LTL carrier bills a monthly fuel
+# surcharge on its contract base rate (not the expedited rate of U5), set from the Brent crude
+# price three months before: FUEL_RATE x (Brent / FUEL_BASE - 1) of the base freight. Booked to
+# its own account, GL 6215, so freight (GL 6210) and U5 stay exactly as they were; appended after
+# the ledger and the bank, so no other row, id or balance moves. Cedar Rapids' carrier charges a
+# flat rate.
+FUEL_ACCOUNT = 6215
+FUEL_PLANTS = ("Fresno",)
+FUEL_RATE = 0.2
+FUEL_BASE = 50.0
+FUEL_LAG_MONTHS = 3
+_BRENT_YEARS = {
+    2023: (83.1, 82.7, 78.5, 84.1, 75.7, 74.9, 80.1, 86.2, 94, 91.1, 83.2, 77.9),
+    2024: (80.2, 83.8, 85.4, 90.1, 82, 82.6, 85.3, 80.9, 74.3, 75.7, 74.4, 73.8),
+    2025: (79.2, 75.2, 72.6, 67.7, 64.2, 71.5, 71, 68.2, 68, 64.7, 63.6, 62.7),
+    2026: (66.8, 71.1, 103.7, 120.4, 107.5, 85.4, 83.4, 90.9, 116.8, 125),
+}
+BRENT = {(y, m + 1): v for y, vs in _BRENT_YEARS.items() for m, v in enumerate(vs)}
 TRANSIT = {  # days in transit by plant and region
     "Cedar Rapids": {"Midwest": 1.6, "Northeast": 2.6, "Southeast": 2.7, "Southwest": 2.8,
                      "West": 3.6},
@@ -337,8 +355,39 @@ def timeline(seed: int = co.SEED) -> Timeline:
     )
     ledger = _ledger(o, promo, r_ledger)
     bank = _bank(o, ledger, r_ledger)
+    fuel = _fuel_surcharge(o).astype(ledger.dtypes.to_dict())  # U12, after the bank
+    ledger = pd.concat([ledger, fuel], ignore_index=True)
     lines["order_no"] = o["order_no"].to_numpy()[lines["order_i"].to_numpy()]
     return Timeline(seed, accts, o, lines, credits, ledger, bank, promo)
+
+
+def fuel_share(day: D) -> float:
+    """U12: the month's fuel surcharge as a share of the base freight, from Brent three months
+    before (the last month on disk holds after the file ends)."""
+    i = day.year * 12 + day.month - 1 - FUEL_LAG_MONTHS
+    key = min((i // 12, i % 12 + 1), max(BRENT))
+    return FUEL_RATE * (BRENT[key] / FUEL_BASE - 1)
+
+
+def _fuel_surcharge(o: pd.DataFrame) -> pd.DataFrame:
+    """U12: Fresno's fuel surcharge by ship day, on the contract base rate. No random draw."""
+    sd = o["ship_day"].to_numpy().astype("datetime64[D]")
+    g = o.assign(ship_day=sd).groupby(["ship_day", "plant"], sort=True)["cases"].sum()
+    out = [
+        (
+            day,
+            FUEL_ACCOUNT,
+            round(cases * FREIGHT_PER_CASE[plant] * fuel_share(pd.Timestamp(day).date()), 2),
+            None,
+            plant,
+            "Fuel surcharge",
+        )
+        for (day, plant), cases in g.items()
+        if plant in FUEL_PLANTS and FUEL_RATE
+    ]
+    return pd.DataFrame(
+        out, columns=["entry_date", "account_code", "amount", "cust", "plant", "memo"]
+    )
 
 
 def co_transit(plant: str, region: str) -> float:

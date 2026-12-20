@@ -109,6 +109,7 @@ NAVIGATION = {
     '"/signup/address"': "signup: hands off to the company host",
     '"{{ action }}"': "the code card: a verified code signs in",
     "resend_action": "the code card: a new code is the same step, re-rendered",
+    '"/login/two-step': "sign-in's second step (0.61): a right code signs in, as the code card",
     '"/logout"': "sign out",
     '"/logout/everywhere"': "sign out everywhere (Account): this session ends too, so sign-in",
     "/setup/upload/continue": "onboarding: Continue goes to the next step",

@@ -73,10 +73,9 @@ _NIGHT: dict[str, object] = {}  # built once per test process, copied for each t
 
 
 def _det_card(page: str, key: str) -> str:
-    """One detector's line in the ring's list (M15.7b; #97)."""
-    m = re.search(
-        rf'<li class="det-row [a-z]+" id="det-{key}" data-key="{key}">(.*?)</li>', page, re.S
-    )
+    """One detector's row in the Detectors table (0.61.0: Running and Not running; was the
+    ring's list, M15.7b, #97)."""
+    m = re.search(rf'<tr class="[a-z]+" id="det-{key}">(.*?)</tr>', page, re.S)
     assert m, key
     return m.group(1)
 
@@ -160,50 +159,38 @@ def test_the_overview_reads_one_run(night):
         rows = sv.detector_rows(rv, s)
     assert f"Findings · {sw['findings']}" in page and f"Watching · {sw['watching']}" in page
     assert f"Suppressed · {sw['suppressed']}" in page and f"Resolved · {sw['resolved']}" in page
-    # #97, squares from 21 Nov 2026: the checks as the first card, one square per check four
-    # across, "on / total" beside; couldn't run and suppressed (the tab's count) on their lines
-    # only checks that are switched on (owner, 4 Dec 2026; was always 12 from 21 Nov): no
-    # External Signals in this test, so no Outside square
+    # only checks that are switched on (owner, 4 Dec 2026): no External Signals in this test
     assert len(rows) == 11 and "outside_moved" not in [r["key"] for r in rows]
     on = sum(1 for c in cov if c["status"] != "could_not_run")
-    off = len(rows) - on
-    assert f'<span class="v">{on} / {len(rows)}</span>' in page
-    assert f"{off} couldn’t run" in page and f"{sw['suppressed']} suppressed</span>" in page
-    square = r'<span class="det-sq (on|partly|off)[^"]*" title="([^"]*)">([^<]*)</span>'
-    sqs = re.findall(square, page)
-    assert [k for k, _t, _s in sqs] == [r["kind"] for r in rows] and len(sqs) == 11
-    # 0.47.1 (ABG demo: "Net Shi Ske Bre…"): each square shows its whole short name
-    assert [s for _k, _t, s in sqs] == [r["short"] for r in rows]
-    assert "Checks" in page and "det-ring" not in page.replace("det-ring-wrap", "")
-    assert "det-sq off ext" not in page  # External Signals' square only where it is on
+    # 0.61.0 (owner, 20 Dec 2026): no tiles row and no three numbers; the Detectors table in two
+    # groups, Running and Not running
+    assert f"Running · {on}" in page and f"Not running · {len(rows) - on}" in page
+    for gone in ("det-sq", "Metrics with enough history", "Tests today", "Findings today"):
+        assert gone not in page, gone
     # 0.47.1: each check by its plain name, never "Changepoint" or "Rising variance"
     labels = {r["key"]: r["label"] for r in rows}
     assert labels["changepoint"] == "Step change"
     assert labels["rising_variance"] == "Widening spread"
     assert "Changepoint" not in page and "Rising variance" not in page
-    # M15.7b: behind the squares, every check's line: its name, status, and how it went
     for r in rows:
         card = _det_card(page, r["key"])
-        assert f'title="{html.escape(r["label"])}: {r["status"]}"' in page
-        assert html.escape(r["label"], quote=False) in card and r["status"] in card
-        if r["kind"] == "on":
-            assert f"Today: {html.escape(r['result'], quote=False)}" in card
-    # the three numbers
-    assert "Metrics with enough history" in page and f"{sw['tests']}" in page
-    assert "Findings today" in page and f"{sw['new']} new</span>" in page
-    assert f"{sw['findings']} open in total" in page
+        assert html.escape(r["label"], quote=False) in card
+        assert html.escape(r["short"], quote=False) in card
+        if r["kind"] == "off":
+            assert r["status"] in card
     # every open finding, one column, in the brief ranking's order (money, then urgency)
     # 9 from 0.44 (changepoint 7: P2 on the share, and P2b, the ₹ over 60 above its range)
-    assert sw["findings"] == 9 and page.count('<article class="finding-row"') == 9
+    assert sw["findings"] == 9 and page.count('<article class="finding-row ws" id="f-') == 9
     titles = re.findall(r'class="finding-title" href="[^"]+">([^<]+)<', page)
     live = [f for f in rv.shown if f["status"] == "open"]
     live.sort(key=lambda f: (-score(f, rv.compiled, run.run_date), f["fingerprint"]))
-    assert titles == [html.escape(f["text"]["title"], quote=False) for f in live]
-    assert page.count("In Leadership brief") == 4  # the brief's items say where they are
+    assert sorted(titles) == sorted(html.escape(f["text"]["title"], quote=False) for f in live)
+    # 0.61.0: grouped by brief, so no brief chip on a row; its group's heading says where
+    assert "In Leadership brief</span>" not in page and "In the Leadership brief · " in page
     # the finding panel review (item 18, owner 7 Dec 2026): the title and Why? only
     assert "More info →" not in page
     # the detectors table, in plain words; nothing of the old layout
-    assert page.count("<tr class=") == len(rows) == 11 and 'id="detectors"' in page
+    assert page.count('<tr class="') == len(rows) == 11 and 'id="detectors"' in page
     for gone in ("Also in today’s briefs", "Checked, nothing found", "Coverage</p>"):
         assert gone not in page, gone
     # the last seven runs, and another run by its number
@@ -236,13 +223,6 @@ def test_a_check_waiting_on_the_owner_is_answered_in_place(night):
     for bad in ("https://evil.example", "/admin", "sweep-1/../x", "sweep-"):
         assert hv.panel_page(bad) == "/home", bad
     assert hv.panel_url_id("x", None) == "/home?panel=othor&subject=questions"
-
-
-def test_the_strips_info_says_what_answering_would_turn_on(night):
-    env, h, _cid, _rid, _svc = night
-    page = env.client.get(h + "/sweep").text
-    assert "Each check is one way Sweep tests your numbers every night." in page
-    assert "Answer 1 question to turn on up to 1 more." in page
 
 
 def test_the_panel_has_five_tabs_from_the_run(night):
@@ -337,6 +317,8 @@ def test_watch_this_drafts_replays_and_starts(night):
     assert "The last 90 days, against this limit" in page and "Tell me when it goes above" in page
     assert "E+" not in re.search(r'name="threshold"[^>]*value="([^"]+)"', page).group(1)
     assert "Checked every night · change or stop any time" in page
+    # who looks after it, not "Owner": that word is the super admin's (17 Dec 2026)
+    assert "<span>Who looks after it</span>" in page and "<span>Owner</span>" not in page
     thr = re.search(r'name="threshold"[^>]*value="([^"]+)"', page).group(1)
     r = _post(env, h, f"/sweep/watch/{fp}/start", {"threshold": thr, "owner": "Aditya Naik"})
     assert r.status_code == 303 and "tab=watching" in r.headers["location"]
@@ -348,6 +330,7 @@ def test_watch_this_drafts_replays_and_starts(night):
         assert s.scalars(sa.select(Event).where(Event.action == "watch.started")).all()
     watching = env.client.get(h + "/sweep?tab=watching").text
     assert "Watching since" in watching and "Above the limit" in watching
+    assert "<th>Looked after by</th>" in watching and "<th>Owner</th>" not in watching
     # stop one of the run's watches: it leaves the tab at once
     with svc.sf() as s, tenant_scope(cid):
         first = s.scalars(sa.select(Watch).order_by(Watch.created_at)).first()
@@ -382,7 +365,10 @@ def test_the_quiet_night_lists_what_each_detector_checked(night):
     env.clock.t += dt.timedelta(days=1)
     page = env.client.get(h + "/sweep").text
     # one page for every night (M15.2): the open findings, then what each detector did
-    assert " open in total" in page and "None new</span>" in page and ">Day 2</span>" in page
+    # 0.61.0: the findings by brief, each open finding on its day; no tiles row
+    assert (
+        "Findings · " in page and ">Day 2</span>" in page and "In the Leadership brief · " in page
+    )
     assert "Outside its forecast" in page and 'id="detectors"' in page  # M7 (plain name, 0.48)
 
 
@@ -412,18 +398,13 @@ def test_first_days(env: Env, sample, need_sources):  # noqa: F811
     # the history note while detectors run partly; the table says when each turns on fully
     assert "<b>Day 1 of 28.</b>" in page and "Full coverage from" in page
     assert "still building history · turns on fully around" in page
-    # M15.7b: a partly running detector's card says what it covered and what it is waiting on
-    partly = re.findall(r'<li class="det-row partly" id="det-[a-z_]+" data-key="([a-z_]+)"', page)
+    # a partly running detector's row (0.61.0: under Running) says what it covered and what it
+    # is waiting on, under its coverage
+    partly = re.findall(r'<tr class="partly" id="det-([a-z_]+)"', page)
     cards = [_det_card(page, k) for k in partly]
-    assert cards and all("Partly" in c and "Today: " in c and " of " in c for c in cards)
-    assert any("Still building history" in c or "still building history" in c for c in cards)
-    assert (
-        "Metrics with enough history" in page
-        and "Tests today" in page
-        and "at most 1 in 100 could be chance" in page
-    )
-    assert "False discovery rate 1%" in page  # the term, behind the (i)
-    assert "Partly" in page and "Running" in page
+    assert cards and all(" of " in c for c in cards)
+    assert any("still building history" in c.lower() for c in cards)
+    assert "Running · " in page
 
 
 def test_a_known_pause_is_an_ontology_record_and_shows_in_coverage_that_night(night):

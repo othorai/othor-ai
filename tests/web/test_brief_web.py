@@ -110,9 +110,10 @@ def test_the_brief_opens_with_p1_first(night):  # noqa: F811
     # cards numbered 01–04, Snooze and Mute returning to this brief
     assert re.findall(r'<span class="n">(\d\d)</span>', page)[:4] == ["01", "02", "03", "04"]
     # (the cards' own: What to do's rows after them have theirs, test_what_to_do_web)
-    cards = page.split('aria-label="Action plan"', 1)[0]
+    # (and the ranked items only: brief rules 18's Also worth a look follows them, its own cards)
+    cards = page.split('aria-label="Action plan"', 1)[0].split(">Also worth a look", 1)[0]
     assert cards.count(f"&amp;back=brief-{bid}") == 8 and 'id="item-1"' in page
-    titles = re.findall(r'<a class="title" href="[^"]+">([^<]+)<', page)
+    titles = re.findall(r'<a class="title" href="[^"]+">([^<]+)<', cards)
     assert titles[0] == "South fell ₹1.4 Cr; West’s rise hid it" and len(titles) == 4
     assert "<svg" in page  # tiles and item charts from ChartSpec
     # #36, #37: "More info" and the chart open the finding's panel at its first tab (Finding),

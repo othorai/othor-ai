@@ -31,6 +31,7 @@ KINDS = (
     "bullet",  # 0.29: a goal's track, its bad side tinted, the likely range and the heading
     "small_multiples",  # 0.29: one small line per series on the same scale
     "columns",  # Sweep charts (preview, 26 Nov 2026): upright bars by category or period
+    "funnel",  # the Detailed Sweep report (0.61.0): steps that only narrow, widths on a log scale
 )
 # good (Sweep charts preview): a move the number's good direction reads as good news (0.40)
 ROLES = ("positive", "negative", "neutral", "muted", "edge", "good")
@@ -51,6 +52,7 @@ Kind = Literal[
     "small_multiples",  # one series per panel; emphasis: the one to look at
     "columns",  # categories: one upright bar each (label above it); series[0]: a muted bar
     # behind each key; vline/point/region annotations name category keys
+    "funnel",  # categories: one step each, top first (value: its count, label: its name)
 ]
 # edge: just outside its band, dark with a ring (M15.3)
 Role = Literal["positive", "negative", "neutral", "muted", "edge", "good"]

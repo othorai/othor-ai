@@ -4,7 +4,12 @@
 Bimodal average: an average metric whose per-event values (orders) sit in two groups. Hartigan's
 dip on log values (seeded uniform null), and a two-component mixture chosen by BIC to describe
 the groups. Fires when the dip is significant and the mixture prefers two groups. No money:
-until a target is set, a split average has no ₹ at stake (below materiality).
+until a target is set, a split average has no ₹ at stake (below materiality). Version 2 (#426,
+#427; 18 Dec 2026): values on a grid (whole days, counts, multiples of ₹5) are spread uniformly
+within their unit by a seeded draw before the log, since the dip reads heavy ties as steps and
+called one group two (version 1 fired on 55 of 100 one-hump series of whole days); and the mixture
+starts from a fixed grid of quantile pairs and keeps the lowest BIC. A night made with version 1
+replays with it (`Context.versions`).
 
 Process artefact: mass piled just under an Ontology threshold (`threshold` rule: a limit on an
 amount, e.g. the ₹5 L discount approval limit). Counts in equal bins just below and just above the
@@ -25,13 +30,20 @@ from othor.engine.detectors.base import Context, Coverage, Result, Spec, dec, pv
 MAX_VALUES = 500  # the dip on evenly spaced order statistics (error ≤ 1/MAX_VALUES)
 BIMODAL = "bimodal_average"
 ARTEFACT = "process_artefact"
-VERSION = "1"
+VERSION = "1"  # process artefact
+BIMODAL_VERSION = "2"
+# version 2's mixture starts: the 25th/75th percentiles (version 1's only start) first, then a
+# fixed grid of quantile pairs; the lowest BIC wins, the first on a tie
+STARTS: tuple[tuple[float, float], ...] = (
+    (0.25, 0.75),
+    *((lo / 100, hi / 100) for lo in range(5, 50, 5) for hi in range(55, 100, 5)),
+)
 
 
-def _result(ctx: Context, name: str, key: str, metric: str) -> Result:
+def _result(ctx: Context, name: str, key: str, metric: str, version: str = VERSION) -> Result:
     return Result(
         detector=name,
-        version=VERSION,
+        version=version,
         series=[f"{metric}|event||{key}"],
         metric=metric,
         breakdown="",
@@ -57,6 +69,21 @@ def thin(x: np.ndarray) -> np.ndarray:
     return out
 
 
+def spread(v: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Values on a grid (ties, and every value a whole number of steps from the smallest), each
+    moved by a uniform draw within half a step either way; other values as they are (#426)."""
+    u = np.unique(v)
+    if len(u) == len(v) or len(u) < 2:
+        return v
+    step = float(np.min(np.diff(u)))
+    k = (u - u[0]) / step
+    if not np.allclose(k, np.round(k), rtol=0, atol=1e-6):
+        return v
+    half = min(step / 2, float(u[0]) / 2)  # stays above zero, for the log
+    out: np.ndarray = v + rng.uniform(-half, half, len(v))
+    return out
+
+
 def bimodal(ctx: Context) -> tuple[list[Result], Coverage]:
     probes = ctx.probes.get("distributions") or []
     if not probes:
@@ -64,15 +91,21 @@ def bimodal(ctx: Context) -> tuple[list[Result], Coverage]:
     min_values = int(ctx.config(BIMODAL).get("min_values", 100))
     out = []
     for pr in probes:
-        r = _result(ctx, BIMODAL, pr["key"], pr["metric"])
+        version = ctx.version(BIMODAL, BIMODAL_VERSION)
+        r = _result(ctx, BIMODAL, pr["key"], pr["metric"], version)
         v = np.array([float(x) for x in pr.get("values", []) if x is not None and float(x) > 0])
         if len(v) < min_values:
             r.eligible, r.reason = False, "insufficient events"
             out.append(r)
             continue
-        lv = thin(np.log(v))
-        d, p = dip.p_value(lv, ctx.rng(r.series[0]))
-        chosen, _ = mixture.best(lv)
+        if version == "1":
+            lv = thin(np.log(v))
+            d, p = dip.p_value(lv, ctx.rng(r.series[0]))
+            chosen, _ = mixture.best(lv)
+        else:
+            lv = thin(np.log(spread(v, ctx.rng(r.series[0] + "|spread"))))
+            d, p = dip.p_value(lv, ctx.rng(r.series[0]))
+            chosen, _ = mixture.best(lv, STARTS)
         two = chosen.k == 2
         r.statistic, r.effect = dec(d), dec(d * np.sqrt(len(v)))
         r.p_value = pval(p if two else 1.0)
@@ -88,6 +121,8 @@ def bimodal(ctx: Context) -> tuple[list[Result], Coverage]:
             else [],
         }
         r.params = {"null": "uniform", "samples": dip.NULL_SAMPLES, "scale": "log"}
+        if version != "1":
+            r.params |= {"ties": "spread within their unit", "starts": len(STARTS)}
         if not two:
             r.reason = "one group"
         out.append(r)
@@ -130,5 +165,5 @@ def artefact(ctx: Context) -> tuple[list[Result], Coverage]:
     return out, Coverage(ARTEFACT, "ran", sum(1 for r in out if r.eligible), len(out), "thresholds")
 
 
-register(Spec(BIMODAL, VERSION, "Bimodal average", bimodal, needs=("distribution",)))
+register(Spec(BIMODAL, BIMODAL_VERSION, "Bimodal average", bimodal, needs=("distribution",)))
 register(Spec(ARTEFACT, VERSION, "Process artefact", artefact, needs=("threshold",)))

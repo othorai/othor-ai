@@ -236,6 +236,51 @@
   }
  ],
  "ahead_note": "Known ahead for the whole business: Skarfab paused orders until 1 Dec (EU audit) (its effect not yet measured).",
+ "also_items": [
+  {
+   "change": "New",
+   "chart": "{\"alt_text\":\"37 orders with no match past the 30-day limit; 5 not yet due.\",\"annotations\":[{\"at\":\"30–44 d\",\"from\":null,\"label\":\"30-day limit\",\"role\":\"negative\",\"style\":null,\"to\":null,\"type\":\"vline\",\"value\":\"0.000000\"}],\"band\":null,\"categories\":[{\"key\":\"0–29 d\",\"label\":\"5\",\"role\":\"muted\",\"total\":false,\"value\":\"5.000000\"},{\"key\":\"30–44 d\",\"label\":null,\"role\":\"negative\",\"total\":false,\"value\":\"0.000000\"},{\"key\":\"45–59 d\",\"label\":\"10 · ₹0.50 Cr\",\"role\":\"negative\",\"total\":false,\"value\":\"10.000000\"},{\"key\":\"60–74 d\",\"label\":\"20 · ₹1.07 Cr\",\"role\":\"negative\",\"total\":false,\"value\":\"20.000000\"},{\"key\":\"75–89 d\",\"label\":\"7 · ₹0.33 Cr\",\"role\":\"negative\",\"total\":false,\"value\":\"7.000000\"}],\"explore\":{},\"id\":\"waiting:bed399a0cd8aabc1e89a3948\",\"kind\":\"columns\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{},\"series\":[],\"spec_version\":1,\"title\":\"Orders with no match, by days waiting\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":\"days since their date\",\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "confidence": null,
+   "consequence": {
+    "date": null,
+    "text": "Check in the source system before acting"
+   },
+   "detector": "cross_source",
+   "fingerprint": "bed399a0cd8aabc1e89a3948",
+   "kind": "confirm",
+   "label": "Cross-source contradiction",
+   "line": "₹1.9 Cr in the sales database with no matching invoice in the ERP after 30 days. This is a mismatch between two systems, not a revenue figure.",
+   "link": "calc",
+   "metric": "dispatch_invoice",
+   "money": "₹1.9 Cr",
+   "rank": 5,
+   "rows": null,
+   "stale": false,
+   "state": "needs_confirmation",
+   "title": "37 orders in the sales database have no matching invoice in the ERP after 30 days"
+  },
+  {
+   "change": "",
+   "chart": "{\"alt_text\":\"21 in the ₹50,000 under the ₹5 L discount approval limit, 1 in the ₹50,000 over it.\",\"annotations\":[{\"at\":\"₹5 L\",\"from\":null,\"label\":\"₹5 L discount approval limit\",\"role\":\"negative\",\"style\":null,\"to\":null,\"type\":\"vline\",\"value\":0.0}],\"band\":null,\"categories\":[{\"key\":\"₹1 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":42.0},{\"key\":\"₹1.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":53.0},{\"key\":\"₹2 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":47.0},{\"key\":\"₹2.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":34.0},{\"key\":\"₹3 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":25.0},{\"key\":\"₹3.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":16.0},{\"key\":\"₹4 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":14.0},{\"key\":\"₹4.5 L\",\"label\":\"21\",\"role\":\"negative\",\"total\":false,\"value\":21.0},{\"key\":\"₹5 L\",\"label\":\"1\",\"role\":\"neutral\",\"total\":false,\"value\":1.0},{\"key\":\"₹5.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":4.0},{\"key\":\"₹6 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":1.0},{\"key\":\"₹6.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":2.0},{\"key\":\"₹7 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":2.0},{\"key\":\"₹7.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":1.0}],\"explore\":{},\"id\":\"artefact:approval_limit\",\"kind\":\"columns\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{},\"series\":[],\"spec_version\":1,\"title\":\"Discount approval limit · how many in each ₹50,000 band\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":\"amount, each bar a ₹50,000 band\",\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "confidence": null,
+   "consequence": {
+    "text": ""
+   },
+   "detector": "process_artefact",
+   "fingerprint": "process_artefact:threshold|approval_limit",
+   "kind": "nomoney",
+   "label": "Pile-up under a limit",
+   "line": "21 in the ₹50,000 under it and 1 just over it: 95% of those near the limit sit under it.",
+   "link": "calc",
+   "metric": "approval_limit",
+   "money": "No money linked",
+   "rank": 6,
+   "rows": null,
+   "stale": false,
+   "state": "measured",
+   "title": "21 landed just under the ₹5 L discount approval limit"
+  }
+ ],
  "ask": {
   "role": "Head of Sales",
   "text": "Have Tessora EU and Ravira Exports moved orders elsewhere, or are they on hold?",
@@ -849,6 +894,22 @@
      "title"
     ],
     "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at {fig:said.1}"
+   ],
+   [
+    [
+     "also_items",
+     0,
+     "money"
+    ],
+    "{fig:money.7}"
+   ],
+   [
+    [
+     "also_items",
+     0,
+     "line"
+    ],
+    "{fig:money.7} in the sales database with no matching invoice in the ERP after 30 days. This is a mismatch between two systems, not a revenue figure."
    ]
   ],
   "figs": {
@@ -1298,6 +1359,16 @@
     "unit": "inr",
     "value": "2984829.48"
    },
+   "{fig:money.7}": {
+    "args": [
+     "19000000.00"
+    ],
+    "kind": "sweep_text.money",
+    "kw": {},
+    "text": "₹1.9 Cr",
+    "unit": "inr",
+    "value": "19000000.00"
+   },
    "{fig:rounded.1}": {
     "args": [
      "inr",
@@ -1466,17 +1537,17 @@
  },
  "watching": [
   {
-   "id": "88b02368-3a95-4631-96a6-09928a476d92",
+   "id": "1e68f9d3-b1a1-4e6f-b0b8-35531b09e3e8",
    "label": "Active customers silent 90+ days",
    "text": "Active customers silent 90+ days · 14 · alert above 8 · owner Priya Menon"
   },
   {
-   "id": "0d2eded5-db2c-4258-b618-b078d56da673",
+   "id": "448cb3f0-5146-45b5-93fe-054b85f39885",
    "label": "Dispatch time spread, Coimbatore · 7 days",
    "text": "Dispatch time spread, Coimbatore · 7 days · 2.2 days · alert above 1.6 days · owner Aditya Naik"
   },
   {
-   "id": "5dd15419-d177-44a4-bc55-eef5ff7b1df8",
+   "id": "1eb8381d-dab9-4081-9672-22745bfa1619",
    "label": "Freight per metre vs 6-month average",
    "text": "Freight per metre vs 6-month average · +13% · alert above +10% · owner Leela Tandon"
   }

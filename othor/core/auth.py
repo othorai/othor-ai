@@ -31,7 +31,15 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from othor.core.crypto import InstanceKey
 from othor.core.events import record_platform_event
-from othor.core.models import AccessRequest, AuthSession, Company, Invitation, LoginCode, utcnow
+from othor.core.models import (
+    AccessRequest,
+    AuthSession,
+    Company,
+    Invitation,
+    LoginCode,
+    RecoveryCode,
+    utcnow,
+)
 
 CODE_TTL = timedelta(minutes=10)
 MAX_ATTEMPTS = 5
@@ -652,4 +660,5 @@ def purge_rows(s: Session, company_id: uuid.UUID, gone: dict[uuid.UUID, str]) ->
         n += s.execute(
             sa.delete(LoginCode).where(LoginCode.email.in_(list(gone.values())))
         ).rowcount  # type: ignore[attr-defined]
+        n += s.execute(sa.delete(RecoveryCode).where(RecoveryCode.user_id.in_(list(gone)))).rowcount  # type: ignore[attr-defined]
     return int(n)

@@ -16,6 +16,8 @@ import datetime as dt
 from decimal import Decimal
 from typing import Any
 
+from othor.engine.periods import year_to
+
 WIDTH_SD = 2.563  # the 80% band (P10 to P90) is 2 × 1.2816 standard deviations wide
 
 
@@ -114,7 +116,7 @@ def goals(
             sd = sum((float(r["p90"]) - float(r["p10"])) / WIDTH_SD for r in ahead)
             p10, p90 = mean - 1.2816 * sd, mean + 1.2816 * sd
         elif g.get("aggregate") == "fiscal_year_total":
-            start = by.replace(year=by.year - 1) + dt.timedelta(days=1)
+            start = year_to(by)
             done = [(p, v) for p, v in actuals.get(metric, []) if start <= p <= by]
             to_date = sum(v for _, v in done)
             last = max((p for p, _ in done), default=None)

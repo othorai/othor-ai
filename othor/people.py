@@ -198,8 +198,9 @@ def held(s: Session, email: str) -> dict[str, Any]:
 
 
 def _sessions_and_codes(s: Session, uid: Any, email: str) -> int:
-    a, lc = _tab("auth_session"), _tab("login_code")
+    a, lc, rc = _tab("auth_session"), _tab("login_code"), _tab("recovery_code")
     n = s.execute(sa.delete(a).where(a.c.user_id == uid)).rowcount  # type: ignore[attr-defined]
+    n += s.execute(sa.delete(rc).where(rc.c.user_id == uid)).rowcount  # type: ignore[attr-defined]
     n += s.execute(sa.delete(lc).where(lc.c.email == norm(email))).rowcount  # type: ignore[attr-defined]
     return int(n)
 

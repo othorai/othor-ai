@@ -6,7 +6,7 @@
 {% from "components/blocks.html" import banner, callout, toast, empty_state, kpi, tabs, step_bar, records, link_card, link_others, page_title, section_title, section_head %}
 {% from "components/panels.html" import chat_panel, wide_panel, msg_user, msg_ai, quick_replies, draft_card %}
 {% from "components/account.html" import account_menu %}
-{% from "components/sweep.html" import stat, finding_card, detectors_ring, finding_row, detector_table, reasons, kv, status_pill, rows_table, question_box, pattern_groups, hold_lines, proposal_lines, run_chip, hold_quiet, watch_icon, watching_mark %}
+{% from "components/sweep.html" import stat, finding_card, detectors_ring, finding_row, detector_table, finding_groups, detector_groups, reasons, kv, status_pill, rows_table, question_box, pattern_groups, hold_lines, proposal_lines, run_chip, hold_quiet, watch_icon, watching_mark %}
 {% block title %}Components{% endblock %}
 {% block body %}
 <div class="board-page flex flex-col gap-24">
@@ -68,6 +68,9 @@
     </div>
     <div class="flex flex-col">{{ finding_row({"fp": "demo", "label": "Net hiding gross", "state": "measured", "confidence": None, "change": ("new", None), "brief": "Leadership brief", "money": "₹1.4 Cr", "title": "South fell ₹1.4 Cr; West’s rise hid it", "line": "Total sales look flat for October; the regions moved apart."}, 1) }}</div>
     {{ detector_table([{"label": "Net hiding gross", "status": "Running", "kind": "on", "covers": "10 breakdowns", "missing": "", "action": None}, {"label": "Changepoint", "status": "Partly", "kind": "partly", "covers": "67 of 69 series", "missing": "2 still building history · turns on fully around 9 Dec", "action": None}, {"label": "Concentration", "status": "Could not run", "kind": "off", "covers": "", "missing": "Needs your customer list", "action": ("Answer 1 question →", "#")}]) }}
+    {# 0.61.0 · Sweep by brief and the Detectors table in two groups #}
+    {{ finding_groups([{"title": "In the Leadership brief", "n": 1, "rows": [{"fp": "demo3", "label": "One part hid another", "state": "assessed", "confidence": "high", "change": ("new", None), "money": "₹1.4 Cr", "title": "South fell ₹1.4 Cr; West’s rise hid it", "line": "Total sales look flat for October; the regions moved apart.", "chart": None}], "worth": []}], 1) }}
+    {{ detector_groups({"running": [{"key": "changepoint", "icon": "det-changepoint", "short": "Shift", "label": "Step change", "kind": "on", "covers": "125 series", "today": "1 finding", "got": True}], "off": [{"key": "lead_lag", "icon": "det-lead-lag", "short": "Lag", "label": "Moves ahead of another", "kind": "off", "status": "Could not run", "missing": "Needs two numbers that move together", "action": ("Answer 1 question →", "#")}]}) }}
     <div class="grid gap-16 grid-cols-1 md:grid-cols-2">{{ reasons([{"text": "Invoicing is late.", "settle": "", "ruled_out": False}, {"text": "The orders were cancelled after dispatch.", "settle": "", "ruled_out": False}]) }}{{ reasons([{"text": "Orders moved to a competitor", "settle": "Needs deal activity or a call", "ruled_out": False}, {"text": "Billing moved to another entity", "settle": "No new customer with the same GSTIN", "ruled_out": True}], verdicts=True) }}</div>
     <div class="grid gap-16 grid-cols-1 md:grid-cols-2">{{ kv([("Detector", "Net hiding gross · v1"), ("Window", "1 Sep – 31 Oct 2026")]) }}<div class="flex items-center gap-8">{{ status_pill("breached") }}{{ status_pill("breached", "below") }}{{ status_pill("within") }}</div></div>
     {{ pattern_groups([{"label": "Surat plant shutdown, 10–24 August", "tail": "known pattern, confirmed 28 Oct", "metrics": ["metres dispatched (catch-up week of 24 Aug)"]}]) }}

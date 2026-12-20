@@ -51,6 +51,8 @@ TABLES: dict[str, Rule] = {
     "company": Rule(drop={"logo_sha": "an internal file name; the logo is the owner's own"}),
     "app_user": Rule(),  # only the company's members, below
     "membership": Rule(),
+    # two-step sign-in (0.61): recovery codes, kept only as HMACs
+    "recovery_code": Rule(skip=HIDDEN + " (two-step recovery codes)"),
     # invitations to join (Enterprise, 0.34): who was invited, by whom and when; not the link
     "member_invitation": Rule(drop={"token_hash": HIDDEN + " (the invitation link)"}),
     # Another system (API), Enterprise: a key held 15 minutes while a draft is tried
@@ -213,6 +215,7 @@ TABLES: dict[str, Rule] = {
     # the owner's choices (Enterprise Edition, 0.28.4, named here only): signals turned off
     "outside_choice": Rule(),
     "outside_suggestion": Rule(),
+    "outside_setting": Rule(),  # the "Let Othor AI add tested connections" switch (0.61)
     "access_request": Rule(skip="website requests for access, not company data"),
     "purge_lock": Rule(skip="the purge's own lock (M18.3), never company data"),
     # othor.ai's own visit count (the website plug-in, 0.42, named here only): not company data

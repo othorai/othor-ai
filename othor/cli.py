@@ -52,8 +52,8 @@ def migrate(
     if create_key and not s.instance_key_path.exists():
         # a fresh install (M20.4): the key is new because nothing was ever encrypted with it. A
         # database with companies but no key means the data volume was lost: restore it instead.
-        upgrade(s.db_url)
-        engine = make_engine(s.db_url)
+        upgrade(s.db_url.get_secret_value())
+        engine = make_engine(s.db_url.get_secret_value())
         with engine.connect() as c:
             n = c.execute(sa.select(sa.func.count()).select_from(Company.__table__)).scalar_one()
         engine.dispose()
@@ -66,7 +66,7 @@ def migrate(
             raise typer.Exit(1)
         allow = True
     InstanceKey.load_or_create(s.instance_key_path, allow_create=allow)
-    upgrade(s.db_url)
+    upgrade(s.db_url.get_secret_value())
     typer.echo("metadata DB at head")
 
 
@@ -163,7 +163,7 @@ def worker(once: bool = False) -> None:
 
     configure_logging()
     s = get_settings()
-    sf = make_session_factory(make_engine(s.db_url, pool_pre_ping=True))
+    sf = make_session_factory(make_engine(s.db_url.get_secret_value(), pool_pre_ping=True))
     key = InstanceKey.load_or_create(s.instance_key_path, allow_create=s.env != "prod")
     ctx = WorkerContext(
         s, sf, key, gateway=ModelGateway(sf, provider_for(s), monthly_tokens=s.ai_monthly_tokens)
@@ -207,6 +207,13 @@ def run(
         status = orchestrator.execute(ctx, run_id)
     _print_run(ctx, c.id, run_id, status)
     _after_run(ctx, c.id, run_id, status)
+    if status in ("done", "partial"):
+        delivery = (
+            "Scheduled delivery is paused for this company."
+            if c.paused
+            else "The worker handles scheduled delivery when email is enabled."
+        )
+        typer.echo(f"No brief email was sent by this run. {delivery}")
 
 
 def _after_run(ctx, company_id, run_id, status) -> None:  # type: ignore[no-untyped-def]
@@ -291,7 +298,7 @@ def demo(
         f"Link expired? Sign in at {login} as {app_demo.EMAIL}; "
         "the six-digit code arrives in Mailpit: "
         f"http://localhost:{os.environ.get('OTHOR_MAILPIT_PORT') or 8026}\n"
-        f"\nThe {fmt.day_month(night)} brief: {brief}\n"
+        f"\nOpen the {fmt.day_month(night)} brief in the app: {brief}\n"
         f"(nightly runs are paused for the sample company: its data ends on "
         f"{fmt.day_month(app_demo.AS_OF)})"
     )
@@ -384,7 +391,9 @@ _AdminJson = Annotated[bool, typer.Option("--json", help="Print JSON instead of 
 def _admin_session() -> Session:
     from othor.core.db import make_engine, make_session_factory
 
-    return make_session_factory(make_engine(get_settings().db_url, pool_pre_ping=True))()
+    return make_session_factory(
+        make_engine(get_settings().db_url.get_secret_value(), pool_pre_ping=True)
+    )()
 
 
 def _admin_now() -> dt.datetime:
@@ -711,7 +720,7 @@ def _engine_ctx(slug: str | None):  # type: ignore[no-untyped-def]
     from othor.engine.context import EngineContext
 
     settings = get_settings()
-    sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+    sf = make_session_factory(make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True))
     key = InstanceKey.load_or_create(
         settings.instance_key_path, allow_create=settings.env != "prod"
     )
@@ -790,7 +799,7 @@ def _compiled(slug: str, version: int | None) -> Spec:
     from othor.core.tenancy import system_scope, tenant_scope
     from othor.ontology.compiler import compile_version
 
-    sf = make_session_factory(make_engine(get_settings().db_url))
+    sf = make_session_factory(make_engine(get_settings().db_url.get_secret_value()))
     with sf() as s, system_scope("cli: compile a spec"):
         c = s.scalars(sa.select(Company).where(Company.slug == slug)).first()
     if c is None:
@@ -812,7 +821,7 @@ def _admin_auth() -> AuthService:
     from othor.core.db import make_engine, make_session_factory
 
     settings = get_settings()
-    sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+    sf = make_session_factory(make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True))
     key = InstanceKey.load_or_create(
         settings.instance_key_path, allow_create=settings.env != "prod"
     )
@@ -1136,6 +1145,9 @@ def admin_nurture(
     hold: Annotated[
         str | None, typer.Option("--hold", help="Hold the emails to EMAIL (with --until)")
     ] = None,
+    unhold: Annotated[
+        str | None, typer.Option("--unhold", help="Lift the hold on EMAIL's emails")
+    ] = None,
     until: Annotated[
         str | None, typer.Option("--until", help="With --hold: the last day held (YYYY-MM-DD)")
     ] = None,
@@ -1153,9 +1165,9 @@ def admin_nurture(
     from othor.core.models import AppUser, Company, Membership
     from othor.core.tenancy import system_scope
 
-    if sum(x is not None for x in (due, stop, hold, dnc)) != 1 or (until and not hold):
-        typer.echo("Give one of --due DATE, --stop EMAIL, --hold EMAIL --until DATE, --dnc FILE.",
-                   err=True)  # fmt: skip
+    if sum(x is not None for x in (due, stop, hold, unhold, dnc)) != 1 or (until and not hold):
+        typer.echo("Give one of --due DATE, --stop EMAIL, --hold EMAIL --until DATE, "
+                   "--unhold EMAIL, --dnc FILE.", err=True)  # fmt: skip
         raise typer.Exit(2)
 
     def day(v: str) -> dt.date:
@@ -1171,7 +1183,9 @@ def admin_nurture(
         if due is not None:
             from othor.core.db import make_engine, make_session_factory
 
-            sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+            sf = make_session_factory(
+                make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True)
+            )
             rows = nurture.due(sf, settings, now, day(due))
             record_platform_event(
                 s, actor="operator", action="nurture.due_listed", object_type="nurture_block",
@@ -1191,6 +1205,12 @@ def admin_nurture(
             n = nurture.replace_dnc(s, dnc.read_text().splitlines(), now)
             s.commit()
             typer.echo(f"Do-not-contact list: {n} addresses.")
+            return
+        if unhold is not None:
+            n = nurture.unhold(s, unhold, now)
+            s.commit()
+            e = unhold.strip().lower()
+            typer.echo(f"{e}: {n} holds lifted." if n else f"No hold on {e}.")
             return
         email = (stop or hold or "").strip().lower()
         if "@" not in email:
@@ -1354,7 +1374,9 @@ def admin_suggest_directions(
         if model:
             from othor.core.db import make_engine, make_session_factory
 
-            sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+            sf = make_session_factory(
+                make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True)
+            )
             gw = ModelGateway(sf, provider_for(settings), monthly_tokens=settings.ai_monthly_tokens)
         with tenant_scope(co.id):
             made = for_company(s, gw, co.id, settings, _admin_now().date())

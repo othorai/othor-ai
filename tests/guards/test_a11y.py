@@ -16,6 +16,12 @@ SHELLS = ROOT / "othor" / "web" / "templates" / "shells"
 # (text token, background token): every pair the components put text on
 TEXT_PAIRS = [
     ("ink", "white"),
+    ("ink", "page"),
+    ("ink", "card"),
+    ("ink", "raised"),
+    ("ink", "field"),
+    ("ink", "control"),
+    ("on-inverse", "inverse"),  # a toast, a counter, a switch that is on (dark mode part 1b)
     ("white", "member-band"),  # a member's Home band, white text (owner, 4 Dec 2026)
     ("on-accent", "accent"),  # the cyan buttons (owner, 12 Nov 2026)
     ("on-accent", "accent-hover"),
@@ -42,6 +48,14 @@ TEXT_PAIRS = [
     ("site-violet-ink", "site-violet-tint"),
     ("site-on-dark", "site-panel"),
     ("site-faint", "site-night"),
+]
+
+# Non-text contrast (WCAG 1.4.11): the edge that shows where a person types is 3:1 against the
+# surfaces a field sits on (dark mode part 1b, 15 Dec 2026; it was 1.35:1).
+FIELD_EDGE_PAIRS = [
+    ("border-field", "field"),
+    ("border-field", "card"),
+    ("border-field", "surface"),
 ]
 
 # Headline text only (40 px and up): WCAG AA for large text is 3:1.
@@ -76,6 +90,12 @@ def test_text_tokens_reach_aa(fg: str, bg: str) -> None:
 def test_large_text_tokens_reach_aa(fg: str, bg: str) -> None:
     c = _tokens()
     assert contrast(c[fg], c[bg]) >= 3.0, f"{fg} on {bg}: {contrast(c[fg], c[bg]):.2f}"
+
+
+@pytest.mark.parametrize(("edge", "bg"), FIELD_EDGE_PAIRS)
+def test_a_field_edge_reaches_3_to_1(edge: str, bg: str) -> None:
+    c = _tokens()
+    assert contrast(c[edge], c[bg]) >= 3.0, f"{edge} on {bg}: {contrast(c[edge], c[bg]):.2f}"
 
 
 def test_data_colours_are_not_small_text() -> None:

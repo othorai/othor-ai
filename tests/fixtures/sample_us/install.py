@@ -96,6 +96,7 @@ def install_us(
                       reason="Sample Business Model")  # fmt: skip
         service.confirm(s, actor=str(uid))
         start_watches(s, us_watches(), since=as_of, actor=str(uid))
+        add_outside_tests(s, actor=str(uid), at=ctx.clock())
         s.add(SetupState(company_id=cid, current_step="done", step_data={}))
         record_event(
             s,
@@ -117,3 +118,55 @@ def retarget(changes: list, database: str) -> list:
     from tests.fixtures.sample_us.e2e import retarget as _retarget
 
     return _retarget(changes, database)
+
+
+# U12 (External Signals A, owner 16 Dec 2026): Brent crude added to the outside test for freight
+# per case, as the owner would with "Add to the test", so the night tests the planted link.
+OUTSIDE_TESTS = (
+    (
+        "wb:crude_brent",
+        "Fuel prices follow crude oil: they may lead your freight and transport costs",
+        [["fuel_surcharge_per_case", "Fuel surcharge per case", "", None]],
+    ),
+)
+
+
+def add_outside_tests(s: Any, *, actor: str, at: dt.datetime) -> int:
+    """The sample's outside series, added to the test (Enterprise: nothing in the open core)."""
+    try:
+        from othor_ee.external_signals.models import OutsideSuggestion
+    except ImportError:
+        return 0
+    if not _has(s, OutsideSuggestion.__tablename__):  # metadata without the plug-in's branch
+        return 0
+    for series, template, leads in OUTSIDE_TESTS:
+        s.add(
+            OutsideSuggestion(
+                series=series, status="added", by="code", template=template, leads=leads,
+                decided_at=at, decided_by=actor,
+            )
+        )  # fmt: skip
+    return len(OUTSIDE_TESTS)
+
+
+def store_brent(s: Any) -> int:
+    """Dev and tests only: the Pink Sheet's Brent months the generator follows (U12), put in the
+    shared store as the nightly fetch would (Enterprise: nothing in the open core). Production
+    fetches the live file instead."""
+    try:
+        from othor_ee.external_signals import fetch
+        from othor_ee.external_signals.models import OutsidePoint
+    except ImportError:
+        return 0
+    if not _has(s, OutsidePoint.__tablename__):
+        return 0
+    from decimal import Decimal
+
+    from tests.fixtures.sample_us.build import BRENT
+
+    points = [(dt.date(y, m, 1), Decimal(str(v))) for (y, m), v in sorted(BRENT.items())]
+    return fetch.store(s, "wb:crude_brent", points, "World Bank")
+
+
+def _has(s: Any, table: str) -> bool:
+    return sa.inspect(s.connection()).has_table(table)

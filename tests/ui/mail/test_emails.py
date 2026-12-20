@@ -291,7 +291,9 @@ def test_item_charts_are_pngs_and_deterministic():
     ahead = issue_1nov()["ahead"]
     lines = len([r for r in ahead if r.get("chart")])
     ranges = len([r for r in ahead if r.get("card")])
-    assert len(pngs) == 3 + lines + ranges == 11
+    # Also worth a look (0.61.0, brief rules 18): each card's small chart (chart A, owner OK 18 Dec)
+    also = len([a for a in issue_1nov()["also_items"] if a.get("chart")])
+    assert len(pngs) == 3 + lines + ranges + also == 13
     assert all(i.data.startswith(b"\x89PNG") for i in pngs)
     assert [i.data for i in a.images] == [i.data for i in b.images]
 

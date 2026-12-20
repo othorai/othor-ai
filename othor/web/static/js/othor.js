@@ -773,9 +773,13 @@ function panelSkeleton(a) {
   return true;
 }
 
+// 0.61 (speed): a Home side panel (Ask Othor AI, System Health, tutorials) opened over Home as it
+// was drawn comes back alone too, so Home isn't drawn again; closing it then asks for nothing
+const homePanel = (u) => u.pathname === "/home" && u.searchParams.has("panel") && mainUrl === "/home";
+
 // the panel's own requests: the panel alone, and over which page when it isn't its own
 function panelHeaders(u) {
-  const h = { "X-Othor-Panel": isFindingUrl(u) ? "overlay" : "1" };
+  const h = { "X-Othor-Panel": isFindingUrl(u) || homePanel(u) ? "overlay" : "1" };
   if (over) h["X-Othor-Over"] = over.origin;
   return h;
 }
@@ -873,7 +877,7 @@ async function panelCloseHere(href, popped) {
   await Promise.all([finish(panel, "is-leaving"), finish(document.querySelector(".scrim"), "is-leaving")]);
   document.dispatchEvent(new CustomEvent("othor:beforeswap"));
   const ov = document.getElementById("overlay");
-  ov.querySelectorAll(".scrim, .panel.wide, dialog.add-brief, dialog").forEach((x) => x.remove());
+  ov.querySelectorAll(".scrim, .panel.wide, .panel.chat, dialog.add-brief, dialog").forEach((x) => x.remove());
   if (!popped) history.pushState({ othorPanel: true }, "", href);
   document.dispatchEvent(new CustomEvent("othor:swapped"));
   if (panelOpener) {
@@ -968,7 +972,7 @@ window.addEventListener("popstate", (e) => {
     return;
   }
   // Back from a panel to the page under it, unchanged: the panel goes, nothing is fetched
-  if (document.querySelector(".panel.wide:not(.in-page)") && location.pathname + location.search === mainUrl) {
+  if (document.querySelector(OPEN_PANEL) && location.pathname + location.search === mainUrl) {
     panelCloseHere(mainUrl, true);
     return;
   }
@@ -2060,4 +2064,50 @@ document.addEventListener("click", (e) => {
   open();
   window.addEventListener("hashchange", open);
   document.addEventListener("htmx:afterSettle", open);
+})();
+
+/* The Detailed Sweep report (0.61.0): a funnel step's chip opens the tests that stopped there, in
+   place; "Show all N" shows a table's every row; each step says what went on, on hover; the
+   tables' header row stays under the top bar. */
+(() => {
+  const open = (g) => {
+    const d = document.getElementById("sec-" + g);
+    if (!d) return;
+    d.open = true;
+    document.querySelectorAll(".sr-chip[data-g], .sr-g").forEach((x) => {
+      x.classList.toggle("on", (x.dataset.g || x.id.slice(4)) === g);
+    });
+    d.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  document.addEventListener("click", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const chip = t.closest(".sr-chip[data-g]");
+    if (chip) { e.preventDefault(); open(chip.dataset.g); return; }
+    const all = t.closest(".sr-all");
+    if (all) { all.closest(".sr-g").classList.add("all"); all.remove(); }
+  });
+  let tip = null;
+  document.addEventListener("mouseover", (e) => {
+    const b = e.target instanceof Element && e.target.closest(".sr-fc[data-tip]");
+    if (!b) { if (tip) tip.hidden = true; return; }
+    if (!tip) { tip = document.createElement("div"); tip.className = "sr-tip"; document.body.appendChild(tip); }
+    tip.textContent = b.dataset.tip;
+    tip.hidden = false;
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!tip || tip.hidden) return;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (e.clientY - tip.offsetHeight - 10) + "px";
+  });
+  const top = () => {
+    if (!document.querySelector(".sr-page")) return;
+    const hd = [...document.querySelectorAll("header, .app-header")].find((h) => {
+      const p = getComputedStyle(h).position;
+      return p === "sticky" || p === "fixed";
+    });
+    if (hd) document.documentElement.style.setProperty("--sr-top", hd.offsetHeight + "px");
+  };
+  document.addEventListener("DOMContentLoaded", top);
+  document.addEventListener("htmx:afterSettle", top);
 })();

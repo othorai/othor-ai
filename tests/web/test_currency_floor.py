@@ -150,7 +150,7 @@ def test_a_usd_night_writes_dollars_and_replays(night):  # noqa: F811
     sweep = env.client.get(h + "/sweep").text
     money = re.findall(r'class="finding-money">([^<]+)<', sweep)
     assert money and all(m.startswith(("$", "−$")) for m in money), money
-    assert "₹" not in sweep.split('class="finding-row"', 1)[1]
+    assert "₹" not in sweep.split('class="finding-row ws"', 1)[1]
     with svc.sf() as s, tenant_scope(cid):
         run = s.scalars(sa.select(Run).where(Run.id == rid)).one()
     # 0.51: the list's card shows the issue's lead, which may carry no money (a share); the

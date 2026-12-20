@@ -88,6 +88,18 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   takes the age of one folded into it only when it began the night that one was folded in (#296);
   folded into a finding already open on its own, it keeps its own age, so an item New on 1 Dec
   reads "day 2" on 2 Dec, not "day 7" (#388). Rules 1–16 keep their counts and ages.
+- **18** (External Signals, owner 18 Dec 2026; #430, #432): an Outside item names both
+  numbers in its headline ("Brent crude oil price rose 45.8% in March · Fuel surcharge per case
+  usually follows in about 3 months") and carries the pair chart (the company's number up to now,
+  the outside number moved on by its lead past now, each line named, now marked and the period to
+  watch shaded), drawn from the series and window its words come from; it keeps its link's key so
+  an admin can stop tracking it from the brief. Rules 4–17 keep the sparkline and the old words.
+  Also in 18 (0.61.0, owner 18 Dec 2026): "Also worth a look" after the ranked items, at most three
+  cards, never the lead: a two-systems finding waiting to be confirmed (Check this, with Confirm)
+  and what Sweep › Also found lists (a lead, a pile-up under a limit, an average over two
+  groups; "No money linked"), from the night's stored results and probes (`also.items`). A
+  two-systems card draws chart A (#434): its records by days waiting, the ones not yet due grey
+  before the dashed limit. An issue made by rules 1–17 has no such part.
 
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
@@ -103,7 +115,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "17"
+BRIEF_RULES = "18"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

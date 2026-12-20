@@ -1,0 +1,4 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- 0.61 · Othor AI's line "Ask everyone to sign in with two steps", redrawn in place -#}
+{% from "components/two_step.html" import require_line %}
+{{ require_line(sug, csrf_token) }}

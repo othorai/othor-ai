@@ -26,6 +26,7 @@ from scipy import stats
 from othor.engine.detectors import common
 from othor.engine.detectors.base import Context, Coverage, Result, Spec, dec, pval, register
 from othor.engine.forecast.ets import LEVEL, next_periods
+from othor.engine.periods import year_to
 
 NAME = "forecast_breach"
 # 1: a level outside its band puts the distance outside at risk, either way; 2 (Business Model
@@ -172,8 +173,7 @@ def _read(res: Result, d: dict[str, Any], actual: float) -> None:
 
 def _goal(ctx: Context, g: dict[str, Any]) -> Result | None:
     by = dt.date.fromisoformat(g["by"])
-    start = by.replace(year=by.year - 1) + dt.timedelta(days=1)
-    res = _result(ctx, g["metric"], "month", (start, by))
+    res = _result(ctx, g["metric"], "month", (year_to(by), by))
     res.series = [f"goal|{g['key']}"]
     res.family = f"goal:{g['key']}"
     short = Decimal(g["short_by"])

@@ -161,6 +161,14 @@ def _make(
         extra = sections.build_all(spec, v, run_date, findings, ws, points, context, outputs_doc)
         if extra:  # only then, so an issue without a plug-in section keeps its bytes
             issue["sections"] = extra
+        if rules.at_least(18):  # 0.61.0: "Also worth a look", after the ranked items
+            from othor.briefs import also
+
+            after = len(issue.get("items") or []) + 1  # numbered after the items, never the lead
+            found = [dict(f) for f in findings]
+            got = also.items(spec, v, run_date, found, points, context.get("also_inputs"), after)
+            if got:
+                issue["also_items"] = got
         issues.append({"brief_id": v["id"], "version": v["number"], "issue": issue})
     return {"issues": issues}
 
@@ -188,6 +196,18 @@ def focus_note(name: str, ref: dict[str, Any]) -> str:
     return line
 
 
+def also_inputs(files: RunFiles) -> dict[str, Any]:
+    """Brief rules 18 (0.61.0): the night's stored results and probes, which "Also worth a look"
+    reads (Sweep › Also found's and chart A's inputs)."""
+    return {
+        "results": read_json(files.outputs / "detection.json") or [],
+        "probes": {
+            p.stem.removeprefix("probes_"): read_json(p) or {}
+            for p in sorted(files.inputs.glob("probes_*.json"))
+        },
+    }
+
+
 def from_files(files: RunFiles, spec: dict[str, Any], run_date: dt.date) -> dict[str, Any]:
     from othor.briefs.rules import brief_rules, sealed_in
     from othor.briefs.values import figure_style
@@ -204,7 +224,7 @@ def from_files(files: RunFiles, spec: dict[str, Any], run_date: dt.date) -> dict
         return make(
             spec,
             run_date,
-            with_run_inputs(context or {}, files),
+            {**with_run_inputs(context or {}, files), "also_inputs": also_inputs(files)},
             read_json(files.outputs / "findings.json") or [],
             read_json(files.outputs / "watches.json") or [],
             read_json(files.outputs / "forecasts.json") or {},
@@ -235,7 +255,7 @@ def preview(
     outputs_doc = read_json(files.outputs_json) or {}
     night = with_run_inputs(read_json(files.inputs / "context.json") or {}, files)
     ref = next((b for b in night.get("briefs") or [] if b.get("default")), None)
-    context = {**night, "briefs": [version]}
+    context = {**night, "briefs": [version], "also_inputs": also_inputs(files)}
     doc = make(
         spec,
         run_date,

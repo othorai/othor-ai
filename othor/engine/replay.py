@@ -182,7 +182,8 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             bdoc = brief_step.make(
                 spec.compiled,
                 inputs.run_date,
-                extra["context"],
+                # brief rules 18: "Also worth a look" reads the stored results and probes
+                {**extra["context"], "also_inputs": brief_step.also_inputs(files)},
                 sw.findings,
                 sw.watches,
                 fdoc,  # the whole forecasts doc, as the run reads forecasts.json (M19.4)

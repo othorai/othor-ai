@@ -49,7 +49,11 @@ def ensure_default(s: Session, spec: dict[str, Any]) -> Brief | None:
     if owner:
         s.add(
             Recipient(
-                brief_id=b.id, email=owner[0], name=owner[1], role="Owner", added_by=SYSTEM_ACTOR
+                brief_id=b.id,
+                email=owner[0],
+                name=owner[1],
+                role="Super admin",
+                added_by=SYSTEM_ACTOR,
             )
         )
     record_event(
@@ -101,7 +105,11 @@ def create(s: Session, body: dict[str, Any], *, actor: str, reason: str = "") ->
     s.add(BriefVersion(brief_id=b.id, number=1, body=body, created_by=actor, reason=reason))
     owner = _owner(s)
     if owner:
-        s.add(Recipient(brief_id=b.id, email=owner[0], name=owner[1], role="Owner", added_by=actor))
+        s.add(
+            Recipient(
+                brief_id=b.id, email=owner[0], name=owner[1], role="Super admin", added_by=actor
+            )
+        )
     record_event(
         s,
         actor=actor,

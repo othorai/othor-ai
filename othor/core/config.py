@@ -31,12 +31,14 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
     base_domain: str = "othor.localhost"
     data_dir: Path = Path("./data")
-    db_url: str = "sqlite:///./data/othor.db"
+    # a secret: a database URL carries its password (17 Dec 2026 incident); read with
+    # .get_secret_value(), never printed
+    db_url: SecretStr = SecretStr("sqlite:///./data/othor.db")
     secret_key: SecretStr = SecretStr(DEFAULT_SECRET)
     instance_key_file: Path | None = None
 
     mail_relay: Literal["console", "smtp", "postmark", "memory"] = "console"
-    smtp_url: str = ""
+    smtp_url: SecretStr = SecretStr("")  # smtp(s)://user:password@host:port, a secret
     mail_from_domain: str = "othor.localhost"
     # Postmark (the cloud relay, decided 6 Nov 2026); on-premise uses SMTP
     postmark_token: SecretStr = SecretStr("")

@@ -26,7 +26,7 @@
    consequence, then More info, Snooze and Mute (owner, 13 Nov: More info kept, #36/#37).
    hold: the owner's hold on it ("Snoozed until 20 Nov"); actions: (run number, brief id, csrf
    token) or None on the recipients' view #}
-{% macro brief_item(i, href, calc, actions=None, hold=None, watch=None) -%}
+{% macro brief_item(i, href, calc, actions=None, hold=None, watch=None, confirm=None) -%}
 <article class="brief-item {{ 'has-visual' if i.chart_spec or i.rows else 'no-visual' }}" id="item-{{ i.rank }}">
   {# the finding panel review (item 18, owner 7 Dec 2026): the title and Why? open the panel; the
      chart is a picture, not a third link to it #}
@@ -34,12 +34,16 @@
   <div class="body">
   <div class="head"><span class="kind"><span class="n">{{ "%02d" | format(i.rank) }}</span>{{ i.label }}</span><span class="money {{ 'good' if i.reads == 'good_news' else '' }}">{{ i.money }}</span></div>
   <div class="tags">{{ state_tag(i.state, i.confidence | capitalize if i.confidence else None) }}{% if i.change_tag[0] in ("new", "worse", "better", "open", "back") %}{{ change_tag(i.change_tag[0], i.change_tag[1]) }}{% endif %}{% if i.stale %}<span class="stale-mark">stale</span>{% endif %}</div>
-  <a class="title" href="{{ href }}">{{ i.title }}</a>
+  {% if href %}<a class="title" href="{{ href }}">{{ i.title }}</a>{% else %}<span class="title">{{ i.title }}</span>{% endif %}
   {% if i.line %}<p class="line">{{ i.line }}</p>{% endif %}
   {# rules 16 (owner, 14 Dec 2026): the same story on another number rides with the item and opens its own finding #}
   {% for a in i.get("also") or [] %}<p class="also">Also on {{ a.metric }}: <a href="{{ href | replace(i.fingerprint, a.fingerprint) }}">{{ a.title }}</a></p>{% endfor %}
   {% if i.consequence and i.consequence.text %}<p class="consequence">{{ i.consequence.text }}</p>{% endif %}
   <div class="actions">
+    {# 0.61.0 ("Also worth a look"): a two-systems card's Confirm, its Home question's two
+       replies, in place; the answer once given. confirm: (brief id, csrf) for an admin, else None #}
+    {% if i.get("confirm") %}{% if i.confirm.answer %}<span class="held is-confirmed">{{ icon("check") }}Confirmed: {{ i.confirm.answer }}</span>
+    {% elif confirm %}{% set bid, tok = confirm %}<span class="confirm-pick">{% for r in i.confirm.replies %}<form method="post" action="/brief/{{ bid }}/confirm/{{ i.confirm.qid }}" class="inline" data-inplace><input type="hidden" name="csrf" value="{{ tok }}"><input type="hidden" name="choice" value="{{ r.value }}">{{ button(r.label, "soft", size="sm", type="submit") }}</form>{% endfor %}</span>{% endif %}{% endif %}
     {# 0.28.4 (owner, 19 Nov 2026): no More info; the title opens the finding #}
     {% if i.link == "reasons" %}<a class="calc" href="{{ calc }}">Possible reasons</a>{% endif %}
     {# 0.45: a plug-in's links (Data Spy's Why?), opening the item's panel on that tab; signed in only #}
@@ -96,11 +100,15 @@
 {# a plug-in's brief section (Advanced Intelligence Phase 0 §6), beside the ranked items: the
    stored issue's `sections` entry {key, title, note?, items: [{text, line?, state?}]}, every
    value computed by the run. `sec["items"]`, not sec.items (a dict's own method) #}
-{% macro brief_extra(sec) -%}
+{% macro brief_extra(sec, acts=None, csrf=None) -%}
+{% from "components/forms.html" import action_form %}
+{% from "components/blocks.html" import toast %}
 <div class="brief-extra">{{ brief_section(sec.title, sec.get("note")) }}
 {# a plug-in's icon before each item (External Signals' outside numbers, style C, owner 26 Nov
-   2026), looked up as the page is drawn (the stored item is unchanged) #}
-<ul class="brief-extra-items">{% for i in sec["items"] %}{% set ico = item_icon(sec.get("key"), i) %}<li{% if ico %} class="has-icon"{% endif %}>{% call with_icon(ico) %}<p class="t">{{ i.text }}{% if i.get("state") %} {{ state_tag(i.state) }}{% endif %}</p>{% if i.get("line") %}<p class="meta">{{ i.line }}</p>{% endif %}{% if i.get("chart") %}<div class="chart">{{ stored_chart(i["chart"], 300, 56) }}</div>{% endif %}{% endcall %}</li>{% endfor %}</ul></div>
+   2026), looked up as the page is drawn (the stored item is unchanged). Brief rules 18: the pair
+   chart (a line chart, its two lines named in a legend above it, drawn wide and narrow); before,
+   the 300 × 56 sparkline. `acts` (an admin, 18 Dec 2026): Stop tracking, in place; the email links to the item's id #}
+<ul class="brief-extra-items">{% for i in sec["items"] %}{% set ico = item_icon(sec.get("key"), i) %}{% set a = (acts or {}).get(i.get("link")) if i.get("link") else none %}<li{% if ico %} class="has-icon"{% endif %}{% if i.get("link") %} id="item-{{ i.link }}"{% endif %}>{% call with_icon(ico) %}<p class="t">{{ i.text }}{% if i.get("state") %} {{ state_tag(i.state) }}{% endif %}</p>{% if i.get("line") %}<p class="meta">{{ i.line }}</p>{% endif %}{% if i.get("chart") %}{% set lg = chart_legend(i["chart"]) %}{% if lg %}<ul class="bp-legend">{% for l in lg %}<li><span class="bp-key {{ l.mark }} role-{{ l.role }}"></span>{{ l.name }}</li>{% endfor %}</ul><div class="chart bp-chart-wide">{{ stored_chart(i["chart"], 560, 150, legend=True) }}</div><div class="chart bp-chart-narrow">{{ stored_chart(i["chart"], 330, 140, legend=True) }}</div>{% else %}<div class="chart">{{ stored_chart(i["chart"], 300, 56) }}</div>{% endif %}{% endif %}{% if a and a.state == "active" %}<div class="brief-extra-act">{% call action_form(a.stop, csrf) %}{{ button("Stop tracking", kind="quiet", size="sm", type="submit", attrs={"title": "Take it out of daily tracking: it won’t show in your briefs from tonight’s run"}) }}{% endcall %}</div>{% elif a and a.state == "stopped" %}<div class="brief-extra-act is-done">{% call toast("Stopped tracking · not in your briefs from tonight’s run") %}{% call action_form(a.track, csrf) %}{{ button("Undo", kind="quiet", type="submit") }}{% endcall %}{% endcall %}</div>{% endif %}{% endcall %}</li>{% endfor %}</ul></div>
 {%- endmacro %}
 
 {# a state in place of a brief (4h): title, text, optional code line #}

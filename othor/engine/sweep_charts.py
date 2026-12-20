@@ -376,8 +376,12 @@ def two_lines(
     *,
     grain: str = "week",
     alt: str,
+    leader_name: Any = None,
 ) -> ChartSpec | None:
-    """The follower (ink) and the leader moved on by its lead (accent), each on its own range
+    """`leader_name`: how the leader's name is written inside the label (External Signals: a proper
+    name keeps its capital, #430); by default its first letter lower-cased, as before.
+
+    The follower (ink) and the leader moved on by its lead (accent), each on its own range
     (two numbers with no shared unit: no value ticks); the leader's points keep their real dates
     (the hover says "drawn N weeks later"). (name, points, unit, divisor) each; `grain`: week
     or month."""
@@ -409,7 +413,8 @@ def two_lines(
             ),
             Series(
                 "leader",
-                f"{fmt.lower_first(lname)}, moved on {lag} {grain}{'s' if lag != 1 else ''}",
+                f"{(leader_name or fmt.lower_first)(lname)}, moved on {lag} "
+                f"{grain}{'s' if lag != 1 else ''}",
                 "positive",
                 tuple((_iso(d), round(v / ldiv, 4)) for d, v in moved),
                 scale="own",

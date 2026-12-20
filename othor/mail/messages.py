@@ -79,6 +79,30 @@ def sign_in_code(
     )
 
 
+def two_step_reset(
+    *, to: str, by: str, company_name: str, slug: str, required: bool, settings: Settings
+) -> Message:
+    """0.61: an admin reset this person's two-step sign-in (a lost phone). Names no key or code;
+    says what happens at the next sign-in."""
+    ctx = {
+        "by": by,
+        "company_name": company_name,
+        "required": required,
+        "instance": f"{slug}.{settings.base_domain}",
+        "logo_cid": images.LOGO_CID,
+        "preferences": settings.instance_url(slug, "/settings"),
+    }
+    html, text = _render("two_step_reset", ctx)
+    return Message(
+        to=to,
+        subject=f"Your two-step sign-in for {company_name} was reset",
+        html=html,
+        text=text,
+        sender=sender(settings, company_name),
+        images=(images.logo(),),
+    )
+
+
 # --- the daily brief (8b, 8b1, 10q) -----------------------------------------------------------
 
 
@@ -152,6 +176,20 @@ def weather_ctx(w: dict[str, Any] | None, imgs: list[InlineImage]) -> dict[str, 
     }
 
 
+def _legend(raw: str | None) -> list[dict[str, str]]:
+    """Brief rules 18's Outside pair chart: its lines' names and colours for the legend above
+    the picture (`finding_charts.legend`, the page's too); [] for any other chart."""
+    if not raw:
+        return []
+    from othor.charts.svg import ROLE, SHADE
+    from othor.engine.finding_charts import legend, shown
+
+    return [
+        {**k, "colour": SHADE if k["mark"] == "area" else ROLE.get(k["role"], ROLE["muted"])}
+        for k in legend(shown(raw))
+    ]
+
+
 def sections_ctx(secs: list[dict[str, Any]], imgs: list[InlineImage]) -> list[dict[str, Any]]:
     """A plug-in's brief sections as stored, each item with the icon a plug-in gives it (an
     outside number's kind, style C, owner 26 Nov 2026) attached inline like the outlook's, looked
@@ -173,11 +211,20 @@ def sections_ctx(secs: list[dict[str, Any]], imgs: list[InlineImage]) -> list[di
                     if all(x.cid != img.cid for x in imgs):
                         imgs.append(img)
                     cid = img.cid
-            # 0.41 (brief rules 4): an Outside item's sparkline as a picture, 300 × 56
-            pic = images.chart(i.get("chart"), size=images.OUTSIDE, own=True)
+            # 0.41 (brief rules 4): an Outside item's sparkline as a picture, 300 × 56; brief
+            # rules 18: the pair chart (two named lines) at an item's size, its lines labelled
+            raw = i.get("chart")
+            keys = _legend(raw)
+            pic: images.EmailChart | None
+            if keys:  # named in a legend above it, as on the page
+                from othor.engine.finding_charts import shown, without_region_labels
+
+                pic = images.spec_png(without_region_labels(shown(raw)), images.ITEM, legend=True)
+            else:
+                pic = images.chart(raw, size=images.OUTSIDE, own=True)
             if pic is not None and all(x.cid != pic.cid for x in imgs):
                 imgs.append(pic.image)
-            items.append({**i, "icon_cid": cid, "img": pic})
+            items.append({**i, "icon_cid": cid, "img": pic, "legend": keys})
         out.append({**sec, "items": items, "icon": images.ICON})
     return out
 
@@ -343,6 +390,13 @@ def brief_email(
         # 0.42: no confidence word; a weak forecast's warning ends its sentence
         warn = weak(r) if r.get("says") else None
         ahead.append({**r, "img": img, "range_img": rng, "weak": warn})
+    # brief rules 18 (0.61.0): "Also worth a look", each card's own chart in the simple email
+    also = []
+    for i in b.get("also_items") or []:
+        img = images.chart(i.get("chart"), own=True) if kind == "simple" else None
+        if img is not None and all(x.cid != img.cid for x in imgs):
+            imgs.append(img.image)
+        also.append({**i, "img": img})
     wx = weather_ctx(m.weather, imgs)
     sections = sections_ctx(b.get("sections") or [], imgs)
     subject = brief_subject(m)
@@ -376,6 +430,7 @@ def brief_email(
         "footer": footer_text(m),
         "wx": wx,
         "sections": sections,
+        "also": also,
         "co_logo": images.company_logo(m.logo, imgs),
     }
     html, text = _render(f"brief_{kind}", ctx, m.timezone, m.currency)

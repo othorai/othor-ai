@@ -5,7 +5,7 @@
 {% from "components/blocks.html" import why_unseen, section_title %}
 {% from "components/buttons.html" import button %}
 {% from "components/buttons.html" import info %}
-{% from "components/icons.html" import with_icon %}
+{% from "components/icons.html" import with_icon, icon %}
 
 {% macro stat(value, label, boxed=False, tip=None, tip_id="stat-tip") -%}
 <div class="sweep-stat{{ ' boxed' if boxed else '' }}"><span class="v">{{ value }}</span><span class="l">{{ label }}{% if tip %} {{ info(text=tip, id=tip_id) }}{% endif %}</span></div>
@@ -165,6 +165,98 @@
   <thead><tr><th>Detector</th><th>Status</th><th>Coverage</th><th>What it needs</th></tr></thead>
   <tbody>{% for r in rows %}<tr class="{{ r.kind }}"><td><span class="dot {{ {'on': 'accent', 'partly': 'warn', 'off': 'muted'}[r.kind] }}"></span>{{ r.label }}</td><td class="status {{ r.kind }}">{{ r.status }}</td><td class="cov">{{ r.covers }}</td><td class="wrap need">{{ r.missing }}{% if r.action %} · <a class="link" href="{{ r.action[1] }}">{{ r.action[0] }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div></div>
+{%- endmacro %}
+
+{# 0.61.0 (the owner's preview G3h, 20 Dec 2026) · one finding in a brief group: the words on the
+   left (at most ~700 px), the finding's own money line under them, its chart in the white space
+   on the right (drawn compact from its ChartSpec; under the words on a phone). No brief chip:
+   the group says where it is. c = sweep_view.finding_rows()[i] #}
+{% macro finding_ws(c, run, tag=None) -%}
+<article class="finding-row ws" id="f-{{ c.fp }}">
+  <div class="ws-main">
+  <div class="top"><span class="finding-kind">{{ c.label }}</span>{{ tags(c.state, c.confidence, c.change) }}{% if tag %}<span class="chip soft">{{ tag }}</span>{% endif %}</div>
+  {% call with_icon(c.get("icon"), gap="gap-6") %}<a class="finding-title" href="/sweep/finding/{{ c.fp }}?run={{ run }}">{{ c.title }}</a>
+  {% if c.line %}<p class="finding-line">{{ c.line }}</p>{% endif %}{% endcall %}
+  {% if c.money %}<p class="ws-money"><span class="finding-money">{{ c.money }}</span></p>{% endif %}
+  {% set ch = finding_chip(c.fp) %}
+  <div class="more-links">{% if ch %}<a class="case-chip" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links() if not (ch and k == ch[2]) %}<a class="link" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}</div>
+  </div>
+  {% if c.chart %}<div class="ws-side"><div class="ws-chart"><div class="sw-wide">{{ chart(c.chart, 300, 74, compact=True) }}</div><div class="sw-phone">{{ chart(c.chart, 300, 84, compact=True) }}</div></div></div>{% endif %}
+</article>
+{%- endmacro %}
+
+{# 0.61.0 · Sweep's findings by brief: groups = sweep_report.brief_groups()["groups"]; each brief's
+   "Also worth a look" findings last in its group, under a small label #}
+{% macro finding_groups(groups, run) -%}
+<div class="flex flex-col">{% for g in groups %}
+<section class="sg-group flex flex-col" id="sg-{{ loop.index }}"><p class="sg-cap">{{ g.title }} · {{ (N.count(g.n) | show) }}</p>
+{% for c in g.rows %}{{ finding_ws(c, run) }}{% endfor %}
+{% if g.worth %}<p class="sg-sub">Also worth a look</p>{% for c in g.worth %}{{ finding_ws(c, run) }}{% endfor %}{% endif %}
+</section>{% endfor %}</div>
+{%- endmacro %}
+
+{# 0.61.0 · "Also found", the last group, open (owner, 20 Dec 2026): what the checks found with no
+   money at stake, each with its chart; tagged when a brief lists it under "Also worth a look".
+   items: sweep_report.brief_groups()["also"] #}
+{% macro also_group(items) -%}
+{% if items %}
+<section class="sg-group flex flex-col" id="also-found"><p class="sg-cap">Also found · {{ (N.count(items | length) | show) }}<span class="sg-cap-s">Worth knowing, with no money at stake</span></p>
+{% for a in items %}<article class="finding-row ws" id="also-{{ loop.index }}"><div class="ws-main"><div class="top"><span class="finding-kind">{{ a.label }}</span>{% if a.tag %}<span class="chip soft">{{ a.tag }}</span>{% endif %}</div><p class="finding-title">{{ a.title }}</p>{% if a.line %}<p class="finding-line">{{ a.line }}</p>{% endif %}<p class="ws-money"><span class="finding-money is-none">No money linked</span></p></div>
+{% set c = (a.charts or [none])[0] %}{% if c %}<div class="ws-side"><div class="ws-chart"><div class="sw-wide">{{ chart(c, 300, 74, compact=True) }}</div><div class="sw-phone">{{ chart(c, 300, 84, compact=True) }}</div></div></div>{% endif %}</article>{% endfor %}
+</section>
+{% endif %}
+{%- endmacro %}
+
+{# a check by its icon, its short name and its plain name (the Detectors table and the report) #}
+{% macro det_name(r) -%}
+<span class="dt-name"><span class="dt-ic{{ ' ext' if r.key == 'outside_moved' else '' }}{{ ' off' if r.kind == 'off' else '' }}">{{ icon(r.icon) }}</span><span class="dt-short">{{ r.short }}</span><span class="dt-plain">{{ r.label }}</span></span>
+{%- endmacro %}
+
+{# 0.61.0 · the Detectors table in two groups (owner, 20 Dec 2026): Running, with what each found
+   today; Not running, with its status and what it needs. dg = sweep_report.detector_groups() #}
+{% macro detector_groups(dg) -%}
+{% set total = dg.running | length + dg.off | length %}
+<div class="det-section">{{ section_title("Detectors", total) }}
+<div id="detectors">
+<div class="dg"><p class="sg-cap">Running · {{ (N.count(dg.running | length) | show) }}</p>
+<table class="dg-t"><colgroup><col class="c-det"><col><col></colgroup><thead><tr><th>Detector</th><th>Coverage</th><th class="num">Today</th></tr></thead>
+<tbody>{% for r in dg.running %}<tr class="{{ r.kind }}" id="det-{{ r.key }}"><td>{{ det_name(r) }}</td><td>{{ r.covers }}{% if r.kind == "partly" and r.missing %}<span class="dt-sub">{{ r.missing }}</span>{% endif %}</td><td class="num got{{ '' if r.got else ' none' }}">{{ r.today }}</td></tr>{% endfor %}</tbody></table></div>
+{% if dg.off %}<div class="dg"><p class="sg-cap">Not running · {{ (N.count(dg.off | length) | show) }}</p>
+<table class="dg-t"><colgroup><col class="c-det"><col><col></colgroup><thead><tr><th>Detector</th><th>Status</th><th>What it needs</th></tr></thead>
+<tbody>{% for r in dg.off %}<tr class="off" id="det-{{ r.key }}"><td>{{ det_name(r) }}</td><td class="st">{{ r.status }}</td><td class="need">{{ r.missing }}{% if r.action %} · <a class="link" href="{{ r.action[1] }}">{{ r.action[0] }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</div></div>
+{%- endmacro %}
+
+{# 0.61.0 · the Detailed Sweep report's funnel: f = sweep_report.report()["funnel"]; each step a
+   trapezoid drawn from the funnel ChartSpec (render_svg), its count beside it, and a chip that
+   opens the tests that stopped there #}
+{% macro report_funnel(f, fdr_text) -%}
+<div class="sr-funnel">{% for x in f.steps %}
+<div class="sr-step" id="step-{{ x.key }}"><span class="sr-lb">{{ x.label }}{% if x.sub or x.chance or x.show %}<small>{{ x.sub }}{% if x.chance %}<span class="sr-l">at most 1 in {{ x.chance }} of today’s findings could be chance {{ info(text=fdr_text, id="sr-fdr", label="What this rate means") }}</span>{% endif %}{% if x.show %}<a class="link sr-l" href="{{ x.show }}">Show them →</a>{% endif %}</small>{% endif %}</span>
+<span class="sr-fc" data-tip="{{ x.tip }}"><span class="sr-shape">{{ funnel_step(f.spec, loop.index0) }}</span></span>
+<span class="sr-ch">{% if x.drop %}<button class="sr-chip" type="button" data-g="{{ x.drop[2] }}" aria-controls="sec-{{ x.drop[2] }}">{{ x.drop[1] }} <span class="cv" aria-hidden="true">›</span></button>{% endif %}</span>
+</div>{% endfor %}</div>
+<p class="sr-note">Widths on a log scale, so the small steps stay readable.</p>
+{%- endmacro %}
+
+{# 0.61.0 · the report's tables, one per place a test stopped: r = sweep_report.report() #}
+{% macro report_groups(r) -%}
+<div class="sr-list">{% for sec in r.sections %}{% set n = sec.rows | length %}
+<details class="sr-g" id="sec-{{ sec.id }}"><summary><span class="sr-name">{{ sec.title }}</span><span class="sr-n">{{ (N.count(n) | show) }}</span><span class="sr-d">{{ sec.desc }}</span><span class="sr-cv" aria-hidden="true"></span></summary>
+<div class="sr-body"><div class="sr-key"><span>p value {{ info(text=r.p_text, id="pk-" ~ sec.id, label="What the p value means") }}</span><span>q value {{ info(text=r.q_text, id="qk-" ~ sec.id, label="What the q value means") }}</span></div>
+<table class="sr-t"><colgroup><col class="c-det"><col class="c-num"><col><col class="c-m"><col class="c-p"><col class="c-q"></colgroup>
+<thead><tr><th>Detector</th><th>Number</th><th>What moved</th><th class="num">Money</th><th class="num">p value {{ info(text=r.p_text, id="p-" ~ sec.id, label="What the p value means") }}</th><th class="num">q value {{ info(text=r.q_text, id="q-" ~ sec.id, label="What the q value means") }}</th></tr></thead>
+<tbody>{% for x in sec.rows %}<tr{% if loop.index > 10 %} class="more"{% endif %}><td><span class="ck">{{ icon(x.icon) }}{{ x.check }}</span></td><td><span class="nm">{{ x.number }}</span><span class="sub">{{ x.part }}</span></td><td class="w{{ '' if x.words or x.where else ' dash' }}">{{ x.words or ('' if x.where else '—') }}{% if x.where %}<span class="sub">{{ x.where }}</span>{% endif %}</td><td class="num{{ '' if x.money else ' dash' }}" data-label="Money">{{ x.money or '—' }}</td><td class="num{{ '' if x.p else ' dash' }}" data-label="p value" title="{{ x.p_exact }}">{{ x.p or '—' }}</td><td class="num{{ '' if x.q else ' dash' }}" data-label="q value" title="{{ x.q_exact }}">{{ x.q or '—' }}</td></tr>{% endfor %}</tbody></table>
+{% if n > 10 %}<button class="sr-all" type="button">Show all {{ (N.count(n) | show) }}</button>{% endif %}</div></details>{% endfor %}</div>
+{%- endmacro %}
+
+{# 0.61.0 · the Detailed Sweep report's body: its line, the way back, the funnel, the tables #}
+{% macro report_body(r, back) -%}
+<div class="sr-page">
+<div class="sr-top"><p class="sr-line">{{ r.line }}</p><a class="link" id="back-sweep" href="{{ back }}">← Back to Sweep</a></div>
+<section aria-label="Step by step"><h2 class="sr-h">Step by step</h2>{{ report_funnel(r.funnel, r.q_text) }}</section>
+<section aria-label="Every test"><h2 class="sr-h">Every test, by where it stopped</h2>{{ report_groups(r) }}</section>
+</div>
 {%- endmacro %}
 
 {# reasons: [{"text", "settle", "ruled_out"}]; numbered (5c) or with a verdict (10p) #}

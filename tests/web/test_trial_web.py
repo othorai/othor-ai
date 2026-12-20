@@ -79,7 +79,7 @@ def test_reminder_once_then_closed_at_the_end_then_reopened_by_admin(
         # the operator extends it: reopened, 7 more days from now
         from othor import cli
 
-        monkeypatch.setenv("OTHOR_DB_URL", str(svc.settings.db_url))
+        monkeypatch.setenv("OTHOR_DB_URL", svc.settings.db_url.get_secret_value())
         monkeypatch.setenv("OTHOR_DATA_DIR", str(svc.settings.data_dir))
         monkeypatch.setattr(cli, "_admin_now", lambda: env.clock())
         from othor.core import config

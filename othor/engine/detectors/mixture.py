@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """A two-component Gaussian mixture by EM, against one component, chosen by BIC. Written for Othor
-AI in numpy; deterministic (start from the 25th/75th percentiles, fixed iterations, no RNG)."""
+AI in numpy; deterministic (fixed starts, fixed iterations, no RNG). One start (the 25th/75th
+percentiles) as made for bimodal average version 1; from version 2 (#427, 18 Dec 2026) EM runs from
+each of a fixed grid of quantile pairs and keeps the lowest BIC, since one start can settle on a
+worse local optimum (66/34 for a 75/25 split)."""
 
 from __future__ import annotations
 
@@ -32,9 +35,9 @@ def one(x: np.ndarray) -> Fit:
     return Fit(1, (1.0,), (m,), (s,), -2 * ll + 2 * np.log(len(x)))
 
 
-def two(x: np.ndarray) -> Fit:
+def _em(x: np.ndarray, m0: np.ndarray) -> Fit:
     n = len(x)
-    m = np.array([np.quantile(x, 0.25), np.quantile(x, 0.75)], dtype=float)
+    m = np.asarray(m0, dtype=float)
     s = np.array([max(float(np.std(x)), 1e-9)] * 2)
     w = np.array([0.5, 0.5])
     prev = -np.inf
@@ -63,7 +66,16 @@ def two(x: np.ndarray) -> Fit:
     )
 
 
-def best(x: np.ndarray) -> tuple[Fit, Fit]:
+def two(x: np.ndarray, starts: tuple[tuple[float, float], ...] | None = None) -> Fit:
+    """Two components by EM. `starts`: quantile pairs to start from, the lowest BIC kept (the
+    first on a tie); none: the 25th/75th percentiles only (version 1)."""
+    if not starts:
+        return _em(x, np.array([np.quantile(x, 0.25), np.quantile(x, 0.75)]))
+    fits = [_em(x, np.array([np.quantile(x, lo), np.quantile(x, hi)])) for lo, hi in starts]
+    return min(fits, key=lambda f: f.bic)
+
+
+def best(x: np.ndarray, starts: tuple[tuple[float, float], ...] | None = None) -> tuple[Fit, Fit]:
     """(the chosen fit, the other)."""
-    a, b = one(x), two(x)
+    a, b = one(x), two(x, starts)
     return (b, a) if b.bic < a.bic else (a, b)

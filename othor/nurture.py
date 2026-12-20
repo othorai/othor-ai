@@ -226,7 +226,8 @@ def stop(s: Session, c: Company, now: dt.datetime, *, via: str) -> bool:
 
 
 def blocked(s: Session, email: str, now: dt.datetime) -> bool:
-    """Stopped, on the do-not-contact list, or held until after `now`."""
+    """Stopped, on the do-not-contact list, or held until after `now`. An address has at most
+    one hold: a new hold replaces the one before (`block`), so a later, shorter hold shortens it."""
     rows = s.scalars(sa.select(NurtureBlock).where(NurtureBlock.email == email.strip().lower()))
     for b in rows:
         if b.kind in ("stop", "dnc"):
@@ -234,6 +235,25 @@ def blocked(s: Session, email: str, now: dt.datetime) -> bool:
         if b.kind == "hold" and (b.until is None or (_aware(b.until) or now) > now):
             return True
     return False
+
+
+def unhold(s: Session, email: str, now: dt.datetime) -> int:
+    """Lift every hold on one address (an operator's command); a stop or the do-not-contact list
+    stays. Writes a platform event when there was one. Returns how many were lifted."""
+    e = email.strip().lower()
+    rows = list(
+        s.scalars(
+            sa.select(NurtureBlock).where(NurtureBlock.email == e, NurtureBlock.kind == "hold")
+        )
+    )
+    for b in rows:
+        s.delete(b)
+    if rows:
+        record_platform_event(
+            s, actor="operator", action="nurture.hold_lifted", object_type="nurture_block",
+            object_id=e, before={"holds": len(rows)}, after={"holds": 0}, at=now,
+        )  # fmt: skip
+    return len(rows)
 
 
 def block(
@@ -251,6 +271,12 @@ def block(
     row = NurtureBlock(
         email=email.strip().lower(), kind=kind, until=until, company_id=company_id, created_at=now
     )
+    if kind == "hold":  # the latest hold counts (18 Dec 2026): it replaces any hold before it
+        s.execute(
+            sa.delete(NurtureBlock).where(
+                NurtureBlock.email == row.email, NurtureBlock.kind == "hold"
+            )
+        )
     s.add(row)
     record_platform_event(
         s, actor="operator", action=f"nurture.{'held' if kind == 'hold' else 'person_stopped'}",

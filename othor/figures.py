@@ -108,6 +108,20 @@ def open_findings(
     return [f for f in shown if f.get("status") == "open" and _finding_ok(spec, scope, f)]
 
 
+def found_by_check(
+    shown: Iterable[dict[str, Any]], also: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, dict[str, int]]:
+    """Each check's findings open now and what it also found with no money (Sweep's "Also found"),
+    by check: {detector: {"findings": n, "also": n}} (0.61.0: the Detectors table's Today column,
+    and the strip's card)."""
+    out: dict[str, dict[str, int]] = {}
+    for f in open_findings(shown):
+        out.setdefault(str(f["detector"]), {"findings": 0, "also": 0})["findings"] += 1
+    for a in also:
+        out.setdefault(str(a["detector"]), {"findings": 0, "also": 0})["also"] += 1
+    return out
+
+
 def findings_now(s: Session, stored: list[dict[str, Any]], today: dt.date) -> list[dict[str, Any]]:
     """A run's stored findings as the pages show them today: with the snoozes and mutes active
     now (`findings.overlay`)."""
@@ -342,11 +356,11 @@ def tests_in_view(
     a p-value) on their numbers and places. Sweep's "Tests today" reads it for both."""
     if scope is None:
         return tests_run(doc)
-    return sum(
-        1
-        for r in results
-        if r.get("eligible") and r.get("p_value") is not None and _result_ok(spec or {}, scope, r)
-    )
+    from othor.engine.sweep_funnel import is_test
+
+    # 0.61.0: a test as the sealed count has it (a pool that reports), so a member's Detailed
+    # Sweep report adds up as an admin's does
+    return sum(1 for r in results if is_test(r) and _result_ok(spec or {}, scope, r))
 
 
 # a check's unit → what one of it is in its results (a series, a breakdown, a pair, a name)

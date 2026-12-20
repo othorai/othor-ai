@@ -127,13 +127,32 @@
 
 {# a plug-in's section; an item's icon (an outside number's kind, style C, owner 26 Nov 2026) is
    a grey PNG by cid, in its own cell as the outlook rows draw theirs #}
-{% macro extra(sec) -%}
+{# brief rules 18 (owner, 18 Dec 2026): an item with a link (an outside connection) links to
+   its line in the app, where an admin can stop tracking it; the email has no action of its own #}
+{% macro extra(sec, url=None) -%}
 <p style="margin:0 0 8px;font-family:{{ FONT }};font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;color:{{ MUTED }}"><span style="text-transform:uppercase">{{ sec.title }}</span>{% if sec.get('note') %} <span style="font-weight:400;letter-spacing:0">· {{ sec.note }}</span>{% endif %}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 {% for i in sec["items"] %}<tr>{% if i.get('icon_cid') %}<td valign="top" width="{{ sec.icon + 12 }}" style="width:{{ sec.icon + 12 }}px;padding:10px 0;border-top:1px solid #E3E6EA"><img src="cid:{{ i.icon_cid }}" width="{{ sec.icon }}" height="{{ sec.icon }}" alt="" style="display:block;border:0;width:{{ sec.icon }}px;height:{{ sec.icon }}px"></td>{% endif %}<td style="padding:10px 0;border-top:1px solid #E3E6EA;font-family:{{ FONT }}">
   <p style="margin:0;font-size:14px;line-height:1.45;color:{{ INK }}">{{ i.text }}{% if i.get('state') %} {{ state_tag(i.state, none) }}{% endif %}</p>
   {% if i.get('line') %}<p style="margin:4px 0 0;font-size:12px;line-height:1.4;color:{{ MUTED }}">{{ i.line }}</p>{% endif %}
-  {% if i.get('img') %}<img src="cid:{{ i.img.cid }}" width="{{ i.img.width }}" height="{{ i.img.height }}" alt="{{ i.img.alt }}" style="display:block;border:0;margin-top:8px;width:{{ i.img.width }}px;height:{{ i.img.height }}px;max-width:100%">{% endif %}</td></tr>
+  {% if i.get('legend') %}<p style="margin:8px 0 0;font-size:12px;line-height:1.6;color:{{ MUTED }}">{% for k in i.legend %}<span style="white-space:nowrap;margin-right:14px">{% if k.mark == 'area' %}<span style="display:inline-block;width:10px;height:10px;background:{{ k.colour }};vertical-align:-1px;margin-right:6px"></span>{% else %}<span style="display:inline-block;width:14px;height:2px;background:{{ k.colour }};vertical-align:3px;margin-right:6px"></span>{% endif %}{{ k.name }}</span>{% endfor %}</p>{% endif %}
+  {% if i.get('img') %}<img src="cid:{{ i.img.cid }}" width="{{ i.img.width }}" height="{{ i.img.height }}" alt="{{ i.img.alt }}" style="display:block;border:0;margin-top:8px;width:{{ i.img.width }}px;height:{{ i.img.height }}px;max-width:100%">{% endif %}
+  {% if url and i.get('link') %}<p style="margin:8px 0 0;font-size:12px;line-height:1.4"><a href="{{ url }}#item-{{ i.link }}" style="color:{{ ACCENT_DEEP }};text-decoration:underline">See it in Othor AI &rarr;</a></p>{% endif %}</td></tr>
+{% endfor %}</table>
+{%- endmacro %}
+
+{# brief rules 18 (0.61.0): "Also worth a look", after the items: a two-systems finding to
+   confirm (its tag), and what carries no money; each with its chart in the simple email. No
+   Confirm in an email: the brief's own page has it, for an admin #}
+{% macro also(rows) -%}
+<p style="margin:0 0 8px;font-family:{{ FONT }};font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:{{ MUTED }}">Also worth a look · {{ (N.count(rows | length) | show) }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{% for i in rows %}<tr><td style="padding:12px 0;border-top:1px solid #E3E6EA;font-family:{{ FONT }}">
+  <p style="margin:0;font-size:12px;line-height:1.4;color:{{ MUTED }}">{{ i.label }}{% if i.money %} · {{ i.money }}{% endif %}</p>
+  <p style="margin:4px 0 0;font-size:15px;line-height:1.4;font-weight:500;color:{{ INK }}">{{ i.title }}</p>
+  {% if i.get('line') %}<p style="margin:4px 0 0;font-size:13px;line-height:1.4;color:{{ MUTED }}">{{ i.line }}</p>{% endif %}
+  <p style="margin:6px 0 0">{{ state_tag(i.state, i.confidence) }}{% if i.change %} {{ change_tag(fmt.change_word(i.change)) }}{% endif %}</p>
+  {% if i.get('img') %}<img src="cid:{{ i.img.cid }}" width="{{ i.img.width }}" height="{{ i.img.height }}" alt="{{ i.img.alt }}" style="display:block;border:0;margin-top:10px;width:{{ i.img.width }}px;height:{{ i.img.height }}px;max-width:100%">{% endif %}</td></tr>
 {% endfor %}</table>
 {%- endmacro %}
 

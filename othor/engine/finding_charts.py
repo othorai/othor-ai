@@ -148,6 +148,51 @@ def load(text: str) -> ChartSpec:
     return ChartSpec.from_dict(d)
 
 
+def legend(spec: ChartSpec) -> list[dict[str, str]]:
+    """Brief rules 18's Outside pair chart: a line chart of two or more lines names them (and a
+    named shaded stretch) in a legend above it, on the page and in the email alike; [] for any
+    other chart (drawn as before, its lines labelled on the chart)."""
+    if spec.kind != "line" or len(spec.series) < 2:
+        return []
+    items = [{"name": s.name, "role": s.role, "mark": "line"} for s in spec.series]
+    items += [
+        {"name": a.label, "role": "muted", "mark": "area"}
+        for a in spec.annotations
+        if a.type == "region" and a.label
+    ]
+    return items
+
+
+def named(text: str, names: dict[str, str]) -> str:
+    """A stored chart's words with each source "in <key>" said as the page says it ("no match
+    in the ERP", never "in erp_db"; #444, `naming.shown_all`); the stored text is unchanged."""
+    import json
+
+    from othor.connectors import naming
+
+    if not text or not names:
+        return text
+    return json.dumps(
+        naming.shown_all(json.loads(text), names),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+
+def without_region_labels(spec: ChartSpec) -> ChartSpec:
+    """The chart drawn under its legend: a shaded stretch is named in the legend, not on it."""
+    import dataclasses
+
+    return dataclasses.replace(
+        spec,
+        annotations=tuple(
+            dataclasses.replace(a, label=None) if a.type == "region" else a
+            for a in spec.annotations
+        ),
+    )
+
+
 def shown(text: str) -> ChartSpec:
     """A stored chart as a page, the email or the PDF shows it today: `load`, with a label stored
     before text version 7 in today's plain words (#295, below); the stored text is unchanged."""
@@ -667,7 +712,9 @@ def _cross(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Char
     from othor.engine.sweep_text import money
 
     n, noun = int(sl["count"]), sl.get("noun") or "records"
-    matched = max(int(sl.get("checked", n)) - n, 0)
+    if "checked" not in sl or int(sl["checked"]) < n:
+        return None  # #444: how many were checked is unknown, so no "Matched" bar, never a 0
+    matched = int(sl["checked"]) - n
     total = n + matched
     rsrc = sl.get("right_source") or str(sl.get("right", "")).partition(" in ")[2]
     return ChartSpec(
@@ -688,7 +735,7 @@ def _cross(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Char
                 "Matched",
                 matched / total if total else 0.0,
                 "negative",
-                label=N.show(N.count(matched)),
+                label=f"{N.count(matched)} {noun}",
             ),
         ),
         provenance={"finding": f["fingerprint"]},

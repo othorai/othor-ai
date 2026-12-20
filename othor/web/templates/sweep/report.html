@@ -1,0 +1,15 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# Sweep › the Detailed Sweep report (0.61.0, the owner's preview J1 of 20 Dec 2026): every test of
+   one night by where it stopped, a funnel then one table per stage. Read from the run's stored
+   results (othor.web.sweep_report); chips and "Show all" open in place. #}
+{% extends "shells/app.html" %}
+{% from "components/ui.html" import el %}
+{% from "components/blocks.html" import page_title %}
+{% from "components/sweep.html" import report_body %}
+{% block title %}Detailed Sweep report · {{ company.name }}{% endblock %}
+{% block crumb %}Sweep{% endblock %}
+{% block crumb_after %}{% call el("p", "crumbs") %}{% call el("span", "crumb-sep") %}/{% endcall %}<a href="{{ back }}">{{ fmt.date_short(report.date) }} {{ report.date.year }}</a>{% call el("span", "crumb-sep") %}/{% endcall %}<span>Detailed report</span>{% endcall %}{% endblock %}
+{% block main %}
+{{ page_title("Detailed Sweep report") }}
+{{ report_body(report, back) }}
+{% endblock %}

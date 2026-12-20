@@ -71,7 +71,6 @@ def billing(
 def _watched(s: Any, settings: Any) -> int | None:
     """Numbers watched, from the last night's sealed series (`figures.numbers_watched`); None
     before the first night."""
-    from othor import figures
     from othor.engine.store import RunFiles
     from othor.web import run_cache
     from othor.web.home_view import latest_run
@@ -79,10 +78,8 @@ def _watched(s: Any, settings: Any) -> int | None:
     run = latest_run(s)
     if run is None:
         return None
-    files = RunFiles(settings.runs_dir(run.company_id), run.id)
-    if not files.series.exists():
-        return None
-    return figures.numbers_watched(run_cache.points(files.series))
+    # read from the run's page index and kept per run, never every point (0.61, speed)
+    return run_cache.numbers_watched(RunFiles(settings.runs_dir(run.company_id), run.id).series)
 
 
 def _uses(s: Any) -> tuple[str, ...]:

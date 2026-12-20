@@ -78,11 +78,18 @@
     {% endcall %}
   {% endif %}
 
+  {# brief rules 18 (0.61.0): "Also worth a look", after the items: a two-systems finding to
+     confirm, and what carries no money (Sweep › Also found); Confirm for an admin only #}
+  {% if also_items is defined and also_items %}{% call el("section", layout="flex flex-col gap-8 mt-32") %}
+  {{ section_title("Also worth a look", also_items | length) }}
+  {% call el("div", "brief-items") %}{% for i in also_items %}{% set h = (base ~ "/finding/" ~ i.fingerprint ~ "?" ~ q) if i.kind == "confirm" else ("/sweep#also-found" if not readonly else "") %}{{ brief_item(i, h, h, None if readonly or not bv.run or i.kind != "confirm" else (bv.run.number, bv.brief.id, csrf_token), confirm=(bv.brief.id, csrf_token) if (can_confirm is defined and can_confirm) else None) }}{% endfor %}{% endcall %}
+  {% endcall %}{% endif %}
   {# an issue from before 0.28.5 keeps the 0.28.4 Still open line here #}
   {% if not b.get("week") %}{{ still_open(b.still_open, None if readonly else "/sweep") }}{% endif %}
 
   {# plug-in sections (Advanced Intelligence Phase 0 §6): after the ranked items, never in them #}
-  {% for sec in b.get("sections") or [] %}{{ brief_extra(sec) }}{% endfor %}
+  {% set _acts = item_actions(b.get("sections") or []) if (not readonly and user is defined and user and user.is_admin) else {} %}
+  {% for sec in b.get("sections") or [] %}{{ brief_extra(sec, _acts.get(sec.get("key")), csrf_token) }}{% endfor %}
   {# 0.47: a plug-in's part after the sections, from its own stored results (Data Spy's Open cases) #}
   {{ slot("brief.after_sections") }}
 

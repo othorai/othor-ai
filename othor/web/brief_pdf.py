@@ -180,6 +180,11 @@ def context(
         # fixes 0.42.1: Needs attention, then Good news in its own group
         "items": bvw.groups(bvw.items(bv))[0],
         "good_news": bvw.groups(bvw.items(bv))[1],
+        # brief rules 18 (0.61.0): "Also worth a look", each card with its chart when charts are on
+        "also": [
+            {**i, "chart_svg": _svg(i["chart_spec"], (560, 160)) if charts else None}
+            for i in bvw.also_items(bv)
+        ],
         # What to do (Morning Brief 2.5, #110): the issue's next steps, as the page and email
         "actions": m.actions,
         "since": bvw.since_line(bv),

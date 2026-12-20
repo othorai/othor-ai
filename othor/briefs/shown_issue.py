@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import functools
+import threading
 from contextvars import ContextVar
 from typing import Any
 
@@ -134,7 +135,75 @@ def night_words(
         return stored, findings(stored, spec, style, names, night_tops(settings, run, stored))
 
     key = ("night_words", run.id, style, fmt.currency(), tuple(sorted(names.items())))
-    return memo.get(s, key, make)
+    # 0.61 (speed): also kept in this process for the next page (a run's findings never change
+    # once sealed), keyed by everything the words read besides the stored rows
+    stamp = _sealed_stamp(settings, run)
+    full = (*key, render_key(), stamp)
+
+    def kept() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        if stamp is None or figtrace._REC.get() is not None:
+            return make()  # no sealed file here, or a recording of what the formatter writes
+        got = _WORDS.get(full)
+        if got is None:
+            got = make()
+            with _WORDS_LOCK:
+                _WORDS[full] = got
+                while len(_WORDS) > WORDS_SIZE:
+                    _WORDS.pop(next(iter(_WORDS)))
+        return list(got[0]), list(got[1])  # the lists the caller's own; the dicts are never changed
+
+    return memo.get(s, key, kept)
+
+
+WORDS_SIZE = 64  # nights' words kept in this process (each a few hundred findings at most)
+_WORDS: dict[tuple[Any, ...], tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
+_WORDS_LOCK = threading.Lock()
+
+
+def render_key() -> tuple[Any, ...]:
+    """What a finding's words read besides its stored row and the arguments: the formatter's
+    render (`fmt.render_key`), the figure style and brief rules in force, the text versions'
+    switches, the source names in force and the person's view (a member's part)."""
+    from othor.briefs import values
+    from othor.core import viewing
+
+    names = sweep_text._SOURCE_NAMES.get()
+    return (
+        fmt.render_key(),
+        values._STYLE.get(),
+        rules._RULES.get(),
+        figtrace._SIX_PLACES.get(),
+        sweep_text._NAMED.get(),
+        sweep_text._V3.get(),
+        sweep_text._V4.get(),
+        sweep_text._V5.get(),
+        sweep_text._V6.get(),
+        sweep_text._V7.get(),
+        tuple(sorted(names.items())) if names else None,
+        repr(viewing.scope()),
+    )
+
+
+def _sealed_stamp(settings: Any, run: Any) -> tuple[Any, ...] | None:
+    """The run's sealed outputs file where this install keeps it, and its size and time: an
+    install's own data folder (a test's copy too) never shares another's kept words. None
+    without one."""
+    from othor.engine.store import RunFiles
+
+    if settings is None:
+        return None
+    path = RunFiles(settings.runs_dir(run.company_id), run.id).outputs_json
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (str(path), st.st_mtime_ns, st.st_size)
+
+
+def clear_kept() -> None:
+    """Forget the kept nights' words (tests; a bench's cold start)."""
+    with _WORDS_LOCK:
+        _WORDS.clear()
 
 
 _TOPS: ContextVar[dict[tuple[str, str], Any]] = ContextVar("shown_tops", default={})  # noqa: B039
@@ -433,6 +502,15 @@ def _load(
     for i in b.get("items") or []:  # 0.47.1: each check by its plain name ("Step change")
         if i.get("label"):
             i["label"] = sweep_text.shown_label(i["label"])
+    # brief rules 18: "Also worth a look" in today's words, as Sweep shows the same findings
+    now_by = {f["fingerprint"]: f for f in new or []}
+    for i in b.get("also_items") or []:
+        if i.get("label"):
+            i["label"] = sweep_text.shown_label(i["label"])
+        w = (now_by.get(i["fingerprint"]) or {}).get("text") or {}
+        if i.get("kind") == "confirm" and w:
+            i["title"], i["line"] = w.get("title", i["title"]), w.get("line", i["line"])
+            i["label"] = sweep_text.shown_label(w.get("label", i["label"]))
     # 0.48 F3: an issue made from figure style 10 keeps its figures as tokens; each is written
     # again by today's one formatter (a sentence a step above wrote again stays as written)
     figtrace.shown(b, unless_changed=stored_body)
@@ -609,7 +687,7 @@ def _make(
         doc = step.make(
             spec,
             run.run_date,
-            with_run_inputs(context, files),
+            {**with_run_inputs(context, files), "also_inputs": step.also_inputs(files)},
             found,
             read_json(files.outputs / "watches.json") or [],
             read_json(files.outputs / "forecasts.json") or {},

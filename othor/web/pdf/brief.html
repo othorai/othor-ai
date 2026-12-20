@@ -108,6 +108,9 @@ table.actions { break-inside: avoid; page-break-inside: avoid; }
 {% if good_news %}<p class="caps">Good news · {{ (N.count(good_news | length) | show) }}</p>
 {{ item_rows(good_news) }}{% endif %}
 {% if since and (items or good_news) %}<p class="small" style="margin-top:8px"><b>Since {{ since_word }}:</b> {{ since }}.</p>{% endif %}{% if more is defined and more %}<p class="small"><a href="{{ sweep_url }}">{{ more }}</a></p>{% endif %}
+{# brief rules 18 (0.61.0): "Also worth a look", after the items; no Confirm on paper #}
+{% if also %}<p class="caps">Also worth a look · {{ (N.count(also | length) | show) }}</p>
+<table>{% for i in also %}<tr style="break-inside: avoid"><td style="width:22px" class="muted">{{ i.rank }}</td><td><span class="small muted">{{ i.label }}</span><br>{{ i.title }}<br>{% if i.line %}<span class="small muted">{{ i.line }}</span><br>{% endif %}<span class="tag">{{ state_text(i.state, i.confidence) }}</span>{% if i.change %}<span class="tag soft">{{ fmt.change_word(i.change) }}</span>{% endif %}{% if i.chart_svg %}<div class="chart">{{ i.chart_svg | safe }}</div>{% endif %}</td><td class="num"><b>{{ i.money }}</b></td></tr>{% endfor %}</table>{% endif %}
 {% if b.ask %}<div class="ask"><p class="small muted">Ask today{% if b.ask.to %} · {{ b.ask.to }}{% if b.ask.role %} · {{ b.ask.role }}{% endif %}{% endif %}</p><p><b>{{ b.ask.text }}</b></p></div>{% endif %}
 
 {% for f in findings %}

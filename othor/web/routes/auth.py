@@ -602,6 +602,12 @@ async def login_code_submit(request: Request) -> Response:
             status=400,
             error=f"This email isn’t part of {site.company.name}.",
         )
+    from othor.web.routes import two_step
+
+    if two_step.needed(svc, user.id, site.company):  # 0.61: the second step before any page
+        held = two_step.hold(request, svc, user.id, site.company.id)
+        clear_cookie(request, held, LOGIN_COOKIE)
+        return held
     token = svc.auth.create_session(user.id, site.company.id, request.headers.get("user-agent"))
     event(
         svc, site.company.id, "auth.signed_in", actor=user.id, object_type="user", object_id=user.id
@@ -1230,6 +1236,12 @@ def _redeem(request: Request, t: str, *, demo: bool) -> Response:
         return RedirectResponse("/login", 303)
     sess = svc.auth.session_for(token)
     assert sess is not None
+    from othor.web.routes import two_step
+
+    if not demo and two_step.needed(svc, sess.user_id, site.company):
+        # 0.61: a hand-off is an email code passed on the root host; the second step still asks
+        svc.auth.revoke(token)
+        return two_step.hold(request, svc, sess.user_id, site.company.id)
     event(
         svc,
         site.company.id,

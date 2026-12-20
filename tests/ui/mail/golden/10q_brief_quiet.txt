@@ -18,6 +18,12 @@ Here are some updates from your numbers
 - DSO 46 d in Oct, about the same as Sep, within its usual range, near the middle.
 - DSO: heading for 44 d against the 45 d goal by 31 Mar, 61% likely to reach it.
 
+Also worth a look · 2
+5. 37 orders in the sales database have no matching invoice in the ERP after 30 days · ₹1.9 Cr
+   Cross-source contradiction · Check this · New
+6. 21 landed just under the ₹5 L discount approval limit · No money linked
+   Pile-up under a limit · Fact
+
 What's ahead
 Net revenue: ₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value
 DSO: 44 d expected by Mar 2027 (37–50 d) · 61% likely to stay under 45 d

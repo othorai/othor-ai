@@ -99,7 +99,12 @@ def _ctx(
     request: Request, s: Session, o: Owner, bv: bvw.BriefView, view: str, readonly: bool = False
 ) -> dict[str, Any]:
     settings = services(request).settings
-    return {**shell_ctx(o, "brief"), **issue_ctx(s, bv, view, settings, readonly=readonly)}
+    return {
+        **shell_ctx(o, "brief"),
+        **issue_ctx(s, bv, view, settings, readonly=readonly),
+        # 0.61.0: Confirm on a two-systems card is an admin's (non-negotiable 6)
+        "can_confirm": not readonly and o.viewer.is_admin,
+    }
 
 
 def sv_shipped() -> Any:
@@ -146,6 +151,7 @@ def issue_ctx(
         # fixes 0.42.1: Needs attention, then Good news in its own group
         "attention": bvw.groups(bvw.items(bv))[0],
         "good_news": bvw.groups(bvw.items(bv))[1],
+        "also_items": bvw.also_items(bv, s),
         "since_line": bvw.since_line(bv),
         "early": bvw.early(bv),
         "sources": bvw.sources_line(s, bv) if view == "full" else [],
@@ -605,6 +611,49 @@ async def remove_recipient(
         )
         s.commit()
     return RedirectResponse(_share_back(back, removed=rid), status_code=303)
+
+
+@router.post("/brief/{bid}/confirm/{qid}", dependencies=CSRF)
+async def confirm_two_systems(
+    request: Request, bid: str, qid: str, o: Owner = Depends(brief_admin)
+) -> Response:
+    """0.61.0 ("Also worth a look"): Confirm on a two-systems card answers its Home question in
+    place ("ERP is right"), as the Home panel's reply does: the answer is a Business Model
+    record, a version and an event (`answers.reply`); admins only. Back to the brief."""
+    from othor.home import answers
+    from othor.ontology.compiler import compile_version
+    from othor.ontology.models import Question
+
+    form = await request.form()
+    choice = str(form.get("choice") or "")[:200]
+    svc = services(request)
+    with svc.sf() as s, tenant_scope(o.company.id):
+        brief = _brief(s, bid)
+        try:
+            key = uuid.UUID(qid)
+        except ValueError:
+            key = None
+        q = (
+            s.scalars(
+                sa.select(Question).where(Question.id == key, Question.kind == "needs_confirmation")
+            ).first()
+            if key is not None
+            else None
+        )
+        if brief is None or q is None or not choice.endswith(" is right"):
+            return not_found(request, o.site, *GONE)
+        out = answers.reply(
+            s, q, choice, actor=str(o.viewer.id), now=svc.clock(),
+            today=_today(request, o),
+        )  # fmt: skip
+        if out.saved:
+            compile_version(s, o.company, actor=str(o.viewer.id))
+        here = str(brief.id)
+        s.commit()
+    back = str(request.headers.get("referer") or "")
+    path = back.split("://", 1)[-1].partition("/")[2]
+    to = f"/{path}" if path.startswith(f"brief/{here}") else f"/brief/{here}"
+    return RedirectResponse(to, status_code=303)
 
 
 @router.post("/brief/{bid}/share/delivery", dependencies=CSRF)

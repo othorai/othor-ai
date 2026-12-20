@@ -98,6 +98,11 @@ def setup(tmp: Path, erp_admin: str, dw_admin: str, first: dt.date, *, with_flas
         from tests.fixtures.sample_us.ontology import watches
 
         start_watches(s, watches(), since=first, actor=OWNER)
+        # U12: Brent added to the outside test, its months in the shared store (Enterprise)
+        from tests.fixtures.sample_us.install import add_outside_tests, store_brent
+
+        add_outside_tests(s, actor=OWNER, at=ctx.clock())
+        store_brent(s)
         s.commit()
     return sf, ctx, cid, erp_url, dw_url
 

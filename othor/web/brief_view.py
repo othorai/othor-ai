@@ -35,6 +35,7 @@ from othor.engine.models import DETECTING_KINDS, Run, RunStep
 from othor.jobs.models import Job
 from othor.ontology.models import Spec
 from othor.web import sweep_view as sv
+from othor.web.context import ROLE_LABELS
 
 
 @dataclass
@@ -301,6 +302,62 @@ def items(bv: BriefView) -> list[dict[str, Any]]:
             {**i, "chart_spec": _chart(i.get("chart")), "change_tag": sv._change(i["change"])}
         )
     return out
+
+
+def also_items(bv: BriefView, s: Session | None = None) -> list[dict[str, Any]]:
+    """Brief rules 18 (0.61.0): the issue's "Also worth a look" cards, as `items` makes the
+    others; a two-systems card carries its Home question (`confirm`: its id, the two "X is right"
+    replies, or the answer once given), read now, so an answer shows in place."""
+    out = [
+        {**i, "chart_spec": _chart(i.get("chart")), "change_tag": sv._change(i.get("change") or "")}
+        for i in bv.body.get("also_items") or []
+    ]
+    if s is None:
+        return out
+    from othor.ontology.models import Question
+
+    fps = [f"finding:{i['fingerprint']}" for i in out if i.get("kind") == "confirm"]
+    if not fps:
+        return out
+    qs = {
+        q.fingerprint: q
+        for q in s.scalars(
+            sa.select(Question).where(
+                Question.fingerprint.in_(fps), Question.kind == "needs_confirmation"
+            )
+        )
+    }
+    from othor.briefs.shown_issue import source_names
+
+    for i in out:
+        q = qs.get(f"finding:{i['fingerprint']}")
+        if i.get("kind") == "confirm" and q is not None:
+            # each side by the source's name, never its key (0.53); the reply sent is the
+            # question's own ("erp_db is right"), as Home sends it
+            names = source_names(s, q.company_id)
+            i["confirm"] = {
+                "qid": str(q.id),
+                "replies": [
+                    {"value": r, "label": _said(_name(r.removesuffix(" is right"), names))}
+                    for r in q.quick_replies or []
+                    if r.endswith(" is right")
+                ],
+                # stored as the side ("erp_db"), said as the reply was ("The ERP is right")
+                "answer": _said(_name(q.answer_text, names)) if q.status == "answered" else None,
+            }
+    return out
+
+
+def _name(side: str | None, names: dict[str, str]) -> str:
+    from othor.core import fmt
+
+    a = str(side or "").removesuffix(" is right")
+    return fmt.upper_first(names.get(a, a)) if a else ""
+
+
+def _said(answer: str | None) -> str:
+    a = str(answer or "")
+    return a if a.endswith(" is right") or not a else f"{a} is right"
 
 
 def is_good_news(i: dict[str, Any]) -> bool:
@@ -842,6 +899,12 @@ def numbers_text(n: int) -> str:
     return f"{N.count(n)} number{'' if n == 1 else 's'}"
 
 
+def role_shown(role: str | None) -> str | None:
+    """A recipient's role as People words it: the super admin's row, stored "Owner" before
+    0.61, reads "Super admin" (17 Dec 2026); any other role is the words typed for it."""
+    return ROLE_LABELS.get((role or "").strip().lower(), role) if role else role
+
+
 def _owner_note(o: dict[str, Any] | None, spec: dict[str, Any] | None = None) -> str:
     """'Head of Sales, owns Orders, Customer': each owned thing by its plain name (fixes
     0.42.1), never a stored key."""
@@ -1118,9 +1181,11 @@ def add_options(s: Session, settings: Settings, f: dict[str, Any]) -> list[dict[
             }
 
             def ranked(version: dict[str, Any] = version) -> list[str]:
-                after = step.preview(
-                    files, spec, run.run_date, version, run_cache.points(files.series)
-                )
+                # which items and their order never read the run's points (they draw the
+                # tiles, charts and What's ahead), so none are made here: building every point
+                # of the run cost the panel's first view ~1.2 s on othor.ai (0.61, speed;
+                # tests/web/test_add_options_points.py holds the two rankings equal)
+                after = step.preview(files, spec, run.run_date, version, [])
                 return [i["fingerprint"] for i in after.get("items") or []]
 
             # the same on every load of the page while the run and the brief stand (#151)
@@ -1335,7 +1400,9 @@ def _suggestion(
     ]
     rows = s.scalars(sa.select(Recipient)).all()
     on_brief = [
-        share.Person(r.name, r.email, r.role, r.status) for r in rows if r.brief_id == brief.id
+        share.Person(r.name, r.email, role_shown(r.role), r.status)
+        for r in rows
+        if r.brief_id == brief.id
     ]
     return share.suggest(
         ask_to=str((today_body.get("ask") or {}).get("to") or "") or None,
@@ -1429,9 +1496,10 @@ def share_view(
             elif sent is None:
                 state = "Not sent today’s yet"
                 pending.append((r.id, r.name or r.email))
-        how = r.email + (f" · {r.role}" if r.role else "") + (f" · {state}" if state else "")
+        role = role_shown(r.role)
+        how = r.email + (f" · {role}" if role else "") + (f" · {state}" if state else "")
         rows.append(
-            ShareRow(r.id, r.name, r.email, r.role, r.status, how, str(r.id) in (new or set()))
+            ShareRow(r.id, r.name, r.email, role, r.status, how, str(r.id) in (new or set()))
         )
     count = sum(1 for r in rows if r.status == "active")
     sending = _sending(s, ids)

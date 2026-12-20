@@ -525,8 +525,9 @@ def num(value: Number, *, decimals: int = 0, sign: bool = False) -> str:
 def count_short(value: Number) -> str:
     """A count in short: 950, 12.4k, 100k, 1.3M (the AI usage card's tokens; never money)."""
     v = abs(_dec(value))
-    for size, mark in ((Decimal(1_000_000), "M"), (Decimal(1_000), "k")):
-        if v >= size:
+    # millions start at 999,500, where thousands would round to "1,000k"
+    for start, size, mark in ((999_500, MILLION, "M"), (1_000, THOUSAND, "k")):
+        if v >= start:
             n = v / size
             return (
                 _plain(_round(n, 0 if n >= 100 else 1), 0 if n >= 100 else 1).removesuffix(".0")
@@ -678,6 +679,25 @@ def _today(zone: str) -> dt.date:
     if t.tzinfo is None:
         t = t.replace(tzinfo=dt.UTC)
     return t.astimezone(ZoneInfo(zone)).date()
+
+
+def render_key() -> tuple[Any, ...]:
+    """Everything this formatter reads besides its arguments, as the render stands now: the
+    currency, the chart style, the switches figure styles set, the display zone and its day. A
+    result written through the formatter and kept across requests is keyed by it (0.61, speed),
+    so a change of any of them writes it again."""
+    zone = _zone()
+    return (
+        currency(),
+        repr(charts()),
+        _SMALL_FIGURES.get(),
+        _MULTIPLES.get(),
+        _CLEARER.get(),
+        _UNITS.get(),
+        _NO_ZEROS.get(),
+        zone,
+        _today(zone),
+    )
 
 
 def tz_abbr(tz: str | None = None, on: dt.date | None = None) -> str:

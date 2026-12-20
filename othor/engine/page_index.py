@@ -31,7 +31,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -347,6 +347,40 @@ class PageIndex:
                 self._all = tuple(out)
         return self._all
 
+    def watch_rows(self) -> tuple[WatchRow, ...]:
+        """The few rows `figures.numbers_watched` needs, from the arrays (Billing, 0.61): one
+        per metric, and each breakdown value of each split's latest period. The count over them
+        is the count over every point (only the metric, the split, its values and the latest
+        period are read), without making the run's points."""
+        st = self._str
+        out: list[WatchRow] = []
+        for metric, (lo, hi) in self._metric_rows.items():
+            cols = self._p_cols[lo:hi]
+            out.append(WatchRow(metric, "", None, self._date(int(cols[0, 3]))))
+            split = cols[cols[:, 2] >= 0]
+            for b in np.unique(split[:, 1]).tolist():
+                if not st[b]:
+                    continue
+                rows = split[split[:, 1] == b]
+                last = int(rows[:, 3].max())
+                at = self._date(last)
+                for v in np.unique(rows[rows[:, 3] == last][:, 2]).tolist():
+                    out.append(WatchRow(metric, st[b], st[v], at))
+        return tuple(out)
+
+    def breakdown_values(self) -> dict[str, frozenset[str]]:
+        """Each breakdown's values over every metric and grain, from the arrays (People's
+        places, 0.61): the same as reading every point's breakdown and value."""
+        st = self._str
+        out: dict[str, set[str]] = {}
+        cols = self._p_cols
+        rows = cols[cols[:, 2] >= 0][:, 1:3].astype(np.int64)
+        for key in np.unique((rows[:, 0] << 32) | rows[:, 1]).tolist():  # one sort, not by rows
+            b, v = key >> 32, key & 0xFFFFFFFF
+            if st[b]:
+                out.setdefault(st[b], set()).add(st[v])
+        return {k: frozenset(v) for k, v in out.items()}
+
     def month_values(self) -> dict[tuple[str, str], frozenset[str]]:
         """`briefs.edit.month_values` of the run's points, from the arrays (made once)."""
         if self._month is not None:
@@ -365,6 +399,15 @@ class PageIndex:
                     out.setdefault((metric, st[b]), set()).add(st[bv])
         self._month = {k: frozenset(v) for k, v in out.items()}
         return self._month
+
+
+class WatchRow(NamedTuple):
+    """What `figures.numbers_watched` reads of a point (`PageIndex.watch_rows`)."""
+
+    metric: str
+    breakdown: str
+    breakdown_value: str | None
+    period: dt.date
 
 
 class ByMetric(Mapping[str, tuple[Point, ...]]):

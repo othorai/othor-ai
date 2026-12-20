@@ -87,6 +87,10 @@ MONEY_CALLS = {"money", "multiple"}
 
 # (file, a piece of the call's argument text) → why it isn't a metric's figure written by hand
 ALLOWED: dict[tuple[str, str], str] = {
+    ("othor/web/sweep_report.py", 'x["amount"]'): (
+        "a test's money at stake as the gate weighed it (the Detailed Sweep report, 0.61.0), "
+        "one unit per table; a finding keeps its own stored money words"
+    ),
     ("othor/web/ontology_view.py", "amount"): "the materiality floor: a money setting",
     ("othor/web/ontology_view.py", "suggest"): "the floor suggested: 1% of a month's revenue",
     ("othor/web/routes/ontology.py", "amount"): "the materiality floor: a money setting",

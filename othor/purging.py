@@ -54,6 +54,7 @@ GLOBAL: dict[str, str] = {
     "site_signup": "othor.ai's sign-up count: the company's rows (by its address) deleted",
     "auth_session": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
     "login_code": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
+    "recovery_code": "deleted by othor.core.auth.purge_rows with a gone user (two-step, 0.61)",
 }
 
 

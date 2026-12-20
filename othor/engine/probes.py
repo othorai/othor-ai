@@ -107,6 +107,23 @@ def run(ctx: EngineContext, info: RunInfo, source: str) -> SourceOutcome:
                 else:
                     got = sorted(str(x[0]) for x in rows if x[0] is not None)
                 out["keys"].append({"key": r["key"], "side": side, "rows": got})
+                if side == "left":
+                    # brief rules 18 (0.61.0, #434): the records not yet due (dated inside the
+                    # lag), by key and date, the same query with tomorrow as its cutoff; read
+                    # only by the brief's "Also worth a look" chart, never by the check
+                    recent = ex.run(r[side]["sql"], {"cutoff": as_of + dt.timedelta(days=1)})
+                    due = as_of - dt.timedelta(days=int(r["lag_days"]))
+                    out["keys"].append(
+                        {
+                            "key": r["key"],
+                            "side": "left_recent",
+                            "rows": sorted(
+                                [str(x[0]), str(_date(x[1]))]
+                                for x in recent
+                                if x[0] is not None and (_date(x[1]) or "") >= due.isoformat()
+                            ),
+                        }
+                    )
         for m in spec.get("matches") or []:
             if m["source"] != source:
                 continue

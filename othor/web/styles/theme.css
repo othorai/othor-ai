@@ -16,7 +16,19 @@
 
   /* colours: one light theme. Data roles: positive = accent, negative = neg, neutral = ink.
      ok (green) is for status dots only, never data. */
-  --color-bg: #FFFFFF;
+  /* surfaces by role (dark mode part 1b, 15 Dec 2026): one white in light, five shades in dark.
+     page: the page behind everything; card: boxes on the page; raised: what floats over the page
+     (panels, menus, pop-overs, dialogs); field: where a person types; control: a button, chip or
+     chosen segment. A background never uses ink or a raw white: it names its role. */
+  --color-page: #FFFFFF;
+  --color-card: #FFFFFF;
+  --color-raised: #FFFFFF;
+  --color-field: #FFFFFF;
+  --color-control: #FFFFFF;
+  /* the inverse pair: a strong fill (a toast, a counter, a switch that is on) and what sits on it */
+  --color-inverse: #1F2A37;
+  --color-on-inverse: #FFFFFF;
+  --color-letterbox: #1F2A37;  /* behind a video or a picture while it loads; stays dark in both themes */
   --color-white: #FFFFFF;  /* charts only (othor/charts reads it); pages use bg or on-strong (#236) */
   --color-on-strong: #FFFFFF;  /* text and icons on a strong colour (ink, the band, the night) */
   --color-ink: #1F2A37;
@@ -38,7 +50,9 @@
   --color-accent-border: #BFEFFF;
   --color-select-tint: #E6F7FF;
   --color-border: #DDE2E8;
-  --color-border-input: #D9DEE4;
+  --color-border-input: #D9DEE4;  /* buttons, chips, menus and switches: a quiet outline */
+  --color-border-field: #868F9A;  /* a field a person types in: 3.3:1 on white, 3.1:1 on surface (WCAG 1.4.11) */
+  --color-border-field-hover: #6B7480;
   --color-border-hover: #C9CFD6;
   --color-border-strong: #C9D3DC;
   --color-rule: #E3E6EA;
@@ -75,7 +89,7 @@
      30 Nov 2026), and the typing box's focus line: thin, one colour, no halo (owner to confirm;
      change it here, the one rule is "the typing box's focus" in components.css) */
   --color-bubble-user: #F1F3F5;
-  --color-composer-focus: #2CCAFF;
+  --color-composer-focus: var(--color-accent);  /* the same role as the accent: one value */
   /* connector tiles only (M11c, owner 8 Nov 2026): one hue per connector, line icon on a light tint.
      Never data, never status. */
   --color-conn-pg: #336791;

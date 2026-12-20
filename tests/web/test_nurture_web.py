@@ -193,7 +193,7 @@ def _cli(env: Env, monkeypatch) -> Iterator[CliRunner]:
     from othor.core import config
 
     svc = env.app.state.services
-    monkeypatch.setenv("OTHOR_DB_URL", str(svc.settings.db_url))
+    monkeypatch.setenv("OTHOR_DB_URL", svc.settings.db_url.get_secret_value())
     monkeypatch.setenv("OTHOR_DATA_DIR", str(svc.settings.data_dir))
     monkeypatch.setattr(cli, "_admin_now", lambda: env.clock())
     for k in ("signup", "trial_days", "nurture_from", "nurture_since"):
@@ -276,3 +276,44 @@ def test_admin_nurture_stop_hold_dnc_and_due(tmp_path: Path, monkeypatch) -> Non
         env.clock.tick(days=7)  # day 12: email 6
         assert _tick(env) == 1 and _sent(env)[-1].subject.startswith("Your trial ends on ")
         assert len(_platform(env, "nurture.dnc_replaced")) == 2
+
+
+def test_admin_nurture_unhold_and_the_latest_hold_counts(tmp_path: Path, monkeypatch) -> None:
+    """18 Dec 2026: a hold set in error could only be lifted by hand, and a later shorter hold
+    didn't shorten an earlier longer one. The latest hold on an address counts; --unhold lifts
+    every hold on it (a `nurture.hold_lifted` event), and a stop stays a stop."""
+    from othor import cli
+
+    with make_env(tmp_path, **TRIAL) as env, _cli(env, monkeypatch) as run:
+        _trial(env)
+        long = ["admin", "nurture", "--hold", "uk@indigothread.example", "--until", "2026-12-31"]
+        short = ["admin", "nurture", "--hold", "uk@indigothread.example", "--until", "2026-11-03"]
+        assert run.invoke(cli.app, long).exit_code == 0
+        assert _tick(env) == 0
+        assert run.invoke(cli.app, short).exit_code == 0  # ended yesterday: no longer held
+        assert _tick(env) == 1
+
+        assert run.invoke(cli.app, long).exit_code == 0
+        env.clock.tick(days=1)
+        assert _tick(env) == 0
+        lifted = run.invoke(cli.app, ["admin", "nurture", "--unhold", "UK@indigothread.example"])
+        assert lifted.exit_code == 0 and "holds lifted" in lifted.output, lifted.output
+        from othor import nurture
+
+        with env.app.state.services.sf() as s:
+            assert not nurture.blocked(s, "uk@indigothread.example", env.clock())
+        (ev,) = _platform(env, "nurture.hold_lifted")
+        assert ev.object_id == "uk@indigothread.example" and ev.before == {
+            "holds": 1
+        }  # one hold an address: each replaced the last
+        with env.app.state.services.sf() as s:
+            assert not s.scalars(sa.select(NurtureBlock).where(NurtureBlock.kind == "hold")).all()
+
+        none = run.invoke(cli.app, ["admin", "nurture", "--unhold", "nobody@else.example"])
+        assert none.exit_code == 0 and "No hold" in none.output
+        assert (
+            run.invoke(
+                cli.app, ["admin", "nurture", "--unhold", "x", "--until", "2026-11-09"]
+            ).exit_code
+            == 2
+        )

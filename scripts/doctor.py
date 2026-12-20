@@ -247,7 +247,16 @@ def port_value(raw: str, default: int) -> int | None:
     isascii: str.isdigit() takes '²' (int() then raises) and '８０００' (Compose refuses it)."""
     if not raw:
         return default
-    return int(raw) if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535 else None
+
+    if not raw.isascii() or not raw.isdigit():
+        return None
+
+    try:
+        port = int(raw)
+    except ValueError:
+        return None
+
+    return port if 1 <= port <= 65535 else None
 
 
 def check_port(
@@ -296,14 +305,19 @@ def spare_port(port: int, avoid: set[int]) -> int | None:
 
 
 def check_data_dir() -> Result | None:
-    """data/ and data/sample must be yours: Docker creates a missing bind-mount folder as root,
-    and `make seed` then can't write the sample data (othor-ai #222). None when neither exists
-    yet (`make dev` creates data/sample before starting the containers) or on Windows."""
+    """The sample paths must be writable directories if they already exist. Docker-created
+    folders can be owned by root (othor-ai #222). None when neither path exists or on Windows."""
     if OS == "win32":
         return None
     for folder in (DATA_DIR, DATA_DIR / "sample"):
+        name = folder.relative_to(DATA_DIR.parent).as_posix()
+        if not folder.is_dir() and (folder.exists() or folder.is_symlink()):
+            return Result(
+                False,
+                f"{name} exists but isn't a directory, so make dev can't create data/sample.",
+                f"Move {name} aside, then run make doctor again.",
+            )
         if folder.is_dir() and not os.access(folder, os.W_OK | os.X_OK):
-            name = folder.relative_to(DATA_DIR.parent).as_posix()
             return Result(
                 False,
                 f"{name}/ isn't writable by you (Docker created it as root), so make seed will fail.",
