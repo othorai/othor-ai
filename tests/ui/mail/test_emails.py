@@ -278,8 +278,8 @@ def test_every_number_comes_from_the_issue(name):
 def test_alt_text_carries_the_numbers():
     msg = EMAILS["8b_brief_simple"]
     alts = re.findall(r'<img [^>]*alt="([^"]*)"', msg.html)
-    # figure style 14 (the finding panel review): each bar as the words say it
-    assert any("South −₹1.4 Cr, West +₹1.21 Cr" in a for a in alts)
+    # figure style 20 (#440): the bars one group, as the words say them
+    assert any("South −₹1.40 Cr, West +₹1.21 Cr" in a and "Total −₹0.19 Cr" in a for a in alts)
 
 
 def test_item_charts_are_pngs_and_deterministic():

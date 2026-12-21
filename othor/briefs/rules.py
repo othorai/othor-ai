@@ -100,6 +100,20 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   groups; "No money linked"), from the night's stored results and probes (`also.items`). A
   two-systems card draws chart A (#434): its records by days waiting, the ones not yet due grey
   before the dashed limit. An issue made by rules 1–17 has no such part.
+- **19** (Sunny Oak's Leadership brief of 2 Nov, owner 20 Dec 2026, option B): the line under the
+  headline says what moved first, then what held: the headline numbers outside their usual range
+  (never one a known pattern explains, nor a stale one), the bad way before the good, the largest
+  first, the first in its tile's words and the second short ("Freight per case is 34% above its
+  usual range and gross margin 1.9 points below"; the tile keeps its short words, `short`), the
+  rest counted ("2 more moved"), then at most two that held ("cases shipped holds"; more: "the
+  rest hold"); it never names the headline's own number. With nothing outside its range it says
+  what stayed put, as rules 10. Rules 10–18 named only the numbers that stayed put, the
+  headline's own among them ("On-time shipping is within its usual range." under "On-time
+  shipping stepped down"), never the four that moved; their issues keep that.
+  Also in 19 (0.61.1, #455): an "Also worth a look" card with no money says how long it has been
+  there ("New", then "Open · day N", from the last issue's cards, `previous_also`), and a
+  two-systems card's grey line says what the gap is, never the title again. Rules 18 issues keep
+  their cards as made.
 
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
@@ -115,7 +129,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "18"
+BRIEF_RULES = "19"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

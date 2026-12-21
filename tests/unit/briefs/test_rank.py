@@ -219,7 +219,7 @@ def test_a_brief_made_by_the_rules_before_162_ranks_as_it_did():
     assert rules.sealed_in({"brief_rules": "2"}, "brief_rules") == "2"
     assert rules.sealed_in(None, "brief_rules") is None
     with rules.brief_rules(None):
-        assert rules.at_least(2) and rules.BRIEF_RULES == "18"  # 18: Also worth a look (0.61)
+        assert rules.at_least(2) and rules.BRIEF_RULES == "19"  # 19: what moved (0.61.1)
 
 
 def test_yesterdays_place_past_todays_shorter_list_is_ranked_afresh():

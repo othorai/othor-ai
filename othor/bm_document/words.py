@@ -85,6 +85,10 @@ WHEN: dict[str, str] = {
     "worked out from its own history.",
     "usual.below": "The latest figure is under the lowest point of its usual range.",
     "usual.above": "The latest figure is over the highest point of its usual range.",
+    "usual.below.short": "As usual.below, said short for a second number in one sentence "
+    '("gross margin 1.9 points below").',
+    "usual.above.short": "As usual.above, said short for a second number in one sentence "
+    '("freight 4% above").',
     "goal.off": f"The goal is unlikely to be met: {OFF_TRACK}% likely or less, or the whole "
     "likely range for the goal's date misses the target.",
     "goal.risk": f"The goal could go either way: between {OFF_TRACK}% and {ON_TRACK}% likely, "

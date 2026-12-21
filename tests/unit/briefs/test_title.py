@@ -136,15 +136,18 @@ def test_the_line_names_what_is_on_plan():
         "net_revenue": "Net revenue",
     }
     # brief rules 10 (0.47.1): said by what each did, never "on plan" (read as a goal)
+    with rules.brief_rules("18"):
+        assert title.line(tiles, names) == (
+            "Gross margin per metre is within its usual range; DSO is on track for its goal."
+        )
+    # rules 19 (owner, 20 Dec 2026): what moved first, then what held
     assert title.line(tiles, names) == (
-        "Gross margin per metre is within its usual range; DSO is on track for its goal."
+        "Net revenue is 1% under band; gross margin per metre and DSO hold."
     )
     assert title.quiet_title(tiles[1:], names) == (
         "Gross margin per metre is within its usual range; DSO is on track for its goal; "
         "nothing significant came up."
     )
-    from othor.briefs import rules
-
     with rules.brief_rules("9"):  # an issue made by rules 9 replays as it was
         assert title.line(tiles, names) == "Gross margin per metre and DSO are on plan."
         assert title.quiet_title(tiles[1:], names) == (
@@ -225,3 +228,182 @@ def test_the_title_leads_with_what_changed_tonight():
     with rules.brief_rules("12"):
         assert title.lead_headline([top, _aov("Better")]).startswith("Still open, day 5")
     assert title.lead_headline([]) == ""
+
+
+# --- the line says what moved first, then what held (brief rules 19, owner 20 Dec 2026) -------
+
+
+def _band_tile(metric, label, gap, side, last, lo, hi, *, role="negative", **extra):
+    """A headline tile against its usual range, its words by the tile's own function
+    (`tiles.range_words`) and its sparkline's last point and band as the tile draws them: the
+    line ranks a move by them. `side` None: inside its range."""
+    from othor.briefs.tiles import range_words
+    from othor.charts.spec import Band, ChartSpec, Period, Series, Unit
+    from othor.engine.finding_charts import dump
+
+    when = "2026-10-26"
+    chart = ChartSpec(
+        id=f"tile:{metric}:week:{when}",
+        kind="sparkline",
+        title=f"{label} · weekly",
+        unit=Unit("count"),
+        period=Period("week", when, when),
+        series=(Series(metric, label, "neutral", ((when, last),)),),
+        band=Band(metric, 0.8, ((when, lo),), ((when, hi),)),
+        alt_text=f"{label}.",
+        provenance={"metric_id": metric},
+    )
+    if side is None:
+        comp = {"kind": "band", "text": "within its usual range"}
+    else:
+        comp = {
+            "kind": "band",
+            "text": range_words(gap, side) + extra.pop("known", ""),
+            "short": range_words(gap, side, short=True),
+        }
+    return {
+        "metric": metric,
+        "label": label,
+        "comparison": comp,
+        "role": role,
+        "chart": dump(chart),
+        **extra,
+    }
+
+
+SUNNY_NAMES = {
+    "net_revenue": "Net revenue",
+    "dso": "DSO",
+    "gross_margin": "Gross margin",
+    "cases_shipped": "Cases shipped",
+    "freight_per_case": "Freight per case",
+    "on_time": "On-time shipping",
+}
+
+
+def _sunny_2_nov():
+    """Sunny Oak's Leadership brief of 2 Nov: four of six tiles outside their usual range (net
+    revenue the good way); the headline is about on-time shipping, which stayed inside."""
+    return [
+        _band_tile("net_revenue", "Net revenue", "5%", "above", 105, 90, 100, role="positive"),
+        _band_tile("dso", "DSO", "6%", "above", 53, 40, 50),
+        _band_tile("gross_margin", "Gross margin", "1.9 points", "below", 28.1, 30, 34),
+        _band_tile("cases_shipped", "Cases shipped", "", None, 10, 9, 11, role="neutral"),
+        _band_tile("freight_per_case", "Freight per case", "34%", "above", 1.34, 0.8, 1),
+        _band_tile("on_time", "On-time shipping", "", None, 95, 93, 97, role="neutral"),
+    ]
+
+
+def test_the_line_says_what_moved_first_and_never_the_headlines_own_number():
+    tiles = _sunny_2_nov()
+    got = title.line(tiles, SUNNY_NAMES, lead="on_time")
+    # the second mover in its short form, made by the tile's own words function
+    assert got == (
+        "Freight per case is 34% above its usual range and gross margin 1.9 points below; "
+        "2 more moved; cases shipped holds."
+    )
+    assert "on-time shipping" not in got.lower()
+    # rules 18 (0.61.0) and before: only what stayed put, the headline's own number among them
+    with rules.brief_rules("18"):
+        assert title.line(tiles, SUNNY_NAMES, lead="on_time") == (
+            "Cases shipped and on-time shipping are within their usual range."
+        )
+
+
+def test_bad_moves_before_good_then_by_size():
+    tiles = _sunny_2_nov()
+    # net revenue (the good way) comes after every bad move however large
+    big_good = _band_tile(
+        "net_revenue", "Net revenue", "50%", "above", 150, 90, 100, role="positive"
+    )
+    assert title.line([big_good, tiles[1]], SUNNY_NAMES, lead="on_time") == (
+        "DSO is 6% above its usual range and net revenue 50% above."
+    )
+    # one more moved; on-time shipping held
+    assert title.line(tiles, SUNNY_NAMES, lead="dso") == (
+        "Freight per case is 34% above its usual range and gross margin 1.9 points below; "
+        "1 more moved; cases shipped and on-time shipping hold."
+    )
+    # equal moves keep the tiles' order
+    a = _band_tile("dso", "DSO", "10%", "above", 55, 40, 50)
+    b = _band_tile("net_revenue", "Net revenue", "10%", "above", 110, 90, 100)
+    assert title.line([a, b], SUNNY_NAMES, lead="on_time") == (
+        "DSO is 10% above its usual range and net revenue 10% above."
+    )
+
+
+def test_a_night_with_only_good_moves_names_them():
+    a = _band_tile("net_revenue", "Net revenue", "5%", "above", 105, 90, 100, role="positive")
+    b = _band_tile("gross_margin", "Gross margin", "12%", "above", 38, 30, 34, role="positive")
+    held = _band_tile("dso", "DSO", "", None, 45, 40, 50, role="neutral")
+    assert title.line([a, b, held], SUNNY_NAMES, lead="on_time") == (
+        "Gross margin is 12% above its usual range and net revenue 5% above; DSO holds."
+    )
+
+
+def test_a_tile_without_short_words_says_them_in_full():
+    """A tile made without the short form (a stored issue shown today) keeps its full words."""
+    a = _band_tile("dso", "DSO", "10%", "above", 60, 40, 50)
+    b = _band_tile("net_revenue", "Net revenue", "1%", "below", 89, 90, 100)
+    del b["comparison"]["short"]
+    assert title.line([a, b], SUNNY_NAMES, lead="on_time") == (
+        "DSO is 10% above its usual range and net revenue is 1% below its usual range."
+    )
+
+
+def test_what_held_briefly():
+    steady = {"kind": "band", "text": "within its usual range"}
+    held = [
+        {"metric": m, "label": SUNNY_NAMES[m], "comparison": steady}
+        for m in ("net_revenue", "dso", "gross_margin")
+    ]
+    mover = _band_tile("freight_per_case", "Freight per case", "34%", "above", 1.34, 0.8, 1)
+    # more than two held, nothing else: the rest hold
+    assert title.line([mover, *held], SUNNY_NAMES, lead="on_time") == (
+        "Freight per case is 34% above its usual range; the rest hold."
+    )
+    # more than two held beside a number that neither moved nor held: counted, not "the rest"
+    period = {
+        "metric": "on_time",
+        "label": "On-time",
+        "comparison": {"kind": "period", "text": "+4% vs Sep"},
+    }
+    assert title.line([mover, *held, period], SUNNY_NAMES, lead="x") == (
+        "Freight per case is 34% above its usual range; 3 others hold."
+    )
+    # a goal on track holds too
+    goal = {
+        "metric": "dso",
+        "label": "DSO",
+        "comparison": {"kind": "goal", "text": "on track for 45 days · vs target"},
+    }
+    assert title.line([mover, goal], SUNNY_NAMES, lead="x") == (
+        "Freight per case is 34% above its usual range; DSO holds."
+    )
+
+
+def test_nothing_moved_says_what_held_without_the_headlines_number():
+    steady = {"kind": "band", "text": "within its usual range"}
+    tiles = [
+        {"metric": m, "label": SUNNY_NAMES[m], "comparison": steady}
+        for m in ("on_time", "net_revenue", "dso")
+    ]
+    assert title.line(tiles, SUNNY_NAMES, lead="on_time") == (
+        "Net revenue and DSO are within their usual range."
+    )
+    assert title.line(tiles[:1], SUNNY_NAMES, lead="on_time") == ""
+    # no lead named: as rules 17 said it
+    assert title.line(tiles, SUNNY_NAMES) == (
+        "On-time shipping, net revenue and DSO are within their usual range."
+    )
+
+
+def test_a_tile_a_known_pattern_explains_or_a_stale_one_is_not_a_mover():
+    known = _band_tile(
+        "dso", "DSO", "6%", "above", 53, 40, 50, role="muted", known=" · Diwali week"
+    )
+    stale = _band_tile("net_revenue", "Net revenue", "5%", "above", 105, 90, 100, stale="as of Fri")
+    mover = _band_tile("freight_per_case", "Freight per case", "34%", "above", 1.34, 0.8, 1)
+    assert title.line([known, stale, mover], SUNNY_NAMES, lead="on_time") == (
+        "Freight per case is 34% above its usual range."
+    )

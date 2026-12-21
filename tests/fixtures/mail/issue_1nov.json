@@ -249,7 +249,7 @@
    "fingerprint": "bed399a0cd8aabc1e89a3948",
    "kind": "confirm",
    "label": "Cross-source contradiction",
-   "line": "₹1.9 Cr in the sales database with no matching invoice in the ERP after 30 days. This is a mismatch between two systems, not a revenue figure.",
+   "line": "This is a mismatch between two systems, not a revenue figure.",
    "link": "calc",
    "metric": "dispatch_invoice",
    "money": "₹1.9 Cr",
@@ -260,8 +260,8 @@
    "title": "37 orders in the sales database have no matching invoice in the ERP after 30 days"
   },
   {
-   "change": "",
-   "chart": "{\"alt_text\":\"21 in the ₹50,000 under the ₹5 L discount approval limit, 1 in the ₹50,000 over it.\",\"annotations\":[{\"at\":\"₹5 L\",\"from\":null,\"label\":\"₹5 L discount approval limit\",\"role\":\"negative\",\"style\":null,\"to\":null,\"type\":\"vline\",\"value\":0.0}],\"band\":null,\"categories\":[{\"key\":\"₹1 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":42.0},{\"key\":\"₹1.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":53.0},{\"key\":\"₹2 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":47.0},{\"key\":\"₹2.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":34.0},{\"key\":\"₹3 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":25.0},{\"key\":\"₹3.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":16.0},{\"key\":\"₹4 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":14.0},{\"key\":\"₹4.5 L\",\"label\":\"21\",\"role\":\"negative\",\"total\":false,\"value\":21.0},{\"key\":\"₹5 L\",\"label\":\"1\",\"role\":\"neutral\",\"total\":false,\"value\":1.0},{\"key\":\"₹5.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":4.0},{\"key\":\"₹6 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":1.0},{\"key\":\"₹6.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":2.0},{\"key\":\"₹7 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":2.0},{\"key\":\"₹7.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":1.0}],\"explore\":{},\"id\":\"artefact:approval_limit\",\"kind\":\"columns\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{},\"series\":[],\"spec_version\":1,\"title\":\"Discount approval limit · how many in each ₹50,000 band\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":\"amount, each bar a ₹50,000 band\",\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "change": "New",
+   "chart": "{\"alt_text\":\"21 in the ₹0.5 L under the ₹5 L discount approval limit, 1 in the ₹0.5 L over it.\",\"annotations\":[{\"at\":\"₹5 L\",\"from\":null,\"label\":\"₹5 L discount approval limit\",\"role\":\"negative\",\"style\":null,\"to\":null,\"type\":\"vline\",\"value\":0.0}],\"band\":null,\"categories\":[{\"key\":\"₹1 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":42.0},{\"key\":\"₹1.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":53.0},{\"key\":\"₹2 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":47.0},{\"key\":\"₹2.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":34.0},{\"key\":\"₹3 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":25.0},{\"key\":\"₹3.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":16.0},{\"key\":\"₹4 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":14.0},{\"key\":\"₹4.5 L\",\"label\":\"21\",\"role\":\"negative\",\"total\":false,\"value\":21.0},{\"key\":\"₹5 L\",\"label\":\"1\",\"role\":\"neutral\",\"total\":false,\"value\":1.0},{\"key\":\"₹5.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":4.0},{\"key\":\"₹6 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":1.0},{\"key\":\"₹6.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":2.0},{\"key\":\"₹7 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":2.0},{\"key\":\"₹7.5 L\",\"label\":null,\"role\":\"muted\",\"total\":false,\"value\":1.0}],\"explore\":{},\"id\":\"artefact:approval_limit\",\"kind\":\"columns\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{},\"series\":[],\"spec_version\":1,\"title\":\"Discount approval limit · how many in each ₹0.5 L band\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"count\"},\"x\":{\"label\":\"amount, each bar a ₹0.5 L band\",\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "confidence": null,
    "consequence": {
     "text": ""
@@ -270,12 +270,13 @@
    "fingerprint": "process_artefact:threshold|approval_limit",
    "kind": "nomoney",
    "label": "Pile-up under a limit",
-   "line": "21 in the ₹50,000 under it and 1 just over it: 95% of those near the limit sit under it.",
+   "line": "21 in the ₹0.5 L under it and 1 just over it: 95% of those near the limit sit under it.",
    "link": "calc",
    "metric": "approval_limit",
    "money": "No money linked",
    "rank": 6,
    "rows": null,
+   "since": "2026-11-01",
    "stale": false,
    "state": "measured",
    "title": "21 landed just under the ₹5 L discount approval limit"
@@ -313,7 +314,7 @@
  "items": [
   {
    "change": "New",
-   "chart": "{\"alt_text\":\"Net revenue change, Oct vs Sep: South −₹1.4 Cr, West +₹1.21 Cr, 3 other regions ₹0, Total −₹19 L.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"South\",\"label\":\"−₹1.4 Cr\",\"role\":\"negative\",\"total\":false,\"value\":\"-1.400000\"},{\"key\":\"West\",\"label\":\"+₹1.21 Cr\",\"role\":\"positive\",\"total\":false,\"value\":\"1.210000\"},{\"key\":\"3 other regions\",\"label\":\"₹0\",\"role\":\"muted\",\"total\":false,\"value\":\"0.000000\"},{\"key\":\"Total\",\"label\":\"−₹19 L\",\"role\":\"neutral\",\"total\":true,\"value\":\"-0.190000\"}],\"explore\":{},\"id\":\"finding:2b7b32c5f8a79322b25382aa\",\"kind\":\"bars_contribution\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"2b7b32c5f8a79322b25382aa\",\"metric_id\":\"net_revenue\"},\"series\":[],\"spec_version\":1,\"title\":\"Net revenue change by region · Oct vs Sep\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
+   "chart": "{\"alt_text\":\"Net revenue change, Oct vs Sep: South −₹1.40 Cr, West +₹1.21 Cr, 3 other regions ₹0, Total −₹0.19 Cr.\",\"annotations\":[],\"band\":null,\"categories\":[{\"key\":\"South\",\"label\":\"−₹1.40 Cr\",\"role\":\"negative\",\"total\":false,\"value\":\"-1.400000\"},{\"key\":\"West\",\"label\":\"+₹1.21 Cr\",\"role\":\"positive\",\"total\":false,\"value\":\"1.210000\"},{\"key\":\"3 other regions\",\"label\":\"₹0\",\"role\":\"muted\",\"total\":false,\"value\":\"0.000000\"},{\"key\":\"Total\",\"label\":\"−₹0.19 Cr\",\"role\":\"neutral\",\"total\":true,\"value\":\"-0.190000\"}],\"explore\":{},\"id\":\"finding:2b7b32c5f8a79322b25382aa\",\"kind\":\"bars_contribution\",\"period\":{\"from\":null,\"grain\":\"month\",\"to\":null,\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"finding\":\"2b7b32c5f8a79322b25382aa\",\"metric_id\":\"net_revenue\"},\"series\":[],\"spec_version\":1,\"title\":\"Net revenue change by region · Oct vs Sep\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"category\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "confidence": "high",
    "consequence": {
     "date": "2026-11-30",
@@ -322,7 +323,7 @@
    "detector": "net_hiding_gross",
    "fingerprint": "2b7b32c5f8a79322b25382aa",
    "label": "Net hiding gross",
-   "line": "Net revenue moved −₹19 L from September to October: South −₹1.4 Cr, West +₹1.21 Cr. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct).",
+   "line": "Net revenue moved −₹0.19 Cr from September to October: South −₹1.40 Cr, West +₹1.21 Cr. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct).",
    "link": "calc",
    "metric": "net_revenue",
    "money": "₹1.4 Cr",
@@ -459,6 +460,7 @@
    "chart": "{\"alt_text\":\"Net revenue, last 12 months to Oct: ₹4.62 Cr against its usual range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-01\",\"4.425789\"],[\"2026-09-01\",\"4.821438\"],[\"2026-10-01\",\"4.672684\"]],\"role\":\"muted\",\"series_id\":\"net_revenue\",\"source\":\"forecast\",\"upper\":[[\"2026-08-01\",\"4.525230\"],[\"2026-09-01\",\"4.919295\"],[\"2026-10-01\",\"4.772796\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:net_revenue:month:2026-10-01\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2025-11-01\",\"grain\":\"month\",\"to\":\"2026-10-01\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"net_revenue\"},\"series\":[{\"emphasis\":false,\"id\":\"net_revenue\",\"name\":\"Net revenue\",\"points\":[[\"2025-11-01\",\"4.532500\"],[\"2025-12-01\",\"4.717500\"],[\"2026-01-01\",\"4.486250\"],[\"2026-02-01\",\"4.532500\"],[\"2026-03-01\",\"5.226250\"],[\"2026-04-01\",\"4.656000\"],[\"2026-05-01\",\"4.752000\"],[\"2026-06-01\",\"4.896000\"],[\"2026-07-01\",\"4.752000\"],[\"2026-08-01\",\"4.464000\"],[\"2026-09-01\",\"4.810000\"],[\"2026-10-01\",\"4.619824\"]],\"role\":\"negative\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Net revenue · monthly\",\"unit\":{\"code\":\"INR\",\"decimals\":2,\"scale\":\"cr\",\"type\":\"currency\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "comparison": {
     "kind": "band",
+    "short": "1% below",
     "text": "1% below its usual range"
    },
    "grain": "month",
@@ -504,6 +506,7 @@
    "chart": "{\"alt_text\":\"Metres dispatched, last 12 weeks to week of 19 Oct: 1,75,436 m against its usual range.\",\"annotations\":[],\"band\":{\"forecast_run_id\":null,\"label\":null,\"level\":\"0.800000\",\"lower\":[[\"2026-08-03\",\"66737.924475\"],[\"2026-08-10\",\"67200.759209\"],[\"2026-08-17\",\"67823.685137\"],[\"2026-08-24\",\"68588.840286\"],[\"2026-08-31\",\"69288.728570\"],[\"2026-09-07\",\"70493.831772\"],[\"2026-09-14\",\"71455.923814\"],[\"2026-09-21\",\"71975.651398\"],[\"2026-09-28\",\"73012.502728\"],[\"2026-10-05\",\"73607.952397\"],[\"2026-10-12\",\"74128.049188\"],[\"2026-10-19\",\"74498.252649\"]],\"role\":\"muted\",\"series_id\":\"metres_dispatched\",\"source\":\"forecast\",\"upper\":[[\"2026-08-03\",\"117633.730756\"],[\"2026-08-10\",\"118131.375341\"],[\"2026-08-17\",\"118783.700289\"],[\"2026-08-24\",\"119571.382279\"],[\"2026-08-31\",\"120301.429597\"],[\"2026-09-07\",\"121496.621288\"],[\"2026-09-14\",\"122410.624987\"],[\"2026-09-21\",\"122846.169043\"],[\"2026-09-28\",\"123868.002626\"],[\"2026-10-05\",\"124374.782901\"],[\"2026-10-12\",\"124809.039869\"],[\"2026-10-19\",\"125089.531447\"]]},\"categories\":[],\"explore\":{},\"id\":\"tile:metres_dispatched:week:2026-10-19\",\"kind\":\"sparkline\",\"period\":{\"from\":\"2026-08-03\",\"grain\":\"week\",\"to\":\"2026-10-19\",\"tz\":\"Asia/Kolkata\"},\"provenance\":{\"metric_id\":\"metres_dispatched\"},\"series\":[{\"emphasis\":false,\"id\":\"metres_dispatched\",\"name\":\"Metres dispatched\",\"points\":[[\"2026-08-03\",\"115557.629920\"],[\"2026-08-10\",\"80748.012240\"],[\"2026-08-17\",\"88692.319440\"],[\"2026-08-24\",\"162250.351840\"],[\"2026-08-31\",\"83071.379520\"],[\"2026-09-07\",\"113870.656480\"],[\"2026-09-14\",\"92079.173520\"],[\"2026-09-21\",\"115596.879920\"],[\"2026-09-28\",\"98271.300080\"],[\"2026-10-05\",\"87185.029280\"],[\"2026-10-12\",\"36734.609440\"],[\"2026-10-19\",\"175435.604400\"]],\"role\":\"muted\",\"style\":\"line\"}],\"spec_version\":1,\"title\":\"Metres dispatched · weekly\",\"unit\":{\"code\":null,\"decimals\":0,\"scale\":\"none\",\"type\":\"metres\"},\"x\":{\"label\":null,\"type\":\"time\"},\"y\":{\"label\":null,\"zero_based\":false}}",
    "comparison": {
     "kind": "band",
+    "short": "40% above",
     "text": "40% above its usual range · Diwali week"
    },
    "grain": "week",
@@ -617,7 +620,7 @@
      0,
      "line"
     ],
-    "Net revenue moved {fig:text.6} from September to October: South {fig:text.7}, West +{fig:text.8}. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct)."
+    "Net revenue moved {fig:member.1} from September to October: South {fig:member.2}, West +{fig:member.3}. Three accounts carry 72% of the drop. None has invoiced since 9 Oct. Skarfab is on a known pause to 1 Dec (your answer, 30 Oct)."
    ],
    [
     [
@@ -690,7 +693,7 @@
      3,
      "line"
     ],
-    "{fig:member.1} against the {fig:member.2} expected on 30 Aug (likely range {fig:member_range.1})."
+    "{fig:member.4} against the {fig:member.5} expected on 30 Aug (likely range {fig:member_range.1})."
    ],
    [
     [
@@ -902,14 +905,6 @@
      "money"
     ],
     "{fig:money.7}"
-   ],
-   [
-    [
-     "also_items",
-     0,
-     "line"
-    ],
-    "{fig:money.7} in the sales database with no matching invoice in the ERP after 30 days. This is a mismatch between two systems, not a revenue figure."
    ]
   ],
   "figs": {
@@ -1192,6 +1187,84 @@
     "args": [
      "inr",
      {
+      "d": "-1901760.3"
+     },
+     [
+      {
+       "d": "-1901760.3"
+      },
+      {
+       "d": "-14000001.6"
+      },
+      {
+       "d": "12098244.06"
+      }
+     ]
+    ],
+    "kind": "values.member",
+    "kw": {},
+    "text": "−₹0.19 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "-1901760.3"
+    }
+   },
+   "{fig:member.2}": {
+    "args": [
+     "inr",
+     {
+      "d": "-14000001.6"
+     },
+     [
+      {
+       "d": "-1901760.3"
+      },
+      {
+       "d": "-14000001.6"
+      },
+      {
+       "d": "12098244.06"
+      }
+     ]
+    ],
+    "kind": "values.member",
+    "kw": {},
+    "text": "−₹1.40 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "-14000001.6"
+    }
+   },
+   "{fig:member.3}": {
+    "args": [
+     "inr",
+     {
+      "d": "12098244.06"
+     },
+     [
+      {
+       "d": "-1901760.3"
+      },
+      {
+       "d": "-14000001.6"
+      },
+      {
+       "d": "12098244.06"
+      }
+     ]
+    ],
+    "kind": "values.member",
+    "kw": {},
+    "text": "₹1.21 Cr",
+    "unit": "inr",
+    "value": {
+     "d": "12098244.06"
+    }
+   },
+   "{fig:member.4}": {
+    "args": [
+     "inr",
+     {
       "d": "9415179.49"
      },
      [
@@ -1220,7 +1293,7 @@
      "d": "9415179.49"
     }
    },
-   "{fig:member.2}": {
+   "{fig:member.5}": {
     "args": [
      "inr",
      {
@@ -1473,39 +1546,6 @@
      "d": "7977607.45"
     }
    },
-   "{fig:text.6}": {
-    "args": [
-     "inr",
-     "-1901760.300000"
-    ],
-    "kind": "values.text",
-    "kw": {},
-    "text": "−₹19 L",
-    "unit": "inr",
-    "value": "-1901760.300000"
-   },
-   "{fig:text.7}": {
-    "args": [
-     "inr",
-     "-14000001.600000"
-    ],
-    "kind": "values.text",
-    "kw": {},
-    "text": "−₹1.4 Cr",
-    "unit": "inr",
-    "value": "-14000001.600000"
-   },
-   "{fig:text.8}": {
-    "args": [
-     "inr",
-     "12098244.060000"
-    ],
-    "kind": "values.text",
-    "kw": {},
-    "text": "₹1.21 Cr",
-    "unit": "inr",
-    "value": "12098244.060000"
-   },
    "{word:usual.above}": {
     "args": [
      "usual.above"
@@ -1537,17 +1577,17 @@
  },
  "watching": [
   {
-   "id": "1e68f9d3-b1a1-4e6f-b0b8-35531b09e3e8",
+   "id": "066f71b8-62dd-496f-9742-876944620e28",
    "label": "Active customers silent 90+ days",
    "text": "Active customers silent 90+ days · 14 · alert above 8 · owner Priya Menon"
   },
   {
-   "id": "448cb3f0-5146-45b5-93fe-054b85f39885",
+   "id": "9fe47e43-2b73-4cbb-93a0-a0b2b8edfced",
    "label": "Dispatch time spread, Coimbatore · 7 days",
    "text": "Dispatch time spread, Coimbatore · 7 days · 2.2 days · alert above 1.6 days · owner Aditya Naik"
   },
   {
-   "id": "1eb8381d-dab9-4081-9672-22745bfa1619",
+   "id": "197aa5c7-4416-4a6e-81e1-2fb45d213e5c",
    "label": "Freight per metre vs 6-month average",
    "text": "Freight per metre vs 6-month average · +13% · alert above +10% · owner Leela Tandon"
   }

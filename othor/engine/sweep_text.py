@@ -492,10 +492,11 @@ def _parts_amount(
 ) -> Callable[[Any], str]:
     """The amounts of a move and its parts: from figure style 12 one group of typed values, one
     scale and one decimals ("moved −₹0.19 Cr: South −₹1.40 Cr, West +₹1.21 Cr", #317 d, beside
-    the bars of its chart); before, each by the one money rule, as a run sealed then wrote."""
+    the bars of its chart); before, each by the one money rule, as a run sealed then wrote.
+    Styles 14–19 wrote each by the one money rule; from 20 one group again (#440)."""
     from othor.briefs import values as vals
 
-    if not vals.style_at_least(12) or vals.style_at_least(14):
+    if not vals.style_at_least(12) or (vals.style_at_least(14) and not vals.style_at_least(20)):
         # figure style 14 (the finding panel review, owner 7 Dec 2026): each figure in its own
         # form, the one money rule, so the total reads −₹19 L on every tab and South −₹1.4 Cr
         return lambda v: _amount(f, spec, v)
@@ -745,6 +746,12 @@ def _mismatch(f: dict[str, Any], spec: dict[str, Any]) -> str:
         if _sales_amount(f, spec)
         else "This is a mismatch between two systems."
     )
+
+
+def mismatch(f: dict[str, Any], spec: dict[str, Any]) -> str:
+    """What a two-systems gap is, in one sentence ("This is a mismatch between two systems, not a
+    revenue figure."): a brief card's grey line from brief rules 19 (#455)."""
+    return _mismatch(f, spec)
 
 
 def _missing(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:

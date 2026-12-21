@@ -19,7 +19,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from othor.briefs import consequence, scope
+from othor.briefs import consequence, rules, scope
 from othor.engine import sweep_text
 from othor.engine.sweep_text import money_tag
 
@@ -44,6 +44,8 @@ def items(
         if f.get("status") != "open" or f.get("state") != "needs_confirmation" or not mine(f):
             continue
         w = stored_words(f, spec)
+        if rules.at_least(19):  # #455: the grey line never says the title again
+            w = {**w, "line": card_line(f, spec)}
         out.append(
             {
                 "kind": "confirm",
@@ -75,6 +77,10 @@ def items(
             dict(also_inputs.get("probes") or {}),
         )
         sc = version.get("scope") or {}
+        seen = {
+            str(p["fingerprint"]): dt.date.fromisoformat(str(p["since"]))
+            for p in version.get("previous_also") or []
+        }
         for a in got:
             r = next(
                 (
@@ -87,6 +93,10 @@ def items(
             if r is not None and not scope.finding_in(spec, sc, {**r, "breakdown_value": None}):
                 continue
             charts = a.get("charts") or []
+            aged: dict[str, Any] = {}
+            if rules.at_least(19):  # #455: a card shown again says how long it has been there
+                since = min(seen.get(a["key"], run_date), run_date)
+                aged = {"change": age_tag(since, run_date), "since": since.isoformat()}
             out.append(
                 {
                     "kind": "nomoney",
@@ -107,11 +117,27 @@ def items(
                     "link": "calc",
                     "stale": False,
                 }
+                | aged
             )
     out = out[:MAX]
     for k, it in enumerate(out):
         it["rank"] = start + k
     return out
+
+
+def age_tag(since: dt.date, run_date: dt.date) -> str:
+    """A no-money card's tag in the words a finding's says (brief rules 19, #455): "New" the
+    first night it is shown, then "Open · day N", day 2 the night after."""
+    from othor.engine.findings import open_tag
+
+    return open_tag((run_date - since).days + 1)
+
+
+def card_line(f: dict[str, Any], spec: dict[str, Any]) -> str:
+    """A two-systems card's grey line from brief rules 19 (#455): what the gap is, never the
+    title's figure and period again ("₹5.81 L between the two for the last complete week (19
+    Oct)" under "… differ by ₹5.81 L for the last complete week (19 Oct)")."""
+    return sweep_text.mismatch(f, spec)
 
 
 def run_names(spec: dict[str, Any]) -> dict[str, str]:

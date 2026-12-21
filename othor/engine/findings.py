@@ -345,6 +345,12 @@ def under_bar(reason: str) -> bool:
 CAME_BACK = "Came back"
 
 
+def open_tag(days: int) -> str:
+    """The tag of something seen again night after night with no money to move: "New" its first
+    night, then "Open · day N" (a finding's own words, `_tag`)."""
+    return "New" if days <= 1 else f"Open · day {days}"
+
+
 def _tag(before: dict[str, Any] | None, r: Result, days: int) -> str:
     if before is None:
         return "New"

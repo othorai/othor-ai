@@ -206,6 +206,16 @@ def version_row(
         for i in ((last.body.get("items") or []) if last else [])
     ]
     row = {"id": str(b.id), "number": v.number, "name": b.name, **v.body, "previous": previous}
+    # 0.61.1 (#455, brief rules 19): the last issue's "Also worth a look" cards with no money and
+    # the day each was first shown, so a card that comes back says how long it has been there;
+    # only when there are some, so a context without them keeps its bytes
+    seen = [
+        {"fingerprint": i["fingerprint"], "since": i["since"]}
+        for i in ((last.body.get("also_items") or []) if last else [])
+        if i.get("kind") == "nomoney" and i.get("since")
+    ]
+    if seen:
+        row["previous_also"] = seen
     if b.is_default:  # it keeps the whole company even with picked numbers (scope.focus)
         row["default"] = True
     if day is not None and (p := sch.period(v.body, day, last.date if last else None)):

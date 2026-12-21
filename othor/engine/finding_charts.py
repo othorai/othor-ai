@@ -644,7 +644,13 @@ def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartS
     total = Category("Total", round(float(Decimal(sl["net"])) / div, 2), "neutral", total=True)
     cats = (*bars, total)
 
-    if vals.style_at_least(14):
+    if vals.style_at_least(20):
+        # figure style 20 (#440, owner 19 Dec 2026): the parts and their total are one group,
+        # as the finding's words say them ('South −₹1.40 Cr', 'West +₹1.21 Cr', 'Total −₹0.19 Cr')
+        exact = {**contrib, "Total": Decimal(sl["net"])}
+        shown = N.group([N.money(exact[c.key]) for c in cats], sign=True)
+        cats = tuple(dataclasses.replace(c, label=t) for c, t in zip(cats, shown, strict=True))
+    elif vals.style_at_least(14):
         # figure style 14 (the finding panel review, owner 7 Dec 2026): each bar says its figure
         # as the finding's words do ('−₹19 L' total, 'South −₹1.4 Cr'), not '−₹0.19 Cr'
         exact = {**contrib, "Total": Decimal(sl["net"])}
@@ -715,6 +721,10 @@ def _cross(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Char
     if "checked" not in sl or int(sl["checked"]) < n:
         return None  # #444: how many were checked is unknown, so no "Matched" bar, never a 0
     matched = int(sl["checked"]) - n
+    from othor.briefs import values as vals
+
+    if matched == 0 and vals.style_at_least(20):
+        return None  # #452: every record checked is unmatched; a 0 bar says nothing
     total = n + matched
     rsrc = sl.get("right_source") or str(sl.get("right", "")).partition(" in ")[2]
     return ChartSpec(

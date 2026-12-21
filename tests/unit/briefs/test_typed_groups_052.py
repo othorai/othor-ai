@@ -63,9 +63,15 @@ def test_the_parts_of_a_move_and_their_total_are_one_group():
     assert w["title"] == "South fell ₹1.4 Cr; West’s rise hid it"  # a figure on its own
     # figure style 14 (the finding panel review, owner 7 Dec 2026): each figure in its own form,
     # so the total reads −₹19 L on every tab and South as in its title
+    with values.figure_style("19"):
+        s14 = sweep_text._nhg(f, spec)
+    assert s14["line"].startswith(
+        "Net revenue moved −₹19 L from September to October: South −₹1.4 Cr, West +₹1.21 Cr."
+    )
+    # figure style 20 (#440, owner 19 Dec 2026): one group again, as style 12 wrote it
     now = sweep_text._nhg(f, spec)
     assert now["line"].startswith(
-        "Net revenue moved −₹19 L from September to October: South −₹1.4 Cr, West +₹1.21 Cr."
+        "Net revenue moved −₹0.19 Cr from September to October: South −₹1.40 Cr, West +₹1.21 Cr."
     )
     with values.figure_style("11"):
         old = sweep_text._nhg(f, spec)

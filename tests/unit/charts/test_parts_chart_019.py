@@ -114,6 +114,11 @@ def test_a_breakdown_without_words_is_named_by_its_own_name_and_a_nil_rest_reads
 
 def test_a_small_rest_keeps_its_figure() -> None:
     """Option C's five others net −₹18,630 beside a ₹12.5 L part: said, not rounded to ₹0."""
-    c = finding_charts._nhg(_f(pair=False), None, SPEC)
+    with vals.figure_style("19"):  # styles 14–19: each bar by the one money rule
+        c = finding_charts._nhg(_f(pair=False), None, SPEC)
     rest = next(x for x in c.categories if x.key == "5 others")
     assert rest.label == "−₹18,630"
+    # figure style 20 (#440): the bars one group, the rest in the group's lakh, still not ₹0
+    c = finding_charts._nhg(_f(pair=False), None, SPEC)
+    rest = next(x for x in c.categories if x.key == "5 others")
+    assert rest.label == "−₹0.2 L"

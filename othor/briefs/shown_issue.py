@@ -510,6 +510,12 @@ def _load(
         w = (now_by.get(i["fingerprint"]) or {}).get("text") or {}
         if i.get("kind") == "confirm" and w:
             i["title"], i["line"] = w.get("title", i["title"]), w.get("line", i["line"])
+            with rules.brief_rules(rules_v):
+                if rules.at_least(19):
+                    # #455: the card's grey line never says the title again, as it was made
+                    from othor.briefs import also
+
+                    i["line"] = also.card_line(now_by[i["fingerprint"]], spec)
             i["label"] = sweep_text.shown_label(w.get("label", i["label"]))
     # 0.48 F3: an issue made from figure style 10 keeps its figures as tokens; each is written
     # again by today's one formatter (a sentence a step above wrote again stays as written)

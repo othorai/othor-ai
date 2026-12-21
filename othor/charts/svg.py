@@ -113,6 +113,12 @@ class _Svg:
         self.vlines: list[Box] = []  # marker lines (#336): obstacles, set aside by `without`
         self.labels: list[str] = []  # drawn last, on top of the lines
         self.hits: list[str] = []  # hover targets (v0.25), above everything, pages only
+        self.key_said: dict[float, str] = {}  # a line chart's values said on it, one group
+
+    def said(self, v: float, unit: Unit) -> str:
+        """A value written on the chart: as its group says it (#458), else on its own."""
+        got = self.key_said.get(v)
+        return got if got is not None and unit == self.spec.unit else _said(v, unit)
 
     def add(self, s: str) -> None:
         self.parts.append(s)
@@ -840,6 +846,11 @@ def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool =
     _levels(svg, spec, xs, ys)
     _horizon_mark(svg, spec, xs, h)
     _region_labels(svg, spec, xs)
+    if not own and not step:
+        # #458 (0.61.1): the values written on the lines (each line's last, highest, lowest
+        # and marked points) are one group, one scale and one number of decimals ('₹5.23 Cr'
+        # beside '₹4.30 Cr', never '₹4.3 Cr')
+        svg.key_said = _key_group(spec)
     # preview: with levels drawn, a muted line is the weeks behind them, drawn light
     behind = any(a.type == "level" for a in spec.annotations)
     for sr, xy in lines:
@@ -864,7 +875,7 @@ def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool =
             # (lines each on their own range, 0.41: no shared scale to read a value against, so
             # the names stand alone and the hover gives each value in its unit)
             last = (
-                f" · {_said(sr.points[-1][1], sr.unit or spec.unit)}"
+                f" · {svg.said(sr.points[-1][1], sr.unit or spec.unit)}"
                 if fmt.charts().values == "key" and sr.points and not own
                 else ""
             )
@@ -909,6 +920,23 @@ def _smooth_on(sr: Series) -> bool:
 KEY_PER_LINE, KEY_PER_CHART = 3, 6
 
 
+def _key_group(spec: ChartSpec) -> dict[float, str]:
+    """The values a line chart may write on its lines (each line's last, highest and lowest, and
+    its marked points) as one group of figures (#458): {value: its words}."""
+    marked = {a.at for a in spec.annotations if a.type == "point" and a.at}
+    vals: list[float] = []
+    for sr in spec.series:
+        if sr.unit is not None and sr.unit != spec.unit:
+            continue
+        pts = list(sr.points)
+        if not pts:
+            continue
+        got = [v for _d, v in pts]
+        vals += [got[-1], max(got), min(got)] + [v for d, v in pts if d in marked]
+    keys = sorted(set(vals))
+    return dict(zip(keys, _labels(keys, spec.unit), strict=True)) if keys else {}
+
+
 def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]], h: int) -> None:
     """Values on lines, Key points (owner, 18 Nov 2026): on each line its last value, a finding's
     own points, its highest and lowest; at most three a line and six a chart, a muted line last;
@@ -923,7 +951,7 @@ def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]]
     said: set[tuple[int, str]] = set()  # two lines meeting at one value: said once
     for sr, xy in lines:  # each line's last value rides with its name: never said twice (0.28.4)
         if sr.points and xy:
-            said.add((round(xy[-1][0]), _said(sr.points[-1][1], spec.unit)))
+            said.add((round(xy[-1][0]), svg.said(sr.points[-1][1], spec.unit)))
     for sr, xy in sorted(lines, key=lambda p: p[0].role == "muted"):
         pts = list(sr.points)
         if not pts or sr.style == "dots":
@@ -933,13 +961,13 @@ def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]]
         order = [i for i, (d, _v) in enumerate(pts) if d in marked]
         order += [vals.index(max(vals)), vals.index(min(vals))]
         picked: list[int] = []
-        last_text = _said(vals[last], spec.unit)
+        last_text = svg.said(vals[last], spec.unit)
         for i in order:
             # the last rides with the name; a high or low that reads the same is left out
             if (
                 i not in picked
                 and i != last
-                and _said(vals[i], spec.unit) != last_text
+                and svg.said(vals[i], spec.unit) != last_text
                 and pts[i][0] not in labelled  # a mark says it already (Summary 1.1)
             ):
                 picked.append(i)
@@ -947,7 +975,7 @@ def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]]
             if shown >= KEY_PER_CHART:
                 return
             x, y = xy[i]
-            text = _said(vals[i], spec.unit)
+            text = svg.said(vals[i], spec.unit)
             if (round(x), text) in said:
                 continue
             above = i != vals.index(min(vals))

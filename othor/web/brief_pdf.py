@@ -66,13 +66,6 @@ class LocalOnlyFetcher(_fetcher_base()):  # type: ignore[misc]
         return super().fetch(url, headers)
 
 
-STATES = {
-    "measured": "Measured",
-    "assessed": "Assessed",
-    "not_determinable": "Not determinable",
-    "needs_confirmation": "Needs confirmation",
-}
-
 env = Environment(
     loader=FileSystemLoader(str(HERE)),
     autoescape=select_autoescape(["html"]),
@@ -87,8 +80,9 @@ def _svg(spec: Any, size: tuple[int, int]) -> str | None:
 
 
 def _state(state: str, confidence: str | None) -> str:
-    out = STATES.get(state, state)
-    return out + (f" · {confidence.capitalize()}" if state == "assessed" and confidence else "")
+    """A finding's state in the words the page and the email show ("Fact", "Very likely",
+    "Check this"; #455: the PDF said "Needs confirmation" beside the page's "Check this")."""
+    return fmt.state_word(state, confidence) or state
 
 
 def file_name(company: Company, brief_name: str, date: Any) -> str:

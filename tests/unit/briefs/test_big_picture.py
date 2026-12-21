@@ -45,7 +45,8 @@ def _fill(out: dict, lang: str = "en") -> bp.Report:
 
 def test_the_model_sees_the_computed_figures_and_its_writing_passes():
     inp = bp.model_input(_facts().inputs, "en")
-    assert "−₹19 L" in inp["briefs"][0]["situation"]  # figure style 14: each in its own form
+    # figure style 20 (#440): the move and its parts one group ('−₹0.19 Cr: South −₹1.40 Cr')
+    assert "−₹0.19 Cr" in inp["briefs"][0]["situation"]
     assert inp["stakes"][0] == {"fact": "b1i1", "money": "₹1.4 Cr"}
     r = _fill(_out())
     assert r.guard == "passed"
@@ -103,7 +104,7 @@ def test_a_figure_that_isnt_computed_drops_the_words_and_the_card_keeps_its_own(
 def test_rounded_spelled_or_converted_figures_drop_too():
     out = _out()
     for s in (
-        "South fell by ₹1.40 Cr.",  # style 14 (0.53): '−₹1.4 Cr' is shown, in its own form
+        "The total moved by −₹19 L.",  # style 20 (#440): the total is shown as '−₹0.19 Cr'
         "South fell by 1.4 crore.",
         "South fell by ₹14 L.",
         "Somewhere near ₹55 Cr.",
@@ -112,7 +113,7 @@ def test_rounded_spelled_or_converted_figures_drop_too():
         assert _fill(out).body["summary"] == [], s
     out["summary"] = [
         "West grew by ₹1.21 Cr.",  # computed as +₹1.21 Cr
-        "The total moved by -₹19 L.",  # a hyphen-minus for −
+        "The total moved by -₹0.19 Cr.",  # a hyphen-minus for −
         "Most likely between ₹54.1 Cr and ₹59.2 Cr.",  # the ends of ₹54.1–59.2 Cr
     ]
     assert len(_fill(out).body["summary"]) == 3

@@ -85,6 +85,27 @@ def _none(s: str | None) -> bool:
     return s is None or s in (_pct(Decimal(0)), "0 points")
 
 
+def range_words(gap: str, side: str, *, short: bool = False) -> str:
+    """Where a tile sits outside its usual range, the one place that words it: "34% above its
+    usual range", or short, for a second number in one sentence (brief rules 19, owner 20 Dec
+    2026): "1.9 points below". The same figure either way; the long side a `{word:…}` token,
+    the short one text (`values.bare_word`: "above" alone would be marked in every sentence)."""
+    if short:
+        return f"{gap} {values.bare_word(f'usual.{side}.short')}"
+    return f"{gap} {values.word(f'usual.{side}')}"
+
+
+def _outside(text: str, gap: str, side: str) -> dict[str, Any]:
+    """A band comparison outside the range; from brief rules 19 it also keeps its short words
+    for the line under the headline (an issue made before keeps its bytes)."""
+    from othor.briefs import rules
+
+    comp: dict[str, Any] = {"kind": "band", "text": text}
+    if rules.at_least(19) and values.style_at_least(11):
+        comp["short"] = range_words(gap, side, short=True)
+    return comp
+
+
 def _series(points: list[Point], metric: str, g: str) -> list[tuple[dt.date, Decimal]]:
     out = [
         (p.period, p.value)
@@ -159,12 +180,12 @@ def tile(
         # range", "within its usual range"), never "−1% vs band"; a run sealed before as it was
         plain = values.style_at_least(11)
         if not _none(below):
-            text = f"{below} {values.word('usual.below')}" if plain else f"−{below} vs band"
-            comp = {"kind": "band", "text": text}
+            text = range_words(str(below), "below") if plain else f"−{below} vs band"
+            comp = _outside(text, str(below), "below")
             role = _role(spec, metric, "down", value)
         elif not _none(above):
-            text = f"{above} {values.word('usual.above')}" if plain else f"+{above} vs band"
-            comp = {"kind": "band", "text": text}
+            text = range_words(str(above), "above") if plain else f"+{above} vs band"
+            comp = _outside(text, str(above), "above")
             role = _role(spec, metric, "up", value)
         else:
             comp = {"kind": "band", "text": values.word("usual.within") if plain else "in band"}

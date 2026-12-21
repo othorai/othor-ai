@@ -720,7 +720,8 @@ def assemble(
         )
     else:
         head = title.lead_headline(ranked)
-        sub = title.line(ts, names)
+        # brief rules 19: what moved first, then what held, never the headline's own number
+        sub = title.line(ts, names, lead=title.lead_metric(ranked))
         if version.get("ask_owner", "top_item") == "top_item":
             ask = title.ask_today(ranked, spec.get("owners") or [], spec)
         else:

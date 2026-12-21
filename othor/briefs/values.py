@@ -122,7 +122,13 @@ from othor.engine.sweep_text import (
 # breakdown ("6 other channels"), then the total; a finding naming no pair charts the three largest
 # moves, then "N others" (option C). A bar's figure goes inside it, in white, when there is no room
 # beside it. Before, one bar per part that moved a fifth of the floor.
-FIGURE_STYLE = "19"
+# 20 (0.61.1, owner 19 Dec 2026, #440 #452 #453): a move and its parts are one group again, in
+# its words and on its chart's bars ("moved −₹0.19 Cr: South −₹1.40 Cr, West +₹1.21 Cr", one
+# scale, one number of decimals; style 14 wrote each by the one money rule, "−₹19 L" beside
+# "+₹1.21 Cr"); a pile-up under a limit says the limit and the band under it as one group ("₹5 L
+# limit … the ₹0.5 L under it", never "₹50,000" beside "₹5 L"), its chart's bands and limit too;
+# a two-sources chart with every record checked unmatched draws no chart (never "Matched · 0").
+FIGURE_STYLE = "20"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -940,6 +946,9 @@ figtrace.WORDS.update(
         "usual.within": "within its usual range",
         "usual.below": "below its usual range",
         "usual.above": "above its usual range",
+        # the short side for a second number in one sentence (brief rules 19)
+        "usual.below.short": "below",
+        "usual.above.short": "above",
         "goal.off": "Off track",
         "goal.risk": "At risk",
         "goal.ok": "On track",  # #319: the word every page shows (was "On course" here)
@@ -953,6 +962,14 @@ figtrace.WORDS.update(
 @figtrace.recorded("word")
 def word(key: str) -> str:
     """A meaning word by its key, as every page says it today."""
+    return figtrace.WORDS[key]
+
+
+def bare_word(key: str) -> str:
+    """A meaning word from the same table, not kept as a token: for a word that is a plain
+    English word on its own ("above", "below", the short side, brief rules 19), which stored
+    words would otherwise mark wherever it is written ("alert above 8", "72% above its
+    forecast"); its sentence keeps it as text."""
     return figtrace.WORDS[key]
 
 

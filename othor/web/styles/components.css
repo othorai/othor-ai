@@ -1133,6 +1133,11 @@ a.finding-title:hover { text-decoration: underline; }
 /* the headline and its line 8 px apart (the column's gap; owner, 6 Dec 2026): not the page's h1 margin */
 .app-main h1.brief-title { margin-bottom: 0; }
 .brief-line { font-size: var(--text-card); color: var(--color-ink-2); line-height: var(--leading-row); }
+/* 0.61.1: the brief's sentences in proportional figures. The body's tabular set (base.css) is for
+   columns of numbers; in Inter it also widens the hyphen ("On-time" read "On - time"), the full
+   stop, the comma and the space, so a sentence takes the font's own widths */
+.brief-title, .brief-line, .brief-item .title, .brief-item .line, .brief-item .consequence,
+.brief-card .headline { font-variant-numeric: normal; }
 /* the issue's date and its (i) (owner, 6 Dec 2026; was the caps eyebrow over the headline): quiet,
    at the end of the tab row; on a phone (and the read-only page) at the end of the headline's line */
 .brief-when { white-space: nowrap; font-size: var(--text-row); color: var(--color-muted); }  /* its display from the layout: where it shows */

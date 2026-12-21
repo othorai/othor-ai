@@ -6,6 +6,25 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.1] - 2026-12-21
+
+### Changed
+- The Morning Brief's line under the headline says what moved first, then what held: the headline numbers outside their usual range, the bad way first, the two largest named in their tiles' own words and the rest counted, then the numbers that held ("Freight per case is 34% above its usual range and gross margin 1.9 points below; 2 more moved; cases shipped holds."). It never names the number the headline is about. Before, it named only the numbers that stayed put, sometimes the headline's own number, and never the ones that moved. Briefs made before keep their line (brief rules 19).
+- A move and its parts are one group of figures again, in its words and on its chart's bars: "Net revenue moved −₹0.19 Cr: South −₹1.40 Cr, West +₹1.21 Cr", never "−₹19 L" beside "+₹1.21 Cr" (#440, figure style 20).
+- The brief PDF tags each item in the words the page and the email use ("Fact", "Very likely", "Check this"), not "Measured" or "Needs confirmation" (#455).
+
+### Fixed
+- A line chart's values written on its lines (each line's last value, its highest and its lowest) are one group: What's ahead reads "₹5.23 Cr" beside "₹4.30 Cr", never "₹4.3 Cr" (#458).
+- A pile-up under a limit says the limit and the band under it in one scale ("₹5 L … the ₹0.5 L under it"), and its chart's bands and limit too, never "₹50,000" beside "₹5 L" (#453).
+- A two-sources chart is no longer drawn when every record checked has no match; it showed an empty "Matched · 0 orders" bar (#452).
+- Also worth a look: a card with no money linked says how long it has been there ("New", then "Open · day N"), as a finding does, and a two-systems card's grey line says what the gap is instead of repeating its title (#455, brief rules 19).
+- The brief PDF keeps the "Also worth a look" heading with its first card; it sat alone at the foot of a page (#454).
+- The brief's headline, its line and its items' sentences use the font's own widths: "On-time" no longer reads with a wide hyphen (the tabular figures meant for columns of numbers also widened the hyphen, full stop and comma).
+- Data Spy (Enterprise): a case opened from a missing-records finding ("11 customers still marked active haven't invoiced in 90+ days") is now titled "Why have these customers stopped invoicing?", not "Why did invoiced value move?". It no longer says the accounts carry part of "the rise". Its line says what the finding's Why? tab says: the same share, and "spread out" when no three accounts carry most of it. The case, its page stat and the Why? tab now read one set of facts from the trace (#447).
+- Data Spy: the page's "Explained so far" no longer reads "of mid's rise". For quiet accounts it reads "of the quiet accounts' value", and for a change it uses the change's own direction (#448).
+- Data Spy: What moved first shows each finding as the Sweep page words it today, with sources by their own names, never "your MySQL database". A reconnected source is shown by its name, not its key (#449).
+- Data Spy: no case is offered or opened for a finding about how far values spread (a widening spread while the average holds), since a case would have nothing to follow. The Why? pills and the chat answer have no "Open a case" for it, and asking for one says why (#450).
+
 ## [0.61.0] - 2026-12-20
 
 ### Added

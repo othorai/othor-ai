@@ -629,14 +629,21 @@ def artefact(r: dict[str, Any], probes: dict[str, Any], spec: dict[str, Any]) ->
     at = edges.index(limit)
     if counts[at - 1] != int(sl["below"]) or counts[at] != int(sl["above"]):
         return None
+    from othor.briefs import values as vals
     from othor.engine.sweep_text import money
 
+    # figure style 20 (#453): the bands' edges, the band and the limit one group ('₹4.5 L',
+    # '₹0.5 L band', '₹5 L limit'); before, each by the one money rule ('₹50,000' beside '₹5 L')
+    one = vals.style_at_least(20)
+    said = N.group([N.money(x) for x in (*edges, band, limit)]) if one else None
+    edge_t = said[: len(edges)] if said else [money(lo) for lo in edges]
+    band_t, limit_t = (said[-2], said[-1]) if said else (money(band), money(limit))
     cats = []
-    for i, (lo, n) in enumerate(zip(edges, counts, strict=True)):
+    for i, n in enumerate(counts):
         under, over = i == at - 1, i == at
         cats.append(
             Category(
-                money(lo),
+                edge_t[i],
                 float(n),
                 "negative" if under else "neutral" if over else "muted",
                 label=N.show(N.count(n)) if under or over else None,
@@ -646,22 +653,22 @@ def artefact(r: dict[str, Any], probes: dict[str, Any], spec: dict[str, Any]) ->
     return ChartSpec(
         id=f"artefact:{key}",
         kind="columns",
-        title=f"{label.capitalize()} · how many in each {money(band)} band",
+        title=f"{label.capitalize()} · how many in each {band_t} band",
         unit=Unit("count"),
-        x=Axis("category", label=f"amount, each bar a {money(band)} band"),
+        x=Axis("category", label=f"amount, each bar a {band_t} band"),
         categories=tuple(cats),
         annotations=(
             Annotation(
                 "vline",
                 at=cats[at].key,
                 value=0.0,
-                label=f"{money(limit)} {label}",
+                label=f"{limit_t} {label}",
                 role="negative",
             ),
         ),
         alt_text=(
-            f"{N.count(counts[at - 1])} in the {money(band)} under the {money(limit)} {label}, "
-            f"{N.count(counts[at])} in the {money(band)} over it."
+            f"{N.count(counts[at - 1])} in the {band_t} under the {limit_t} {label}, "
+            f"{N.count(counts[at])} in the {band_t} over it."
         ),
     )
 
@@ -721,12 +728,18 @@ def _also(
         label = str(sl.get("label") or "limit")
         share = below / (below + above) if below + above else 0
         chart = artefact(r, probes, spec)
+        # figure style 20 (#453): the limit and the band under it one group ('₹5 L' and
+        # '₹0.5 L'); before, each by the one money rule ('₹5 L' beside '₹50,000')
+        if vals_text.style_at_least(20):
+            lim_t, band_t = N.group([N.money(sl["limit"]), N.money(sl["band"])])
+        else:
+            lim_t, band_t = money(sl["limit"]), money(sl["band"])
         return {
             "detector": d,
             "key": key,
-            "title": f"{N.count(below)} landed just under the {money(sl['limit'])} {label}",
+            "title": f"{N.count(below)} landed just under the {lim_t} {label}",
             "line": (
-                f"{N.count(below)} in the {money(sl['band'])} under it and {N.count(above)} "
+                f"{N.count(below)} in the {band_t} under it and {N.count(above)} "
                 f"just over it: {N.percent(share)} of those near the limit sit under it."
             ),
             "charts": [chart] if chart else [],
