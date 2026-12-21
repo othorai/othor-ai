@@ -206,3 +206,39 @@ def test_the_report_page(night):  # noqa: F811
     # the plain-words rule: no detector key or reason code on the page
     for raw in ("not significant after FDR", "below materiality", "also seen as", "changepoint ("):
         assert raw not in page, raw
+
+
+def test_in_a_brief_shows_its_parts(night):  # noqa: F811
+    """The demo review (owner, 21 Dec 2026): Home's cards count only a brief's items, the report's
+    "In a brief" also the "Also still open" list, so the step says its parts, both from the
+    night's facts: "In a brief · 2 needing you, 6 still open"."""
+    _env, _h, cid, rid, svc = night
+    with tenant_scope(cid):
+        s, run, rv = _load(svc, cid, rid)
+        with s:
+            r = srp.report(rv, s, svc.settings)
+            rec = night_facts.for_run(s, svc.settings, run)
+    facts = night_facts.by_fingerprint(rec)
+    found = [fp for fp, x in facts.items() if x.get("briefs")]
+    needing, still = night_facts.brief_parts(facts, found)
+    assert set(needing) | set(still) == set(found) and not set(needing) & set(still)
+    for fp in needing:  # an item of some brief
+        assert any("item" in p for p in facts[fp]["briefs"].values())
+    step = next((x for x in r["funnel"]["steps"] if x["key"] == "brief"), None)
+    if step is None:
+        return
+    assert step["n"] == len(needing) + len(still)
+    if still:
+        assert step["sub"] == f"{len(needing):,} needing you, {len(still):,} still open"
+    else:
+        assert step["sub"] == ""
+
+
+def test_brief_parts_reads_the_places() -> None:
+    facts = {
+        "a": {"briefs": {"1": {"item": 1}}},
+        "b": {"briefs": {"1": {"still_open": True}, "2": {"item": 3}}},
+        "c": {"briefs": {"1": {"still_open": True}}},
+        "d": {},
+    }
+    assert night_facts.brief_parts(facts, ["a", "b", "c", "d"]) == (["a", "b"], ["c"])

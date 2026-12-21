@@ -377,10 +377,15 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
     base_r, base_b = ratio[days[0]], vb[days[0]]
     na, nb = _name(spec, a), _name(spec, b)
     up = N.show(N.percent(sl["ratio_change"]), sign=True)
+    from othor.briefs import values as vals
+
+    # figure style 21 (#472): "per metre", as the finding's words say it, never "per unit"
+    per = sweep_text._per(spec, b, nb) if vals.style_at_least(21) else "per unit"
+    of = per if vals.style_at_least(21) else f"per unit of {nb.lower()}"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="line",
-        title=f"{na} per unit and {nb} · index",
+        title=f"{na} {per} and {nb} · index",
         unit=Unit("ratio", decimals=0),
         period=Period("week", _iso(days[0]), _iso(days[-1])),
         series=(
@@ -392,7 +397,7 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
             ),
             Series(
                 "ratio",
-                f"{na.lower()} per unit {up}",
+                f"{na.lower()} {per} {up}",
                 "negative",
                 tuple((_iso(d), round(ratio[d] / base_r * 100, 1)) for d in days if d in ratio),
             ),
@@ -407,7 +412,7 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
         ),
         provenance={"finding": f["fingerprint"], "metric_id": a},
         alt_text=(
-            f"{na} per unit of {nb.lower()} rose {up} from {fmt.day_month(brk)}; "
+            f"{na} {of} rose {up} from {fmt.day_month(brk)}; "
             + (
                 f"the two {sweep_text.together_less(sl['r_before'], sl['r_after'])}."
                 if sweep_text.v7()
@@ -468,16 +473,20 @@ def _pair_v2(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Ch
     )
     last_before = max(d for d in days if d < brk)
     role: Role = "negative" if float(sl["ratio_change"] or 0) > 0 else "neutral"
+    from othor.briefs import values as vals
+
+    style21 = vals.style_at_least(21)  # #472: the finding's own "per metre"
+    per = sweep_text._per(spec, b, nb) if style21 else f"per unit of {nb.lower()}"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="line",
-        title=f"{na} per unit of {nb.lower()} · weekly",
+        title=f"{na} {per} · weekly",
         unit=unit,
         period=Period("week", _iso(days[0]), _iso(days[-1])),
         series=(
             Series(
                 "ratio",
-                "per unit, each week",
+                f"{per}, each week" if style21 else "per unit, each week",
                 "muted",
                 tuple((_iso(d), round(va[d] / vb[d], 4)) for d in days),
             ),
@@ -508,7 +517,7 @@ def _pair_v2(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Ch
         ),
         provenance={"finding": f["fingerprint"], "metric_id": a},
         alt_text=(
-            f"{na} per unit of {nb.lower()}: {say(before)} before {fmt.day_month(brk)}, "
+            f"{na} {per}: {say(before)} before {fmt.day_month(brk)}, "
             f"{say(after)} since ({up}, total over total); "
             + (
                 f"the two {sweep_text.together_less(sl['r_before'], sl['r_after'])}."

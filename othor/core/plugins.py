@@ -142,6 +142,13 @@ class FindingTab:
     # chip in place of the link that names `replaces`, opening this tab; None for none
     chips: Callable[[Any], dict[str, str]] | None = None
     replaces: str = ""
+    # #468 (the demo review, owner 21 Dec 2026): the detectors this tab has nothing for (a pair
+    # that stopped moving together has no one change to follow); neither the tab nor its link
+    # shows for their findings
+    skip: tuple[str, ...] = ()
+
+    def shows(self, detector: str | None) -> bool:
+        return not detector or detector not in self.skip
 
 
 @dataclass(frozen=True)

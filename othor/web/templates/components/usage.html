@@ -29,7 +29,7 @@
     {# #105: token counts in short (256k), as the side menu and the allowance; the table keeps exact counts #}
     {{ kpi_stat("Tokens", (N.count(t.tokens) | show(short=True)), (N.count(t.tokens_in) | show(short=True)) ~ " in · " ~ (N.count(t.tokens_out) | show(short=True)) ~ " out") }}
     {{ kpi_stat("Calls" if t.calls != 1 else "Call", (N.count(t.calls) | show)) }}
-    {% if u.cap %}{{ kpi_stat("Tokens this month", (N.count(u.cap.used) | show(short=True)) ~ " of " ~ (N.count(u.cap.limit) | show(short=True)), "your plan's AI allowance") }}{% endif %}
+    {% if u.cap %}{{ kpi_stat("Tokens this month", (N.count(u.cap.used) | show(short=True)) ~ " of " ~ (N.count(u.cap.limit) | show(short=True)), "your plan's AI allowance" if u.cap.from_plan else "your AI allowance") }}{% endif %}
     {{ kpi_stat("Nightly runs" if u.nights != 1 else "Nightly run", (N.count(u.nights) | show), "none uses a model") }}
   </div>
   {% if u.rows %}

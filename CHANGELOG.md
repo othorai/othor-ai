@@ -6,6 +6,25 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.2] - 2026-12-21
+
+### Changed
+- A spread finding's headline word follows the middle 80% its line shows: "Dispatch time spread at Coimbatore doubled from 14 Sep", with "The middle 80% now take 3.2 days to 4.9 days, against 3.7 days to 4.5 days before." Before, the word came from a different measure and could say "tripled" beside a small move (figure style 21).
+- A brief tile whose week, or the week it is compared with, falls in a known pattern names it: "+378% vs week of 12 Oct · Diwali week" (figure style 21).
+- Look back (Enterprise): a new report's FY27 figure is the goal forecast's own ("at today's pace ₹57.2 Cr against the ₹60 Cr goal"), the same on Forecasts and in the brief; its own estimate is behind the (i). Reports made before keep their words (#465, figure style 21).
+- The Detailed Sweep report's "In a brief" step says its parts: "In a brief · 2 needing you, 6 still open".
+- Forecasts (Enterprise): when a number's full forecast is paused, the page says goals use a simpler forecast from the same run, never "0 numbers forecast" beside a goal (#462).
+- No Enterprise Edition tag on the app's pages or Settings rows: they sit in the menu's Enterprise group (owner, 21 Dec 2026).
+
+### Fixed
+- A Home brief card draws its headline finding's own chart, never another item's.
+- A finding about two numbers that stopped moving together no longer shows empty Why?, Explanations and What moved first tabs (#468).
+- A bucket of a breakdown is said after its number: "Overdue amount over 90 days", not "in Over 90 days" (#467, figure style 21).
+- Pair charts say "per metre", never "per unit" (#472); chart descriptions for screen readers name the period ("each month, 12 months to Oct") (#470).
+- Look back no longer suggests a share of the total for a per-unit rate (#463), and its share reasons name the part in its own words (#471).
+- "rose +6.7%" reads "rose 6.7%"; "0 started and brought ₹0" reads "None started"; an Enterprise account no longer shows a plan's AI allowance (#473).
+- External signals: no Check now on a paused account (#473). The builder's "No chart by design" note is no longer shown (#469).
+
 ## [0.61.1] - 2026-12-21
 
 ### Changed

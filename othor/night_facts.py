@@ -522,6 +522,24 @@ def by_fingerprint(rec: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return {str(r["fingerprint"]): dict(r) for r in rec.get("findings") or []}
 
 
+def brief_parts(
+    facts: Mapping[str, Mapping[str, Any]], fps: list[str]
+) -> tuple[list[str], list[str]]:
+    """Of the findings `fps` that reached a brief, those that are an item of one (needing you)
+    and those only under its "Also still open" (the demo review, owner 21 Dec 2026: the Sweep
+    report's "In a brief · 2 needing you, 6 still open", read from the night's facts)."""
+    needing, still = [], []
+    for fp in fps:
+        places = (facts.get(fp) or {}).get("briefs") or {}
+        if not places:
+            continue
+        if any("item" in (x or {}) for x in places.values()):
+            needing.append(fp)
+        else:
+            still.append(fp)
+    return needing, still
+
+
 def fact(rec: Mapping[str, Any], fp: Any) -> dict[str, Any] | None:
     """One finding's facts in the record, or None."""
     for r in rec.get("findings") or []:

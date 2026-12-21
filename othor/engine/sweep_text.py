@@ -540,10 +540,32 @@ def part(f: dict[str, Any], spec: dict[str, Any]) -> str:
         return f" for {value}"
     if v4() and _an_account(value):
         return f" in the {value} account"
+    from othor.briefs import values as vals
+
+    if vals.style_at_least(21) and (bucket := _bucket(value)):
+        return bucket
     word = str(b.get("name") or "").strip()
     if not word or len(word.split()) > 2 or value.lower().endswith(word.lower()):
         return f" in {value}"
     return f" in the {value} {fmt.lower_first(word)}"
+
+
+_RANGE_WORDS = ("over", "under", "above", "below", "more", "less", "up")
+
+
+def _bucket(value: str) -> str:
+    """A range part read after its number (figure style 21, #467): "Overdue amount over 90 days",
+    "Overdue amount for 0–30 days", never "in Over 90 days"; "" for any other part."""
+    first = value.split()[0].lower() if value.split() else ""
+    if first in _RANGE_WORDS and any(c.isdigit() for c in value):
+        return f" {fmt.lower_first(value)}"
+    if (
+        value[:1].isdigit()
+        and any(c in value for c in "–-")
+        and not value.replace(" ", "").isdigit()
+    ):
+        return f" for {value}"
+    return ""
 
 
 def _source_shown(spec: dict[str, Any], f: dict[str, Any], start: bool = True) -> str:
@@ -929,6 +951,11 @@ def _slowest(f: dict[str, Any], sl: dict[str, Any]) -> str:
             was = f"all at {lo0}" if lo0 == hi0 else f"from {lo0} to {hi0}"
             return f"The middle 80% {now}; before, {was}."
         return f"The middle 80% now runs from {lo} to {hi}, against {lo0} to {hi0} before."
+    if _band_said(sl):  # figure style 21: both ends now and before, as the chart's band shows
+        lo, hi, lo0, hi0 = _four(
+            f, sl["p10_recent"], sl["p90_recent"], sl["p10_prior"], sl["p90_prior"]
+        )
+        return f"The middle 80% now take {lo} to {hi}, against {lo0} to {hi0} before."
     now, before = _units(f, sl["p90_recent"], sl["p90_prior"])
     if now == before:
         return f"The slowest tenth still take about {now}; the times in between scatter more."
@@ -936,10 +963,41 @@ def _slowest(f: dict[str, Any], sl: dict[str, Any]) -> str:
     return f"The slowest tenth now take {now}, {'up' if up else 'down'} from {before}."
 
 
+def _band_said(sl: dict[str, Any]) -> bool:
+    """A time's spread said as its middle 80% (figure style 21), when the run stored both ends."""
+    from othor.briefs import values as vals
+
+    keys = ("p10_prior", "p10_recent", "p90_prior", "p90_recent")
+    return (
+        vals.style_at_least(21)
+        and sl.get("unit") in ("days", "hours")
+        and all(k in sl for k in keys)
+    )
+
+
+def _four(f: dict[str, Any], *vs: Any) -> tuple[str, ...]:
+    """Four figures shown together, as one group: one scale, one number of decimals."""
+    from othor.briefs import values as vals
+
+    unit = f.get("slots", {}).get("unit")
+    dec = _PAIRED.get(unit or "", 1)
+    return tuple(
+        vals.member(unit, v, tuple(x for j, x in enumerate(vs) if j != i), said=True, decimals=dec)
+        for i, v in enumerate(vs)
+    )
+
+
 def _variance(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     sl = f["slots"]
     sd0, sd1 = Decimal(sl["sd_prior"]), Decimal(sl["sd_recent"])
     ratio = sd1 / sd0 if sd0 else Decimal(0)
+    if _band_said(sl):
+        # figure style 21 (the demo review, 21 Dec 2026): the word follows the range the line
+        # shows (middle 80%, slowest tenth to fastest), never the spread's hidden measure: on
+        # 1 Nov "tripled" stood over 3.7–4.5 days → 3.2–4.9 days, which is about double
+        w0 = Decimal(str(sl["p90_prior"])) - Decimal(str(sl["p10_prior"]))
+        w1 = Decimal(str(sl["p90_recent"])) - Decimal(str(sl["p10_recent"]))
+        ratio = w1 / w0 if w0 > 0 else ratio
     verb = "tripled" if ratio >= 3 else "doubled" if ratio >= 2 else "widened"
     metric = _name(spec, f["metric"])
     where = f" at {f['breakdown_value']}" if f.get("breakdown_value") else ""

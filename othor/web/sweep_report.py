@@ -221,6 +221,7 @@ def report(rv: sv.RunView, s: Session, settings: Settings) -> dict[str, Any]:
     lead_name = brief_name(lead.get("name") or "") if lead else ""
     found_fps = [_fp(r) for r in parts["found"]]
     in_brief = [fp for fp in found_fps if (facts.get(fp) or {}).get("briefs")]  # facts: rec
+    needing, still = night_facts.brief_parts(facts, in_brief)
     top = [fp for fp in (lead.get("items") or [])[:3] if fp in found_fps]
     summ = sv.summary(rv, s)
     names = {k: str(v.get("name", k)) for k, v in (spec.get("metrics") or {}).items()}
@@ -347,7 +348,9 @@ def report(rv: sv.RunView, s: Session, settings: Settings) -> dict[str, Any]:
             c, figures.tests_in_view(rv.doc, rv.results, spec=spec, scope=rv.view)
         ),
         "line": _line(rv, s, spec, c),
-        "funnel": _funnel(rv, c, summ, lead_name, len(in_brief), len(top)),
+        "funnel": _funnel(
+            rv, c, summ, lead_name, len(in_brief), len(top), parts=(len(needing), len(still))
+        ),
         "sections": sections,
         "q_text": (
             f"The p value adjusted for testing all {N.count(c['weighed'])} of tonight’s tests at "
@@ -396,7 +399,14 @@ def _line(rv: sv.RunView, s: Session, spec: dict[str, Any], c: dict[str, int]) -
 
 
 def _funnel(
-    rv: sv.RunView, c: dict[str, int], summ: dict[str, Any], lead_name: str, in_brief: int, top: int
+    rv: sv.RunView,
+    c: dict[str, int],
+    summ: dict[str, Any],
+    lead_name: str,
+    in_brief: int,
+    top: int,
+    *,
+    parts: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """The funnel's steps (a `funnel` ChartSpec) with each step's words and the chip that opens
     the tests that stopped there."""
@@ -466,7 +476,13 @@ def _funnel(
                 "key": "brief",
                 "label": "In a brief",
                 "n": in_brief,
-                "sub": "",
+                # the demo review (owner 21 Dec 2026): its parts, so it reads with Home's cards,
+                # which count only the items ("2 needing you, 6 still open")
+                "sub": (
+                    f"{k(parts[0])} needing you, {k(parts[1])} still open"
+                    if parts and parts[1]
+                    else ""
+                ),
                 "drop": (
                     c["findings"] - in_brief,
                     f"−{k(c['findings'] - in_brief)} not in a brief",

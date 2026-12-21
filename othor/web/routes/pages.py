@@ -1280,6 +1280,11 @@ def _ai_cap(s: Any, svc: Any, company: Any, tz: Any) -> dict[str, Any] | None:
         "capped": used >= limit,
         "resumes": usage.resumes_on(tz, now),
         "plans": plans.billing_on(svc.settings),  # 16 Dec 2026: a larger allowance is a plan
+        # #473: "your plan's" only when the plan sets it (Enterprise uses the install's, which
+        # read as Growth's 500k)
+        "from_plan": plans.billing_on(svc.settings)
+        and getattr(company, "ai_cap_tokens", None) is None
+        and plans.ai_cap(company, svc.settings) is not None,
     }
 
 

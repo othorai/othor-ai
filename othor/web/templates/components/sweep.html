@@ -31,7 +31,10 @@
   <thead><tr>{% for h in rows.headers %}<th class="{{ 'num' if not loop.first and loop.index > 2 else '' }}">{{ h }}</th>{% endfor %}</tr></thead>
   <tbody>{% for r in rows.rows %}<tr>{% for c in r %}<td class="{{ 'num' if not loop.first and loop.index > 2 else '' }}{{ ' whitespace-nowrap' if (c | string)[:1] in ('₹', '$') or (c | string)[:2] in ('−₹', '+₹', '<₹', '−$', '+$', '<$') else '' }}">{% if loop.last %}<b>{{ c }}</b>{% else %}{{ c }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
-{% if rows.note %}<p class="footnote">{{ rows.note }}{% if rows.more and not all_href %} {{ (N.count(rows.more) | show) }} more in the finding.{% endif %}</p>{% endif %}
+{#- #469: a stored "No chart by design: …" note is the builder's, never shown (plain words) -#}
+{% set note = "" if (rows.note or "").startswith("No chart by design") else rows.note %}
+{% set more = rows.more and not all_href %}
+{% if note or more %}<p class="footnote">{{ note }}{% if more %}{{ " " if note else "" }}{{ (N.count(rows.more) | show) }} more in the finding.{% endif %}</p>{% endif %}
 {% if all_href and rows.total and rows.total > rows.rows | length %}<a class="link-u" href="{{ all_href }}">All {{ (N.count(rows.total) | show) }} {{ rows.noun or "rows" }}</a>{% endif %}
 {% endif %}
 {%- endmacro %}
@@ -154,7 +157,7 @@
      review (item 18, owner 7 Dec 2026): the title and Why? only, no "More info →" #}
   {# 0.47: a chip in place of a link when a plug-in has one for this finding (Data Spy's "Case open" for "Why?") #}
   {% set ch = finding_chip(c.fp) %}
-  <div class="more-links">{% if ch %}<a class="case-chip" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links() if not (ch and k == ch[2]) %}<a class="link" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}</div>
+  <div class="more-links">{% if ch %}<a class="case-chip" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links(c.get("detector")) if not (ch and k == ch[2]) %}<a class="link" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}</div>
 </article>
 {%- endmacro %}
 
@@ -179,7 +182,7 @@
   {% if c.line %}<p class="finding-line">{{ c.line }}</p>{% endif %}{% endcall %}
   {% if c.money %}<p class="ws-money"><span class="finding-money">{{ c.money }}</span></p>{% endif %}
   {% set ch = finding_chip(c.fp) %}
-  <div class="more-links">{% if ch %}<a class="case-chip" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links() if not (ch and k == ch[2]) %}<a class="link" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}</div>
+  <div class="more-links">{% if ch %}<a class="case-chip" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ ch[0] }}">{{ ch[1] }}</a>{% endif %}{% for k, words in finding_links(c.get("detector")) if not (ch and k == ch[2]) %}<a class="link" href="/sweep/finding/{{ c.fp }}?run={{ run }}&amp;tab={{ k }}">{{ words }}</a>{% endfor %}</div>
   </div>
   {% if c.chart %}<div class="ws-side"><div class="ws-chart"><div class="sw-wide">{{ chart(c.chart, 300, 74, compact=True) }}</div><div class="sw-phone">{{ chart(c.chart, 300, 84, compact=True) }}</div></div></div>{% endif %}
 </article>

@@ -132,11 +132,22 @@ class Slots:
 
         def one(m: re.Match[str]) -> str:
             if m.group(0) in self.values:
-                return self.values[m.group(0)]
+                v = self.values[m.group(0)]
+                # #473: a verb already says the direction: "rose 6.7%", never "rose +6.7%"
+                if v[:1] in "+-−" and len(v) > 1 and _MOVED.search(text[: m.start()]):
+                    return v[1:]
+                return v
             unknown.append(m.group(0))
             return m.group(0)
 
         return SLOT.sub(one, text), unknown
+
+
+_MOVED = re.compile(
+    r"\b(rose|risen|rising|fell|fallen|falling|grew|grown|growing|dropped|climbed|declined|"
+    r"increased|decreased|jumped|slipped|gained|lost|shrank|up|down)(\s+by)?\s+$",
+    re.I,
+)
 
 
 def used(text: str) -> set[str]:

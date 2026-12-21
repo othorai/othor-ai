@@ -422,12 +422,13 @@ templates.env.globals["nav_items"] = nav_items
 templates.env.globals["slot"] = slot
 
 
-def finding_links() -> list[tuple[str, str]]:
+def finding_links(detector: str | None = None) -> list[tuple[str, str]]:
     """(tab key, words) for each plug-in finding tab offered as a link on Sweep's rows and the
-    brief's items (0.45: Data Spy's "Why?"); none without the plug-in."""
+    brief's items (0.45: Data Spy's "Why?"); none without the plug-in. `detector`: the finding's,
+    so a tab with nothing for it offers no link (#468)."""
     from othor.core import plugins
 
-    return [(t.key, t.link) for t in plugins.finding_tabs() if t.link]
+    return [(t.key, t.link) for t in plugins.finding_tabs() if t.link and t.shows(detector)]
 
 
 templates.env.globals["finding_links"] = finding_links

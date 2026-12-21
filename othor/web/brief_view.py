@@ -222,11 +222,12 @@ def lead_chart_raw(body: dict[str, Any] | None, *, quiet: bool = False) -> str |
     body = body or {}
     if quiet or not body.get("items"):
         return None
-    for group in (body.get("items") or [], body.get("tiles") or []):
-        for i in group:
-            raw = i.get("chart")
-            if raw and _drawable_raw(raw):
-                return str(raw)
+    # the demo review (21 Dec 2026): the top item's own chart or none of the items', so a card
+    # never draws one finding's chart under another's headline; else the first headline tile
+    for i in [*(body.get("items") or [])[:1], *(body.get("tiles") or [])]:
+        raw = i.get("chart")
+        if raw and _drawable_raw(raw):
+            return str(raw)
     return None
 
 
@@ -262,11 +263,8 @@ def lead_chart(body: dict[str, Any] | None, *, quiet: bool = False) -> ChartSpec
     body = body or {}
     if quiet or not body.get("items"):
         return None
-    for i in body.get("items") or []:
+    for i in [*(body.get("items") or [])[:1], *(body.get("tiles") or [])]:
         if i.get("chart") and _drawable(c := _chart(i["chart"])):
-            return c
-    for t in body.get("tiles") or []:
-        if t.get("chart") and _drawable(c := _chart(t["chart"])):
             return c
     return None
 

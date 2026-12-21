@@ -1145,7 +1145,8 @@ def panel(
     from othor.core import plugins
 
     w = f.get("text") or {}
-    extra = {t.key: t for t in plugins.finding_tabs()}  # 0.45: a plug-in's tabs, after ours
+    # 0.45: a plug-in's tabs, after ours; #468: only those that have something for this finding
+    extra = {t.key: t for t in plugins.finding_tabs() if t.shows(f.get("detector"))}
     latest = latest_number(s) if s is not None else rv.run.number
     old = latest is not None and rv.run.number < latest
     # read-only (owner, 7 Dec 2026): a recipient sees no Query and no Run (SQL, database names)

@@ -226,3 +226,42 @@ def test_forecasts_page_shows_a_goal_the_brief_tracks() -> None:
     assert card["state"] == "At risk" and card["chance"] is None
     # 0.47.2 (rules 11): a goal the forecast refuses reads "at today’s pace"
     assert card["line"].startswith("At today’s pace ₹2,189 Cr against the ₹2,611 Cr goal")
+
+
+def test_a_goal_pace_without_a_full_forecast_says_where_it_comes_from() -> None:
+    """#462 (the demo review, owner 21 Dec 2026): the frozen demo's Forecasts said "0 numbers
+    forecast" beside a goal's pace. The pace is the same run's simpler forecast (the forecast of
+    record) while the number's full forecast is paused; the card and the count say so."""
+    view = pytest.importorskip("othor_ee.forecasts.view")
+
+    spec = copy.deepcopy(SPEC)
+    spec["forecast"]["goals"][0]["metric"] = "premium_collected"
+    doc = {
+        "goals_v2": [{"key": "premium_fy27", "probability": None, "why": "definition_changed"}],
+        "goals_shown": [
+            {
+                "key": "premium_fy27",
+                "metric": "premium_collected",
+                "by": "2027-03-31",
+                "target": "26110000000",
+                "projection": "21890000000",
+                "lower": "7140000000",
+                "upper": "36650000000",
+                "direction": "at_least",
+                "on_track": False,
+            }
+        ],
+    }
+    goals = view.goal_cards(spec, doc)
+    paused = [{"metric": "premium_collected", "forecast": False}]
+    assert view.simpler_notes(spec, goals, paused) == 1
+    assert goals[0]["note"].startswith("This pace is from a simpler forecast in the same run; ")
+    assert goals[0]["note"].endswith(" has no full forecast right now.")
+    assert view.count_words(0, 1) == "No full forecast in this run; goals use a simpler one"
+    # with its full forecast shown, no note and the plain count
+    goals = view.goal_cards(spec, doc)
+    assert view.simpler_notes(spec, goals, [{**paused[0], "forecast": True}]) == 0
+    assert "note" not in goals[0]
+    assert (
+        view.count_words(0) == "0 numbers forecast" and view.count_words(1) == "1 number forecast"
+    )

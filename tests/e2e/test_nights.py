@@ -52,8 +52,10 @@ def _clock(night: dt.date):
 
 
 @pytest.fixture(scope="module")
-def nights(tmp_path_factory):
-    """Its own SQLite metadata (module scope: the eleven nights run once for every test)."""
+def nights(tmp_path_factory, request):
+    """Its own SQLite metadata (module scope: the eleven nights run once for every test). A
+    module that asks for it may name `AFTER_NIGHT` hooks, called after each night as
+    hook(tmp, cid, night, run_id) (the 100-night page check, tests/ui/brief_100_nights.py)."""
     from othor.core.db import make_engine, make_session_factory
     from othor.core.tenancy import system_scope
     from othor.migrations.runner import upgrade
@@ -112,6 +114,8 @@ def nights(tmp_path_factory):
         with tenant_scope(cid):
             assert orchestrator.execute(ctx, rid) == "done", night
         runs[night] = rid
+        for hook in getattr(request.module, "AFTER_NIGHT", ()):
+            hook(tmp, cid, night, rid)
     return ctx, cid, runs
 
 

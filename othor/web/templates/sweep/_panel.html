@@ -44,7 +44,7 @@
     {% endcall %}
   {% endif %}
   {% if b.rows and b.rows.rows %}
-    {% call el("h3", "label-caps") %}{{ b.rows.noun | capitalize }} {% call el("span", "hint count") %}· top {{ (N.count(b.rows.rows | length) | show) }} of {{ (N.count(b.rows.total) | show) }}{{ " · no chart by design" if b.rows.note else "" }}{% endcall %}{% endcall %}
+    {% call el("h3", "label-caps") %}{{ b.rows.noun | capitalize }} {% call el("span", "hint count") %}· top {{ (N.count(b.rows.rows | length) | show) }} of {{ (N.count(b.rows.total) | show) }}{% endcall %}{% endcall %}
     {{ rows_table(b.rows) }}
     {# item 5: every row, in place, under the top ones (never the Query tab) #}
     {% if b.all_rows %}

@@ -128,7 +128,22 @@ from othor.engine.sweep_text import (
 # "+₹1.21 Cr"); a pile-up under a limit says the limit and the band under it as one group ("₹5 L
 # limit … the ₹0.5 L under it", never "₹50,000" beside "₹5 L"), its chart's bands and limit too;
 # a two-sources chart with every record checked unmatched draws no chart (never "Matched · 0").
-FIGURE_STYLE = "20"
+# 21 (the demo review, owner 21 Dec 2026): a time's widening spread says its middle 80% now and
+# before ("The middle 80% now take 3.2 days to 4.9 days, against 3.7 days to 4.5 days before")
+# and its verb ("doubled", "tripled") follows that range's width, never the hidden spread measure
+# (1 Nov: "tripled" stood beside "the slowest tenth now take 4.9 days, up from 4.6 days"); a
+# headline tile's change against last week names the known pattern either week falls in
+# ("+378% vs week of 12 Oct · Diwali week"). Before, the slowest tenth alone, the verb from the
+# spread measure, and the change with no pattern named. Also in 21 (#467) a part that is a range
+# reads after its number ("Receivables over 90 days", never "in Over 90 days"); (#470) a chart in
+# words never reads as a total ("Net revenue each month, 12 months to Oct; Oct: ₹4.62 Cr", never
+# "last 12 months to Oct: ₹4.62 Cr"; a daily number read on some days says its readings); (#472)
+# a pair finding's chart says "per metre" as its words do, never "per unit"; (#465) a Look back
+# report made from 21 that looks a year ahead on a number with a goal states that year as the
+# goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
+# between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
+# card's (i). A report made before keeps its scenario as its one figure (replay).
+FIGURE_STYLE = "21"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
