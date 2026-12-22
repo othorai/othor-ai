@@ -11,6 +11,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 - othor.ai only: an optional "How did you hear about us?" on Contact us, kept without the email address. A self-hosted install never asks.
 - othor.ai only: the sample sign-up's wait opens the sample by itself once it is ready, with no button; while it loads, slides teach the company and Othor AI, the time so far sits top right, and the company's line under the bar gives its sales a year and its people.
 - Sign in with Google: othor.ai's Sign in and a company's own sign-in page offer Continue with Google where an install has Google sign-in set up. One company signs you in to it; with more than one, you choose the company; a Google account with no company goes on to sign up. Two-step sign-in still asks.
+- othor.ai only: the home page's first fold reads "Start your day like a head of state." over a photo of a head of state's desk, one of two shown side by side (picked on the server from the day's anonymous visitor count, no cookie), with the counts per photo on the visitors page. `OTHOR_SITE_HERO_AB` (`on`, `off`, `a`, `b`) stops or holds the test.
 - A third sample company, Lamp Software (US software and services: sales, support and finance data), offered in the sample sign-up once an install names its template.
 
 ## [0.61.2] - 2026-12-21
