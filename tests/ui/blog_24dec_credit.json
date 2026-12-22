@@ -1,0 +1,174 @@
+{
+ "as_of": "2026-11-04",
+ "customers": 143,
+ "buying": 140,
+ "silent": 3,
+ "silent_limit": "₹54 L",
+ "limits_total": "₹81.8 Cr",
+ "owed_total": "₹6.87 Cr",
+ "owed_share": "8.4%",
+ "limit_lo": "₹12 L",
+ "limit_hi": "₹4.37 Cr",
+ "limit_median": "₹60 L",
+ "months_median": 16.9,
+ "months_lo": 6.2,
+ "months_hi": 73.3,
+ "months_by_segment": {
+  "key": 7.8,
+  "mid": 21.7,
+  "small": 13.3
+ },
+ "peak_median": "18%",
+ "peak_max": "65%",
+ "peak_max_name": "Merai Apparels",
+ "peak_over_50": 1,
+ "peak_over_80": 0,
+ "hist_bins": [
+  "0%",
+  "10%",
+  "20%",
+  "30%",
+  "40%",
+  "50%",
+  "60%",
+  "70%"
+ ],
+ "hist": [
+  11,
+  73,
+  43,
+  10,
+  2,
+  0,
+  1
+ ],
+ "rho": 0.2,
+ "p": 0.017,
+ "quarters": [
+  {
+   "q": 1,
+   "customers": 35,
+   "use_lo": "4%",
+   "use_hi": "13%",
+   "late": 0.1589,
+   "late_text": "16%"
+  },
+  {
+   "q": 2,
+   "customers": 35,
+   "use_lo": "14%",
+   "use_hi": "18%",
+   "late": 0.1406,
+   "late_text": "14%"
+  },
+  {
+   "q": 3,
+   "customers": 35,
+   "use_lo": "18%",
+   "use_hi": "23%",
+   "late": 0.1823,
+   "late_text": "18%"
+  },
+  {
+   "q": 4,
+   "customers": 35,
+   "use_lo": "23%",
+   "use_hi": "65%",
+   "late": 0.2267,
+   "late_text": "23%"
+  }
+ ],
+ "invoices_due": 3462,
+ "invoices_late_share": "18%",
+ "resized_total": "₹11.6 Cr",
+ "resized_near": 38,
+ "resized_over": 19,
+ "near_late": "20%",
+ "rest_late": "17%",
+ "resized_rows": [
+  {
+   "name": "Sahvira Garments",
+   "segment": "mid",
+   "limit": "₹93 L",
+   "resized": "₹6 L",
+   "owed": "₹20.2 L",
+   "use_now": "22%",
+   "use_resized": "337%",
+   "late": "30%"
+  },
+  {
+   "name": "Kalvira Textiles",
+   "segment": "mid",
+   "limit": "₹97 L",
+   "resized": "₹10 L",
+   "owed": "₹21.3 L",
+   "use_now": "22%",
+   "use_resized": "213%",
+   "late": "25%"
+  },
+  {
+   "name": "Merai Apparels",
+   "segment": "key",
+   "limit": "₹1.56 Cr",
+   "resized": "₹50 L",
+   "owed": "₹1.02 Cr",
+   "use_now": "65%",
+   "use_resized": "203%",
+   "late": "0%"
+  },
+  {
+   "name": "Perivra Knitwear",
+   "segment": "mid",
+   "limit": "₹86 L",
+   "resized": "₹6 L",
+   "owed": "₹11.4 L",
+   "use_now": "13%",
+   "use_resized": "191%",
+   "late": "17%"
+  },
+  {
+   "name": "Saurava Fabrics",
+   "segment": "mid",
+   "limit": "₹90 L",
+   "resized": "₹11 L",
+   "owed": "₹20.5 L",
+   "use_now": "23%",
+   "use_resized": "186%",
+   "late": "18%"
+  },
+  {
+   "name": "Kanvira Clothing",
+   "segment": "small",
+   "limit": "₹14 L",
+   "resized": "₹2 L",
+   "owed": "₹2.85 L",
+   "use_now": "20%",
+   "use_resized": "143%",
+   "late": "19%"
+  },
+  {
+   "name": "Kabvra Clothing",
+   "segment": "mid",
+   "limit": "₹86 L",
+   "resized": "₹9 L",
+   "owed": "₹12 L",
+   "use_now": "14%",
+   "use_resized": "134%",
+   "late": "20%"
+  },
+  {
+   "name": "Mahanvi Wear",
+   "segment": "small",
+   "limit": "₹16 L",
+   "resized": "₹4 L",
+   "owed": "₹5.16 L",
+   "use_now": "32%",
+   "use_resized": "129%",
+   "late": "24%"
+  }
+ ],
+ "approvals": 288,
+ "approved": 242,
+ "rejected": 46,
+ "approval_limit": "₹5 L"
+}
