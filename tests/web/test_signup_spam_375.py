@@ -61,8 +61,8 @@ def test_a_form_sent_back_at_once_is_asked_again_with_what_was_typed(env: Env) -
     r = _post(env, name="Asha Rao", email="asha@plain.example", t=str(_shown(env)))
     assert r.status_code == 200  # type: ignore[attr-defined]
     page = r.text  # type: ignore[attr-defined]
-    assert "Please check your details and press Create company again" in page
-    for typed in ('value="Asha Rao"', 'value="asha@plain.example"', 'value="Plain Co"'):
+    assert "Please check your details and press Sign up again" in page  # the button's words
+    for typed in ('value="Asha Rao"', 'value="asha@plain.example"'):
         assert typed in page, typed
     assert len(env.relay.outbox) == sent  # nothing sent yet
     t = re.search(r'name="t" value="(\d+)"', page)

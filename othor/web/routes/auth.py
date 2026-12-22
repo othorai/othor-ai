@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from othor import plans
-from othor.core import auth, contact, fmt
+from othor.core import auth, fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import AppUser, Company, Membership, SetupState
 from othor.core.names import name_problem
@@ -124,8 +124,6 @@ def page(request: Request, name: str, ctx: dict[str, Any], status: int = 200) ->
         "root_url": root_url(request, "/"),
         "base_domain": services(request).settings.base_domain,
         "app_env": services(request).settings.env,  # the site's footer: Performance only when live
-        # "How did you hear about us?" on the sign-up forms: only with the website (22 Dec 2026)
-        "ask_heard": contact.available(services(request).settings),
     }
     if company is not None and ctx.get("user"):
         # the company's own tab icon on its signed-in pages (Company identity 1.0); othor.ai,
@@ -311,15 +309,26 @@ def login_page(request: Request, signed_out: int = 0) -> Response:
     return company_login(request, site, signed_out=bool(signed_out))
 
 
-def root_address(request: Request, error: str | None = None, value: str = "") -> HTMLResponse:
+def root_address(
+    request: Request, error: str | None = None, value: str = "", google_error: str | None = None
+) -> HTMLResponse:
     recent = [r for r in (request.cookies.get(RECENT_COOKIE) or "").split(",") if SLUG_RE.match(r)][
         :3
     ]
+    from othor.web.routes import google_signin
+
+    google = google_signin.available(services(request).settings)
     return page(
         request,
         "pages/root_login.html",
-        {"recent": recent, "error": error, "value": value},
-        status=200 if not error else 400,
+        {
+            "recent": recent,
+            "error": error,
+            "value": value,
+            "google": google,
+            "google_error": google_error,
+        },
+        status=400 if error or google_error else 200,
     )
 
 
@@ -374,6 +383,14 @@ def company_login(
     status: int = 200,
 ) -> HTMLResponse:
     assert site.company is not None
+    from othor.web.routes import google_signin
+
+    svc = services(request)
+    google = None  # Sign in with Google (22 Dec 2026): through othor.ai, then back here
+    if google_signin.available(svc.settings) and svc.settings.tenancy != "single":
+        google = root_url(request, f"/login/google?to={site.company.slug}")
+        if error is None and request.query_params.get("google") == "none":
+            error, status = f"This Google account isn’t part of {site.company.name}.", 400
     return page(
         request,
         "pages/company_login.html",
@@ -384,6 +401,7 @@ def company_login(
             "signed_out": signed_out,
             "email": email,
             "error": error,
+            "google": google,
         },
         status=status,
     )
@@ -756,13 +774,6 @@ def signup_page(request: Request, invite: str = "", own: str = "") -> Response:
         return RedirectResponse(root_url(request, "/signup" + q), 303)
     svc = services(request)
     data = _signup(request, svc) or {}
-    if svc.settings.signup == "open" and not invite and not own:
-        from othor.core import plugins
-
-        # a plug-in's own first step (othor.ai: explore a sample company, or set up your own)
-        start = plugins.signup_start()
-        if start is not None and (got := start(request)) is not None:
-            return got  # type: ignore[no-any-return]
     if svc.settings.signup == "invite":
         code = invite or data.get("invite", "")
         if not code:
@@ -782,8 +793,31 @@ def signup_page(request: Request, invite: str = "", own: str = "") -> Response:
             data = {"email": inv.email, "company": inv.company_name or "", "invite": invite}
         except auth.BadInvitation:
             pass
-    shown = int(svc.clock().timestamp())
-    return page(request, "pages/signup.html", {"form": data, "errors": {}, "shown": shown})
+    return signup_form(request, {}, form=data)
+
+
+def signup_form(
+    request: Request,
+    errors: dict[str, str],
+    *,
+    form: dict[str, Any] | None = None,
+    shown: int | str | None = None,
+    status: int = 200,
+) -> HTMLResponse:
+    """Sign up for Othor AI (owner, 22 Dec 2026): Continue with Google where it is set up, or a
+    name and a work email; the company comes after the code, on the choose step."""
+    from othor.web.routes import google_signin
+
+    svc = services(request)
+    form = form or {}
+    ctx = {
+        "form": form,
+        "errors": errors,
+        "shown": int(svc.clock().timestamp()) if shown is None else shown,
+        # not with an invitation: its company is set up from the invited address
+        "google": google_signin.available(svc.settings) and not form.get("invite"),
+    }
+    return page(request, "pages/signup.html", ctx, status=status)
 
 
 @router.post(
@@ -799,11 +833,11 @@ def signup_submit(
     invite: str = Form(""),
     website: str = Form(""),  # the honeypot: people never see it, bots fill it (#375)
     t: str = Form(""),  # when the form was shown (epoch seconds), for the fill-time check
-    heard: str = Form(""),  # "How did you hear about us?" (website only, optional)
 ) -> Response:
+    """The name and the work email (22 Dec 2026: the company comes after the code). A sign-up
+    that already names its company (a script, `make demo`) goes from the code to its address."""
     svc = services(request)
     invite = clean_invite(invite)
-    heard = contact.heard(heard) if contact.available(svc.settings) else ""
     if website:
         # a bot (#375): it looks sent, nothing is stored and no email goes out
         return bot_dropped(request)
@@ -816,36 +850,30 @@ def signup_submit(
         errors["name"] = problem
     if "@" not in email or "." not in email.split("@")[-1]:
         errors["email"] = "Enter your work email."
-    if not company:
-        errors["company"] = "Enter the company name."
-    elif problem := name_problem(company):
-        errors["company"] = problem
+    if company and (problem := name_problem(company)):
+        errors["form"] = problem  # only a sign-up that names its company (no field for it here)
     form = {"name": name, "email": email, "company": company}
     if svc.settings.signup == "invite":
         form["invite"] = invite
         try:
-            svc.auth.check_invitation(invite, email if "email" not in errors else None)
+            inv = svc.auth.check_invitation(invite, email if "email" not in errors else None)
+            form["company_hint"] = inv.company_name or ""  # the choose step's company, filled in
         except auth.BadInvitation:
             return _invite_only(request, "bad_invite", status=400)
         except auth.WrongInviteEmail:
             errors["email"] = "Use the email address the invitation was sent to."
     elif invite:
         try:
-            svc.auth.check_invitation(invite, email if "email" not in errors else None)
+            inv = svc.auth.check_invitation(invite, email if "email" not in errors else None)
             form["invite"] = invite
+            form["company_hint"] = inv.company_name or ""
         except (auth.BadInvitation, auth.WrongInviteEmail):
             pass  # open sign-up: a plain sign-up without it
-    shown_form = {**form, "heard": heard}  # the form as re-shown keeps the answer
     if errors:
-        return page(
-            request,
-            "pages/signup.html",
-            {"form": shown_form, "errors": errors, "shown": t},
-            status=400,
-        )
+        return signup_form(request, errors, form=form, shown=t, status=400)
     if fast:  # 0.60: a person can be quick too; asked once more, never dropped in silence
-        ctx = {"form": shown_form, "errors": {"form": AGAIN}, "shown": passing_time(svc.clock())}
-        return too_fast(request, page(request, "pages/signup.html", ctx))
+        again = signup_form(request, {"form": AGAIN}, form=form, shown=passing_time(svc.clock()))
+        return too_fast(request, again)
     resp = RedirectResponse("/signup/verify", 303)
     _set_signup(request, resp, svc, {**form, "verified": False})
     try:
@@ -857,21 +885,13 @@ def signup_submit(
         to=email, code=issued.code, company_name="", slug=None, settings=svc.settings
     )
     if not _send_code(svc, msg, None, "signup"):
-        return page(
-            request,
-            "pages/signup.html",
-            {"form": shown_form, "errors": {"email": UNSENT}, "shown": t},
-            status=400,
-        )
-    if heard:
-        svc.auth.heard("signup", heard)
+        return signup_form(request, {"email": UNSENT}, form=form, shown=t, status=400)
     return resp
 
 
 MIN_FILL_SECONDS = 3
 # the line on a form sent back too quickly names the form's own button (owner, 17 Dec 2026)
-AGAIN = "Please check your details and press Create company again"
-AGAIN_SAMPLE = "Please check your details and press Send my code again"
+AGAIN = "Please check your details and press Sign up again"
 # a pasted invitation link often brings the punctuation around it (`…?invite=abc`.)
 INVITE_TAIL = "`'\").,"
 
@@ -958,9 +978,10 @@ async def signup_verify_submit(request: Request) -> Response:
         return code_page(request, **common, state="locked", status=429)
     except (auth.Expired, auth.NoCode):
         return code_page(request, **common, state="expired", status=400)
-    # a plug-in's sign-up may go on elsewhere after the code (othor.ai's sample company)
+    # 22 Dec 2026: on to how to start (a sample or their own company), unless the sign-up named
+    # its company already; a sign-up begun before then may name where it goes on
     then = data.get("then") if str(data.get("then", "")).startswith("/signup/") else None
-    resp = RedirectResponse(then or "/signup/address", 303)
+    resp = RedirectResponse(then or ("/signup/address" if data.get("company") else CHOOSE), 303)
     _set_signup(request, resp, svc, {**data, "verified": True})
     return resp
 
@@ -988,18 +1009,76 @@ def signup_resend(request: Request) -> Response:
         return code_page(request, **common, state="cooldown", resend_in=e.seconds_left)
     except (auth.Locked, auth.TooManyCodes):
         return code_page(request, **common, state="locked", status=429)
-    msg = sign_in_code(
-        to=data["email"],
-        code=issued.code,
-        company_name=data["company"],
-        slug=None,
-        settings=svc.settings,
+    msg = sign_in_code(  # names nothing typed (#375)
+        to=data["email"], code=issued.code, company_name="", slug=None, settings=svc.settings
     )
     if not _send_code(svc, msg, None, "signup_resend"):
         return code_page(request, **common, state="unsent", status=400)
     return code_page(
         request, **common, state="cooldown", resend_in=int(auth.RESEND_AFTER.total_seconds())
     )
+
+
+CHOOSE = "/signup/choose"
+
+
+def _first_name(name: str) -> str:
+    return (name or "").strip().split(" ")[0]
+
+
+def choose_page(
+    request: Request,
+    data: dict[str, Any],
+    *,
+    way: str = "",
+    company: str | None = None,
+    error: str | None = None,
+    status: int = 200,
+) -> HTMLResponse:
+    """How do you want to start (owner, 22 Dec 2026): two ways, collapsed until one is clicked
+    (the other closes), when a plug-in offers more than the own company (othor.ai's samples);
+    else the own-company form alone. Never with an invitation."""
+    from othor.core import plugins
+
+    svc = services(request)
+    more: dict[str, Any] | None = None
+    if svc.settings.signup == "open" and not data.get("invite"):
+        hook = plugins.signup_choose()
+        more = hook(request) if hook is not None else None
+    ctx = {
+        "first_name": _first_name(str(data.get("name", ""))),
+        "company": data.get("company_hint") or "" if company is None else company,
+        "error": error,
+        "way_open": "own" if error else way,
+        "sample_way": None,
+        **(more or {}),
+    }
+    return page(request, "pages/signup_choose.html", ctx, status=status)
+
+
+@router.get(CHOOSE, response_class=HTMLResponse)
+def signup_choose_page(request: Request, way: str = "") -> Response:
+    data = _signup(request, services(request))
+    if not data or not data.get("verified"):
+        return RedirectResponse("/signup", 303)
+    want = way if way in ("sample", "own") else ""
+    return choose_page(request, data, way=want, company=data.get("company") or None)
+
+
+@router.post(CHOOSE, response_class=HTMLResponse, dependencies=[Depends(check_csrf)])
+def signup_choose_submit(request: Request, company: str = Form("")) -> Response:
+    """Set up your own company: its name, then its address (the trial starts when it's made)."""
+    svc = services(request)
+    data = _signup(request, svc)
+    if not data or not data.get("verified"):
+        return RedirectResponse("/signup", 303)
+    company = company.strip()
+    problem = "Enter the company name." if not company else name_problem(company)
+    if problem:
+        return choose_page(request, data, company=company, error=problem, status=400)
+    resp = RedirectResponse("/signup/address", 303)
+    _set_signup(request, resp, svc, {**data, "company": company})
+    return resp
 
 
 def suggest_slug(company: str) -> str:

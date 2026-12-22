@@ -255,6 +255,7 @@ def create_app(
         bm_document,
         brief,
         chat_turn,
+        google_signin,
         home,
         links,
         meta,
@@ -298,6 +299,7 @@ def create_app(
 
         app.include_router(components.router)
     app.include_router(auth.router)
+    app.include_router(google_signin.router)  # Continue with Google on /signup (22 Dec 2026)
     app.include_router(two_step.router)  # two-step sign-in (0.61): /login/two-step, /account/…
     app.include_router(meta.router)  # robots.txt and sitemap.xml (M20.2; the website is a plug-in)
     app.include_router(setup.router)  # before pages: /setup/{step} is a catch-all

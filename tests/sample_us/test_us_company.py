@@ -299,6 +299,9 @@ def test_brochure_facts_are_computed() -> None:
     assert re.fullmatch(r"\d{1,2}% sold through warehouse clubs", got["figures"][2])
     assert "Iowa" in got["line"] and "California" in got["line"]
     assert ERP not in got["line"]
+    catalog = pytest.importorskip("othor_site.samples.catalog")  # the website edition only
+
+    assert catalog.SUNNY_OAK.sales == got["sales"] == "$81M"  # the wait's sales a year
 
 
 # --- install ---------------------------------------------------------------------------------

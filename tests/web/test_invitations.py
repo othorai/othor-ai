@@ -120,7 +120,7 @@ def test_no_code_asks_for_access(ienv: Env) -> None:
     assert r.status_code == 200 and ASK in r.text
     assert 'action="/contact"' in r.text and 'name="email"' in r.text
     assert 'name="topic" value="sales"' in r.text
-    assert "Create company" not in r.text
+    assert ">Sign up<" not in r.text
 
 
 @pytest.mark.parametrize("case", ["bad", "expired", "used", "revoked"])
@@ -151,8 +151,9 @@ def test_a_valid_code_signs_up_once(ienv: Env) -> None:
         "UK@IndigoThread.example", company_name="Indigo Thread Co."
     )
     page = ienv.client.get(f"{ROOT}/signup?invite={code}").text
-    assert "Create company" in page and 'value="uk@indigothread.example"' in page
+    assert ">Sign up<" in page and 'value="uk@indigothread.example"' in page
     assert f'name="invite" value="{code}"' in page
+    assert "Continue with Google" not in page  # not with an invitation
     r = _signup(ienv, code, "Uk@indigothread.example")
     assert r.status_code == 303 and r.headers["location"].startswith("http://indigothread.")  # type: ignore[attr-defined]
     assert _companies(ienv) == 1
@@ -376,3 +377,24 @@ def test_an_invitation_link_pasted_with_a_trailing_mark_still_works(ienv: Env, t
     assert f'name="invite" value="{code}"' in page
     r = _signup(ienv, code + tail, "uk@indigothread.example")
     assert r.status_code == 303 and _companies(ienv) == 1  # type: ignore[attr-defined]
+
+
+def test_an_invitation_names_its_company_on_the_choose_step(ienv: Env) -> None:
+    """Sign up first (22 Dec 2026): the company comes after the code; an invitation's company is
+    filled in, and no sample is offered with an invitation."""
+    _, code = _auth(ienv).create_invitation(
+        "uk@indigothread.example", company_name="Indigo Thread Co."
+    )
+    tok = ienv.csrf(f"{ROOT}/signup?invite={code}")
+    form = {"csrf": tok, "name": "Uday Kamath", "email": "uk@indigothread.example", "invite": code}
+    r = ienv.client.post(f"{ROOT}/signup", data=form, follow_redirects=False)
+    assert r.headers["location"] == "/signup/verify"
+    r = ienv.client.post(
+        f"{ROOT}/signup/verify",
+        data={"csrf": tok, "code": ienv.last_code("uk@indigothread.example")},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == "/signup/choose"
+    page = ienv.client.get(f"{ROOT}/signup/choose").text
+    assert "Welcome, Uday. What’s your company called?" in page
+    assert 'value="Indigo Thread Co."' in page and "Explore a sample company" not in page

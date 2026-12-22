@@ -191,10 +191,11 @@ class Plugin:
     middleware: tuple[Any, ...] = ()
     # 0.45: tabs of the finding panel (Data Spy's Why? and Is it the data?)
     finding_tabs: tuple[FindingTab, ...] = ()
-    # 13 Dec 2026 (othor.ai's sample company): a first step of its own for /signup on the root
-    # host, (request) -> a response, or None for the core's form (never with an invitation, or
-    # with ?own=1)
-    signup_start: Callable[[Any], Any] | None = None
+    # 22 Dec 2026 (sign up first, othor.ai's sample company): more ways to start on the choose
+    # step after the code, (request) -> extra context for pages/signup_choose.html (its
+    # `sample_way` template and what it shows), or None for the own-company form alone (never
+    # with an invitation)
+    signup_choose: Callable[[Any], dict[str, Any] | None] | None = None
 
 
 _loaded: tuple[Plugin, ...] | None = None
@@ -330,8 +331,8 @@ def root_page() -> Callable[[Any], Any] | None:
     return next((p.root_page for p in loaded() if p.root_page is not None), None)
 
 
-def signup_start() -> Callable[[Any], Any] | None:
-    return next((p.signup_start for p in loaded() if p.signup_start is not None), None)
+def signup_choose() -> Callable[[Any], dict[str, Any] | None] | None:
+    return next((p.signup_choose for p in loaded() if p.signup_choose is not None), None)
 
 
 def indexable_paths() -> list[str]:

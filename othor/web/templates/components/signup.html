@@ -1,0 +1,32 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- Sign up first (owner, 22 Dec 2026): Continue with Google, the "or" line, and the choose step's
+    ways. The looks are in othor/web/styles/components.css ("Sign up first"). -#}
+
+{# Continue with Google, white with Google's "G" mark (Google's sign-in branding: its mark in
+   its colours, on white, the words "Continue with Google"). The mark is a file
+   (static/icons/google.svg): its colours are Google's, not tokens, so they stay out of templates. #}
+{% macro google_button(href) -%}
+<a class="btn lg wide google-btn" href="{{ href }}"><img src="{{ asset('icons/google.svg') }}" width="18" height="18" alt="">Continue with Google</a>
+{%- endmacro %}
+
+{% macro or_line() -%}
+<p class="or-line">or</p>
+{%- endmacro %}
+
+{# The choose step's ways: collapsed, each opens in place on a click and the other closes (a
+   group of <details> with one name, no script). Use: {% call way("own", "Set up your own
+   company", open=True) %}…{% endcall %} #}
+{% macro way(key, title, open=False) -%}
+<details class="way" name="way" data-way="{{ key }}"{% if open %} open{% endif %}><summary><span class="dot" aria-hidden="true"></span>{{ title }}</summary><div class="way-body">{{ caller() }}</div></details>
+{%- endmacro %}
+
+{% macro ways() -%}
+<div class="ways">{{ caller() }}</div>
+{%- endmacro %}
+
+{# Choose a company (Sign in with Google, 22 Dec 2026): one row a company, its initials, name and
+   address; each row is a submit button of the page's one form (one click hands off). #}
+{% macro company_pick(places) -%}
+{% from "components/icons.html" import icon %}
+<div class="co-pick">{% for p in places %}<button class="co-pick-row" type="submit" name="slug" value="{{ p.slug }}"><span class="tile-initials" aria-hidden="true">{{ p.initials }}</span><span class="co-pick-text"><b>{{ p.name }}</b><small>{{ p.address }}</small></span>{{ icon("chevron-right") }}</button>{% endfor %}</div>
+{%- endmacro %}

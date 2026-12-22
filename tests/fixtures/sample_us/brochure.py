@@ -10,6 +10,7 @@ from typing import Any
 
 import pandas as pd
 
+from othor.core import fmt
 from othor.core.numbers import N
 from tests.fixtures.sample_us import company as co
 from tests.fixtures.sample_us.generate import generate
@@ -34,6 +35,9 @@ def facts(as_of: dt.date = co.GOLDEN) -> dict[str, Any]:
     plants = c.dw["dw"]["fact_shipment"]["plant"].nunique()
     lines = c.erp["items"]["product_line"].nunique()
     regions = c.erp["customers"]["region"].nunique()
+    # sales over the last 12 months (owner, 22 Dec 2026: the wait's "$81M in revenue a year")
+    with fmt.money_style("USD"):
+        sales = N.show(N.money(float(last["net_amount"].sum())), decimals=0)
     return {
         "name": co.NAME,
         "tagline": TAGLINE,
@@ -44,5 +48,6 @@ def facts(as_of: dt.date = co.GOLDEN) -> dict[str, Any]:
             f"{N.show(N.percent(round(share, 2)))} sold through warehouse clubs",
             f"{regions} sales regions",
         ],
+        "sales": sales,
         "as_of": as_of.isoformat(),
     }

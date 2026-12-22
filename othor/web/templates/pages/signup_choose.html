@@ -1,0 +1,35 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{% extends "shells/auth.html" %}
+{# Sign up first (owner, 22 Dec 2026): after the code (or Google), how to start. Where a plug-in
+   offers a sample company (othor.ai), two ways, collapsed until one is clicked: the sample's
+   form comes from the plug-in (`sample_way`), the own company's is here. Else the own-company
+   form alone. #}
+{% from "components/ui.html" import el %}
+{% from "components/buttons.html" import button %}
+{% from "components/forms.html" import text_input %}
+{% from "components/signup.html" import way, ways %}
+{% block title %}How do you want to start · Othor AI{% endblock %}
+{% block auth_class %} roomy{% endblock %}
+{% macro own_form() -%}
+{% call el("form", "choose-form", attrs='method="post" action="/signup/choose" novalidate') %}
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  {{ text_input("company", "Company name", company or "", error=error, autofocus=not sample_way, attrs='autocomplete="organization"') }}
+  {{ button("Start free trial", "primary", "lg", type="submit", block=True) }}
+{% endcall %}
+{%- endmacro %}
+{% block card %}
+{% call el("div", "auth-card choose-card") %}
+  {% if sample_way %}
+  <h1>Welcome{% if first_name %}, {{ first_name }}{% endif %}. How do you want to start?</h1>
+  {% call el("p", "lede") %}You can switch to your own data at any time.{% endcall %}
+  {% call ways() %}
+    {% call way("sample", "Explore a sample company", open=(way_open == "sample")) %}{% include sample_way %}{% endcall %}
+    {% call way("own", "Set up your own company", open=(way_open == "own")) %}{{ own_form() }}{% endcall %}
+  {% endcall %}
+  {% else %}
+  <h1>Welcome{% if first_name %}, {{ first_name }}{% endif %}. What’s your company called?</h1>
+  {% call el("p", "lede") %}{% if install.trial_days %}{{ install.trial_days }}-day free trial · no{% else %}No{% endif %} credit card needed.{% endcall %}
+  {{ own_form() }}
+  {% endif %}
+{% endcall %}
+{% endblock %}

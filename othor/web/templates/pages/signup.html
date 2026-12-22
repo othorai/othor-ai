@@ -1,11 +1,13 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% extends "shells/auth.html" %}
-{# 1b sign-up (M1). By invitation (M11d part C): without a usable invitation the page explains
+{# 1b sign-up (M1; sign up first, owner 22 Dec 2026: name and email, or Continue with Google;
+   the company comes after the code). By invitation (M11d part C): without a usable invitation the page explains
    and offers Request access; with one, the form, the invited email filled in. #}
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button %}
-{% from "components/forms.html" import text_input, contact_fields, honeypot, heard_select %}
-{% block title %}{% if state %}Request access{% else %}Create your company{% endif %} · Othor AI{% endblock %}
+{% from "components/forms.html" import text_input, contact_fields, honeypot %}
+{% from "components/signup.html" import google_button, or_line %}
+{% block title %}{% if state %}Request access{% else %}Sign up{% endif %} · Othor AI{% endblock %}
 {% block auth_class %}{% if not state %} roomy{% endif %}{% endblock %}
 {% block card %}
 {% if state %}
@@ -30,17 +32,15 @@
   <input type="hidden" name="t" value="{{ shown or '' }}">
   {{ honeypot() }}
   {% if form.invite %}<input type="hidden" name="invite" value="{{ form.invite }}">{% endif %}
-  <h1>Create your company</h1>
+  <h1>Sign up for Othor AI</h1>
   {% call el("p", "lede") %}{% if install.trial_days %}{{ install.trial_days }}-day free trial · no{% else %}No{% endif %} credit card needed.{% endcall %}
   {% if errors.form %}{% call el("p", "field-error", attrs={"role": "alert"}) %}{{ errors.form }}{% endcall %}{% endif %}
-  {{ text_input("name", "Your name", form.name or "", error=errors.name, autofocus=True, attrs='autocomplete="name"') }}
+  {% if google %}{{ google_button("/signup/google") }}{{ or_line() }}{% endif %}
+  {{ text_input("name", "Your name", form.name or "", error=errors.name, autofocus=not google, attrs='autocomplete="name"') }}
   {{ text_input("email", "Work email", form.email or "", type="email", error=errors.email, attrs='autocomplete="email"') }}
-  {{ text_input("company", "Company name", form.company or "", error=errors.company, attrs='autocomplete="organization"') }}
-  {% if ask_heard %}{{ heard_select(form.heard or "") }}{% endif %}
-  {{ button("Create company", "primary", "lg", type="submit", block=True) }}
+  {{ button("Sign up", "primary", "lg", type="submit", block=True) }}
   {% if install.legal_url %}{% call el("p", "fine") %}By continuing you agree to the <a href="{{ install.legal_url }}/terms">Terms</a> and <a href="{{ install.legal_url }}/privacy">Privacy policy</a>.{% endcall %}{% endif %}
   {% call el("p", "foot") %}Already on Othor AI? <a href="/login">Sign in</a>{% endcall %}
-  {% if signup_demo is defined and signup_demo %}{% call el("p", "foot") %}Not ready? <a href="{{ signup_demo.url }}">{{ signup_demo.label }}</a>{% endcall %}{% endif %}
 {% endcall %}
 {% endif %}
 {% endblock %}

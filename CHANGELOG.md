@@ -7,7 +7,11 @@ Notable changes for people running Othor AI, newest first. The format follows
 ## [Unreleased]
 
 ### Added
-- othor.ai only: an optional "How did you hear about us?" on sign-up, the sample sign-up and Contact us, kept without the email address. A self-hosted install never asks.
+- Sign up first: sign-up asks only for your name and work email (or Continue with Google, where an install has Google sign-in set up), then, once the address is confirmed, how to start: explore a sample company (on othor.ai: Start free demo, straight to the sample with no second code) or set up your own company (Start free trial). An install without samples goes straight to the company name. Nothing is stored until you choose.
+- othor.ai only: an optional "How did you hear about us?" on Contact us, kept without the email address. A self-hosted install never asks.
+- othor.ai only: the sample sign-up's wait opens the sample by itself once it is ready, with no button; while it loads, slides teach the company and Othor AI, the time so far sits top right, and the company's line under the bar gives its sales a year and its people.
+- Sign in with Google: othor.ai's Sign in and a company's own sign-in page offer Continue with Google where an install has Google sign-in set up. One company signs you in to it; with more than one, you choose the company; a Google account with no company goes on to sign up. Two-step sign-in still asks.
+- A third sample company, Lamp Software (US software and services: sales, support and finance data), offered in the sample sign-up once an install names its template.
 
 ## [0.61.2] - 2026-12-21
 

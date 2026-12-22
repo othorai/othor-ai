@@ -107,6 +107,7 @@ NAVIGATION = {
     '"/login"': "sign-in: the next step is another page",
     '"/signup"': "signup: the next step is another page",
     '"/signup/address"': "signup: hands off to the company host",
+    '"/signup/choose"': "signup's choose step: the company's address is the next page",
     '"{{ action }}"': "the code card: a verified code signs in",
     "resend_action": "the code card: a new code is the same step, re-rendered",
     '"/login/two-step': "sign-in's second step (0.61): a right code signs in, as the code card",

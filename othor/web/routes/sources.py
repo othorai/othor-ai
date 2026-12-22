@@ -1133,11 +1133,18 @@ def _record_late(request: Request, data: dict[str, Any]) -> None:
 
 
 @router.get("/sources/google/callback", name="google_callback")
-def google_callback(request: Request, code: str = "", state: str = "") -> Response:
+def google_callback(request: Request, code: str = "", state: str = "", error: str = "") -> Response:
     """Google returns here, on the root host, where no one is signed in. The signed `state`
     names the company; the owner goes back to that company's host to finish there. Nothing is
-    exchanged here, and a state that isn't ours goes nowhere."""
+    exchanged here, and a state that isn't ours goes nowhere.
+
+    22 Dec 2026: Continue with Google on /signup returns here too (the one registered redirect);
+    a state signed for the purpose `google-signin` goes to its own finish."""
     site = resolve_site(request)
+    from othor.web.routes import google_signin
+
+    if site.is_root and (ours := google_signin.read_state(request, state)) is not None:
+        return google_signin.finish(request, code, error, ours)
     data = _google_state(request, state)
     slug = str(data.get("s") or "")
     if site.is_root and not data:

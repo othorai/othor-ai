@@ -3955,35 +3955,48 @@ details.spy-how > .kv { margin-top: 8px; }
    The sign-up's first step (two cards with a picture), the sample choice, the company's brochure,
    the bar over every page of a sample copy with its Next steps menu, and the tutorials panel. */
 .auth-card.wide { width: min(640px, 100%); }
-/* the first step is a choice (owner, 16 Dec 2026): two radio cards side by side (one under the
-   other on a phone), the sample picked when the page opens, one button whose words follow the pick */
-.auth-card.wide:has(.start-choice) { width: min(840px, 100%); }
-.start-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
-.start-card { display: flex; flex-direction: column; padding: 18px; border: 1.5px solid var(--color-rule); border-radius: var(--radius-12);
-  color: var(--color-ink); background: var(--color-card); cursor: pointer; }
-.start-card:hover { border-color: var(--color-border-strong); }
-.start-card:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-tint); box-shadow: 0 0 0 3px var(--color-accent-tint); }
-.start-card:has(input:focus-visible) { box-shadow: var(--shadow-focus); }
-.start-card .head { display: flex; align-items: center; gap: 10px; font-size: var(--text-body); font-weight: 600; }
-.start-card .head input { flex: none; appearance: none; width: 20px; height: 20px; margin: 0; border: 2px solid var(--color-muted); border-radius: var(--radius-full); background: var(--color-control); }
-.start-card .head input:checked { border-color: var(--color-accent); background: radial-gradient(circle, var(--color-accent) 0 4.5px, var(--color-control) 5.5px); }
-.start-card .head input:focus-visible { outline: none; }
-.start-card .pic { height: 124px; margin: 14px 0 4px; border: 1px solid var(--color-rule); border-radius: var(--radius-8); background: var(--color-card);
-  display: flex; align-items: center; justify-content: center; }
-.start-card .pic svg { width: 260px; max-width: 100%; height: 100px; }
-.auth .start-card .ticks { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 14px; font-size: var(--text-15); color: var(--color-ink-2); }
-.start-card .ticks > span { display: flex; align-items: flex-start; gap: 8px; }
-.start-card .ticks .icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--color-accent-deep); }
-.start-card .foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--color-rule); font-size: var(--text-row); font-weight: 500; color: var(--color-muted); }
-.start-go { margin-top: 20px; }
-.start-go .for-own { display: none; }
-.start-choice:has(input[value="own"]:checked) .start-go .for-own { display: inline; }
-.start-choice:has(input[value="own"]:checked) .start-go .for-sample { display: none; }
-.start-note { margin-top: 16px; font-size: var(--text-row); color: var(--color-muted); }
-.auth .start-choice .start-note { text-align: center; font-size: var(--text-15); color: var(--color-ink-2); }
-.start-trial { margin-top: 6px; text-align: center; font-size: var(--text-row); color: var(--color-muted); }
-.back-link { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-row); color: var(--color-accent-deep); text-decoration: none; margin-bottom: 8px; }
-.back-link .icon { width: 14px; height: 14px; }
+/* Sign up first (owner, 22 Dec 2026; preview signup-first-2026-12-22): Continue with Google
+   (white, Google's mark), the "or" line, and the choose step's two ways, collapsed until one is
+   clicked (a <details> group, the other closes); fields and buttons one width on both screens */
+.btn.google-btn { gap: 10px; background: var(--color-card); border-color: var(--color-rule); color: var(--color-ink); font-weight: 600; }
+.btn.google-btn:hover { background: var(--color-surface); }
+.btn.google-btn svg { flex: none; }
+.auth.roomy .auth-card .lede + .google-btn, .auth.roomy .auth-card .field-error + .google-btn { margin-top: 20px; }
+.or-line { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; font-size: var(--text-row); color: var(--color-muted); }
+.or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--color-rule); }
+.auth.roomy .auth-card .or-line + .field { margin-top: 16px; }
+.auth-card.choose-card { width: min(520px, 100%); }
+/* Sign in with Google (owner, 22 Dec 2026): the button under a company's title, and Choose a
+   company's rows (initials, name and address, one click each) */
+.auth.roomy .auth-card h1 + .google-btn { margin-top: 28px; }
+.co-pick { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+.co-pick-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left; background: var(--color-card); border: 1px solid var(--color-rule); border-radius: var(--radius-12); color: var(--color-ink); cursor: pointer; }
+.co-pick-row:hover { background: var(--color-surface); border-color: var(--color-accent); }
+.co-pick-row:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.co-pick-row .tile-initials { flex: none; }
+.co-pick-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.co-pick-text b { font-size: var(--text-body); font-weight: 600; overflow-wrap: anywhere; }
+.co-pick-text small { font-size: var(--text-row); color: var(--color-muted); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.co-pick-row .icon { flex: none; width: 18px; height: 18px; color: var(--color-muted); }
+.choose-form { display: flex; flex-direction: column; }
+.auth.roomy .auth-card > form.choose-form { gap: 0 !important; }  /* beats the sign-in forms' 24 px gap: 28 px from the field to the button */
+.ways { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+.way { border: 1px solid var(--color-rule); border-radius: var(--radius-12); overflow: hidden; }
+.way[open] { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.way > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 18px 20px; font-size: var(--text-body); font-weight: 600; color: var(--color-ink); cursor: pointer; }
+.way > summary::-webkit-details-marker { display: none; }
+.way > summary:hover { background: var(--color-surface); }
+.way > summary:focus-visible { outline: none; box-shadow: inset var(--shadow-focus); }
+.way[open] > summary { background: var(--color-accent-tint); }
+.way .dot { flex: none; width: 16px; height: 16px; border: 1.5px solid var(--color-muted-2); border-radius: var(--radius-full); }
+.way[open] .dot { border: 5px solid var(--color-accent); }
+.way-body { padding: 20px; border-top: 1px solid var(--color-rule); }
+.way-body .sample-pick { margin: 0; }
+.way-body .sample-pick .opts { gap: 12px; }
+.way-body .sample-pick label { gap: 12px; padding: 14px 16px; }
+.way-body .sample-pick label:has(input:checked) { padding: 13px 15px; }
+.way-body .sample-pick small + small { margin-top: 2px; }
+.auth.roomy .auth-card .way-body .sample-pick + .btn { margin-top: 28px; }
 .sample-pick { margin: 24px 0 0; padding: 0; border: 0; min-width: 0; }
 .sample-pick legend { padding: 0; font-size: var(--text-body); font-weight: 600; margin-bottom: 8px; }
 .sample-pick .opts { display: grid; grid-template-columns: 1fr; gap: 10px; }
@@ -3995,28 +4008,37 @@ details.spy-how > .kv { margin-top: 8px; }
 .sample-pick .where { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--color-ink); }
 .sample-pick .flag { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px var(--color-rule); }
 .auth.roomy .auth-card .sample-pick + .field { margin-top: 20px; }
-.auth-card.brochure-card { width: min(760px, 100%); }
-/* light sky with ink text (owner, 14 Dec 2026; was a dark indigo band) */
-.brochure { border-radius: var(--radius-12); padding: 28px; color: var(--color-ink); border: 1px solid var(--color-accent-border);
-  background: linear-gradient(160deg, var(--color-accent-tint-2) 0%, var(--color-accent-tint) 100%); }
-.brochure .who { display: flex; align-items: center; gap: 10px; font-size: var(--text-row); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; opacity: .9; }
-.brochure .who svg { width: 28px; height: 28px; color: var(--color-accent-deep); }
-.brochure h2 { margin-top: 18px; font-size: var(--text-lead); line-height: var(--leading-title); font-weight: 700; letter-spacing: var(--tracking-display); }
-.auth .brochure p { margin-top: 10px; font-size: var(--text-15); line-height: var(--leading-read); color: var(--color-ink-2); max-width: 46em; }
-.brochure .figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 22px; }
-.brochure .fig { border: 1px solid var(--color-accent-border); background: var(--color-card); border-radius: var(--radius-8); padding: 10px 12px; }
-.brochure .fig b { display: block; font-size: var(--text-figure); font-weight: 700; }
-.brochure .fig span { font-size: var(--text-row); color: var(--color-ink-2); }
-.brochure-note { margin-top: 12px; font-size: var(--text-row); color: var(--color-muted); line-height: var(--leading-read); }
-.start-steps { margin-top: 20px; }
-.start-steps h3 { font-size: var(--text-body); font-weight: 600; margin-bottom: 8px; }
-.start-steps ol { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
-.start-steps li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--color-rule); border-radius: var(--radius-8); }
-.start-steps .n { flex: none; width: 22px; height: 22px; border-radius: var(--radius-full); border: 1px solid var(--color-accent-border); background: var(--color-accent-tint);
-  color: var(--color-accent-deep); font-size: var(--text-meta); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
-.start-steps b { display: block; font-size: var(--text-body); font-weight: 600; }
-.start-steps small { display: block; font-size: var(--text-row); color: var(--color-muted); }
-.sample-ready { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+/* the wait (owner, 22 Dec 2026, from the installer-slideshow preview): the time so far top right,
+   slides with no box or background, the bar, then the company in two centred lines */
+.auth-card.wait-card { width: min(760px, 100%); }
+.sample-wait { display: flex; flex-direction: column; gap: 24px; }
+.sample-wait .wait-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sample-wait .who { display: flex; align-items: center; gap: 10px; font-size: var(--text-row); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-muted); }
+.sample-wait .who svg { width: 26px; height: 26px; color: var(--color-accent-deep); }
+.wait-clock { font-size: var(--text-row); color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wait-slides { min-height: 190px; display: grid; align-items: center; }
+.wait-slide { display: none; grid-template-columns: 150px 1fr; gap: 32px; align-items: center; }
+.wait-slide.on { display: grid; animation: wait-in .5s ease; }
+@keyframes wait-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wait-slide.on { animation: none; } }
+.wait-slide .art { display: flex; align-items: center; justify-content: center; width: 150px; height: 150px; color: var(--color-accent-deep); }
+.wait-slide .art .icon { width: 96px; height: 96px; }
+.wait-slide .art svg:not(.icon) { width: 110px; height: 110px; }
+.wait-slide .art.mine { color: var(--color-warn-ink); }
+.wait-slide .say { display: flex; flex-direction: column; gap: 8px; }
+.wait-slide .kick { font-size: var(--text-meta); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-accent-deep); }
+.wait-slide .kick.mine { color: var(--color-warn-ink); }
+.wait-slide b { font-size: var(--text-big); line-height: var(--leading-title); font-weight: 700; letter-spacing: var(--tracking-display); color: var(--color-ink); }
+.wait-slide .say > span:last-child { font-size: var(--text-card); line-height: var(--leading-read); color: var(--color-ink-2); }
+.wait-who { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.wait-who .name { display: flex; align-items: center; gap: 8px; font-size: var(--text-row); }
+.wait-who .name b { font-weight: 600; color: var(--color-ink); }
+.wait-who .size { font-size: var(--text-row); color: var(--color-muted); }
+.wait-who .pulse { display: inline-flex; flex: none; color: var(--color-accent-deep); animation: wait-pulse 1.6s ease-in-out infinite; }
+.wait-who .pulse svg { width: 20px; height: 20px; }
+@keyframes wait-pulse { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .wait-who .pulse { animation: none; } }
+.sample-ready { display: flex; flex-direction: column; gap: 10px; }
 .sample-ready .wait { display: flex; align-items: center; gap: 8px; font-size: var(--text-row); color: var(--color-muted); }
 /* the wait's bar: filled by the time waited (each poll redraws it), a light sweep across it between polls */
 .ready-bar { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border: 0; border-radius: var(--radius-full); overflow: hidden; background: var(--color-accent-tint); }
@@ -4026,8 +4048,6 @@ details.spy-how > .kv { margin-top: 8px; }
 .ready-bar::-moz-progress-bar { border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-accent) 0%, var(--color-accent-deep) 50%, var(--color-accent) 100%) 0 0 / 200% 100%; animation: ready-sweep 1.6s linear infinite; }
 @keyframes ready-sweep { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .ready-bar::-webkit-progress-value, .ready-bar::-moz-progress-bar { animation: none; } }
-.sample-ready .ready-time { font-size: var(--text-meta); color: var(--color-muted); font-variant-numeric: tabular-nums; }
-.brochure-card .sample-ready { margin-bottom: 8px; }
 /* dark, like the Home hero card, so the sample's bar reads apart from the page (owner, 14 Dec 2026) */
 .explore-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 28px;
   background: radial-gradient(60% 160% at 100% 0%, var(--color-glow-cyan-soft) 0%, var(--color-glow-cyan-none) 60%), var(--color-site-night);
@@ -4051,8 +4071,10 @@ details.spy-how > .kv { margin-top: 8px; }
 .explore-bar .confirm label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-row); }
 .explore-bar .toast-line { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--color-on-night-ok); }
 @media (max-width: 640px) {
-  .start-cards { grid-template-columns: 1fr; }
-  .brochure .figs { grid-template-columns: 1fr 1fr; }
+  .wait-slide { grid-template-columns: 1fr; gap: 12px; }
+  .wait-slide .art { width: 72px; height: 72px; }
+  .wait-slide .art .icon, .wait-slide .art svg:not(.icon) { width: 56px; height: 56px; }
+  .sample-wait .wait-top { flex-direction: column; align-items: flex-start; }
   .explore-bar { flex-direction: column; align-items: flex-start; padding: 10px 16px; }
 }
 /* the tutorials: the extended side panel, the player on the left, the list on the right */
