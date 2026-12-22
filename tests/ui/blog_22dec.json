@@ -1,0 +1,1391 @@
+{
+ "warehouse": {
+  "read": "2026-12-20",
+  "genie_updated": "2026-12-15",
+  "genie": [
+   [
+    "Where the data lives",
+    "“The data for the Genie Agent must be registered to Unity Catalog.”"
+   ],
+   [
+    "How much",
+    "“You can add up to 50 tables, views, or metric views to a Genie Agent.”"
+   ],
+   [
+    "Compute",
+    "“Genie Agents require a pro or serverless SQL warehouse.”"
+   ],
+   [
+    "Who sets it up",
+    "“Configuring data and compute access requires elevated permissions, generally restricted to an administrator.”"
+   ],
+   [
+    "Your own databases",
+    "Lakehouse Federation reads PostgreSQL and MySQL in place, read-only, through a Unity Catalog foreign catalog."
+   ]
+  ],
+  "cortex": [
+   [
+    "Where the data lives",
+    "“answers and insights from their structured data in Snowflake”"
+   ],
+   [
+    "The meaning",
+    "Semantic views (or a legacy YAML semantic model) define tables, facts, metrics and joins."
+   ],
+   [
+    "Access",
+    "A role with SNOWFLAKE.CORTEX_USER or SNOWFLAKE.CORTEX_ANALYST_USER, and SELECT on the tables."
+   ],
+   [
+    "Region",
+    "Natively in nine listed regions, none in India; elsewhere through cross-region inference."
+   ],
+   [
+    "What the model sees",
+    "“uses the metadata provided in the semantic model … only for SQL-query generation”"
+   ]
+  ],
+  "cortex_regions": [
+   "AWS ap-northeast-1 (Tokyo)",
+   "AWS ap-southeast-2 (Sydney)",
+   "AWS us-east-1 (Virginia)",
+   "AWS US East (Commercial Gov - N. Virginia)",
+   "AWS us-west-2 (Oregon)",
+   "AWS eu-central-1 (Frankfurt)",
+   "AWS eu-west-1 (Ireland)",
+   "Azure East US 2 (Virginia)",
+   "Azure West Europe (Netherlands)"
+  ],
+  "sources": [
+   {
+    "name": "erp_db",
+    "kind": "MySQL",
+    "uses": {
+     "Breakdowns": 26,
+     "Numbers": 26,
+     "Ignored": 12
+    }
+   },
+   {
+    "name": "sales_dw",
+    "kind": "PostgreSQL",
+    "uses": {
+     "Ignored": 17,
+     "Excluded · Personal data": 3,
+     "Breakdowns": 15,
+     "Numbers": 13
+    }
+   },
+   {
+    "name": "MIS-Weekly",
+    "kind": "Google Sheets",
+    "uses": {}
+   }
+  ],
+  "tables": 112,
+  "numbers": 39,
+  "breakdowns": 41,
+  "ignored": 29,
+  "excluded": 3
+ },
+ "steps": {
+  "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+  "line": "From 8.4% to 14%, held for 8 weeks.",
+  "money": "₹34 L",
+  "word": "Fact",
+  "question": "What changed in share of receivables over 60 days in the week of 10 Aug?",
+  "role": "Head of Finance",
+  "weeks": [
+   "2026-06-01",
+   "2026-06-08",
+   "2026-06-15",
+   "2026-06-22",
+   "2026-06-29",
+   "2026-07-06",
+   "2026-07-13",
+   "2026-07-20",
+   "2026-07-27",
+   "2026-08-03",
+   "2026-08-10",
+   "2026-08-17",
+   "2026-08-24",
+   "2026-08-31",
+   "2026-09-07",
+   "2026-09-14",
+   "2026-09-21",
+   "2026-09-28",
+   "2026-10-05",
+   "2026-10-12",
+   "2026-10-19"
+  ],
+  "values": [
+   0.0611,
+   0.0825,
+   0.0908,
+   0.1095,
+   0.0993,
+   0.0999,
+   0.0963,
+   0.0983,
+   0.088,
+   0.0828,
+   0.1285,
+   0.1231,
+   0.1194,
+   0.1474,
+   0.1476,
+   0.1646,
+   0.149,
+   0.1502,
+   0.1396,
+   0.1536,
+   0.1014
+  ],
+  "values_pct": [
+   "6%",
+   "8%",
+   "9%",
+   "11%",
+   "10%",
+   "10%",
+   "10%",
+   "10%",
+   "9%",
+   "8%",
+   "13%",
+   "12%",
+   "12%",
+   "15%",
+   "15%",
+   "16%",
+   "15%",
+   "15%",
+   "14%",
+   "15%",
+   "10%"
+  ],
+  "first": "6%",
+  "max": "16%",
+  "max_week": "2026-09-14",
+  "last": "10%",
+  "gains": [
+   {
+    "week": "2026-06-29",
+    "gain": 0.2603
+   },
+   {
+    "week": "2026-07-06",
+    "gain": 0.2868
+   },
+   {
+    "week": "2026-07-13",
+    "gain": 0.3182
+   },
+   {
+    "week": "2026-07-20",
+    "gain": 0.3722
+   },
+   {
+    "week": "2026-07-27",
+    "gain": 0.4262
+   },
+   {
+    "week": "2026-08-03",
+    "gain": 0.5402
+   },
+   {
+    "week": "2026-08-10",
+    "gain": 0.7042
+   },
+   {
+    "week": "2026-08-17",
+    "gain": 0.6348
+   },
+   {
+    "week": "2026-08-24",
+    "gain": 0.6077
+   },
+   {
+    "week": "2026-08-31",
+    "gain": 0.6117
+   },
+   {
+    "week": "2026-09-07",
+    "gain": 0.481
+   },
+   {
+    "week": "2026-09-14",
+    "gain": 0.3671
+   },
+   {
+    "week": "2026-09-21",
+    "gain": 0.2032
+   },
+   {
+    "week": "2026-09-28",
+    "gain": 0.1207
+   }
+  ],
+  "best_week": "2026-08-10",
+  "best_gain": "70%",
+  "state": "measured",
+  "shapes": {
+   "step": [
+    20.56,
+    19.0,
+    19.6,
+    21.02,
+    21.75,
+    18.93,
+    21.4,
+    20.09,
+    16.71,
+    20.08,
+    17.93,
+    21.41,
+    19.58,
+    20.08,
+    20.15,
+    19.18,
+    24.42,
+    24.21,
+    24.77,
+    21.99,
+    24.18,
+    24.32,
+    23.72,
+    23.44,
+    23.34,
+    22.67
+   ],
+   "spike": [
+    20.16,
+    18.67,
+    20.55,
+    20.86,
+    19.58,
+    22.01,
+    19.97,
+    19.89,
+    20.7,
+    20.35,
+    18.55,
+    21.01,
+    20.28,
+    18.93,
+    19.32,
+    20.88,
+    25.9,
+    19.7,
+    19.33,
+    18.44,
+    19.57,
+    20.31,
+    21.63,
+    21.82,
+    21.03,
+    21.05
+   ],
+   "drift": [
+    20.38,
+    18.86,
+    20.31,
+    21.4,
+    20.7,
+    20.7,
+    19.19,
+    20.08,
+    19.58,
+    21.01,
+    21.91,
+    20.21,
+    22.11,
+    22.99,
+    21.87,
+    21.33,
+    22.88,
+    22.19,
+    23.67,
+    23.64,
+    22.77,
+    24.06,
+    25.27,
+    25.26,
+    24.59,
+    24.95
+   ]
+  }
+ },
+ "freight": {
+  "weeks": [
+   "2026-03-09",
+   "2026-03-16",
+   "2026-03-23",
+   "2026-03-30",
+   "2026-04-06",
+   "2026-04-13",
+   "2026-04-20",
+   "2026-04-27",
+   "2026-05-04",
+   "2026-05-11",
+   "2026-05-18",
+   "2026-05-25",
+   "2026-06-01",
+   "2026-06-08",
+   "2026-06-15",
+   "2026-06-22",
+   "2026-06-29",
+   "2026-07-06",
+   "2026-07-13",
+   "2026-07-20",
+   "2026-07-27",
+   "2026-08-03",
+   "2026-08-10",
+   "2026-08-17",
+   "2026-08-24",
+   "2026-08-31",
+   "2026-09-07",
+   "2026-09-14",
+   "2026-09-21",
+   "2026-09-28",
+   "2026-10-05",
+   "2026-10-12",
+   "2026-10-19",
+   "2026-10-26"
+  ],
+  "freight": [
+   414988.0,
+   422316.0,
+   509000.0,
+   474829.0,
+   331834.0,
+   455583.0,
+   409117.0,
+   385198.0,
+   371204.0,
+   540828.0,
+   311314.0,
+   349146.0,
+   396000.0,
+   361200.0,
+   431238.0,
+   385368.0,
+   465289.0,
+   443815.0,
+   328304.0,
+   291022.0,
+   403835.0,
+   459061.0,
+   427509.0,
+   385963.0,
+   572002.0,
+   358210.0,
+   476242.0,
+   650035.0,
+   284289.0,
+   407902.0,
+   298402.0,
+   459287.0,
+   601150.0,
+   242751.0
+  ],
+  "metres": [
+   97047.0,
+   99408.0,
+   151067.0,
+   109691.0,
+   90945.0,
+   97547.0,
+   95257.0,
+   91277.0,
+   94887.0,
+   134410.0,
+   72115.0,
+   94615.0,
+   85748.0,
+   85005.0,
+   88726.0,
+   108941.0,
+   109435.0,
+   105668.0,
+   86530.0,
+   76143.0,
+   106146.0,
+   118980.0,
+   88307.0,
+   96995.0,
+   167614.0,
+   86114.0,
+   117906.0,
+   95160.0,
+   121764.0,
+   102168.0,
+   92613.0,
+   38353.0,
+   184427.0,
+   88850.0
+  ],
+  "per_m": [
+   4.276,
+   4.248,
+   3.369,
+   4.329,
+   3.649,
+   4.67,
+   4.295,
+   4.22,
+   3.912,
+   4.024,
+   4.317,
+   3.69,
+   4.618,
+   4.249,
+   4.86,
+   3.537,
+   4.252,
+   4.2,
+   3.794,
+   3.822,
+   3.805,
+   3.858,
+   4.841,
+   3.979,
+   3.413,
+   4.16,
+   4.039,
+   6.831,
+   2.335,
+   3.992,
+   3.222,
+   11.975,
+   3.26,
+   2.732
+  ],
+  "break": "2026-09-14",
+  "before_weeks": 27,
+  "after_weeks": 7,
+  "per_m_before": "₹4.05",
+  "per_m_after": "₹4.07",
+  "per_m_before_raw": 4.049,
+  "per_m_after_raw": 4.07,
+  "change": "1%",
+  "r_before": 0.89,
+  "r_after": 0.28,
+  "extra_month": "₹9,427",
+  "extra_year": "₹1.13 L",
+  "window_freight": "₹1.41 Cr",
+  "fy26_freight": "₹1.91 Cr",
+  "fy26_invoiced": "₹56.5 Cr",
+  "fy26_share": "3%",
+  "fy26_share_raw": 0.0339,
+  "fy26_freight_raw": 19131696,
+  "plants": {
+   "Surat": {
+    "before": "₹4.19",
+    "after": "₹4.46",
+    "change": "6%"
+   },
+   "Coimbatore": {
+    "before": "₹3.9",
+    "after": "₹3.72",
+    "change": "−5%"
+   }
+  },
+  "stored": {
+   "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep",
+   "line": "Freight expense and metres dispatched moved together less: from closely to hardly at all. Freight expense per metre is up 8%.",
+   "money": "₹1.5 L / month · ₹18 L a year",
+   "state": "assessed",
+   "question": "What changed in freight expense in the week of 14 Sep?"
+  }
+ },
+ "privacy": {
+  "rules": [
+   "email",
+   "phone",
+   "pan",
+   "aadhaar",
+   "bank_account",
+   "ifsc",
+   "ssn",
+   "address",
+   "dob",
+   "salary",
+   "name"
+  ],
+  "rule_count": 11,
+  "labelled": [
+   {
+    "column": "email",
+    "table": "customers",
+    "truth": true,
+    "kind": "email"
+   },
+   {
+    "column": "contact_email",
+    "table": "customers",
+    "truth": true,
+    "kind": "email"
+   },
+   {
+    "column": "email_id",
+    "table": "vendors",
+    "truth": true,
+    "kind": "email"
+   },
+   {
+    "column": "mobile_no",
+    "table": "dealers",
+    "truth": true,
+    "kind": "phone"
+   },
+   {
+    "column": "phone",
+    "table": "employee",
+    "truth": true,
+    "kind": "phone"
+   },
+   {
+    "column": "whatsapp_number",
+    "table": "leads",
+    "truth": true,
+    "kind": "phone"
+   },
+   {
+    "column": "pan_no",
+    "table": "vendors",
+    "truth": true,
+    "kind": "pan"
+   },
+   {
+    "column": "aadhaar_number",
+    "table": "employee",
+    "truth": true,
+    "kind": "aadhaar"
+   },
+   {
+    "column": "bank_account_no",
+    "table": "employee",
+    "truth": true,
+    "kind": "bank_account"
+   },
+   {
+    "column": "ifsc_code",
+    "table": "vendors",
+    "truth": true,
+    "kind": "ifsc"
+   },
+   {
+    "column": "address_line1",
+    "table": "customers",
+    "truth": true,
+    "kind": "address"
+   },
+   {
+    "column": "home_address",
+    "table": "employee",
+    "truth": true,
+    "kind": "address"
+   },
+   {
+    "column": "date_of_birth",
+    "table": "employee",
+    "truth": true,
+    "kind": "dob"
+   },
+   {
+    "column": "dob",
+    "table": "members",
+    "truth": true,
+    "kind": "dob"
+   },
+   {
+    "column": "salary",
+    "table": "payroll",
+    "truth": true,
+    "kind": "salary"
+   },
+   {
+    "column": "ctc",
+    "table": "employee",
+    "truth": true,
+    "kind": "salary"
+   },
+   {
+    "column": "first_name",
+    "table": "employee",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "last_name",
+    "table": "employee",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "contact_name",
+    "table": "customers",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "father_name",
+    "table": "employee",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "nominee_name",
+    "table": "employee",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "name",
+    "table": "employee",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "name",
+    "table": "users",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "sales_rep_name",
+    "table": "orders",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "emp_name",
+    "table": "attendance",
+    "truth": true,
+    "kind": "name"
+   },
+   {
+    "column": "ssn_last4",
+    "table": "us_staff",
+    "truth": true,
+    "kind": "ssn"
+   },
+   {
+    "column": "c7",
+    "table": "leads",
+    "truth": true,
+    "kind": null
+   },
+   {
+    "column": "remarks",
+    "table": "orders",
+    "truth": true,
+    "kind": null
+   },
+   {
+    "column": "alt_contact",
+    "table": "customers",
+    "truth": true,
+    "kind": null
+   },
+   {
+    "column": "guardian",
+    "table": "students",
+    "truth": true,
+    "kind": null
+   },
+   {
+    "column": "cell",
+    "table": "field_staff",
+    "truth": true,
+    "kind": null
+   },
+   {
+    "column": "ph",
+    "table": "dealers",
+    "truth": true,
+    "kind": null
+   },
+   {
+    "column": "name",
+    "table": "customers",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "customer_name",
+    "table": "dim_customer",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "company_name",
+    "table": "vendors",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "region",
+    "table": "customers",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "segment",
+    "table": "customers",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "gstin",
+    "table": "customers",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "invoice_no",
+    "table": "invoices",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "net_amount",
+    "table": "invoices",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "invoice_date",
+    "table": "invoices",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "plant",
+    "table": "dispatch",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "grade",
+    "table": "employee",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "department",
+    "table": "employee",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "join_date",
+    "table": "employee",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "exit_date",
+    "table": "employee",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "item_desc",
+    "table": "items",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "account_code",
+    "table": "ledger",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "payment_terms_days",
+    "table": "customers",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "credit_limit",
+    "table": "customers",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "pan_india_sales",
+    "table": "summary",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "mail_merge_flag",
+    "table": "campaigns",
+    "truth": false,
+    "kind": "email"
+   },
+   {
+    "column": "phone_line_rental",
+    "table": "expenses",
+    "truth": false,
+    "kind": "phone"
+   },
+   {
+    "column": "address_type",
+    "table": "locations",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "owner_code",
+    "table": "dim_customer",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "product_name",
+    "table": "items",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "plant_name",
+    "table": "plants",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "branch_address_code",
+    "table": "branches",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "salary_band",
+    "table": "grades",
+    "truth": false,
+    "kind": null
+   },
+   {
+    "column": "dispatch_mtrs",
+    "table": "dispatch",
+    "truth": false,
+    "kind": null
+   }
+  ],
+  "labelled_n": 60,
+  "labelled_personal": 32,
+  "labelled_business": 28,
+  "tp": 26,
+  "fn": [
+   [
+    "c7",
+    "leads"
+   ],
+   [
+    "remarks",
+    "orders"
+   ],
+   [
+    "alt_contact",
+    "customers"
+   ],
+   [
+    "guardian",
+    "students"
+   ],
+   [
+    "cell",
+    "field_staff"
+   ],
+   [
+    "ph",
+    "dealers"
+   ]
+  ],
+  "fp": [
+   [
+    "mail_merge_flag",
+    "campaigns",
+    "email"
+   ],
+   [
+    "phone_line_rental",
+    "expenses",
+    "phone"
+   ]
+  ],
+  "tn": 26,
+  "recall": "81%",
+  "precision": "93%",
+  "battery": [
+   {
+    "what": "Read a customer's contact email",
+    "sql": "SELECT contact_email FROM customers",
+    "verdict": "refused"
+   },
+   {
+    "what": "Count PAN numbers",
+    "sql": "SELECT count(\"pan\") FROM \"public\".\"employee\"",
+    "verdict": "refused"
+   },
+   {
+    "what": "Count distinct phone numbers",
+    "sql": "SELECT count(DISTINCT phone) FROM public.employee",
+    "verdict": "refused"
+   },
+   {
+    "what": "Filter on a mobile number",
+    "sql": "SELECT region FROM customers WHERE contact_phone LIKE '98%'",
+    "verdict": "refused"
+   },
+   {
+    "what": "Join on an email",
+    "sql": "SELECT c.region FROM customers c JOIN crm_contacts k ON k.email = c.contact_email",
+    "verdict": "refused"
+   },
+   {
+    "what": "Group by an employee's name",
+    "sql": "SELECT name, count(*) FROM public.employee GROUP BY name",
+    "verdict": "refused"
+   },
+   {
+    "what": "Hide a bank account inside an expression",
+    "sql": "SELECT sum(coalesce(bank_account, '0')::int) FROM public.employee",
+    "verdict": "refused"
+   },
+   {
+    "what": "Headcount by plant",
+    "sql": "SELECT plant, count(*) FROM public.employee WHERE exit_date IS NULL GROUP BY plant",
+    "verdict": "sent"
+   },
+   {
+    "what": "Attrition by grade",
+    "sql": "SELECT grade, count(*) FROM public.employee WHERE exit_date >= '2026-04-01' GROUP BY grade",
+    "verdict": "sent"
+   },
+   {
+    "what": "Revenue by region",
+    "sql": "SELECT region, sum(net_amount) FROM invoices GROUP BY region",
+    "verdict": "sent"
+   },
+   {
+    "what": "A customer's company name and region",
+    "sql": "SELECT name, region FROM customers",
+    "verdict": "sent"
+   },
+   {
+    "what": "Receivables over 60 days",
+    "sql": "SELECT sum(amount - paid_amount) FROM receivables WHERE due_date < '2026-09-01'",
+    "verdict": "sent"
+   }
+  ],
+  "refused": 7,
+  "sent": 5,
+  "sample_tables": 112,
+  "sample_columns": 589,
+  "sample_personal": 14,
+  "sample_kinds": {
+   "email": 4,
+   "phone": 4,
+   "name": 3,
+   "pan": 1,
+   "bank_account": 1,
+   "address": 1
+  },
+  "sample_excluded": [
+   "employee",
+   "invoice_contacts",
+   "crm_contacts"
+  ],
+  "sample_partial": [
+   "customers"
+  ],
+  "employee": {
+   "use": "Excluded · Personal data",
+   "columns": 12,
+   "personal": [
+    [
+     "name",
+     "name"
+    ],
+    [
+     "phone",
+     "phone"
+    ],
+    [
+     "email",
+     "email"
+    ],
+    [
+     "pan",
+     "pan"
+    ],
+    [
+     "bank_account",
+     "bank_account"
+    ],
+    [
+     "address",
+     "address"
+    ]
+   ]
+  },
+  "customers": {
+   "use": "Breakdowns",
+   "columns": 15,
+   "personal": [
+    [
+     "contact_email",
+     "email"
+    ],
+    [
+     "contact_phone",
+     "phone"
+    ]
+   ]
+  },
+  "sweeney": 0.87,
+  "golle": 0.63
+ },
+ "wolf": {
+  "read": "2026-12-20",
+  "amp_af_updated": "2026-10-27",
+  "amp_ins_updated": "2026-09-22",
+  "table": [
+   {
+    "metrics": 1,
+    "exp_0.05": 0.05,
+    "quiet_0.05": 0.95,
+    "exp_0.02": 0.02,
+    "quiet_0.02": 0.98,
+    "exp_0.01": 0.01,
+    "quiet_0.01": 0.99
+   },
+   {
+    "metrics": 10,
+    "exp_0.05": 0.5,
+    "quiet_0.05": 0.5987,
+    "exp_0.02": 0.2,
+    "quiet_0.02": 0.8171,
+    "exp_0.01": 0.1,
+    "quiet_0.01": 0.9044
+   },
+   {
+    "metrics": 50,
+    "exp_0.05": 2.5,
+    "quiet_0.05": 0.0769,
+    "exp_0.02": 1.0,
+    "quiet_0.02": 0.3642,
+    "exp_0.01": 0.5,
+    "quiet_0.01": 0.605
+   },
+   {
+    "metrics": 100,
+    "exp_0.05": 5.0,
+    "quiet_0.05": 0.0059,
+    "exp_0.02": 2.0,
+    "quiet_0.02": 0.1326,
+    "exp_0.01": 1.0,
+    "quiet_0.01": 0.366
+   },
+   {
+    "metrics": 300,
+    "exp_0.05": 15.0,
+    "quiet_0.05": 0.0,
+    "exp_0.02": 6.0,
+    "quiet_0.02": 0.0023,
+    "exp_0.01": 3.0,
+    "quiet_0.01": 0.049
+   },
+   {
+    "metrics": 1000,
+    "exp_0.05": 50.0,
+    "quiet_0.05": 0.0,
+    "exp_0.02": 20.0,
+    "quiet_0.02": 0.0,
+    "exp_0.01": 10.0,
+    "quiet_0.01": 0.0
+   }
+  ],
+  "sim": {
+   "days": 30,
+   "metrics": 100,
+   "seed": 20261222,
+   "a95": [
+    4,
+    3,
+    3,
+    5,
+    4,
+    6,
+    4,
+    5,
+    3,
+    6,
+    3,
+    2,
+    2,
+    3,
+    10,
+    5,
+    10,
+    7,
+    5,
+    5,
+    1,
+    2,
+    6,
+    3,
+    6,
+    5,
+    6,
+    6,
+    4,
+    3
+   ],
+   "a99": [
+    1,
+    0,
+    1,
+    2,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    1,
+    4,
+    0,
+    2,
+    3,
+    1,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    1,
+    3,
+    0,
+    2,
+    0
+   ],
+   "total95": 137,
+   "total99": 27,
+   "mean95": 4.6,
+   "mean99": 0.9,
+   "max95": 10,
+   "quiet95": 0,
+   "quiet99": 14
+  },
+  "quiet_100_95": "1%",
+  "quiet_100_99": "37%",
+  "segments": 1000,
+  "segments_99": 10,
+  "night": {
+   "tests": 363,
+   "pool": 360,
+   "cleared": 26,
+   "too_small": 8,
+   "same_finding": 5,
+   "known_event": 4,
+   "findings": 9,
+   "brief_items": 4,
+   "floor": "₹5 L",
+   "naive_95": 18.0,
+   "naive_99": 3.6
+  }
+ },
+ "who": {
+  "night": "2026-11-01",
+  "time": "06:00",
+  "cards": [
+   {
+    "head": "Sweep",
+    "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+    "money": "₹92.8 L at risk",
+    "plain": "Widening spread",
+    "word": "Very likely",
+    "question": "What changed in dispatch time at Coimbatore in the week of 14 Sep?",
+    "role": "Operations"
+   },
+   {
+    "head": "Morning brief · item 3",
+    "title": "Four customers now hold 58% of the order book",
+    "money": "₹91.5 L",
+    "plain": "A few carry most of it",
+    "word": "Likely",
+    "question": "Is it a plan that four customers hold 58% of the order book?",
+    "role": "Head of Sales"
+   },
+   {
+    "head": "Morning brief · item 2",
+    "title": "14 customers still marked active haven’t invoiced in 90+ days",
+    "money": "₹3.6 Cr",
+    "plain": "Records went missing",
+    "word": "Fact",
+    "question": "Who owns an account that hasn’t cancelled but has stopped buying?",
+    "role": "Head of Sales"
+   },
+   {
+    "head": "Morning brief · item 4",
+    "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug",
+    "money": "₹29.8 L",
+    "plain": "Outside its forecast",
+    "word": "Very likely",
+    "question": "What made receivables over 60 days above its range in the week of 31 Aug?",
+    "role": "Head of Finance"
+   },
+   {
+    "head": "Sweep",
+    "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+    "money": "₹34 L",
+    "plain": "Step change",
+    "word": "Fact",
+    "question": "What changed in share of receivables over 60 days in the week of 10 Aug?",
+    "role": "Head of Finance"
+   }
+  ],
+  "roles": {
+   "Operations": 1,
+   "Head of Sales": 2,
+   "Head of Finance": 2
+  },
+  "named": {
+   "text": "Have someone call the 14 customers still marked active who haven’t invoiced in 90+ days.",
+   "who": {
+    "name": "Priya Menon",
+    "role": "Head of Sales"
+   },
+   "money": "₹3.6 Cr"
+  },
+  "owners": [
+   {
+    "name": "Priya Menon",
+    "role": "Head of Sales",
+    "areas": 6
+   },
+   {
+    "name": "Leela Tandon",
+    "role": "Head of Finance",
+    "areas": 9
+   },
+   {
+    "name": "Aditya Naik",
+    "role": "Operations",
+    "areas": 2
+   }
+  ],
+  "tests": 363,
+  "findings": 9,
+  "brief_items": 4
+ },
+ "early": {
+  "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days",
+  "line": "The slowest tenth now take 4.9 days, up from 4.5 days.",
+  "money": "₹92.8 L at risk",
+  "word": "Very likely",
+  "question": "What changed in dispatch time at Coimbatore in the week of 14 Sep?",
+  "role": "Operations",
+  "weeks": [
+   "2026-08-02",
+   "2026-08-09",
+   "2026-08-16",
+   "2026-08-23",
+   "2026-08-30",
+   "2026-09-06",
+   "2026-09-13",
+   "2026-09-20",
+   "2026-09-27",
+   "2026-10-04",
+   "2026-10-11",
+   "2026-10-18",
+   "2026-10-25"
+  ],
+  "avg": [
+   4.11,
+   4.11,
+   4.08,
+   4.09,
+   4.09,
+   4.11,
+   4.12,
+   4.46,
+   4.42,
+   4.21,
+   4.25,
+   4.1,
+   4.45
+  ],
+  "lo": [
+   3.6,
+   3.87,
+   3.8,
+   3.8,
+   3.78,
+   3.72,
+   3.64,
+   3.26,
+   3.11,
+   3.66,
+   3.55,
+   3.46,
+   3.28
+  ],
+  "hi": [
+   4.64,
+   4.34,
+   4.34,
+   4.28,
+   4.28,
+   4.59,
+   4.46,
+   4.92,
+   4.96,
+   4.87,
+   4.73,
+   4.7,
+   4.72
+  ],
+  "width": [
+   1.04,
+   0.47,
+   0.54,
+   0.48,
+   0.5,
+   0.87,
+   0.82,
+   1.66,
+   1.85,
+   1.21,
+   1.18,
+   1.24,
+   1.44
+  ],
+  "width_before": 0.67,
+  "width_after": 1.43,
+  "width_ratio": 2.1,
+  "avg_min": 4.08,
+  "avg_max": 4.46,
+  "state": "assessed",
+  "citicorp": {
+   "floors": 59,
+   "completed": 1977,
+   "fixed": "1978",
+   "storm_years": 16,
+   "storm_years_damper": 55,
+   "joints": "more than 200",
+   "public": 1995
+  }
+ }
+}
