@@ -1,0 +1,127 @@
+{
+ "sha": "555aea4e",
+ "counted": "2026-12-22",
+ "split": {
+  "core_files": 433,
+  "core_lines": 126219,
+  "ee_files": 161,
+  "ee_lines": 42334,
+  "core_test_files": 701,
+  "core_tests": 3270,
+  "ee_test_files": 153,
+  "ee_tests": 620,
+  "core_share": 0.749
+ },
+ "detectors": [
+  "changepoint",
+  "concentration",
+  "cross_source",
+  "dip",
+  "distributions",
+  "forecast_breach",
+  "missing_records",
+  "mixture",
+  "net_hiding_gross",
+  "pairs",
+  "rising_variance"
+ ],
+ "detector_tests": [
+  "test_changepoint",
+  "test_concentration",
+  "test_cross_source",
+  "test_distributions",
+  "test_forecast_breach",
+  "test_lead_lag_changes",
+  "test_missing_records",
+  "test_net_hiding_gross",
+  "test_pairs",
+  "test_rising_variance"
+ ],
+ "guards": [
+  "test_a11y",
+  "test_append_only_purge",
+  "test_audit_words",
+  "test_colour_tokens",
+  "test_cross_tenant",
+  "test_cross_tenant_web",
+  "test_import_contracts",
+  "test_licences",
+  "test_member_scope",
+  "test_no_private_keys",
+  "test_no_raw_tenant_sql",
+  "test_no_rule_copy",
+  "test_one_count",
+  "test_one_fact",
+  "test_one_formatter",
+  "test_page_style",
+  "test_plain_words",
+  "test_plan_gate",
+  "test_prompt_kinds",
+  "test_prompt_schemas",
+  "test_replay_identical",
+  "test_sweep_coverage_words",
+  "test_template_cache",
+  "test_template_classes",
+  "test_toast_markup",
+  "test_type_scale",
+  "test_whole_replies",
+  "test_words_match_figures"
+ ],
+ "guard_tests": 106,
+ "night": {
+  "night": "2026-11-01",
+  "tests": 363,
+  "cleared": 26,
+  "too_small": 8,
+  "findings": 9,
+  "brief_items": 4
+ },
+ "finding": {
+  "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+  "line": "From 8.4% to 14%, held for 8 weeks.",
+  "money": "₹34 L",
+  "word": "Fact",
+  "question": "What changed in share of receivables over 60 days in the week of 10 Aug?",
+  "role": "Head of Finance"
+ },
+ "path": [
+  {
+   "step": "The check",
+   "file": "othor/engine/detectors/changepoint.py",
+   "lines": 564,
+   "public": true
+  },
+  {
+   "step": "Its tests on planted data",
+   "file": "tests/detectors/test_changepoint.py",
+   "lines": 365,
+   "public": true,
+   "tests": 25
+  },
+  {
+   "step": "Judging the night’s tests together",
+   "file": "othor/engine/detect.py",
+   "lines": 585,
+   "public": true
+  },
+  {
+   "step": "The word it is given",
+   "file": "othor/core/fmt.py",
+   "lines": 868,
+   "public": true
+  },
+  {
+   "step": "Running the night again",
+   "file": "othor/engine/replay.py",
+   "lines": 301,
+   "public": true
+  },
+  {
+   "step": "The guard that it reruns the same",
+   "file": "tests/guards/test_replay_identical.py",
+   "lines": 66,
+   "public": true,
+   "tests": 2
+  }
+ ]
+}

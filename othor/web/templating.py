@@ -57,7 +57,11 @@ templates.env.globals["install"] = {
 }
 templates.env.globals["features"] = features
 # Contact us (owner, 17 Nov 2026): its topics and team sizes, one list for the site and the app
-templates.env.globals["contact"] = {"topics": contact.TOPICS, "sizes": contact.TEAM_SIZES}
+templates.env.globals["contact"] = {
+    "topics": contact.TOPICS,
+    "sizes": contact.TEAM_SIZES,
+    "heard": contact.HEARD,
+}
 # a plug-in's icon before a name (External Signals' outside numbers, owner 26 Nov 2026):
 # looked up as the page is drawn, never stored
 templates.env.globals["item_icon"] = lead_icons.for_item

@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+- othor.ai only: an optional "How did you hear about us?" on sign-up, the sample sign-up and Contact us, kept without the email address. A self-hosted install never asks.
+
 ## [0.61.2] - 2026-12-21
 
 ### Changed

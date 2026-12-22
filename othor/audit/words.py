@@ -430,6 +430,7 @@ WORDS: dict[str, tuple[str, str]] = {
     "licence.state": ("settings", "The licence changed state"),
     "licence.updated": ("settings", "Updated the licence"),
     "contact.sent": ("settings", "Wrote to Othor AI"),
+    "signup.heard": ("settings", "Said how they heard of Othor AI"),
     "demo.installed": ("settings", "Set up the sample company"),
     "demo.paused": ("settings", "Paused the sample company's nightly runs"),
     "system.error": ("settings", "Something went wrong on a page"),

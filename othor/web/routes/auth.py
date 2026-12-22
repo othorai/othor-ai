@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from othor import plans
-from othor.core import auth, fmt
+from othor.core import auth, contact, fmt
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import AppUser, Company, Membership, SetupState
 from othor.core.names import name_problem
@@ -124,6 +124,8 @@ def page(request: Request, name: str, ctx: dict[str, Any], status: int = 200) ->
         "root_url": root_url(request, "/"),
         "base_domain": services(request).settings.base_domain,
         "app_env": services(request).settings.env,  # the site's footer: Performance only when live
+        # "How did you hear about us?" on the sign-up forms: only with the website (22 Dec 2026)
+        "ask_heard": contact.available(services(request).settings),
     }
     if company is not None and ctx.get("user"):
         # the company's own tab icon on its signed-in pages (Company identity 1.0); othor.ai,
@@ -797,9 +799,11 @@ def signup_submit(
     invite: str = Form(""),
     website: str = Form(""),  # the honeypot: people never see it, bots fill it (#375)
     t: str = Form(""),  # when the form was shown (epoch seconds), for the fill-time check
+    heard: str = Form(""),  # "How did you hear about us?" (website only, optional)
 ) -> Response:
     svc = services(request)
     invite = clean_invite(invite)
+    heard = contact.heard(heard) if contact.available(svc.settings) else ""
     if website:
         # a bot (#375): it looks sent, nothing is stored and no email goes out
         return bot_dropped(request)
@@ -831,12 +835,16 @@ def signup_submit(
             form["invite"] = invite
         except (auth.BadInvitation, auth.WrongInviteEmail):
             pass  # open sign-up: a plain sign-up without it
+    shown_form = {**form, "heard": heard}  # the form as re-shown keeps the answer
     if errors:
         return page(
-            request, "pages/signup.html", {"form": form, "errors": errors, "shown": t}, status=400
+            request,
+            "pages/signup.html",
+            {"form": shown_form, "errors": errors, "shown": t},
+            status=400,
         )
     if fast:  # 0.60: a person can be quick too; asked once more, never dropped in silence
-        ctx = {"form": form, "errors": {"form": AGAIN}, "shown": passing_time(svc.clock())}
+        ctx = {"form": shown_form, "errors": {"form": AGAIN}, "shown": passing_time(svc.clock())}
         return too_fast(request, page(request, "pages/signup.html", ctx))
     resp = RedirectResponse("/signup/verify", 303)
     _set_signup(request, resp, svc, {**form, "verified": False})
@@ -852,9 +860,11 @@ def signup_submit(
         return page(
             request,
             "pages/signup.html",
-            {"form": form, "errors": {"email": UNSENT}, "shown": t},
+            {"form": shown_form, "errors": {"email": UNSENT}, "shown": t},
             status=400,
         )
+    if heard:
+        svc.auth.heard("signup", heard)
     return resp
 
 

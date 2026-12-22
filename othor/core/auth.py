@@ -599,6 +599,7 @@ class AuthService:
         team_size: str | None = None,
         runs_today: str | None = None,
         company_slug: str | None = None,
+        heard: str | None = None,
     ) -> bool:
         """Store a Contact us message (owner, 17 Nov 2026). True when it's new; a second one from
         the same email on the same topic and (UTC) day is the same message, so nothing is stored
@@ -635,11 +636,27 @@ class AuthService:
                     "topic": topic,
                     "team_size": team_size or None,
                     "company": company_slug,
+                    **({"heard": heard} if heard else {}),
                 },
                 at=now,
             )
             s.commit()
             return True
+
+    def heard(self, form: str, answer: str) -> None:
+        """How a visitor heard of Othor AI, from a sign-up form (22 Dec 2026): the form and the
+        answer only, never who gave it."""
+        with self.sf() as s:
+            record_platform_event(
+                s,
+                actor=SYSTEM,
+                action="signup.heard",
+                object_type="signup_form",
+                object_id=form,
+                after={"form": form, "heard": answer},
+                at=self.now(),
+            )
+            s.commit()
 
 
 def _closed(s: Session, company_id: uuid.UUID | None) -> bool:

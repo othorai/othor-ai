@@ -17,7 +17,9 @@ OVERCLAIM = re.compile(
     r"|every\s+(confirmed\s+)?number\s+(and|×|x|across|by)\s+breakdown"
     # "every metric and breakdown" and "every number and its breakdowns" too (1 Dec 2026)
     r"|every\s+(confirmed\s+)?(metric|number)\s+(and|×|x|across|by)\s+(its\s+|their\s+)?breakdowns?"
-    r"|every\s+breakdown\s+of\s+it",
+    r"|every\s+breakdown\s+of\s+it"
+    # "every number a company has confirmed and every breakdown of those numbers" (22 Dec 2026)
+    r"|every\s+(metric|number)\b[^.]{0,60}?\band\s+every\s+breakdown",
     re.I,
 )
 SUFFIXES = {".py", ".html", ".md", ".txt", ".j2"}

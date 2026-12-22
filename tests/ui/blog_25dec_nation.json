@@ -1,0 +1,406 @@
+{
+ "constitution": {
+  "types": {
+   "metric": 30,
+   "rule": 21,
+   "breakdown": 7,
+   "vocabulary": 4,
+   "known_pattern": 4,
+   "goal": 3,
+   "customer": 3,
+   "owner": 3,
+   "business_fact": 1
+  },
+  "records": 76,
+  "numbers": 30,
+  "listed": 16,
+  "with_description": 17,
+  "with_breakdowns": 24,
+  "breakdown_links": 41,
+  "confirmed": 14,
+  "rules": {
+   "join": 11,
+   "allocation": 2,
+   "book_of_record": 1,
+   "filter": 1,
+   "unit_conversion": 1,
+   "currency": 1,
+   "reread": 1,
+   "threshold": 1,
+   "reconcile": 1,
+   "pair": 1
+  },
+  "owners": [
+   {
+    "name": "Priya Menon",
+    "role": "Head of Sales",
+    "areas": 6
+   },
+   {
+    "name": "Leela Tandon",
+    "role": "Head of Finance",
+    "areas": 9
+   },
+   {
+    "name": "Aditya Naik",
+    "role": "Operations",
+    "areas": 2
+   }
+  ],
+  "goals": [
+   "₹60 Cr net revenue in FY27, by 31 Mar",
+   "Gross margin per metre above ₹42",
+   "DSO under 45 days by 31 Mar"
+  ],
+  "patterns": [
+   "Diwali week",
+   "the Surat shutdown",
+   "Quarter-end invoicing push, last 5 days of each quarter",
+   "Skarfab paused orders until 1 Dec (EU audit)"
+  ],
+  "vocabulary": [
+   "Plants",
+   "Regions",
+   "Revenue",
+   "Customer"
+  ],
+  "revenue_rule": "Revenue means net of GST; erp_db wins over the MIS",
+  "reread_rule": "Months are re-read for 10 days after month end"
+ },
+ "methods": [
+  {
+   "check": "Net hiding gross",
+   "file": "net_hiding_gross.py",
+   "version": "1"
+  },
+  {
+   "check": "Changepoint",
+   "file": "changepoint.py",
+   "version": "10"
+  },
+  {
+   "check": "Forecast breach",
+   "file": "forecast_breach.py",
+   "version": "2"
+  },
+  {
+   "check": "Rising variance",
+   "file": "rising_variance.py",
+   "version": "4"
+  },
+  {
+   "check": "Broken relationship",
+   "file": "pairs.py",
+   "version": "6"
+  },
+  {
+   "check": "Lead/lag",
+   "file": "pairs.py",
+   "version": "2"
+  },
+  {
+   "check": "Concentration",
+   "file": "concentration.py",
+   "version": "1"
+  },
+  {
+   "check": "Missing records",
+   "file": "missing_records.py",
+   "version": "2"
+  },
+  {
+   "check": "Process artefact",
+   "file": "distributions.py",
+   "version": "1"
+  },
+  {
+   "check": "Cross-source contradiction",
+   "file": "cross_source.py",
+   "version": "1"
+  },
+  {
+   "check": "Bimodal average",
+   "file": "distributions.py",
+   "version": "2"
+  }
+ ],
+ "guards": [
+  "test_a11y",
+  "test_append_only_purge",
+  "test_audit_words",
+  "test_colour_tokens",
+  "test_cross_tenant",
+  "test_cross_tenant_web",
+  "test_import_contracts",
+  "test_licences",
+  "test_member_scope",
+  "test_no_private_keys",
+  "test_no_raw_tenant_sql",
+  "test_no_real_names",
+  "test_no_rule_copy",
+  "test_one_count",
+  "test_one_fact",
+  "test_one_formatter",
+  "test_page_style",
+  "test_plain_words",
+  "test_plan_gate",
+  "test_prompt_kinds",
+  "test_prompt_schemas",
+  "test_replay_identical",
+  "test_sweep_coverage_words",
+  "test_template_cache",
+  "test_template_classes",
+  "test_toast_markup",
+  "test_type_scale",
+  "test_whole_replies",
+  "test_words_match_figures"
+ ],
+ "coherence": {
+  "month": "Oct 2026",
+  "mis": 54515000.0,
+  "erp_net": 46198243.17,
+  "erp_gst_charged": 1700129.66,
+  "gap_raw": 8316756.83,
+  "gap_after_rule": 909.37,
+  "gst_effective": 0.0368,
+  "weeks": [
+   {
+    "week": "Thu 1 Oct",
+    "mis": 4950000.0,
+    "mis_net": 4194915.25
+   },
+   {
+    "week": "Mon 5 Oct",
+    "mis": 12739000.0,
+    "mis_net": 10795762.71
+   },
+   {
+    "week": "Mon 12 Oct",
+    "mis": 5505000.0,
+    "mis_net": 4665254.24
+   },
+   {
+    "week": "Mon 19 Oct",
+    "mis": 24090000.0,
+    "mis_net": 20415254.24
+   },
+   {
+    "week": "Mon 26 Oct",
+    "mis": 7231000.0,
+    "mis_net": 6127966.1
+   }
+  ]
+ },
+ "revisions": {
+  "weeks": 135,
+  "revised": [
+   {
+    "week": "2026-10-19",
+    "first": 20996086.23,
+    "final": 20415207.49,
+    "rev": -580878.74
+   }
+  ],
+  "mean_revision": -4302.81,
+  "mean_abs_revision": 4302.81,
+  "max_abs_rel": 0.0285,
+  "credit_notes": 995,
+  "credit_notes_late": 2,
+  "late_days": [
+   8
+  ],
+  "series": [
+   {
+    "week": "2026-05-04",
+    "lakh": 107.14
+   },
+   {
+    "week": "2026-05-11",
+    "lakh": 155.22
+   },
+   {
+    "week": "2026-05-18",
+    "lakh": 85.16
+   },
+   {
+    "week": "2026-05-25",
+    "lakh": 108.08
+   },
+   {
+    "week": "2026-06-01",
+    "lakh": 100.04
+   },
+   {
+    "week": "2026-06-08",
+    "lakh": 91.65
+   },
+   {
+    "week": "2026-06-15",
+    "lakh": 100.99
+   },
+   {
+    "week": "2026-06-22",
+    "lakh": 124.61
+   },
+   {
+    "week": "2026-06-29",
+    "lakh": 127.33
+   },
+   {
+    "week": "2026-07-06",
+    "lakh": 132.13
+   },
+   {
+    "week": "2026-07-13",
+    "lakh": 97.58
+   },
+   {
+    "week": "2026-07-20",
+    "lakh": 89.89
+   },
+   {
+    "week": "2026-07-27",
+    "lakh": 121.47
+   },
+   {
+    "week": "2026-08-03",
+    "lakh": 108.41
+   },
+   {
+    "week": "2026-08-10",
+    "lakh": 93.71
+   },
+   {
+    "week": "2026-08-17",
+    "lakh": 104.48
+   },
+   {
+    "week": "2026-08-24",
+    "lakh": 103.8
+   },
+   {
+    "week": "2026-08-31",
+    "lakh": 81.24
+   },
+   {
+    "week": "2026-09-07",
+    "lakh": 98.08
+   },
+   {
+    "week": "2026-09-14",
+    "lakh": 108.58
+   },
+   {
+    "week": "2026-09-21",
+    "lakh": 131.69
+   },
+   {
+    "week": "2026-09-28",
+    "lakh": 118.45
+   },
+   {
+    "week": "2026-10-05",
+    "lakh": 107.95
+   },
+   {
+    "week": "2026-10-12",
+    "lakh": 46.65
+   },
+   {
+    "week": "2026-10-19",
+    "lakh": 204.15
+   },
+   {
+    "week": "2026-10-26",
+    "lakh": 61.27
+   }
+  ]
+ },
+ "determinism": {
+  "pinned": "e74072ccc04568f6d732288e84c0ab1bfb26b2ef68b0694cc1f60eacb6ae3eb3",
+  "made": "e74072ccc04568f6d732288e84c0ab1bfb26b2ef68b0694cc1f60eacb6ae3eb3"
+ },
+ "night": {
+  "tests": 363,
+  "pool": 360,
+  "no_p": 1,
+  "cleared": 26,
+  "too_small": 8,
+  "same_finding": 5,
+  "known_event": 4,
+  "findings": 9,
+  "brief_items": 4,
+  "in_sweep": 5,
+  "floor": "₹5 L",
+  "time": "06:00"
+ },
+ "privacy": {
+  "sample_tables": 112,
+  "sample_columns": 589,
+  "sample_personal": 14,
+  "sample_kinds": {
+   "email": 4,
+   "phone": 4,
+   "name": 3,
+   "pan": 1,
+   "bank_account": 1,
+   "address": 1
+  },
+  "sample_excluded": [
+   "employee",
+   "invoice_contacts",
+   "crm_contacts"
+  ],
+  "rule_count": 11,
+  "recall": "81%",
+  "precision": "93%",
+  "labelled_n": 60
+ },
+ "speed": {
+  "where": "aws",
+  "rows": 205177,
+  "first_night_s": 47.85,
+  "night_s": 28.2,
+  "replay_s": 15.79,
+  "replay_same": true,
+  "night_model_calls": 0,
+  "metrics": 29,
+  "tests": 294,
+  "queries": 154,
+  "steps": {
+   "read": 0.512,
+   "materialise": 4.125,
+   "backfill": 0.074,
+   "probes": 0.359,
+   "derive": 9.226,
+   "forecast": 2.446,
+   "detect": 10.364,
+   "questions": 0.408,
+   "brief": 0.177,
+   "seal": 0.465
+  },
+  "costs": [
+   {
+    "kind": "gsheets",
+    "source": "MIS-Weekly",
+    "queries": 3,
+    "rows": 14,
+    "longest_ms": 36
+   },
+   {
+    "kind": "mysql",
+    "source": "erp_db",
+    "queries": 92,
+    "rows": 12085,
+    "longest_ms": 131
+   },
+   {
+    "kind": "postgres",
+    "source": "sales_dw",
+    "queries": 59,
+    "rows": 6449,
+    "longest_ms": 57
+   }
+  ]
+ }
+}

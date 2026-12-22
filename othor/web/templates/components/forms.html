@@ -123,7 +123,21 @@
    sign-up page's invitation-only state, and the app's side panel. The topic comes from the link
    (`form.topic`); `pick_topic=False` keeps it hidden. `who=False`: the app knows the sender, so
    name, email and company travel hidden. A hidden honeypot field catches bots; no CAPTCHA. #}
-{% macro contact_fields(form, errors, csrf_token, pick_topic=True, who=True, sizes=True, default_topic="sales") -%}
+{# "How did you hear about us?" (22 Dec 2026): optional, one select, the AI assistants grouped
+   first by name; on the website's sign-up and Contact us forms only #}
+{% macro heard_select(selected="") -%}
+<div class="field">
+  <label for="f-heard">How did you hear about us? (optional)</label>
+  <select class="select" id="f-heard" name="heard">
+    <option value=""{% if not selected %} selected{% endif %}>Choose</option>
+    {% for group, options in contact.heard %}{% if group %}<optgroup label="{{ group }}">{% endif %}
+    {% for value, text in options %}<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    {% if group %}</optgroup>{% endif %}{% endfor %}
+  </select>
+</div>
+{%- endmacro %}
+
+{% macro contact_fields(form, errors, csrf_token, pick_topic=True, who=True, sizes=True, default_topic="sales", heard=False) -%}
 <input type="hidden" name="csrf" value="{{ csrf_token }}">
 {% if pick_topic %}
 <div class="field">
@@ -151,6 +165,7 @@
 {% endif %}
 {% endif %}
 {{ text_area("message", "Your message", form.message or "", rows=5, error=errors.message) }}
+{% if heard %}{{ heard_select(form.heard or "") }}{% endif %}
 {{ honeypot() }}
 {%- endmacro %}
 
