@@ -20,6 +20,31 @@ enterprise licence, which runs several companies on one install).
 - An **SMTP server** for email (your mail provider's, or your own).
 - For each database you connect: a **read-only** login. Othor AI refuses a login that can write.
 
+## ARM64 servers (Graviton, Apple Silicon, Raspberry Pi 5)
+
+`ghcr.io/othorai/othor` and the pinned Compose images (`postgres`, `caddy`, `mailpit`) are
+published for both `linux/amd64` and `linux/arm64`. Every production dependency active on
+`linux/arm64` Python 3.12 in `uv.lock` resolves to a `manylinux` `aarch64` or pure-Python
+wheel. Docker pulls the matching architecture automatically; no extra flag is needed.
+
+- **AWS Graviton / Apple Silicon:** any instance meeting the 2 CPU, 8 GB RAM, 40 GB disk minimum
+  should work as above.
+- **Raspberry Pi 5:** use the 8 GB model with an SSD/NVMe drive rather than an SD card for
+  PostgreSQL and DuckDB/Parquet I/O.
+- **Check the running architecture:**
+
+  ```sh
+  docker compose -f compose.selfhost.yml exec -T web uname -m   # prints aarch64
+  ```
+
+- **Replay parity:** `othor replay <run_id>` is byte-identical on the same architecture.
+  Cross-architecture replay parity between `linux/arm64` and `linux/amd64` is tracked separately
+  in [#283](https://github.com/othorai/othor-ai/issues/283).
+- **What has been tested:** Docker `linux/arm64` (native) and `linux/amd64` (emulated) were
+  verified on Apple Silicon (`aarch64`) using `ghcr.io/othorai/othor:0.61.2`, and the local
+  `Dockerfile` was built and smoke-checked for `linux/arm64`. Bare-metal AWS Graviton and
+  Raspberry Pi 5 share the architecture but have not been tested on physical hardware.
+
 ## Install in one command
 
 On the server (or on your own computer, to try it first):
