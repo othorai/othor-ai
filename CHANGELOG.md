@@ -20,6 +20,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 - Account sessions name Edge and Firefox on iPhone, Edge on Android and Samsung Browser, which showed as Chrome or Safari before.
 - `make dev` prints the ports the app and mail actually got, also when they are set only in `.env`.
 - `make doctor` tells WSL 1 from WSL 2 by the kernel alone, so a recent WSL 1 is no longer taken for WSL 2.
+- `othor demo` works without Docker: it takes the sample databases' host and port from `OTHOR_SAMPLE_MYSQL_URL` and `OTHOR_SAMPLE_PG_URL`, as `othor seed` does. When the night can't read them, it names the address and the reason and exits with an error, instead of ending on an empty "Quiet day" brief (#259).
 
 ### Thanks
 

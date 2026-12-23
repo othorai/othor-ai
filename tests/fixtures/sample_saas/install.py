@@ -25,7 +25,12 @@ from othor.core.models import AppUser, Company, Membership, SetupState
 from othor.core.tenancy import system_scope, tenant_scope
 from othor.engine.context import EngineContext
 from othor.ontology import service
-from tests.fixtures.sample_company.app_demo import PASSWORD, Installed, start_watches
+from tests.fixtures.sample_company.app_demo import (
+    PASSWORD,
+    Installed,
+    at_sample_hosts,
+    start_watches,
+)
 from tests.fixtures.sample_saas import company as co
 from tests.fixtures.sample_saas.catalog import DW_SCHEMAS, catalog_from_generator
 from tests.fixtures.sample_saas.generate import APP, DW, generate
@@ -51,7 +56,7 @@ def install_saas(
     password: str = PASSWORD,
 ) -> Installed:
     """Idempotent: an existing company with this slug is left as it is (created=False)."""
-    config = config or CONFIG
+    config = config or at_sample_hosts(CONFIG)
     with ctx.sf() as s, system_scope("demo: install the software sample company"):
         found = s.scalars(sa.select(Company).where(Company.slug == slug)).first()
         user = s.scalars(sa.select(AppUser).where(AppUser.email == email)).first()
