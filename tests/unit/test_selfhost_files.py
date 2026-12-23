@@ -165,7 +165,7 @@ def _is_linux_arm64_wheel(
     except InvalidWheelFilename:
         return False
 
-    glibc_major, glibc_minor = max_glibc if max_glibc is not None else (2, 41)
+    glibc_major, glibc_minor = max_glibc if max_glibc is not None else (2, 40)
     assert glibc_major == 2, f"unsupported glibc major version: {glibc_major}"
     platforms = [f"manylinux_2_{v}_aarch64" for v in range(glibc_minor, 16, -1)]
     if glibc_minor >= 17:
@@ -182,10 +182,11 @@ def _is_linux_arm64_wheel(
     return bool(wheel_tags & allowed)
 
 
-def _dockerfile_css_platform_exprs(dockerfile: str) -> list[str]:
-    """Extract double-quoted `--platform` expressions from `build_css.py` invocations."""
-    exprs: list[str] = []
-    for match in re.finditer(r'build_css\.py[^\n\\]*--platform\s+"', dockerfile):
+def _dockerfile_css_platform_exprs(dockerfile: str) -> list[tuple[bool, str]]:
+    """Extract `(is_check, expr)` for double-quoted `--platform` args to `build_css.py`."""
+    exprs: list[tuple[bool, str]] = []
+    for match in re.finditer(r'build_css\.py([^\n\\]*?)--platform\s+"', dockerfile):
+        is_check = bool(re.search(r"(?:^|\s)--check(?:\s|$)", match.group(1)))
         start = match.end()
         i = start
         paren_depth = 0
@@ -198,7 +199,7 @@ def _dockerfile_css_platform_exprs(dockerfile: str) -> list[str]:
             if ch == ")" and paren_depth > 0:
                 paren_depth -= 1
             elif ch == '"' and paren_depth == 0:
-                exprs.append(dockerfile[start:i])
+                exprs.append((is_check, dockerfile[start:i]))
                 break
             i += 1
         else:
@@ -222,23 +223,38 @@ def _assert_css_platform_expr(expr: str) -> None:
 
 def test_dockerfile_and_css_support_arm64() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text()
-    assert re.search(r"^\s*ARG\s+TARGETARCH\b", dockerfile, re.M)
-    exprs = _dockerfile_css_platform_exprs(dockerfile)
-    assert len(exprs) == 2, f"expected build and --check build_css.py invocations, got {exprs!r}"
-    for expr in exprs:
-        _assert_css_platform_expr(expr)
+    stages = re.split(r"(?m)^FROM\s+", dockerfile)[1:]
+    css_stages = [s for s in stages if re.search(r"build_css\.py[^\n\\]*--platform\b", s)]
+    assert css_stages, "Dockerfile has no build stage invoking build_css.py --platform"
+    for stage in css_stages:
+        assert re.search(r"^\s*ARG\s+TARGETARCH\b", stage, re.M), (
+            "Every Dockerfile stage calling build_css.py --platform must declare ARG TARGETARCH"
+        )
 
-    # Reversing the shell branches must fail the behavioral check.
-    mutated = exprs[0].replace("echo arm64 || echo x64", "echo x64 || echo arm64")
-    assert mutated != exprs[0]
-    with pytest.raises(AssertionError, match="expected 'linux-arm64'"):
-        _assert_css_platform_expr(mutated)
+    total_invocations = re.findall(r"build_css\.py[^\n\\]*--platform\b", dockerfile)
+    exprs = _dockerfile_css_platform_exprs(dockerfile)
+    assert len(exprs) == len(total_invocations) == 2, (
+        f"expected double-quoted build and --check build_css.py invocations, got {exprs!r}"
+    )
+    assert {is_check for is_check, _ in exprs} == {False, True}, (
+        f"expected one build and one --check invocation, got {exprs!r}"
+    )
+    for _, expr in exprs:
+        _assert_css_platform_expr(expr)
+        # Reversing the shell branches must fail the behavioral check.
+        mutated = expr.replace("echo arm64 || echo x64", "echo x64 || echo arm64")
+        assert mutated != expr
+        with pytest.raises(AssertionError, match="expected 'linux-arm64'"):
+            _assert_css_platform_expr(mutated)
 
     build_css = (ROOT / "scripts/build_css.py").read_text()
-    assert re.search(r'"linux-arm64":\s*"[0-9a-f]{64}"', build_css), (
-        "scripts/build_css.py must pin a 64-hex SHA-256 for linux-arm64"
-    )
-    assert '"aarch64": "arm64"' in build_css
+    arm_sha = re.search(r'"linux-arm64":\s*"([0-9a-f]{64})"', build_css)
+    x64_sha = re.search(r'"linux-x64":\s*"([0-9a-f]{64})"', build_css)
+    assert arm_sha, "scripts/build_css.py must pin a 64-hex SHA-256 for linux-arm64"
+    assert x64_sha, "scripts/build_css.py must pin a 64-hex SHA-256 for linux-x64"
+    assert arm_sha.group(1) != x64_sha.group(1), "linux-arm64 and linux-x64 SHA-256 must differ"
+    for mapping in ('"aarch64": "arm64"', '"arm64": "arm64"', '"x86_64": "x64"', '"amd64": "x64"'):
+        assert mapping in build_css, f"missing arch mapping in scripts/build_css.py: {mapping}"
 
 
 @pytest.mark.parametrize(
@@ -246,11 +262,18 @@ def test_dockerfile_and_css_support_arm64() -> None:
     [
         ("pkg-1.0-cp312-cp312-manylinux_2_17_aarch64.whl", True),
         ("pkg-1.0-cp39-abi3-manylinux_2_17_aarch64.whl", True),
+        ("pkg-1.0-cp312-abi3-manylinux_2_17_aarch64.whl", True),
         ("pkg-1.0-py3-none-any.whl", True),
         ("pkg-1.0-py2.py3-none-any.whl", True),
         ("pkg-1.0-py310-none-any.whl", True),
         ("pkg-1.0-py312-none-any.whl", True),
         ("pkg-1.0-cp312-none-any.whl", True),
+        ("pkg-1.0-py3-none-manylinux_2_17_aarch64.whl", True),
+        ("pkg-1.0-cp312-cp312-manylinux_2_40_aarch64.whl", True),
+        ("pkg-1.0-cp312-cp312-manylinux_2_41_aarch64.whl", False),
+        ("pkg-1.0-py313-none-any.whl", False),
+        ("pkg-1.0-cp313-none-any.whl", False),
+        ("pkg-1.0-cp312t-cp312t-manylinux_2_17_aarch64.whl", False),
         ("pkg-1.0-cp312-cp312-manylinux_2_17_arm64.whl", False),
         ("pkg-1.0-cp312-cp312-manylinux2010_aarch64.whl", False),
         ("pkg-1.0-cp312-cp312-manylinux1_aarch64.whl", False),
@@ -284,8 +307,8 @@ def test_eval_marker_operators_and_errors() -> None:
 def test_prod_dependencies_have_linux_arm64_wheels(tmp_path: Path) -> None:
     major, minor, full = _dockerfile_python_version()
     env = _linux_arm64_env(major, minor, full)
-    # Debian Trixie (python:3.12.16-slim) ships glibc 2.41.
-    max_glibc = (2, 41)
+    # Match uv's highest explicit --python-platform alias (aarch64-manylinux_2_40 <= glibc 2.41).
+    max_glibc = (2, 40)
 
     lock: dict[str, Any] = tomllib.loads((ROOT / "uv.lock").read_text())
     by_name: dict[str, list[dict[str, Any]]] = {}
@@ -349,6 +372,7 @@ def test_prod_dependencies_have_linux_arm64_wheels(tmp_path: Path) -> None:
         cmd.extend(["--extra", extra])
     uv_env = {
         **os.environ,
+        "UV_NO_CONFIG": "1",
         "UV_CACHE_DIR": str(tmp_path / "uv-cache"),
         "UV_PROJECT_ENVIRONMENT": str(tmp_path / "uv-env"),
     }
