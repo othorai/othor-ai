@@ -1,7 +1,8 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
 {% extends "shells/auth.html" %}
 {# Choose a company (Sign in with Google, owner 22 Dec 2026): the Google-confirmed email is part
-   of more than one company; one click signs in to the one picked. #}
+   of more than one company (or of any, from Sign up); one click signs in to the one picked, or
+   starts a new company with the same confirmed email (owner, 23 Dec 2026). #}
 {% from "components/ui.html" import el %}
 {% from "components/signup.html" import company_pick %}
 {% block title %}Choose a company · Othor AI{% endblock %}
@@ -10,8 +11,8 @@
 {% call el('form', 'auth-card', attrs='method="post" action="/login/choose" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
   <h1>Choose a company</h1>
-  {% call el("p", "lede") %}{{ email }} is part of more than one company.{% endcall %}
-  {{ company_pick(places) }}
+  {% call el("p", "lede") %}{{ email }} is part of {{ "this company" if places|length == 1 else "these companies" }}. Sign in to one, or start a new one.{% endcall %}
+  {{ company_pick(places, new_action="/login/choose/new") }}
   {% call el("p", "foot") %}Not you? <a href="/login">Use a different account</a>{% endcall %}
 {% endcall %}
 {% endblock %}

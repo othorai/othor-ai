@@ -134,7 +134,8 @@ def test_several_companies_choose_then_hand_off(genv: Env, monkeypatch: pytest.M
     r = _back(genv, _start(genv))
     assert r.status_code == 303 and r.headers["location"] == "/login/choose"
     page = genv.client.get(f"{ROOT}/login/choose").text
-    for words in ("Choose a company", f"{UK} is part of more than one company.",
+    lede = f"{UK} is part of these companies. Sign in to one, or start a new one."
+    for words in ("Choose a company", lede, "Start a new company",
                   "Indigo Thread Co.", f"indigothread.{BASE}", "Lamp Co", f"lampco.{BASE}",
                   "Use a different account"):  # fmt: skip
         assert words in page, words

@@ -27,7 +27,7 @@ dependencies = [
   "pydantic-settings==2.16.2",
   "pymysql==1.2.3",
   "pyopenssl==26.4.0",  # C1: SQL Server over TLS (python-tds uses it)
-  "pypdf==6.21.4",
+  "pypdf==7.4.2",
   "python-docx==1.1.2",
   "python-multipart==0.0.33",
   "python-tds==1.17.1",  # C1: SQL Server, pure Python (no ODBC in the image)

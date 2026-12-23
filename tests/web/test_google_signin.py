@@ -139,16 +139,40 @@ def test_an_address_google_hasnt_confirmed_is_refused(
         )
 
 
-def test_an_existing_account_signs_in(genv: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_existing_account_chooses_or_starts_a_new_company(
+    genv: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owner, 23 Dec 2026: from Sign up, an email that already has a company is offered its
+    companies and "Start a new company", never signed straight in with no way to make another."""
     signup(genv, email="uk@indigothread.example")
     genv.client.cookies.clear()
     _google(monkeypatch, {**NADIA, "email": "uk@indigothread.example"})
     r = _back(genv, _start(genv))
-    assert r.status_code == 303
+    assert r.status_code == 303 and r.headers["location"] == "/login/choose"
+    page = genv.client.get(f"{ROOT}/login/choose").text
+    assert "Indigo Thread" in page and "Start a new company" in page
+    assert 'formaction="/login/choose/new"' in page
+    tok = genv.csrf(f"{ROOT}/login/choose")
+    r = genv.client.post(f"{ROOT}/login/choose", data={"csrf": tok, "slug": "indigothread"},
+                         follow_redirects=False)  # fmt: skip
     assert r.headers["location"].startswith(f"http://indigothread.{BASE}/auth/handoff?t=")
-    r = genv.client.get(r.headers["location"], follow_redirects=False)
-    assert r.status_code == 303 and "/login" not in r.headers["location"]
-    assert any(e.action == "auth.signed_in" for e in genv.events())
+
+
+def test_start_a_new_company_goes_on_to_choose(genv: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    signup(genv, email="uk@indigothread.example")
+    genv.client.cookies.clear()
+    _google(monkeypatch, {**NADIA, "email": "uk@indigothread.example"})
+    _back(genv, _start(genv))
+    tok = genv.csrf(f"{ROOT}/login/choose")
+    r = genv.client.post(f"{ROOT}/login/choose/new", data={"csrf": tok}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/signup/choose"
+    r = genv.client.get(f"{ROOT}/signup/choose", follow_redirects=False)
+    assert r.status_code == 200 and "Start free trial" in r.text
+    # without the signed choose cookie there is nothing to start
+    genv.client.cookies.clear()
+    tok = genv.csrf(f"{ROOT}/login")
+    r = genv.client.post(f"{ROOT}/login/choose/new", data={"csrf": tok}, follow_redirects=False)
+    assert r.headers["location"].endswith("/login")
 
 
 def test_a_state_from_another_browser_or_too_old_is_not_ours(

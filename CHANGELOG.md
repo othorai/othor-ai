@@ -14,6 +14,22 @@ Notable changes for people running Othor AI, newest first. The format follows
 - othor.ai only: the home page's first fold reads "Start your day like a head of state." over a photo of a head of state's desk, one of two shown side by side (picked on the server from the day's anonymous visitor count, no cookie), with the counts per photo on the visitors page. `OTHOR_SITE_HERO_AB` (`on`, `off`, `a`, `b`) stops or holds the test.
 - A third sample company, Lamp Software (US software and services: sales, support and finance data), offered in the sample sign-up once an install names its template.
 
+### Fixed
+- Choose a company (Continue with Google) offers "Start a new company", and Continue with Google on Sign up shows your companies with it instead of signing you straight in: before, someone with companies had no way to make another.
+- The sample's wait turns its slides on a computer set to reduce motion too (only the slide-in is dropped); before, it stayed on the first slide.
+- Account sessions name Edge and Firefox on iPhone, Edge on Android and Samsung Browser, which showed as Chrome or Safari before.
+- `make dev` prints the ports the app and mail actually got, also when they are set only in `.env`.
+- `make doctor` tells WSL 1 from WSL 2 by the kernel alone, so a recent WSL 1 is no longer taken for WSL 2.
+
+### Thanks
+
+- Suyash Khanal ([@SuyashKhanal12](https://github.com/SuyashKhanal12)): the ports `make dev` prints ([PR #225](https://github.com/othorai/othor-ai/pull/225))
+- Abhijit Dalal ([@abhijitdalal26](https://github.com/abhijitdalal26)): Edge on Android and Samsung Browser in Account sessions ([PR #230](https://github.com/othorai/othor-ai/pull/230))
+- Mrityunjay Chaudhary ([@Mrityunjay-Chaudhary](https://github.com/Mrityunjay-Chaudhary)): WSL detection in `make doctor` ([PR #233](https://github.com/othorai/othor-ai/pull/233))
+
+### Security
+- pypdf 7.4.2 (was 6.21.4): a crafted PDF uploaded at setup could make the PDF reader use too much memory.
+
 ## [0.61.2] - 2026-12-21
 
 ### Changed

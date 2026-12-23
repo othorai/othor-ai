@@ -72,8 +72,10 @@ def wsl_kind() -> str:
     release = platform.uname().release.lower()
     if "microsoft" not in release:
         return ""
-    # WSL 2 runs a real kernel ("...-microsoft-standard-WSL2"); WSL 1 has no WSL_INTEROP socket
-    return "wsl2" if "wsl2" in release or os.environ.get("WSL_INTEROP") else "wsl1"
+    # WSL 1 names a fake 4.4.0 kernel ("4.4.0-19041-Microsoft"); anything else that says Microsoft
+    # is WSL 2's real kernel ("...-microsoft-standard-WSL2", or a custom build). Not WSL_INTEROP:
+    # recent WSL 1 sets it too (public PR #233)
+    return "wsl1" if re.fullmatch(r"4\.4\.0-\d+-microsoft", release) else "wsl2"
 
 
 def check_windows(kind: str) -> Result | None:

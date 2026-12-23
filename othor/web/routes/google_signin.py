@@ -20,7 +20,10 @@ and from a company's own sign-in page (`/login/google?to=<slug>`), told apart by
 signed state (`m`: `login`, and `to` for one company). One company: handed off to its host (the
 60-second hand-off, then the second step where it is on); several: Choose a company
 (`/login/choose`, a signed cookie with the email, 10 minutes); none: on to the choose step as a
-new sign-up. Every hand-off passes the email-code sign-in's own member check (`auth._is_member`)
+new sign-up. From Sign up, an email with any company also gets Choose a company; there, and from
+Sign in, "Start a new company" goes on to the choose step with the same confirmed email (owner,
+23 Dec 2026: the list had no way to make another company). Every hand-off passes the
+email-code sign-in's own member check (`auth._is_member`)
 at the moment it is made, so a removed person or a deleted company is never handed off.
 """
 
@@ -255,34 +258,38 @@ def finish(
         hit = [p for p in places if p["slug"] == to]
         done = hand_off(request, email, hit[0]["id"], to) if hit else None
         return done or RedirectResponse(company_url(request, to, "/login?google=none"), 303)
-    if len(places) == 1:
+    name = str(info.get("name") or info.get("given_name") or "").strip()
+    if not name or name_problem(name):
+        name = email.split("@")[0]
+    if login and len(places) == 1:
         done = hand_off(request, email, places[0]["id"], places[0]["slug"])
         return done or _refuse(request, login, LOGIN_FAILED if login else FAILED)
-    if len(places) > 1:
+    if places:  # several from Sign in, or any from Sign up: choose one, or start a new company
         resp = RedirectResponse("/login/choose", 303)
-        mark = svc.signer(CHOOSE_PURPOSE).dumps({"email": email}, svc.clock())
+        mark = svc.signer(CHOOSE_PURPOSE).dumps({"email": email, "name": name}, svc.clock())
         set_cookie(request, resp, CHOOSE_COOKIE, mark, max_age=CHOOSE_S)
         return resp
     if login:
         request.state.signup_step = "google"  # no account yet: on to sign up
-    name = str(info.get("name") or info.get("given_name") or "").strip()
-    if not name or name_problem(name):
-        name = email.split("@")[0]
     data = {"name": name, "email": email, "verified": True, "via": "google"}
     resp = RedirectResponse("/signup/choose", 303)
     auth_routes._set_signup(request, resp, svc, data)
     return resp
 
 
-def _chosen_email(request: Request) -> str | None:
+def _chosen(request: Request) -> dict[str, Any]:
     svc = services(request)
     try:
         got = svc.signer(CHOOSE_PURPOSE).loads(
             request.cookies.get(CHOOSE_COOKIE), svc.clock(), CHOOSE_S
         )
     except Exception:
-        return None
-    return str(got.get("email") or "") or None
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _chosen_email(request: Request) -> str | None:
+    return str(_chosen(request).get("email") or "") or None
 
 
 def choose_company_page(request: Request, email: str, places: list[dict[str, Any]]) -> Response:
@@ -322,3 +329,25 @@ def login_choose_submit(request: Request, slug: str = Form("")) -> Response:
         return RedirectResponse("/login/choose", 303)
     clear_cookie(request, done, CHOOSE_COOKIE)
     return done
+
+
+@router.post("/login/choose/new", dependencies=[Depends(check_csrf)])
+def login_choose_new(request: Request) -> Response:
+    """Start a new company (owner, 23 Dec 2026): the Google-confirmed email goes on to the choose
+    step as a sign-up, as a new address would; its companies stay as they are."""
+    from othor.web.routes import auth as auth_routes
+
+    site = resolve_site(request)
+    got = _chosen(request) if site.is_root else {}
+    email = str(got.get("email") or "")
+    if not email:
+        return RedirectResponse(root_url(request, "/login"), 303)
+    name = str(got.get("name") or "").strip()
+    if not name or name_problem(name):
+        name = email.split("@")[0]
+    request.state.signup_step = "google"  # the website's step counter (a number only)
+    data = {"name": name, "email": email, "verified": True, "via": "google"}
+    resp = RedirectResponse("/signup/choose", 303)
+    auth_routes._set_signup(request, resp, services(request), data)
+    clear_cookie(request, resp, CHOOSE_COOKIE)
+    return resp

@@ -393,11 +393,13 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // Slides that turn by themselves (data-turns="<seconds>", the sample's wait, 22 Dec 2026): one
-// child shown at a time (.on), the next every few seconds; still under reduced motion.
+// child shown at a time (.on), the next every few seconds. They turn under reduced motion too:
+// the CSS drops the slide-in there, and a still first slide taught nothing (owner, 23 Dec 2026,
+// on a Mac with Reduce motion on).
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-turns]").forEach((box) => {
     const all = Array.from(box.children);
-    if (all.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (all.length < 2) return;
     let i = 0;
     setInterval(() => {
       all[i].classList.remove("on");
