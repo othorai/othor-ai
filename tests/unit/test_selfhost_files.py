@@ -3,15 +3,19 @@
 0.55.1, so a self-host install got a release two months old): the example settings pin this
 release's image, and install.sh writes every setting compose.selfhost.yml requires."""
 
-import ast
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
+from packaging.markers import InvalidMarker, Marker
+from packaging.tags import compatible_tags, cpython_tags
+from packaging.utils import InvalidWheelFilename, parse_wheel_filename
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -135,59 +139,8 @@ def _linux_arm64_env(major: int, minor: int, full: str) -> dict[str, str]:
 
 
 def _eval_marker(marker: str, env: dict[str, str]) -> bool:
-    """Minimal stdlib-only PEP 508 marker evaluator (avoids importing transitive `packaging`)."""
-
-    def _ver(val: str) -> tuple[int, ...]:
-        parts = [p for p in str(val).strip().split(".") if p != ""]
-        if not parts or not all(p.isdigit() for p in parts):
-            raise AssertionError(f"unsupported version literal in {marker!r}: {val!r}")
-        return tuple(int(p) for p in parts)
-
-    def _eval(node: ast.AST) -> Any:
-        if isinstance(node, ast.Expression):
-            return _eval(node.body)
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-            return not bool(_eval(node.operand))
-        if isinstance(node, ast.BoolOp):
-            if isinstance(node.op, ast.And):
-                return all(_eval(v) for v in node.values)
-            if isinstance(node.op, ast.Or):
-                return any(_eval(v) for v in node.values)
-        if isinstance(node, ast.Compare):
-            left = _eval(node.left)
-            for op, comp in zip(node.ops, node.comparators, strict=True):
-                right = _eval(comp)
-                if isinstance(op, ast.Eq):
-                    ok = left == right
-                elif isinstance(op, ast.NotEq):
-                    ok = left != right
-                elif isinstance(op, ast.In):
-                    ok = left in right
-                elif isinstance(op, ast.NotIn):
-                    ok = left not in right
-                elif isinstance(op, ast.Lt):
-                    ok = _ver(left) < _ver(right)
-                elif isinstance(op, ast.LtE):
-                    ok = _ver(left) <= _ver(right)
-                elif isinstance(op, ast.Gt):
-                    ok = _ver(left) > _ver(right)
-                elif isinstance(op, ast.GtE):
-                    ok = _ver(left) >= _ver(right)
-                else:
-                    raise AssertionError(f"unsupported marker operator in {marker!r}: {op!r}")
-                if not ok:
-                    return False
-                left = right
-            return True
-        if isinstance(node, ast.Name):
-            if node.id in env:
-                return env[node.id]
-            raise AssertionError(f"unsupported marker variable in {marker!r}: {node.id!r}")
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            return node.value
-        raise AssertionError(f"unsupported marker expression in {marker!r}: {ast.dump(node)}")
-
-    return bool(_eval(ast.parse(marker, mode="eval")))
+    """Evaluate a PEP 508 marker using `packaging.markers.Marker` (bundled via pytest/uv.lock)."""
+    return Marker(marker).evaluate(env)
 
 
 def _applies(marker: str | None, env: dict[str, str]) -> bool:
@@ -201,55 +154,85 @@ def _pkg_applies(pkg: dict[str, Any], env: dict[str, str]) -> bool:
     return any(_eval_marker(str(m), env) for m in markers)
 
 
-def _manylinux_arm64_glibc(tag: str) -> tuple[int, int] | None:
-    if tag in ("manylinux1_aarch64", "manylinux1_arm64"):
-        return (2, 5)
-    if tag in ("manylinux2010_aarch64", "manylinux2010_arm64"):
-        return (2, 12)
-    if tag in ("manylinux2014_aarch64", "manylinux2014_arm64"):
-        return (2, 17)
-    match = re.fullmatch(r"manylinux_(\d+)_(\d+)_(?:aarch64|arm64)", tag)
-    return (int(match.group(1)), int(match.group(2))) if match else None
-
-
 def _is_linux_arm64_wheel(
     url: str, major: int, minor: int, *, max_glibc: tuple[int, int] | None = None
 ) -> bool:
     filename = url.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
     if not filename.endswith(".whl"):
         return False
-    parts = filename[:-4].split("-")
-    if len(parts) < 5:
-        return False
-    py_tags = set(parts[-3].split("."))
-    abi_tags = set(parts[-2].split("."))
-    plat_tags = parts[-1].split(".")
-
-    if plat_tags == ["any"] and abi_tags == {"none"}:
-        return f"py{major}" in py_tags or f"py{major}{minor}" in py_tags
-
-    glibc_reqs = [g for tag in plat_tags if (g := _manylinux_arm64_glibc(tag)) is not None]
-    if not glibc_reqs:
-        return False
-    if max_glibc is not None and min(glibc_reqs) > max_glibc:
+    try:
+        _, _, _, wheel_tags = parse_wheel_filename(filename)
+    except InvalidWheelFilename:
         return False
 
-    if f"cp{major}{minor}" in py_tags and (f"cp{major}{minor}" in abi_tags or "abi3" in abi_tags):
-        return True
-    if f"py{major}" in py_tags and ("abi3" in abi_tags or "none" in abi_tags):
-        return True
-    if "abi3" in abi_tags:
-        for tag in py_tags:
-            match = re.fullmatch(rf"cp{major}(\d+)", tag)
-            if match and int(match.group(1)) <= minor:
-                return True
-    return False
+    glibc_major, glibc_minor = max_glibc if max_glibc is not None else (2, 41)
+    assert glibc_major == 2, f"unsupported glibc major version: {glibc_major}"
+    platforms = [f"manylinux_2_{v}_aarch64" for v in range(glibc_minor, 16, -1)]
+    if glibc_minor >= 17:
+        platforms.append("manylinux2014_aarch64")
+
+    allowed = set(cpython_tags(python_version=(major, minor), platforms=platforms))
+    allowed |= set(
+        compatible_tags(
+            python_version=(major, minor),
+            interpreter=f"cp{major}{minor}",
+            platforms=platforms,
+        )
+    )
+    return bool(wheel_tags & allowed)
+
+
+def _dockerfile_css_platform_exprs(dockerfile: str) -> list[str]:
+    """Extract double-quoted `--platform` expressions from `build_css.py` invocations."""
+    exprs: list[str] = []
+    for match in re.finditer(r'build_css\.py[^\n\\]*--platform\s+"', dockerfile):
+        start = match.end()
+        i = start
+        paren_depth = 0
+        while i < len(dockerfile):
+            ch = dockerfile[i]
+            if ch == "$" and i + 1 < len(dockerfile) and dockerfile[i + 1] == "(":
+                paren_depth += 1
+                i += 2
+                continue
+            if ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == '"' and paren_depth == 0:
+                exprs.append(dockerfile[start:i])
+                break
+            i += 1
+        else:
+            raise AssertionError(f"unterminated --platform argument in Dockerfile at {start}")
+    return exprs
+
+
+def _assert_css_platform_expr(expr: str) -> None:
+    for target_arch, expected in (("arm64", "linux-arm64"), ("amd64", "linux-x64")):
+        result = subprocess.run(
+            ["/bin/sh", "-c", f'printf "%s" "{expr}"'],
+            env={**os.environ, "TARGETARCH": target_arch},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert result.stdout == expected, (
+            f"TARGETARCH={target_arch} produced {result.stdout!r}, expected {expected!r}"
+        )
 
 
 def test_dockerfile_and_css_support_arm64() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert re.search(r"^\s*ARG\s+TARGETARCH\b", dockerfile, re.M)
-    assert re.search(r"build_css\.py\s+--platform\s+\"linux-.*TARGETARCH.*arm64", dockerfile)
+    exprs = _dockerfile_css_platform_exprs(dockerfile)
+    assert len(exprs) == 2, f"expected build and --check build_css.py invocations, got {exprs!r}"
+    for expr in exprs:
+        _assert_css_platform_expr(expr)
+
+    # Reversing the shell branches must fail the behavioral check.
+    mutated = exprs[0].replace("echo arm64 || echo x64", "echo x64 || echo arm64")
+    assert mutated != exprs[0]
+    with pytest.raises(AssertionError, match="expected 'linux-arm64'"):
+        _assert_css_platform_expr(mutated)
 
     build_css = (ROOT / "scripts/build_css.py").read_text()
     assert re.search(r'"linux-arm64":\s*"[0-9a-f]{64}"', build_css), (
@@ -265,7 +248,12 @@ def test_dockerfile_and_css_support_arm64() -> None:
         ("pkg-1.0-cp39-abi3-manylinux_2_17_aarch64.whl", True),
         ("pkg-1.0-py3-none-any.whl", True),
         ("pkg-1.0-py2.py3-none-any.whl", True),
+        ("pkg-1.0-py310-none-any.whl", True),
         ("pkg-1.0-py312-none-any.whl", True),
+        ("pkg-1.0-cp312-none-any.whl", True),
+        ("pkg-1.0-cp312-cp312-manylinux_2_17_arm64.whl", False),
+        ("pkg-1.0-cp312-cp312-manylinux2010_aarch64.whl", False),
+        ("pkg-1.0-cp312-cp312-manylinux1_aarch64.whl", False),
         ("pkg-1.0-cp312-cp312-musllinux_1_2_aarch64.whl", False),
         ("pkg-1.0-cp312-cp312-manylinux_2_17_x86_64.whl", False),
         ("pkg-1.0-cp311-cp311-manylinux_2_17_aarch64.whl", False),
@@ -279,15 +267,21 @@ def test_linux_arm64_wheel_tag_matching(wheel: str, expected: bool) -> None:
 
 def test_eval_marker_operators_and_errors() -> None:
     env = _linux_arm64_env(3, 12, "3.12.16")
-    assert _eval_marker("sys_platform == 'linux' and not os_name == 'nt'", env) is True
+    assert _eval_marker("sys_platform == 'linux' and os_name != 'nt'", env) is True
+    assert _eval_marker("sys_platform == 'linux' and 'win' not in sys_platform", env) is True
     assert _eval_marker("sys_platform == 'win32' or python_version >= '3.12'", env) is True
     assert _eval_marker("sys_platform in 'linux darwin'", env) is True
+    assert _eval_marker("python_version >= '3.12.0'", env) is True
+    assert _eval_marker("python_full_version == '3.12.*'", env) is True
     assert _eval_marker("python_version >= '3.13'", env) is False
-    with pytest.raises(AssertionError, match="unsupported marker variable"):
-        _eval_marker("extra == 'foo'", env)
+    # PEP 508 does not define unary `not` (use `!=` or `not in`).
+    with pytest.raises(InvalidMarker):
+        _eval_marker("sys_platform == 'linux' and not os_name == 'nt'", env)
+    with pytest.raises(InvalidMarker):
+        _eval_marker("bogus_var == 'foo'", env)
 
 
-def test_prod_dependencies_have_linux_arm64_wheels() -> None:
+def test_prod_dependencies_have_linux_arm64_wheels(tmp_path: Path) -> None:
     major, minor, full = _dockerfile_python_version()
     env = _linux_arm64_env(major, minor, full)
     # Debian Trixie (python:3.12.16-slim) ships glibc 2.41.
@@ -331,3 +325,33 @@ def test_prod_dependencies_have_linux_arm64_wheels() -> None:
             ):
                 missing.append(f"{name}=={pkg.get('version')}")
     assert missing == [], f"Missing linux/arm64 cp{major}{minor}/abi3 wheels: {missing}"
+
+    # Authoritative offline, wheel-only check via uv itself.
+    # uv's highest explicit --python-platform alias is aarch64-manylinux_2_40 (<= glibc 2.41).
+    uv = shutil.which("uv")
+    assert uv is not None, "uv executable not found on PATH"
+    assert (sys.version_info.major, sys.version_info.minor) == (major, minor)
+    cmd = [
+        uv,
+        "sync",
+        "--frozen",
+        "--no-dev",
+        "--dry-run",
+        "--no-build",
+        "--offline",
+        "--no-install-project",
+        "--python-platform",
+        "aarch64-manylinux_2_40",
+        "--python",
+        sys.executable,
+    ]
+    for extra in root_extras:
+        cmd.extend(["--extra", extra])
+    uv_env = {
+        **os.environ,
+        "UV_CACHE_DIR": str(tmp_path / "uv-cache"),
+        "UV_PROJECT_ENVIRONMENT": str(tmp_path / "uv-env"),
+    }
+    uv_env.pop("VIRTUAL_ENV", None)
+    result = subprocess.run(cmd, cwd=ROOT, env=uv_env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr or result.stdout
