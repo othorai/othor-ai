@@ -137,6 +137,9 @@ class Company(IdMixin, Base):
     billing_card_brand: Mapped[str | None] = mapped_column(sa.String(16))
     billing_card_last4: Mapped[str | None] = mapped_column(sa.String(4))
     billing_failed_at: Mapped[datetime | None] = mapped_column()
+    # per-user billing (owner, 23 Dec 2026): the users the Stripe subscription is for (its
+    # quantity, as Stripe last reported it); People is the only place users are managed
+    billing_seats: Mapped[int | None] = mapped_column()
     # 0.61: everyone signs in with two steps (Settings > Security, the super admin or an admin)
     require_two_step: Mapped[bool] = mapped_column(default=False)
 

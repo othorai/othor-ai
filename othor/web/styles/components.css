@@ -3974,6 +3974,7 @@ details.spy-how > .kv { margin-top: 8px; }
 .co-pick-row:hover { background: var(--color-surface); border-color: var(--color-accent); }
 .co-pick-row:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .co-pick-row .tile-initials { flex: none; }
+.co-pick-row .tile-initials.is-new { background: var(--color-accent-tint); border-color: var(--color-accent-border); color: var(--color-accent-deep); }  /* Start a new company: the soft blue, apart from the companies (owner, 23 Dec 2026) */
 .co-pick-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .co-pick-text b { font-size: var(--text-body); font-weight: 600; overflow-wrap: anywhere; }
 .co-pick-text small { font-size: var(--text-row); color: var(--color-muted); font-family: var(--font-mono); overflow-wrap: anywhere; }
@@ -4134,6 +4135,8 @@ details.spy-how > .kv { margin-top: 8px; }
 .plan-picks { display: flex; flex-wrap: wrap; gap: 12px 40px; }
 .plan-pick { display: flex; flex-direction: column; gap: 6px; }
 .plan-pick-label { font-size: var(--text-meta); color: var(--color-muted); }
+.plan-pick { min-width: 0; max-width: 100%; }
+.plan-pick .view-switch { flex-wrap: wrap; max-width: 100%; }  /* the six sizes wrap on a phone, never past the edge (owner, 23 Dec 2026) */
 .plan-note { font-size: var(--text-row); color: var(--color-muted); }
 .plan-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .plan-card { display: flex; flex-direction: column; gap: 6px; padding: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-8); background: var(--color-card); color: var(--color-ink); text-decoration: none; }

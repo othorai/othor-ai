@@ -97,13 +97,13 @@ def gate(feature: str) -> Callable[[Request], None]:
 
 
 def lock_words(feature: str, company: Any, settings: Any) -> dict[str, Any]:
-    """The lock's words: the feature, its plan ("On Growth"), and its lowest price."""
+    """The lock's words: the feature, its plan ("On Growth"), and its lowest price, a user."""
     title, line = LOCKS.get(feature, (feature.replace("_", " ").capitalize(), ""))
     plan = plans.first_plan(feature)
     cur = "inr" if (getattr(company, "currency", None) or "INR") == "INR" else "usd"
     first = plans.GROUPS[0]
     from_ = (
-        f"From {plans.money(plans.price(plan, first, cur, 'monthly'), cur)} a month, "
+        f"From {plans.money(plans.per_user(plan, first, cur, 'monthly'), cur)} a user a month, "
         f"on {plans.name(plan, first)}"
         if plan in plans.PAID
         else ""

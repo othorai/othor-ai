@@ -3,10 +3,12 @@
 docs/plans/app-plans-billing.md, release 1).
 
 Free · Growth · Scale · Enterprise. A paid plan is bought for a group of numbers watched (100,
-400, 1,000, 3,000 or 10,000): a company pays for the smallest group that covers its count, and its
-users and AI tokens a month follow the group (×1, 2, 4, 10, 20 of the plan's own at 100). A paid
-plan is named with its group ("Growth 400"), made here only (`name`). A feature is on a plan, not
-a group: `allows(company, feature)`.
+400, 1,000, 3,000 or 10,000): a company pays for the smallest group that covers its count. Since
+23 Dec 2026 (owner) a paid plan is priced per user a month: the group sets the price of one user
+(`per_user`), and the plan's price is that times its users (`price`), with any number of users and
+no minimum. Its AI tokens a month still follow the group (×1, 2, 4, 10, 20 of the plan's own at
+100). A paid plan is named with its group ("Growth 400"), made here only (`name`). A feature is on
+a plan, not a group: `allows(company, feature)`.
 
 Plans apply only where billing is on (`OTHOR_BILLING`, othor.ai). Without it (every self-hosted
 copy) every company is on Enterprise and only the install's licence decides, exactly as before
@@ -28,11 +30,19 @@ PAID = (GROWTH, SCALE)
 PLAN_WORDS = {FREE: "Free", GROWTH: "Growth", SCALE: "Scale", ENTERPRISE: "Enterprise"}
 
 GROUPS = (100, 400, 1000, 3000, 10000)  # what a paid plan is bought for (the site's slider stops)
-GROUP_TIMES = (1, 2, 4, 10, 20)  # users and tokens at each group, times the plan's own at 100
-RATE_USD = {GROWTH: Decimal("0.25"), SCALE: Decimal("0.30")}  # a number a month
-BASE = {GROWTH: (5, 500_000), SCALE: (20, 1_000_000)}  # users, AI tokens a month at 100
-USERS_AT: dict[str, list[int]] = {p: [u * k for k in GROUP_TIMES] for p, (u, _t) in BASE.items()}
-TOKENS_AT: dict[str, list[int]] = {p: [t * k for k in GROUP_TIMES] for p, (_u, t) in BASE.items()}
+GROUP_TIMES = (1, 2, 4, 10, 20)  # tokens at each group, times the plan's own at 100
+# a paid plan's price for one user a month, in US dollars, at each group (owner, 23 Dec 2026):
+# Growth's here; Scale's is Growth's × SCALE_TIMES. No user caps and no minimum on a paid plan.
+GROWTH_PER_USER_USD = tuple(Decimal(x) for x in ("5.00", "10.00", "12.50", "15.00", "25.00"))
+SCALE_TIMES = Decimal("1.5")
+PER_USER_USD: dict[str, tuple[Decimal, ...]] = {
+    GROWTH: GROWTH_PER_USER_USD,
+    SCALE: tuple((u * SCALE_TIMES).quantize(Decimal("0.01")) for u in GROWTH_PER_USER_USD),
+}
+BASE_TOKENS = {GROWTH: 500_000, SCALE: 1_000_000}  # AI tokens a month at 100
+TOKENS_AT: dict[str, list[int]] = {p: [t * k for k in GROUP_TIMES] for p, t in BASE_TOKENS.items()}
+# a paid plan's users line, on the website's cards and the app's Billing & plans
+ANY_USERS = "Any number of users, with members who see only their part"
 FREE_USERS = 1
 FREE_TOKENS = 50_000
 FREE_NUMBERS = 20  # Free watches the top 20
@@ -51,9 +61,9 @@ GRANT_UNTIL = dt.datetime(2027, 1, 31, 18, 30, tzinfo=dt.UTC)
 # adds to the plan before it (the users and tokens lines are made from the numbers)
 LINES = {
     FREE: "The brief and the Sweep for your top 20 numbers.",
-    GROWTH: "Forecasts, Data Spy and dashboards for your teams.",
+    GROWTH: "Everything in Free, with forecasts, Data Spy and dashboards for your teams.",
     SCALE: "Everything in Growth, with outside signals and MCP for AI.",
-    ENTERPRISE: "More users, several companies, or on your own servers.",
+    ENTERPRISE: "More numbers, several companies, or on your own servers.",
 }
 ADDS = {
     GROWTH: ["Forecasts and the Weekly Digest", "Data Spy, Look back and Dashboards"],
@@ -126,13 +136,10 @@ def name(plan: str, numbers: int = 0) -> str:
     return f"{word} {N.show(N.count(group(numbers)))}"
 
 
-def users(plan: str, numbers: int) -> int | None:
-    """The users a plan allows at its group (None: no limit)."""
-    if plan == FREE:
-        return FREE_USERS
-    if plan in PAID:
-        return USERS_AT[plan][_at(numbers)]
-    return None
+def users(plan: str, numbers: int = 0) -> int | None:
+    """The users a plan allows (None: no limit). Free is for one; a paid plan is priced per user
+    and takes any number (owner, 23 Dec 2026); Enterprise has no limit."""
+    return FREE_USERS if plan == FREE else None
 
 
 def tokens(plan: str, numbers: int) -> int | None:
@@ -144,27 +151,37 @@ def tokens(plan: str, numbers: int) -> int | None:
     return None
 
 
-def rate(plan: str, cur: str, cycle: str = "monthly") -> Decimal:
-    """What one number costs on a paid plan: a month, or a year when yearly."""
-    r = RATE_USD[plan] * (INR_PER_USD if cur == "inr" else 1)
-    return r * (MONTHS_CHARGED_PER_YEAR if cycle == "yearly" else 1)
-
-
-def price(plan: str, numbers: int, cur: str, cycle: str) -> Decimal:
-    """A plan's price for the group that covers `numbers`: a month, or a year (Free: 0)."""
+def per_user(plan: str, numbers: int, cur: str, cycle: str = "monthly") -> Decimal:
+    """What one user costs on a plan at the group that covers `numbers`: a month, or a year when
+    yearly (Free and Enterprise: 0). Rupees are the dollars × 100, GST on top."""
     if plan not in PAID:
         return Decimal(0)
-    return (rate(plan, cur, cycle) * group(numbers)).quantize(Decimal(1))
+    u = PER_USER_USD[plan][_at(numbers)] * (INR_PER_USD if cur == "inr" else 1)
+    u *= MONTHS_CHARGED_PER_YEAR if cycle == "yearly" else 1
+    return u.quantize(Decimal(1) if cur == "inr" else Decimal("0.01"))
+
+
+def price(plan: str, numbers: int, cur: str, cycle: str, users: int) -> Decimal:
+    """A plan's price for its group and its users: one user's price × the users, a month or a
+    year (Free: 0). Any number of users, no minimum (a company has at least its super admin)."""
+    return per_user(plan, numbers, cur, cycle) * max(int(users), 1)
 
 
 CURRENCY = {"inr": "INR", "usd": "USD"}
+# a price's decimals (owner, 23 Dec 2026): dollars always to the cent ("$12.50", "$5.00"),
+# rupees whole ("₹1,250")
+DECIMALS = {"inr": 0, "usd": 2}
 
 
-def money(amount: Decimal, cur: str) -> str:
-    """A price in full, by the one formatter: "₹1,00,000", "$100"."""
+def money(amount: Decimal, cur: str, decimals: int | None = None) -> str:
+    """A price in full, by the one formatter: "₹1,00,000", "$12.50" (`decimals`: the
+    currency's own unless asked, as for Free's "$0")."""
     from othor.core.numbers import N, Value
 
-    return N.show(Value(Decimal(amount), "money", currency=CURRENCY[cur]), scale="plain")
+    d = DECIMALS[cur] if decimals is None else decimals
+    return N.show(
+        Value(Decimal(amount), "money", currency=CURRENCY[cur]), scale="plain", decimals=d
+    )
 
 
 def of(company: Any, settings: Any, now: dt.datetime | None = None) -> Plan:
@@ -197,10 +214,21 @@ def allows(company: Any, feature: str, settings: Any = None) -> bool:
     return feature in FEATURES[pl.plan]
 
 
+TRIAL_USERS = 1  # the 14-day free trial is for one person (owner, 23 Dec 2026)
+
+
 def user_cap(company: Any, settings: Any) -> int | None:
-    """How many people may belong to the company (None: no limit)."""
+    """How many people may belong to the company (None: no limit): one on Free and on the free
+    trial; any number on a paid plan (owner, 23 Dec 2026)."""
     pl = of(company, settings)
+    if pl.trial:
+        return TRIAL_USERS
     return users(pl.plan, pl.numbers)
+
+
+def on_trial(company: Any, settings: Any) -> bool:
+    """The company is on its free trial now (plans apply)."""
+    return of(company, settings).trial
 
 
 def token_cap(company: Any, settings: Any) -> int | None:

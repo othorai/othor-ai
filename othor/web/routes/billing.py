@@ -59,27 +59,33 @@ def billing(
         watched = _watched(s, svc.settings)
         uses = _uses(s)
         invoices = _invoices(s, svc.settings)
+    added = _added(svc.settings, o.company)
     b = billing_view.view(
         o.company, svc.settings, o.viewer, owner, people, used, now,
         size=size, cycle=cycle, cur=cur, pick=pick,
         opened=any(v is not None for v in (size, cycle, cur, pick)), watched=watched, uses=uses,
-        invoices=invoices,
+        invoices=invoices, added=added,
     )  # fmt: skip
     return page(request, "pages/billing.html", {**shell_ctx(o, "billing"), "b": b})
 
 
 def _watched(s: Any, settings: Any) -> int | None:
     """Numbers watched, from the last night's sealed series (`figures.numbers_watched`); None
-    before the first night."""
-    from othor.engine.store import RunFiles
-    from othor.web import run_cache
-    from othor.web.home_view import latest_run
+    before the first night. Read from the run's page index and kept per run (0.61, speed)."""
+    from othor.billing import seats
 
-    run = latest_run(s)
-    if run is None:
-        return None
-    # read from the run's page index and kept per run, never every point (0.61, speed)
-    return run_cache.numbers_watched(RunFiles(settings.runs_dir(run.company_id), run.id).series)
+    return seats.watched(s, settings)
+
+
+def _added(settings: Any, company: Any) -> int:
+    """Users added since the last invoice, from Stripe's next invoice (Stripe only, paid)."""
+    from othor import billing
+    from othor.billing import seats
+    from othor.billing import stripe as sb
+
+    if not billing.on(settings) or not billing_view.on_stripe(company):
+        return 0
+    return seats.since_last_invoice(sb.gateway(settings), company)
 
 
 def _uses(s: Any) -> tuple[str, ...]:
@@ -158,6 +164,8 @@ async def checkout(request: Request, o: Owner = Depends(signed_in)) -> Response:
             return await _portal(request, o, c, s)
         if c.plan_currency in sb.CURS:
             cur = c.plan_currency  # the currency can't change once bought
+        # a paid plan is priced per user (owner, 23 Dec 2026): the checkout is for the users now
+        people = int(s.scalar(sa.select(sa.func.count()).select_from(Membership)) or 0)
         gw = sb.gateway(svc.settings)
         try:
             price = gw.price_id(sb.lookup_key(plan, group, cycle, cur))
@@ -167,7 +175,16 @@ async def checkout(request: Request, o: Owner = Depends(signed_in)) -> Response:
             customer = sb.ensure_customer(gw, svc.settings, c, o.viewer.email, o.viewer.name)
             url = gw.checkout(
                 sb.checkout_params(
-                    svc.settings, c, customer, price, plan, group, cycle, cur, str(o.viewer.id)
+                    svc.settings,
+                    c,
+                    customer,
+                    price,
+                    plan,
+                    group,
+                    cycle,
+                    cur,
+                    str(o.viewer.id),
+                    users=people,
                 )
             )
         except Exception:
@@ -191,8 +208,15 @@ async def _portal(request: Request, o: Owner, c: Any, s: Any) -> Response:
     if not c.billing_customer_id:
         return not_found(request, o.site)
     try:
-        url = sb.gateway(svc.settings).portal(
-            c.billing_customer_id, svc.settings.instance_url(c.slug, "/billing")
+        gw = sb.gateway(svc.settings)
+        # our portal configuration: plan and cycle changes only, never the quantity (People
+        # sets the users; owner, 23 Dec 2026); before the first sync there is none to open
+        config = sb.portal_config_id(gw)
+        if config is None:
+            log.error("stripe: no portal configuration; run `othor admin stripe sync`")
+            return _trouble(request)
+        url = gw.portal(
+            c.billing_customer_id, svc.settings.instance_url(c.slug, "/billing"), config
         )
     except Exception:
         log.warning("stripe: the customer portal couldn't open")
@@ -250,7 +274,7 @@ def _done_view(svc: Any, o: Owner, session: str, n: int) -> dict[str, Any]:
         pl = plans.of(c, svc.settings)
     if seen is not None and pl.plan in plans.PAID:
         lines = [
-            billing_view.users_line(plans.users(pl.plan, pl.numbers) or 0, False),
+            billing_view.users_line(plans.users(pl.plan, pl.numbers)),
             billing_view.tokens_line(plans.tokens(pl.plan, pl.numbers) or 0),
             *(plans.ADDS[plans.GROWTH] if pl.plan in plans.PAID else []),
             *(plans.ADDS[plans.SCALE] if pl.plan == plans.SCALE else []),

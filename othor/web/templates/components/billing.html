@@ -57,7 +57,7 @@
 {% macro what_you_use(rows) -%}
 <section class="section lines" aria-label="What you use">
   <div class="section-head">What you use</div>
-  {% for r in rows %}<div class="section-row"><div><p class="title">{{ r.title }}</p><p class="sub">{{ r.sub }}{% if r.href %} · <a class="link-u" href="{{ r.href }}">AI usage</a>{% endif %}</p></div>
+  {% for r in rows %}<div class="section-row"><div><p class="title">{{ r.title }}</p><p class="sub">{{ r.sub }}{% if r.href %} · <a class="link-u" href="{{ r.href }}">{{ r.link }}</a>{% endif %}</p></div>
     <div class="use-meter"><p class="use-meter-value{{ ' is-over' if r.over else '' }}">{{ r.value }}</p>{% if r.share is not none %}<progress class="use-meter-bar{{ ' is-over' if r.over else '' }}" value="{{ r.share | round(3) }}" max="1" aria-label="{{ r.title }}: {{ r.value }}"></progress>{% endif %}</div></div>{% endfor %}
 </section>
 {%- endmacro %}

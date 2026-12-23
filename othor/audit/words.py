@@ -417,6 +417,8 @@ WORDS: dict[str, tuple[str, str]] = {
     "billing.portal_opened": ("settings", "Opened the payment settings"),
     "billing.subscribed": ("settings", "Paid for a plan"),
     "billing.changed": ("settings", "The plan or its payment changed"),
+    "billing.seats": ("settings", "The number of paid users changed"),
+    "billing.resized": ("settings", "The plan's size changed"),
     "billing.payment_failed": ("settings", "A payment didn't go through"),
     "billing.canceled": ("settings", "The paid plan ended; moved to Free"),
     "company.founder_led": ("settings", "Turned off the trial emails for an invited company"),

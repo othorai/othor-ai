@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Stripe: the catalogue made from `othor.plans`, Checkout, the Customer Portal (0.60).
 
-Every price in Stripe is made from the one table (`plans.price`) by `othor admin stripe sync`:
+Every price in Stripe is made from the one table (`plans.per_user`) by `othor admin stripe sync`:
 one product per plan and group ("Growth 400", the name from `plans.name`) and one price per
-cycle and currency, found by its lookup key `othor_<plan>_<group>_<cycle>_<cur>`. A checkout
-looks the price up by that key, so Stripe can never charge an amount the table didn't make.
+cycle and currency, found by its lookup key `othor_<plan>_<group>_<cycle>_<cur>`. Since 23 Dec
+2026 (owner) a paid plan is priced per user: the Stripe price is one user's, and a subscription's
+quantity is the company's people (`othor.billing.seats`): set at checkout, raised or lowered with
+prorations when someone joins or leaves, never typed in anywhere (the Customer Portal changes the
+plan, not the quantity: `portal_params`). A checkout looks the price up by that key, so Stripe
+can never charge an amount the table didn't make. A sync that replaces a price moves its lookup
+key to the new one and archives the old.
 
 Tax (owner, 17 Dec 2026): Stripe Tax isn't offered to a business based in India, so two tax
 rates made by the sync are passed on the line item: GST 18% on rupee checkouts
@@ -82,7 +87,8 @@ class Row:
 
     @property
     def amount(self) -> Decimal:
-        return plans.price(self.plan, self.group, self.cur, self.cycle)
+        """One user's price (the checkout's quantity is the users)."""
+        return plans.per_user(self.plan, self.group, self.cur, self.cycle)
 
     @property
     def minor(self) -> int:
@@ -188,9 +194,58 @@ class Gateway:
     def session(self, sid: str) -> dict[str, Any]:
         return _plain(self._c.v1.checkout.sessions.retrieve(sid))
 
-    def portal(self, customer: str, return_url: str) -> str:
+    def portal(self, customer: str, return_url: str, configuration: str | None = None) -> str:
         params = {"customer": customer, "return_url": return_url}
+        if configuration:
+            params["configuration"] = configuration
         return str(self._c.v1.billing_portal.sessions.create(params=params).url)  # type: ignore[arg-type]
+
+    def portal_configs(self) -> list[dict[str, Any]]:
+        got = self._c.v1.billing_portal.configurations.list(params={"active": True, "limit": 100})
+        return [_plain(c) for c in got.data]
+
+    def create_portal_config(self, params: dict[str, Any]) -> str:
+        return str(self._c.v1.billing_portal.configurations.create(params=params).id)  # type: ignore[arg-type]
+
+    def update_portal_config(self, cid: str, params: dict[str, Any]) -> None:
+        self._c.v1.billing_portal.configurations.update(cid, params=params)  # type: ignore[arg-type]
+
+    # seats (per-user billing, 23 Dec 2026): the quantity or the price of the subscription's item
+    def update_subscription(self, sub: str, params: dict[str, Any], key: str) -> dict[str, Any]:
+        """A change to a subscription, sent once: `key` is Stripe's idempotency key, so a retry
+        of the same change is applied once."""
+        got = self._c.v1.subscriptions.update(
+            sub,
+            params=params,  # type: ignore[arg-type]
+            options={"idempotency_key": key},
+        )
+        return _plain(got)
+
+    # a smaller size from the next period (subscription schedules, 23 Dec 2026)
+    def create_schedule(self, sub: str, key: str) -> dict[str, Any]:
+        got = self._c.v1.subscription_schedules.create(
+            params={"from_subscription": sub}, options={"idempotency_key": key}
+        )
+        return _plain(got)
+
+    def schedule(self, sid: str) -> dict[str, Any]:
+        return _plain(self._c.v1.subscription_schedules.retrieve(sid))
+
+    def update_schedule(self, sid: str, params: dict[str, Any], key: str) -> None:
+        self._c.v1.subscription_schedules.update(
+            sid,
+            params=params,  # type: ignore[arg-type]
+            options={"idempotency_key": key},
+        )
+
+    def release_schedule(self, sid: str, key: str) -> None:
+        """The subscription goes on as it is; the waiting change is dropped."""
+        self._c.v1.subscription_schedules.release(sid, options={"idempotency_key": key})
+
+    def preview_invoice(self, customer: str, sub: str) -> dict[str, Any]:
+        """The next invoice as Stripe would make it now (its proration lines included)."""
+        params = {"customer": customer, "subscription": sub}
+        return _plain(self._c.v1.invoices.create_preview(params=params))  # type: ignore[arg-type]
 
     def subscription(self, sub: str) -> dict[str, Any]:
         params = {"expand": ["default_payment_method"]}
@@ -224,6 +279,10 @@ class Gateway:
 
     def create_price(self, params: dict[str, Any]) -> str:
         return str(self._c.v1.prices.create(params=params).id)  # type: ignore[arg-type]
+
+    def archive_price(self, price: str) -> None:
+        """An old price kept for the subscriptions on it, offered to no one new."""
+        self._c.v1.prices.update(price, params={"active": False})
 
     def tax_rates(self) -> list[dict[str, Any]]:
         got = self._c.v1.tax_rates.list(params={"active": True, "limit": 100})
@@ -267,9 +326,10 @@ def ensure_customer(gw: Any, settings: Any, company: Any, email: str, name: str)
 
 def checkout_params(
     settings: Any, company: Any, customer: str, price: str, plan: str, group: int, cycle: str,
-    cur: str, buyer: str,
+    cur: str, buyer: str, users: int = 1,
 ) -> dict[str, Any]:  # fmt: skip
-    """A Checkout session in subscription mode for one price, back to /billing/done."""
+    """A Checkout session in subscription mode for one price, a user, × the company's users,
+    back to /billing/done."""
     meta = {
         "company_id": str(company.id),
         "plan": plan,
@@ -277,8 +337,11 @@ def checkout_params(
         "cycle": cycle,
         "cur": cur,
         "buyer": buyer,
+        "users": str(max(int(users), 1)),
     }
-    line: dict[str, Any] = {"price": price, "quantity": 1}
+    # the company's people now; Checkout shows no quantity box (adjustable_quantity is off by
+    # default and never turned on): People is the only place users are managed
+    line: dict[str, Any] = {"price": price, "quantity": max(int(users), 1)}
     rates = tax_rates_for(settings, cur)
     if rates:
         line["tax_rates"] = rates
@@ -309,7 +372,9 @@ def sync(gw: Any | None, apply: bool) -> list[str]:
     seen: set[str] = set()
     for r in rows:
         pid = product_id(r.plan, r.group)
-        money = plans.money(r.amount, r.cur) + (" a year" if r.cycle == "yearly" else " a month")
+        money = plans.money(r.amount, r.cur) + (
+            " a user a year" if r.cycle == "yearly" else " a user a month"
+        )
         if gw is not None and pid not in seen:
             seen.add(pid)
             prod = gw.product(pid)
@@ -335,7 +400,11 @@ def sync(gw: Any | None, apply: bool) -> list[str]:
         if same:
             out.append(f"price {r.nickname}: {money} (kept)")
             continue
-        out.append(f"price {r.nickname}: {money} ({'replace' if got else 'create'})")
+        if got:
+            old = _old_money(got, r)
+            out.append(f"price {r.nickname}: {money} (replace; archive the old {old} price)")
+        else:
+            out.append(f"price {r.nickname}: {money} (create)")
         if apply:
             gw.create_price(
                 {
@@ -350,7 +419,12 @@ def sync(gw: Any | None, apply: bool) -> list[str]:
                     "metadata": {"plan": r.plan, "group": r.group, "cycle": r.cycle},
                 }
             )
+            if got and got.get("id"):
+                # the lookup key moved to the new price; the old one stays for the
+                # subscriptions on it and is offered to no one new
+                gw.archive_price(str(got["id"]))
     if gw is not None:
+        out.append(portal_sync(gw, rows, apply))
         rates = gw.tax_rates()
         for want in (GST, EXPORT):
             found = next(
@@ -371,3 +445,74 @@ def sync(gw: Any | None, apply: bool) -> list[str]:
             else:
                 out.append(f"{label}: create")
     return out
+
+
+def _old_money(got: dict[str, Any], r: Row) -> str:
+    """The price being replaced, in words ("₹2,500 a month"), from Stripe's own amount."""
+    amount = Decimal(int(got.get("unit_amount") or 0)).scaleb(-2)
+    per = " a year" if (got.get("recurring") or {}).get("interval") == "year" else " a month"
+    return plans.money(amount, r.cur) + per
+
+
+# the Customer Portal (owner, 23 Dec 2026): a card, invoices, a change of plan or cycle, and
+# cancelling; never the quantity, which People sets
+PORTAL_TAG = "othor-per-user-1"
+PORTAL_FEATURES: dict[str, Any] = {
+    "payment_method_update": {"enabled": True},
+    "invoice_history": {"enabled": True},
+    "customer_update": {"enabled": True, "allowed_updates": ["address", "tax_id", "name"]},
+    "subscription_cancel": {"enabled": True, "mode": "at_period_end"},
+}
+
+
+def portal_params(products: list[dict[str, Any]]) -> dict[str, Any]:
+    """The portal configuration: plan and cycle changes between our prices (an upgrade at once,
+    prorated; a downgrade or a shorter cycle at the period's end); no quantity change anywhere
+    (`default_allowed_updates` has "price" only)."""
+    return {
+        "features": {
+            **PORTAL_FEATURES,
+            "subscription_update": {
+                "enabled": True,
+                "default_allowed_updates": ["price"],
+                # an upgrade at once, prorated; a downgrade or a shorter cycle at the end of the
+                # period paid for (terms section 7; Slack and Notion do the same)
+                "proration_behavior": "create_prorations",
+                "schedule_at_period_end": {
+                    "conditions": [
+                        {"type": "decreasing_item_amount"},
+                        {"type": "shortening_interval"},
+                    ]
+                },
+                "products": products,
+            },
+        },
+        "metadata": {"othor": PORTAL_TAG},
+    }
+
+
+def portal_config_id(gw: Any) -> str | None:
+    """Our portal configuration's id (made by the sync), or None before the first sync."""
+    for c in gw.portal_configs():
+        if (c.get("metadata") or {}).get("othor") == PORTAL_TAG:
+            return str(c.get("id"))
+    return None
+
+
+def portal_sync(gw: Any, rows: list[Row], apply: bool) -> str:
+    """The portal configuration made or brought up to date (after the prices)."""
+    label = "portal: plan and cycle changes only, no quantity changes"
+    cid = portal_config_id(gw)
+    if not apply:
+        return f"{label} ({'update' if cid else 'create'})"
+    have = gw.prices([r.key for r in rows])
+    by_product: dict[str, list[str]] = {}
+    for r in rows:
+        if (p := have.get(r.key)) and p.get("id"):
+            by_product.setdefault(product_id(r.plan, r.group), []).append(str(p["id"]))
+    products = [{"product": k, "prices": v} for k, v in by_product.items()]
+    params = portal_params(products)
+    if cid:
+        gw.update_portal_config(cid, params)
+        return f"{label} (updated)"
+    return f"{label}: {gw.create_portal_config(params)} (created)"

@@ -30,12 +30,18 @@ def _short(n: int) -> str:
     return N.show(N.count(n), short=True)
 
 
-def users_line(n: int, first_paid: bool) -> str:
+def users_line(n: int | None) -> str:
+    """A plan's users: "1 user" on Free; a paid plan takes any number (owner, 23 Dec 2026)."""
     if n == 1:
         return "1 user"
-    return f"Up to {_count(n)} users" + (
-        ", with members who see only their part" if first_paid else ""
-    )
+    if n is None:
+        return plans.ANY_USERS
+    return f"Up to {_count(n)} users"
+
+
+def users_count(n: int) -> str:
+    """ "1 user", "3 users"."""
+    return f"{_count(n)} user{'' if n == 1 else 's'}"
 
 
 def tokens_line(n: int) -> str:
@@ -48,8 +54,8 @@ class Card:
     name: str
     tag: str  # "Your plan", "Your trial plan", "After your trial", ""
     tone: str  # "accent" · "amber" · "grey" · ""
-    price: str  # "₹1,00,000", "₹0", "Talk to us"
-    per: str  # "a year · up to 400 numbers"
+    price: str  # "₹1,000", "₹0", "Talk to us" (a paid plan's: one user's)
+    per: str  # "a user a year · up to 400 numbers"
     line: str
     points: list[str]
     on: bool  # the one picked
@@ -66,7 +72,7 @@ class Choice:
     cycles: list[tuple[str, str, bool]]
     curs: list[tuple[str, str, bool]]
     cards: list[Card]
-    bar_title: str  # "Growth 400 · ₹1,00,000 a year"
+    bar_title: str  # "Growth 400 · ₹30,000 a year" (one user's price × the company's users)
     bar_sub: str
     action: str  # the bar's button: "Upgrade to Growth 400", "Stay on Free after the trial", …
     action_href: str
@@ -124,12 +130,14 @@ def _days_left(until: dt.datetime, now: dt.datetime) -> int:
     return max(0, -(-int((u - now).total_seconds()) // 86400))
 
 
-def _what(plan: str, numbers: int) -> str:
-    users = plans.users(plan, numbers)
+def _what(plan: str, numbers: int, trial: bool = False) -> str:
+    users = plans.TRIAL_USERS if trial else plans.users(plan, numbers)
     tokens = plans.tokens(plan, numbers)
     bits = []
     if users is not None:
-        bits.append("1 user" if users == 1 else f"{_count(users)} users")
+        bits.append(users_count(users))
+    elif plan in plans.PAID:
+        bits.append("any number of users")
     if tokens is not None:
         bits.append(tokens_line(tokens))
     return ", ".join(bits)
@@ -141,7 +149,7 @@ def _card(
     per_word = "a year" if cycle == "yearly" else "a month"
     if p == plans.FREE:
         price, per = (
-            plans.money(plans.price(p, 0, cur, cycle), cur),
+            plans.money(plans.per_user(p, 0, cur, cycle), cur, 0),
             (f"Your top {_count(plans.FREE_NUMBERS)} numbers"),
         )
         points = [
@@ -156,17 +164,17 @@ def _card(
         price, per = "Talk to us", "Priced for your company"
         points = [
             "Everything in Scale",
-            f"More than {_count(plans.USERS_AT[plans.SCALE][-1])} users",
+            f"More than {_count(plans.GROUPS[-1])} numbers",
             "Several companies on one account",
             "On othor.ai or on your own servers",
         ]
     else:
-        price = plans.money(plans.price(p, size, cur, cycle), cur)
-        per = f"{per_word} · up to {_count(size)} numbers"
+        price = plans.money(plans.per_user(p, size, cur, cycle), cur)
+        per = f"a user {per_word} · up to {_count(size)} numbers"
         before = plans.PLAN_WORDS[plans.FREE if p == plans.GROWTH else plans.GROWTH]
         points = [
             f"Everything in {before}",
-            users_line(plans.users(p, size) or 0, p == plans.GROWTH),
+            users_line(plans.users(p, size)),
             *plans.ADDS[p],
             tokens_line(plans.tokens(p, size) or 0),
             plans.SUPPORT[p],
@@ -191,6 +199,7 @@ def choice(
     pick: str,
     more: bool = False,
     stripe: bool = False,
+    people: int = 1,
 ) -> Choice:
     def url(**kw: Any) -> str:
         q = {"size": MORE if more else size, "cycle": cycle, "cur": cur, "pick": pick, **kw}
@@ -211,7 +220,9 @@ def choice(
     per_word = "a year" if cycle == "yearly" else "a month"
     tax = "GST is added to the invoice" if cur == "inr" else "Taxes are added to the invoice"
     if pick in plans.PAID:
-        price = plans.money(plans.price(pick, size, cur, cycle), cur)
+        # a paid plan is priced per user (owner, 23 Dec 2026): the bar's price is for the
+        # company's users now, and says so
+        price = plans.money(plans.price(pick, size, cur, cycle, people), cur)
         title = f"{plans.name(pick, size)} · {price} {per_word}"
         same = current.plan == pick and current.numbers == size and not current.trial
         # owner, 17 Dec 2026: the bar names the plan ("Upgrade to Growth 400");
@@ -219,16 +230,18 @@ def choice(
         smaller = (
             current.plan in plans.PAID
             and not current.trial
-            and plans.price(pick, size, cur, cycle)
-            < plans.price(current.plan, current.numbers, cur, cycle)
+            and plans.per_user(pick, size, cur, cycle)
+            < plans.per_user(current.plan, current.numbers, cur, cycle)
         )
         action = (
             "" if same else ("Change to " if smaller else "Upgrade to ") + plans.name(pick, size)
         )
-        sub = tax if not same else "Your plan"
+        each = plans.money(plans.per_user(pick, size, cur, cycle), cur)
+        users_at = f"{users_count(people)} at {each} a user"
+        sub = f"{users_at} · {tax}" if not same else f"Your plan · {users_at}"
         href = "?panel=contact&topic=sales"
     elif pick == plans.FREE:
-        title = "Free · " + plans.money(plans.price(pick, 0, cur, cycle), cur)
+        title = "Free · " + plans.money(plans.per_user(pick, 0, cur, cycle), cur, 0)
         sub = f"Your top {_count(plans.FREE_NUMBERS)} numbers, 1 user · nothing is deleted"
         action = "Stay on Free after the trial" if current.trial else ""
         href = "/billing#plan"
@@ -240,8 +253,8 @@ def choice(
             ("?panel=contact&topic=sales"),
         )
     note = (
-        "These set the price of Growth and Scale. You pay for the size, not each number. "
-        "You can't change the currency after you buy."
+        "The size sets the price of each user on Growth and Scale, with any number of users. "
+        "You pay for the size, not each number. You can't change the currency after you buy."
     )
     post, fields = "", {}
     if stripe and pick in plans.PAID and action:
@@ -317,6 +330,7 @@ def view(
     watched: int | None = None,
     uses: tuple[str, ...] = (),
     invoices: list[Any] | None = None,
+    added: int = 0,
 ) -> Billing:
     from othor import billing
 
@@ -334,7 +348,7 @@ def view(
         pick = plans.ENTERPRISE
     elif pick == plans.ENTERPRISE:
         pick = plans.GROWTH
-    what = _what(pl.plan, pl.numbers)
+    what = _what(pl.plan, pl.numbers, pl.trial)
     after = None
     if pl.trial and pl.until is not None:
         left = _days_left(pl.until, now)
@@ -352,16 +366,20 @@ def view(
         sub = f"Every {plans.PLAN_WORDS[pl.plan]} feature, {what}"
     elif pl.plan in plans.PAID:
         tag, tone = (company.plan_cycle or "monthly").capitalize(), "accent"
-        sub = what
+        sub = what[:1].upper() + what[1:]  # "Any number of users, 1M AI tokens a month"
         renews = getattr(company, "billing_renews_at", None)
         if stripe and on_stripe(company):
             pcur = paid_cur if paid_cur in CURS else _cur_of(company)
             pcycle = company.plan_cycle if company.plan_cycle in CYCLES else "monthly"
-            price = plans.money(plans.price(pl.plan, pl.numbers, pcur, pcycle), pcur)
+            # the users paid for × one user's price (owner, 23 Dec 2026): "12 users × ₹1,250 =
+            # ₹15,000 a month"; Stripe's count once it has told us, else the people now
+            paid_for = getattr(company, "billing_seats", None) or people
+            each = plans.money(plans.per_user(pl.plan, pl.numbers, pcur, pcycle), pcur)
+            price = plans.money(plans.price(pl.plan, pl.numbers, pcur, pcycle, paid_for), pcur)
             per = "a year" if pcycle == "yearly" else "a month"
             tax = "GST" if pcur == "inr" else "taxes"
             sub += (f" · renews {_on(company, renews)}" if renews else "") + (
-                f" · {price} {per} + {tax}"
+                f" · {users_count(paid_for)} × {each} = {price} {per} + {tax}"
             )
     else:
         tag, tone, sub = "Your plan", "accent", "Every feature, as agreed with Othor AI"
@@ -395,11 +413,17 @@ def view(
             "over": bool(size_cap and watched is not None and watched > size_cap),
         }
     )
-    cap = plans.users(pl.plan, pl.numbers)
+    cap = plans.TRIAL_USERS if pl.trial else plans.users(pl.plan, pl.numbers)
+    users_sub = "Super admin, admins and members"
+    if added > 0:  # Stripe's next invoice: users added since the last one (owner, 23 Dec 2026)
+        users_sub += f" · +{_count(added)} user{'' if added == 1 else 's'} since your last invoice"
     use.append(
         {
             "title": "Users",
-            "sub": "Super admin, admins and members",
+            "sub": users_sub,
+            # People is the only place users are managed (owner, 23 Dec 2026)
+            "href": "/people" if pl.plan in plans.PAID and not pl.trial else "",
+            "link": "Manage people",
             "value": f"{_count(people)} of {_count(cap)}" if cap else _count(people),
             "share": min(people / cap, 1.0) if cap else None,
         }
@@ -410,6 +434,7 @@ def view(
             "title": "AI this month",
             "sub": "Chat, Big Picture and brief sentences",
             "href": "/usage",
+            "link": "AI usage",
             "value": f"{_short(tokens_used)} of {_short(tcap)} tokens"
             if tcap
             else _short(tokens_used),
@@ -421,8 +446,8 @@ def view(
     action = "Change plan" if paid and can_buy else "See all plans"
     return Billing(
         pl, pl.name, tag, tone, sub, after, can_buy, owner_line,
-        choice(company, pl, size, cycle, cur, pick, more, stripe), folded, action, use,
-        _suggestion(pl, watched, uses, cur),
+        choice(company, pl, size, cycle, cur, pick, more, stripe, people), folded, action, use,
+        _suggestion(pl, watched, uses, cur, people),
         _payment(company) if stripe else None,
         invoice_rows(company, invoices or []) if stripe else [],
         failed_line(company, settings),
@@ -471,7 +496,7 @@ _FEATURE_WORDS = {"outside_signals": "External Signals", "mcp": "MCP for AI"}
 
 
 def _suggestion(
-    pl: plans.Plan, watched: int | None, uses: tuple[str, ...], cur: str
+    pl: plans.Plan, watched: int | None, uses: tuple[str, ...], cur: str, people: int = 1
 ) -> dict[str, Any] | None:
     """Othor AI's suggested plan, from the numbers watched and the features used (owner, 17 Dec
     2026): shown on a trial, on Free, on given months, and on a paid plan its numbers outgrew;
@@ -494,11 +519,11 @@ def _suggestion(
     why = [f"your {_count(watched)} numbers fit in {_count(size)}"]
     if used:
         why.append(f"you use {' and '.join(used)}")
-    price = plans.money(plans.price(plan, size, cur, "yearly"), cur)
+    price = plans.money(plans.price(plan, size, cur, "yearly", people), cur)
     name = plans.name(plan, size)
     return {
         "title": f"Suggested: {name}",
-        "sub": f"{'; '.join(why).capitalize()} · {price} a year",
+        "sub": f"{'; '.join(why).capitalize()} · {price} a year for {users_count(people)}",
         "button": f"Keep {name}" if (pl.plan, pl.numbers) == (plan, size) else f"Upgrade to {name}",
         "href": f"/billing?size={size}&cycle=yearly&cur={cur}&pick={plan}#choose",
         "panel": False,
@@ -506,25 +531,23 @@ def _suggestion(
 
 
 def seats(company: Any, settings: Any, people: int) -> dict[str, Any] | None:
-    """People's line where plans apply: "4 of 10 users on Growth 400"; at the cap, what allows
-    more ("Growth 1,000 or Scale 400")."""
+    """People's line where plans apply and the plan has a cap (Free: "1 of 1 users on Free"); at
+    the cap, what allows more ("Growth 100"). A paid plan takes any number of users (owner,
+    23 Dec 2026), so it shows none."""
     if not plans.billing_on(settings):
         return None
     pl = plans.of(company, settings)
-    cap = plans.users(pl.plan, pl.numbers)
+    cap = plans.user_cap(company, settings)
     if cap is None:
         return None
     full = people >= cap
-    more = ""
-    if full:
-        options = []
-        if pl.plan in plans.PAID and pl.numbers < plans.GROUPS[-1]:
-            nxt = plans.GROUPS[plans.GROUPS.index(plans.group(pl.numbers)) + 1]
-            options.append(plans.name(pl.plan, nxt))
-        if pl.plan in (plans.FREE, plans.GROWTH):
-            options.append(plans.name(plans.SCALE if pl.plan == plans.GROWTH else plans.GROWTH,
-                                      max(pl.numbers, plans.GROUPS[0])))  # fmt: skip
-        more = " or ".join(options)
+    if pl.trial:  # the free trial is for one person (owner, 23 Dec 2026)
+        return {
+            "text": f"{_count(people)} of {_count(cap)} users on the free trial",
+            "full": full,
+            "more": "Buy a plan to add your team" if full else "",
+        }
+    more = plans.name(plans.GROWTH, plans.GROUPS[0]) if full else ""
     return {
         "text": f"{_count(people)} of {_count(cap)} users on {pl.name}",
         "full": full,

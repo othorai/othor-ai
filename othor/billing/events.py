@@ -10,6 +10,8 @@
   made for it), never from the host the request came to.
 - Each change of plan writes an audit event, actor "stripe", with before and after:
   `billing.subscribed`, `billing.changed`, `billing.payment_failed`, `billing.canceled`.
+- The subscription's quantity is the users paid for (`company.billing_seats`, per-user billing,
+  owner 23 Dec 2026), read from `customer.subscription.created` and `.updated`.
 - A failed payment: a banner for admins and one email to the super admin; 7 days on, still
   unpaid, the company moves to Free (`overdue`). Nothing is deleted.
 
@@ -78,6 +80,7 @@ def snapshot(c: Company) -> dict[str, Any]:
     return {
         **plans.snapshot(c),
         "plan_currency": c.plan_currency,
+        "seats": c.billing_seats,
         "billing_failed_at": failed.isoformat() if failed else None,
     }
 
@@ -173,6 +176,7 @@ def _set_plan(c: Company, plan: str, group: int, cycle: str, cur: str) -> None:
 def _to_free(c: Company) -> None:
     plans.to_free(c)
     c.plan_cycle = None
+    c.billing_seats = None
     c.billing_subscription_id = None
     c.billing_renews_at = None
     c.billing_failed_at = None
@@ -265,6 +269,8 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
         c.billing_customer_id = _id(obj.get("customer")) or c.billing_customer_id
         c.billing_subscription_id = _id(obj.get("subscription")) or c.billing_subscription_id
         _set_plan(c, *key)
+        if str(meta.get("users") or "").isdigit():  # the people at checkout (23 Dec 2026)
+            c.billing_seats = int(meta["users"])
         c.billing_failed_at = None
         _card_from_stripe(settings, c, c.billing_subscription_id)
         action = "billing.subscribed"
@@ -281,6 +287,10 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
             if key is not None and status in ("active", "trialing", "past_due"):
                 c.billing_subscription_id = sub_id
                 _set_plan(c, *key)
+                # the users paid for: the subscription's quantity (owner, 23 Dec 2026)
+                qty = _item(obj).get("quantity")
+                if isinstance(qty, int) and qty > 0:
+                    c.billing_seats = qty
             c.billing_renews_at = _renews(obj) or c.billing_renews_at
             pm = obj.get("default_payment_method")
             if isinstance(pm, dict):

@@ -89,20 +89,25 @@ def test_a_trial_is_scale_100_with_billing_and_plans_below_settings(tmp_path: Pa
         assert menu.index(">Settings</a>") < menu.index(">Billing &amp; plans</a>")
         # three plans up to 10,000; Growth picked first, yearly first, in the company's currency
         assert "Growth 100" in text and "Scale 100" in text
-        assert "₹25,000" in text and "₹30,000" in text
+        # a user a year (owner, 23 Dec 2026: per user, Scale 1.5 × Growth)
+        assert "₹5,000 a user a year · up to 100 numbers" in text
+        assert "₹7,500 a user a year · up to 100 numbers" in text
         assert (
             "10,000" in text
             and "More than 10,000" in text
             and "Priced for your company" not in text
         )
         assert "Your trial plan" in text and "After your trial" in text
-        assert "Growth 100 · ₹25,000 a year" in text and "Upgrade to Growth 100" in text
+        # the bar: one user's price × the company's users now (one after sign-up)
+        assert "Growth 100 · ₹5,000 a year" in text and "Upgrade to Growth 100" in text
+        assert "1 user at ₹5,000 a user · GST is added to the invoice" in text
         # the pickers redraw the choice in place
         part = env.client.get(
             H + "/billing?size=400&cycle=monthly&cur=usd&pick=scale",
             headers={"HX-Request": "true"},
         ).text
-        assert "Scale 400 · $120 a month" in _text(part)
+        assert "Scale 400 · $15.00 a month" in _text(part)
+        assert "$15.00 a user a month · up to 400 numbers" in _text(part)
         # Enterprise appears only on "More than 10,000" (owner, 17 Dec 2026)
         big = _text(env.client.get(H + "/billing?size=10001", headers={"HX-Request": "true"}).text)
         assert "Priced for your company" in big and "Growth 100" not in big and "Talk to us" in big
@@ -112,7 +117,9 @@ def test_a_trial_is_scale_100_with_billing_and_plans_below_settings(tmp_path: Pa
             ).text
         )
         assert "Growth 10,000" in ten and "Priced for your company" not in ten
-        assert "Up to 40 users" in _text(part) and "2M AI tokens a month" in _text(part)
+        assert "Any number of users, with members who see only their part" in _text(part)
+        assert "2M AI tokens a month" in _text(part)
+        assert not re.search(r"Up to [\d,]+ users", _text(part))
 
 
 def test_the_trial_ends_on_free_with_nothing_deleted(tmp_path: Path) -> None:
@@ -146,7 +153,7 @@ def test_a_feature_not_on_the_plan_asks_for_itself_in_place(tmp_path: Path) -> N
         assert r.status_code == 200
         text = _text(r.text)
         assert "Forecasts are on Growth" in text and "On Growth · See all plans" in text
-        assert "From ₹2,500 a month, on Growth 100" in text
+        assert "From ₹500 a user a month, on Growth 100" in text
         # its menu item stays, with the plan's tag
         assert re.search(
             r'href="/forecasts"[^>]*>.*?<span class="tag plan"[^>]*>Growth</span>', r.text
@@ -169,24 +176,29 @@ def test_the_people_limit_and_the_ai_allowance_follow_the_plan(tmp_path: Path) -
         assert plans.ai_cap(c, env.app.state.services.settings) == 50_000
         _set(env, ai_cap_tokens=7_000)  # a hand-set allowance still wins
         assert plans.ai_cap(_company(env), env.app.state.services.settings) == 7_000
-        _set(env, plan="growth", plan_numbers=100, ai_cap_tokens=None)
-        page = _text(env.client.get(H + "/people").text)
-        assert "1 of 5 users on Growth 100" in page
         from othor_ee.members import invites
 
         svc = env.app.state.services
-        assert invites.users_limit(svc.settings, dt.date(2026, 12, 16), _company(env)) == 5
+        today = dt.date(2026, 12, 16)
+        assert invites.users_limit(svc.settings, today, _company(env)) == 1  # Free: 1 user
+        # a paid plan is priced per user, with any number of users (owner, 23 Dec 2026)
+        _set(env, plan="growth", plan_numbers=100, ai_cap_tokens=None)
+        page = _text(env.client.get(H + "/people").text)
+        assert "users on Growth" not in page
+        assert invites.users_limit(svc.settings, today, _company(env)) is None
 
 
 def test_people_at_the_cap_say_what_allows_more() -> None:
     from othor.web import billing_view
 
     on = SimpleNamespace(billing="plans")
-    full = billing_view.seats(SimpleNamespace(plan="growth", plan_numbers=400), on, 10)
-    assert full == {
-        "text": "10 of 10 users on Growth 400",
+    # a paid plan takes any number of users (owner, 23 Dec 2026): no cap, no line
+    assert billing_view.seats(SimpleNamespace(plan="growth", plan_numbers=400), on, 10) is None
+    assert billing_view.seats(SimpleNamespace(plan="scale", plan_numbers=10000), on, 900) is None
+    assert billing_view.seats(SimpleNamespace(plan="free", plan_numbers=20), on, 1) == {
+        "text": "1 of 1 users on Free",
         "full": True,
-        "more": "Invite more on Growth 1,000 or Scale 400",
+        "more": "Invite more on Growth 100",
     }
     assert billing_view.seats(SimpleNamespace(plan="free", plan_numbers=20), on, 1)["more"] == (
         "Invite more on Growth 100"
@@ -212,12 +224,21 @@ def test_an_admin_sees_billing_read_only() -> None:
     )
     assert b.title == "Growth 400" and b.tag == "Given until 31 Jan 2027"
     assert [u["value"] for u in b.use] == [
-        "Counted after the first night", "4 of 10", "320k of 1M tokens",
+        "Counted after the first night", "4", "320k of 1M tokens",
     ]  # fmt: skip
     b = billing_view.view(co, on, admin, "Uday Kamath", 4, 320_000, now, watched=324)
     assert b.use[0]["value"] == "324 of 400" and not b.use[0]["over"]
     assert b.suggestion and b.suggestion["title"] == "Suggested: Growth 400"
     assert b.suggestion["button"] == "Keep Growth 400"  # given months of the same plan
+    # a total is one user's price × the company's users now (owner, 23 Dec 2026)
+    assert b.suggestion["sub"].endswith("· ₹40,000 a year for 4 users")
+    assert b.choice.bar_title == "Growth 400 · ₹40,000 a year"
+    assert b.choice.bar_sub == "Your plan · 4 users at ₹10,000 a user" or b.choice.bar_sub == (
+        "4 users at ₹10,000 a user · GST is added to the invoice"
+    )
+    growth = next(card for card in b.choice.cards if card.plan == "growth")
+    assert (growth.price, growth.per) == ("₹10,000", "a user a year · up to 400 numbers")
+    assert "Any number of users, with members who see only their part" in growth.points
     co.plan, co.plan_numbers = "growth", 100
     b = billing_view.view(co, on, admin, "Uday Kamath", 4, 0, now, watched=324)
     assert b.suggestion["button"] == "Upgrade to Growth 400"
@@ -280,3 +301,44 @@ def test_an_admin_on_a_paid_plan_sees_the_fold_with_see_plans() -> None:
     assert b.folded and b.action == "See all plans"
     boss = billing_view.view(co, on, SimpleNamespace(is_super_admin=True), "Uday", 2, 0, now)
     assert boss.folded and boss.action == "Change plan"
+
+
+def test_the_free_trial_is_for_one_person_and_a_paid_plan_has_no_cap(tmp_path: Path) -> None:
+    """Owner, 23 Dec 2026: the 14-day free trial allows only one user; inviting a second is
+    refused with a line to Billing & plans. A paid plan is priced per user: no cap."""
+    pytest.importorskip("othor_ee")  # the open core has no People
+    from othor_ee.members import invites
+
+    with _env(tmp_path) as env:
+        signup(env)
+        svc = env.app.state.services
+        assert plans.user_cap(_company(env), svc.settings) == 1  # Scale 100, on its trial
+        today = dt.date(2026, 12, 16)
+        assert invites.users_limit(svc.settings, today, _company(env)) == 1
+        tok = env.csrf(H + "/settings")
+        r = env.client.post(
+            H + "/settings/people/invite",
+            data={"csrf": tok, "email": "leela@indigothread.example"},
+            headers={"HX-Request": "true"},
+        )
+        assert r.status_code == 400
+        text = _text(r.text)
+        assert "The free trial is for one person. Buy a plan to add your team." in text
+        assert 'href="/billing#choose">Buy a plan</a>' in r.text
+        assert "The limit on people for this company is reached." not in text
+        people = _text(env.client.get(H + "/people").text)
+        assert "1 of 1 users on the free trial · Buy a plan to add your team" in people
+        billing = _text(env.client.get(H + "/billing").text)
+        assert "Every feature, 1 user, 1M AI tokens a month" in billing
+        # bought: any number of users, every invitation goes out
+        _set(env, plan="growth", plan_numbers=400, plan_until=None, trial_ends_at=None)
+        assert plans.user_cap(_company(env), svc.settings) is None
+        assert invites.users_limit(svc.settings, today, _company(env)) is None
+        for i in range(3):
+            r = env.client.post(
+                H + "/settings/people/invite",
+                data={"csrf": tok, "email": f"person{i}@indigothread.example"},
+                headers={"HX-Request": "true"},
+            )
+            assert r.status_code == 200, _text(r.text)
+        assert "users on" not in _text(env.client.get(H + "/people").text)
