@@ -88,6 +88,12 @@ def test_aicc_selection_is_stable_at_the_cross_architecture_tolerance_boundary(m
             ("add", False): -496.08013018572278,
             ("add", True): -490.0,
         },
+        {
+            # The last two candidates share the same rounded key: TRENDS order must win.
+            (None, False): -490.0,
+            ("add", False): -496.08013018572294,
+            ("add", True): -496.080130194,
+        },
     )
     assert score_sets[0][("add", False)] < first - 1e-9
     assert not score_sets[1][("add", False)] < first - 1e-9
