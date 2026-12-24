@@ -17,7 +17,7 @@ An issue with a reward label is open for help. Once someone has it, it also carr
 
 **Found something yourself?** Open an issue and say you'd like to fix it. A maintainer will confirm it's wanted and, if it qualifies, add a reward before you start. An issue you open carries a reward only if a maintainer adds one; a fix sent before that is welcome and thanked with goodies when merged, but no money reward is added afterwards. Security problems: email security@othor.ai, never a public issue.
 
-**Real-data feedback (₹5,000, about $60):** see [the issue](https://github.com/othorai/othor-ai/issues/280). It must be a real, established business with annual revenue of at least ₹10 crore (about $1.2 million) and several branches, plants, regions or product lines; startups and small businesses don't qualify. Email support@othor.ai first with the details the issue lists (kept in email only, used only to confirm permission, deleted after review), and send the report only to support@othor.ai, since it can contain private details. Run Othor AI self-hosted and your data never leaves your machine; on a hosted trial it is read in place with a read-only user. Personal columns are found by name and left out: never stored, never shown, never used in a number and never sent to an AI model. Raw rows are never sent to an AI model either. Never post the data publicly.
+**Real-data feedback (₹5,000, about $60):** see [the issue](https://github.com/othorai/othor-ai/issues/280). It must be a real, established business with annual revenue of at least ₹10 crore (about $1.2 million) and several branches, plants, regions or product lines; startups and small businesses don't qualify. Email support@othor.ai first with the details the issue lists (kept in email only, used only to confirm permission, deleted after review), and send the report only to support@othor.ai, since it can contain private details. Run Othor AI self-hosted and your database stays on your side; on a hosted trial it is read with a read-only user. Personal columns are found by name and left out: never stored, never shown, never used in a number and never sent to an AI model. Rows from your connected data are never sent to an AI model either. It sees the names of tables and columns, computed results, what you type, and the documents you upload (for Excel and CSV files, only the column names), so don't upload documents that hold personal details. With an outside AI provider's key, that provider gets these; with a local model, or none, nothing goes to a provider. Never post the data publicly.
 
 ## What each reward is for
 
@@ -43,6 +43,7 @@ contributor of the month and the certificate.
      the first one back.
    - **Progress by day 3.** Open a draft pull request or post an update on the issue. With no
      pull request within 7 days, the issue is released.
+     There is no waiting period between pull requests; the 7 days are the time you have to open one.
    - **A waiting line.** Others can comment "next in line"; a released issue goes to the next
      person in order.
    - **Someone else's issue.** A pull request for an issue assigned to someone else is reviewed
@@ -60,9 +61,13 @@ contributor of the month and the certificate.
    and qualifies, and who is paid; their decision is final.
    A change that only partly does the job may get a smaller reward or goodies.
 7. **A monthly cap.** Rewards have a monthly budget; when it is used up, new rewards wait for the
-   next month. Rewards can be paused or ended at any time; what is already assigned is honoured.
+   next month. Rewards can be paused or ended at any time. A reward already
+   promised is always honoured.
 8. **Not a job offer.** We have no engineering openings now. When we hire, we pick from active
    contributors, but a reward is a thank-you for one change, not an offer of work.
+9. **One benevolent dictator.** Othor AI is run the old open-source way. Unni Koroth wrote these
+   rules. Unni Koroth, and only Unni Koroth, can break these rules, and will do so often. A young
+   community needs someone who can say yes when the rules say no.
 
 ## Beyond one issue
 

@@ -6,6 +6,15 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.7] - 2026-12-24
+
+### Changed
+- [REWARDS.md](REWARDS.md): there is no waiting period between pull requests, rule 9 is new, and the real-data paragraph says exactly what an AI model is given.
+
+### Thanks
+
+- Ambikesh Mishra and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): security reports sent privately, fixed in 0.61.3.
+
 ## [0.61.6] - 2026-12-24
 
 ### Added
