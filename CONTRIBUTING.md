@@ -35,7 +35,8 @@ not accepted, however useful it is.
 2. **Same inputs, same numbers.** The nightly run is deterministic; `othor replay` reproduces a
    run byte for byte, and CI fails if it doesn't.
 3. **Read-only, in place.** Sources are read with read-only credentials; a login that can write
-   is refused. No raw rows go to a model. Personal columns are never read.
+   is refused. No raw rows go to a model. Personal columns are found by name and left out: never
+   stored, never shown, never used in a number and never sent to an AI model.
 4. **The night needs no model.** Without one, the run, the detectors, the forecasts and the
    brief's numbers still work.
 5. **Every figure has provenance:** its definition, SQL, test, parameters and run.
@@ -48,7 +49,7 @@ in this repository; the code and its tests are the reference here.
 
 ## Sending a change
 
-**Talk to us:** join us on [Discord](https://discord.gg/yp5zKwQhhR) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
+**Talk to us:** join us on [Discord](https://discord.gg/FNcEceSW2D) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
 
 Some issues carry a reward, a gift card or Othor AI goodies, paid when the change is merged: see [REWARDS.md](REWARDS.md).
 
@@ -74,4 +75,4 @@ you make enters the code.
 
 ## Questions
 
-Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/yp5zKwQhhR). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).
+Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/FNcEceSW2D). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).

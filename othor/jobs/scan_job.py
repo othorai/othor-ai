@@ -9,7 +9,8 @@ payload: {"source_id": str, "scan_id": str, "mode": "scan" | "test", "tabs": {..
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
+from dataclasses import replace
 from typing import Any
 
 import sqlalchemy as sa
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from othor.connectors import credentials, kinds
 from othor.connectors.classify import (
     Col,
+    Sorted,
     TableFacts,
     looks_like,
     schema_fingerprint,
@@ -35,8 +37,9 @@ from othor.connectors.models import (
 from othor.connectors.service import mark_disconnected
 from othor.connectors.sheets.access import client_for
 from othor.connectors.sheets.client import AccessRemoved, TokenRevoked
-from othor.connectors.sheets.detect import detect, needs_check, tab_use
+from othor.connectors.sheets.detect import TabShape, detect, needs_check, tab_use
 from othor.connectors.sheets.extract import header_fingerprint
+from othor.connectors.sheets.personal import hide
 from othor.connectors.sheets.read import FIXED, confirmed_kinds, fixed_last_row
 from othor.connectors.sql.engine import SqlCreds, creds_from_source
 from othor.connectors.sql.query_log import QueryLog
@@ -427,7 +430,8 @@ def _finish(
 
 
 def _preview(sheet: dict[str, Any], header_row: int | None, last: int | None) -> dict[str, Any]:
-    """The few rows the 10c grid shows: the top of the tab and the rows around its end."""
+    """The few rows the 10c grid shows: the top of the tab and the rows around its end. Stored
+    until the tab is confirmed, so `sheet` is `personal.hide`'s copy."""
     vals = sheet.get("values", [])
     head_end = max(PREVIEW_HEAD, (header_row or 1) + 3)
     rows = [(i + 1, r) for i, r in enumerate(vals[:head_end])]
@@ -520,7 +524,7 @@ def _scan_sheets(
                     fixed_last_row(s, tab) if tab.status != "unchecked" else None
                 )
                 un = o.get("units") or (tab.units if tab.status != "unchecked" else None)
-                shape = detect(
+                shape, use, kept = _read_shape(
                     sheet,
                     today=today,
                     modified=meta.modified,
@@ -529,7 +533,7 @@ def _scan_sheets(
                     units=un,
                     kinds=confirmed_kinds(tab),  # a confirmed column keeps its kind (#203)
                 )
-                use = tab_use(shape)
+                personal = {h for h, _kind in use.personal}
                 fp = header_fingerprint(shape) if shape.kind == "table" else None
                 was_confirmed = tab.status == "confirmed" and tab.confirmed_by != "scan"
                 tab.spreadsheet_title = title
@@ -542,9 +546,9 @@ def _scan_sheets(
                 tab.date_formats = {
                     c.header: list(c.date_formats) for c in shape.columns if c.date_formats
                 }
-                tab.shape = {**_shape_json(shape, use.use), FIXED: lr}
+                tab.shape = {**_shape_json(shape, use.use, personal), FIXED: lr}
                 if shape.kind == "table" and use.use != "excluded":
-                    tab.shape = {**tab.shape, "totals": _column_totals(sheet, shape)}
+                    tab.shape = {**tab.shape, "totals": _column_totals(kept, shape, personal)}
                 if new_tab:
                     tab.selected = use.use in ("metric_source", "dimension")
                 if was_confirmed and fp != tab.header_fingerprint:
@@ -573,7 +577,7 @@ def _scan_sheets(
                 ):
                     tab.shape = {
                         **tab.shape,
-                        "preview": _preview(sheet, shape.header_row, shape.last_row),
+                        "preview": _preview(kept, shape.header_row, shape.last_row),
                     }
                 # the tab as a table, for the Use menu and the Ontology
                 row = s.scalars(
@@ -656,15 +660,35 @@ def _finish_sheets(
         s.commit()
 
 
-def _column_totals(sheet: dict[str, Any], shape: Any) -> dict[str, str]:
-    """Sum of each number column in rupees (or its own unit), for "₹1,512.4 L in total"."""
+def _read_shape(sheet: dict[str, Any], **how: Any) -> tuple[TabShape, Sorted, dict[str, Any]]:
+    """The tab's shape and use, and the copy of the sheet anything kept is made from: every
+    personal column blank below its header (`personal.hide`)."""
+    shape = detect(sheet, **how)
+    use = tab_use(shape)
+    names = {h for h, _kind in use.personal}
+    kept, header_is_data = hide(sheet, shape, names)
+    if header_is_data:
+        # the names stand above the row read as the header: that row's personal cells are
+        # someone's, so they don't become column names (stored, and shown to the model)
+        shape = detect(kept, **{**how, "header_row": shape.header_row})
+        use = tab_use(shape)
+    elif any(c.header in names and c.kind == "date" for c in shape.columns):
+        # the newest date and the span of dates without a year: never a date of birth
+        seen = detect(kept, **{**how, "header_row": shape.header_row})
+        shape = replace(shape, newest_date=seen.newest_date, yearless=seen.yearless)
+    return shape, use, kept
+
+
+def _column_totals(sheet: dict[str, Any], shape: Any, personal: Collection[str]) -> dict[str, str]:
+    """Sum of each number column in rupees (or its own unit), for "₹1,512.4 L in total" on the
+    10c check. Never a personal column's (a salary)."""
     from othor.connectors.sheets.extract import column_name, extract
 
-    df = extract(sheet, shape)
+    df = extract(sheet, shape, skip=frozenset(personal))
     out: dict[str, str] = {}
     for c in shape.data_columns:
         name = column_name(c.header)
-        if c.kind == "number" and name in df.columns:
+        if c.kind == "number" and c.header not in personal and name in df.columns:
             out[c.header] = str(sum(v for v in df[name] if v is not None))
     return out
 
@@ -682,7 +706,7 @@ def _tab_column(c: Any, use: Any) -> Any:
     return ColumnScan(c.header, c.kind, kind, personal, stats)
 
 
-def _shape_json(shape: Any, use: str) -> dict[str, Any]:
+def _shape_json(shape: Any, use: str, personal: Collection[str] = ()) -> dict[str, Any]:
     return {
         "kind": shape.kind,
         "use": use,
@@ -707,7 +731,8 @@ def _shape_json(shape: Any, use: str) -> dict[str, Any]:
                 "kind": c.kind,
                 "unit": c.unit,
                 "date_formats": list(c.date_formats),
-                "distinct": c.distinct,
+                "distinct": 0 if c.header in personal else c.distinct,
+                "personal": c.header in personal,
             }
             for c in shape.columns
         ],

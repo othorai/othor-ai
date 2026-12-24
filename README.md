@@ -10,7 +10,7 @@
 [![Latest release](https://img.shields.io/github/v/release/othorai/othor-ai?label=release)](https://github.com/othorai/othor-ai/releases/latest)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml)
 [![Self-hostable](https://img.shields.io/badge/self--hostable-one%20image-0A7FA8)](docs/self-host.md)
-[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/yp5zKwQhhR)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/FNcEceSW2D)
 
 ![A 30-second tour of Othor AI on the sample company: Home, the Morning Brief, a finding's How it's calculated, Sweep, the Action plan and the Business Model](docs/images/readme-tour.webp)
 
@@ -20,7 +20,7 @@
 curl -fsSL https://othor.ai/install.sh | sh -s -- --local
 ```
 
-[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [Rewards](REWARDS.md) · [Discord](https://discord.gg/yp5zKwQhhR) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
+[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [Rewards](REWARDS.md) · [Discord](https://discord.gg/FNcEceSW2D) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
 
 </div>
 
@@ -62,7 +62,8 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   routines, an append-only run ledger), and `othor replay <run_id>` reproduces any night byte
   for byte. CI fails if it doesn't.
 - **Read-only, in place.** Sources are read through read-only credentials; a role that can write
-  is refused. Personal columns are never read, and no raw rows go to a model.
+  is refused. No raw rows go to a model. Personal columns are found by name and left out: never
+  stored, never shown, never used in a number and never sent to an AI model.
 - **The nightly run needs no model.** If the model provider is down, the run, the detectors, the
   forecasts and the brief's numbers still work; the prose falls back to templates.
 - **Every figure has provenance.** Every number, finding, forecast and brief sentence can show
@@ -72,7 +73,7 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   nothing depends on a service only Othor could host.
 - **Small bills.** Model tokens only for words (setup drafts, brief prose, chat answers, Big
   Picture, Weekly Digest stories, write-ups and suggestions), never for the nightly run or a
-  number; incremental reads; results stored, not tables copied.
+  number; incremental reads; a database’s results stored, not its tables copied (a Google Sheets tab is stored, without its personal columns).
 
 ![Morning Brief: the headline, computed figures with sparklines, goals with their likely range, and ranked findings with their charts](docs/images/morning-brief.webp)
 <sub>Rendered from Indigo Thread Co., the invented sample company the test suite generates.</sub>
@@ -157,8 +158,9 @@ backtest; goals are projected against their targets.
 
 - **Read-only, enforced:** the connection test inspects the login (PostgreSQL role attributes and
   object privileges, MySQL `SHOW GRANTS`) and refuses any role that can write or administer.
-- **PII never read:** personal columns are classified at scan time and excluded from every query,
-  sample and prompt; a query guard rejects SQL that names one.
+- **Personal columns:** found by name and left out: never stored, never shown, never used in a
+  number and never sent to an AI model. For a database, a query guard also rejects SQL that
+  names one.
 - **Secrets:** source credentials encrypted with AES-256-GCM under a per-install instance key;
   nothing calls home. Enterprise licences are Ed25519-signed and verified offline.
 
@@ -292,7 +294,7 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 People who tell others about Othor AI, write about it, give talks, record videos or point us to
 the right places (📣 promotion · 📝 writing · 📢 talk · 📹 video · 🤔 ideas). No CLA is needed for
 these. Take part through the [promotion issue](https://github.com/othorai/othor-ai/issues/256),
-or talk with us on [Discord](https://discord.gg/yp5zKwQhhR).
+or talk with us on [Discord](https://discord.gg/FNcEceSW2D).
 
 No one yet: the first post, talk or video checked against the promotion issue's rules goes here.
 

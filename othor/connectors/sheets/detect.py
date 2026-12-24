@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from othor.connectors.classify import Col, Sorted, TableFacts, classify
+from othor.connectors.classify import Col, Sorted, TableFacts, classify, personal_columns
 
 TabKind = Literal["table", "free_text", "pivot", "stale", "empty"]
 STALE_AFTER_DAYS = 365
@@ -505,15 +505,16 @@ _KIND_TO_COL = {"date": "date", "number": "decimal", "text": "text"}
 
 
 def tab_use(s: TabShape) -> Sorted:
-    """Default use of a tab, with the same rules as a database table."""
-    if s.kind == "pivot":
-        return Sorted("ignored", "copy")
+    """Default use of a tab, with the same rules as a database table. An ignored tab's personal
+    columns are named too: it keeps no value of theirs either."""
     if s.kind in ("free_text", "empty"):
         return Sorted("ignored", "no_table")
-    if s.kind == "stale":
-        return Sorted("ignored", "old")
     cols = tuple(Col(c.header, _KIND_TO_COL[c.kind]) for c in s.data_columns)
     t = TableFacts("sheet", s.tab, cols, s.row_count, s.newest_date)
+    if s.kind == "pivot":
+        return Sorted("ignored", "copy", personal_columns(t))
+    if s.kind == "stale":
+        return Sorted("ignored", "old", personal_columns(t))
     got = classify(t, dt.date.max if s.newest_date is None else s.newest_date)
     if got.use == "excluded":
         return got

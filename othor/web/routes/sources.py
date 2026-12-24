@@ -168,17 +168,21 @@ def _missing(kind: str, cfg: dict[str, Any], has_secret: bool) -> str | None:
     return None
 
 
-def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None]:
-    """The pasted JSON key, and its fields when it's a service account's (else None)."""
-    from othor.connectors.sql.databases import service_account
+def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None, str]:
+    """The pasted JSON key, its fields when it's a service account's (else None) and, when it
+    can't be used, why."""
+    from othor.connectors.sql.databases import NOT_GOOGLE, NotGoogle, service_account
 
     raw = raw.strip()
     if not raw:
-        return "", None
+        return "", None, ""
     try:
-        return raw, service_account(raw)
+        return raw, service_account(raw), ""
+    except NotGoogle:
+        return raw, None, NOT_GOOGLE
     except ValueError:
-        return raw, None
+        why = "That isn't a service account's JSON key. Download one from Google Cloud."
+        return raw, None, why
 
 
 def _role_sql(kind: str, cfg: dict[str, Any], egress: list[str]) -> str:
@@ -654,12 +658,9 @@ def sql_test(
         keep = list((src.config or {}).get("schemas") or []) if src else []
         extra = {"account": account, "warehouse": warehouse, "role": role, "location": location}
         if kind == "bigquery":
-            key, info = _bigquery_key(key)
-            if key and info is None:
-                return chip(
-                    "That isn't a service account's JSON key. Download one from Google Cloud.",
-                    src.id if src else None,
-                )
+            key, info, why_not = _bigquery_key(key)
+            if why_not:
+                return chip(why_not, src.id if src else None)
             if info is not None:
                 user = str(info["client_email"])
                 database = database.strip() or str(info["project_id"])

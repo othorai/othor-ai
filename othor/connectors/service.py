@@ -312,7 +312,7 @@ def bring_back(s: Session, t: SourceTable, use: str, *, actor: str, now: datetim
 def use_without_personal(
     s: Session, t: SourceTable, use: str, *, actor: str, now: datetime
 ) -> uuid.UUID:
-    """2kc: an Excluded table used without its personal columns (they stay never read)."""
+    """2kc: an Excluded table used without its personal columns (they stay left out)."""
     if t.use != "excluded":
         raise ActionRefused("Only excluded tables offer this.")
     if use not in USES:

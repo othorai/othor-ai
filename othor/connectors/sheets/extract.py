@@ -64,7 +64,7 @@ def extract(
     today: dt.date | None = None,
     fy_start_month: int = 4,
 ) -> pd.DataFrame:
-    """The tab's table, typed. `skip`: headers never read (personal columns); `today`: the
+    """The tab's table, typed. `skip`: headers left out (personal columns); `today`: the
     run's date, for dates written without a year (never the wall clock in a run);
     `fy_start_month`: the company's, for those dates under a title like "FY27" (#295)."""
     return extract_counted(sheet, s, skip=skip, today=today, fy_start_month=fy_start_month)[0]

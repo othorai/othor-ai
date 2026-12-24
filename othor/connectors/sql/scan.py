@@ -213,10 +213,18 @@ def schemas_to_read(conn: sa.Connection, c: SqlCreds) -> tuple[str, ...]:
     return tuple(str(r[0]) for r in rows)
 
 
+# a login whose rights the database won't list: refused, without saying it can change data
+UNREAD = (
+    "We couldn't check whether this user can change data, so it wasn't connected. Ask your "
+    "database administrator to let it list its own grants, then try again."
+)
+
+
 def check_connection(c: SqlCreds) -> ConnectionCheck:
     """Reachability and latency, then the read-only check, then a table count."""
-    eng = make_engine(c)
+    eng = None
     try:
+        eng = make_engine(c)  # refuses a stored key that names another address (BigQuery)
         t0 = time.perf_counter()
         db = databases.get(c.dialect)
         with eng.connect() as conn:
@@ -230,7 +238,8 @@ def check_connection(c: SqlCreds) -> ConnectionCheck:
             else:
                 bad = mysql_check(conn, c.database)
             if bad:
-                return ConnectionCheck(False, REFUSED, latency, None, tuple(bad))
+                why = UNREAD if bad == [databases.RIGHTS_UNREAD] else REFUSED
+                return ConnectionCheck(False, why, latency, None, tuple(bad))
             if db is not None:
                 n = db.table_count(conn, c, schemas)
                 return ConnectionCheck(
@@ -247,7 +256,8 @@ def check_connection(c: SqlCreds) -> ConnectionCheck:
     except Exception as exc:
         return ConnectionCheck(False, friendly_error(exc, c))
     finally:
-        eng.dispose()
+        if eng is not None:
+            eng.dispose()
 
 
 @dataclass

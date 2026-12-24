@@ -117,7 +117,8 @@ def upload_page(request: Request, o: Owner = Depends(signed_in)) -> Response:
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         files = v.uploads_ctx(s)
-    return page(request, "setup/upload.html", _ctx(o, 2, **files, error=None))
+        note = v.upload_note(svc.settings, s, svc.clock())
+    return page(request, "setup/upload.html", _ctx(o, 2, **files, error=None, note=note))
 
 
 @router.get("/setup/upload/list", response_class=HTMLResponse)
@@ -156,9 +157,10 @@ async def upload_files(
                 enqueue(s, "upload", {"upload_id": str(up.id)})
         s.commit()
         ctx = v.uploads_ctx(s)
+        note = v.upload_note(svc.settings, s, svc.clock())
     if request.headers.get("HX-Request"):
         return page(request, "setup/_files.html", {**ctx, "error": error})
-    return page(request, "setup/upload.html", _ctx(o, 2, **ctx, error=error))
+    return page(request, "setup/upload.html", _ctx(o, 2, **ctx, error=error, note=note))
 
 
 @router.post("/setup/upload/{uid}/remove", dependencies=CSRF)
