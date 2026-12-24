@@ -36,6 +36,11 @@ TODAY = dt.date(2026, 12, 15)
         ("€ 1234567.89", 1234567.89),
         ("₹12,34,567.89", 1234567.89),
         ("($1,234,567.89)", -1234567.89),
+        ("-(500)", -500),
+        ("-(1,250)", -1250),
+        ("−(1,250)", -1250),
+        ("-(₹1,250)", -1250),
+        ("-₹(500)", -500),
     ],
 )
 def test_a_number_keeps_its_sign(cell: str, value: float) -> None:
@@ -47,7 +52,20 @@ def test_other_words_in_brackets_are_not_numbers(cell: str) -> None:
     assert parse_number(cell) is None
 
 
-@pytest.mark.parametrize("cell", ["₹1250,000", "₹1,,250", "$1250.5.0", "(₹1250", "€1250x"])
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "₹1250,000",
+        "₹1,,250",
+        "$1250.5.0",
+        "(₹1250",
+        "$5)",
+        "-(500",
+        "-500)",
+        "-(-500)",
+        "€1250x",
+    ],
+)
 def test_malformed_currency_is_not_a_number(cell: str) -> None:
     assert parse_number(cell) is None
 

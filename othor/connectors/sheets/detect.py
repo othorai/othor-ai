@@ -27,8 +27,8 @@ _TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 # A currency symbol can precede either plain digits or a comma-grouped amount.
 _NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
-# a negative in brackets, the currency sign inside or outside: "(500)", "₹(500)", "($1,000.12)"
-_BRACKETS = re.compile(r"^([₹$€]?)\s*\(([^()]+)\)(%?)$")
+# a negative in brackets (optional leading minus; currency inside or outside)
+_BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
 _UNITS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\(\s*₹\s*/\s*m\s*\)", re.I), "inr_per_m"),
     (re.compile(r"\(\s*₹\s*(l|lakh|lakhs|lac)\s*\)", re.I), "lakh"),
@@ -81,7 +81,10 @@ def parse_number(v: str) -> float | None:
     t = v.strip().replace("−", "-")
     neg = _BRACKETS.match(t)
     if neg:
-        t = "".join(p.strip() for p in neg.groups())
+        lead = neg.group(1)
+        t = "".join(p.strip() for p in neg.groups()[1:])
+        if lead and "-" in t:
+            return None
     if not _NUM.match(t):
         return None
     t = re.sub(r"[₹$€,()%\s]", "", t)
