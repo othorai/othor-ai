@@ -105,6 +105,10 @@ def _test(
         ]
     )
     ok = np.isfinite(share)
+    if int(ok.sum()) < max(min_periods, 6):
+        r.eligible = False
+        r.reason = "no nonzero total in window" if not ok.any() else "insufficient history"
+        return r
     t = np.arange(len(periods))[ok]
     fit = stats.linregress(t, share[ok])
     p_rise = float(stats.t.sf(fit.slope / fit.stderr, len(t) - 2)) if fit.stderr > 0 else 1.0
@@ -132,7 +136,11 @@ def _test(
     }
     r.params = {"top_n": top_n, "share": str(limit), "window": window, "grain": grain}
     r.evidence = [
-        {"name": k, "value": dec(by[k].get(last)), "share": dec(by[k].get(last, 0.0) / tot[last])}
+        {
+            "name": k,
+            "value": dec(by[k].get(last)),
+            "share": dec(by[k].get(last, 0.0) / tot[last]) if tot[last] else None,
+        }
         for k in ranked[:10]
     ]
     if not fires:
