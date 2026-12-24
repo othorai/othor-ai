@@ -24,6 +24,7 @@ STALE_AFTER_DAYS = 365
 HEADER_SCAN_ROWS = 12  # look for the header in the first rows only
 
 _TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
+_PLAIN_TOTAL = re.compile(_TOTAL.pattern + r"\W*$", re.I)  # the label alone: "Grand total:"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 _NUM = re.compile(r"^[−-]?[₹$€]?\s*\(?[−-]?\d{1,3}(,\d{2,3})*(\.\d+)?\)?%?$|^[−-]?\d+(\.\d+)?%?$")
 # a negative in brackets, the currency sign inside or outside: "(500)", "₹(500)", "($1,000.12)"
@@ -214,6 +215,15 @@ def _nonblank(row: Sequence[str]) -> list[str]:
     return [v for v in row if v.strip()]
 
 
+def _is_total(row: Sequence[str]) -> bool:
+    """A total row, by its first filled cell. A longer label on a row with its own date is a name
+    ("Total Environment Pvt Ltd"), so the row is data (#294)."""
+    first = next((v for v in row if v.strip()), "")
+    if not _TOTAL.match(first):
+        return False
+    return bool(_PLAIN_TOTAL.match(first)) or not any(date_format(v) for v in row)
+
+
 def _find_header(grid: list[list[str]]) -> int | None:
     """0-based index of the first row with ≥ 2 filled cells, none of them numbers or dates."""
     for i, row in enumerate(grid[:HEADER_SCAN_ROWS]):
@@ -337,8 +347,7 @@ def detect(
     totals: list[int] = []
     i = end
     while i > h:
-        first = next((v for v in grid[i] if v.strip()), "")
-        if _TOTAL.match(first):
+        if _is_total(grid[i]):
             totals.append(i + 1)
             i -= 1
             continue
@@ -349,8 +358,7 @@ def detect(
     data_end = i
     # subtotal rows inside the data are left out too
     for r in range(h + 1, data_end + 1):
-        first = next((v for v in grid[r] if v.strip()), "")
-        if _TOTAL.match(first):
+        if _is_total(grid[r]):
             totals.append(r + 1)
     totals.sort()
     if last_row and last_row - 1 < max(filled):
