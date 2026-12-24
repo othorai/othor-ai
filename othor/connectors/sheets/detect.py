@@ -88,7 +88,7 @@ def parse_number(v: str) -> float | None:
         n = float(t)
     except ValueError:
         return None
-    return -n if neg else n
+    return -abs(n) if neg else n
 
 
 SLASH = ("dd/mm/yyyy", "mm/dd/yyyy")
