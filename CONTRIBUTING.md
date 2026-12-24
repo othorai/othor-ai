@@ -8,9 +8,27 @@ keeps, and how contributions are accepted.
 You need Docker (with Compose) and [uv](https://docs.astral.sh/uv/). No Node.
 On Windows, run them in a WSL 2 terminal (the checks are in the README's [See it in 5 minutes](README.md#see-it-in-5-minutes)).
 
+To run the sample company from a fresh checkout, use:
+
+```sh
+make demo
+```
+
+This starts the services, seeds the sample databases, registers Indigo Thread Co. in the app
+and runs the night of 1 November 2026. Open the sign-in link printed in the terminal.
+To replay that same run, replace `RUN_UUID` below with the UUID after `started · run` in the
+output (not the short number starting with `#`). The replay should report `identical`.
+
+```sh
+docker compose exec -T app othor replay RUN_UUID
+```
+
+If you only need the services and sample data, use these **instead**. Seeding alone does
+not register `indigothread` in the app.
+
 ```sh
 make dev     # the app, a metadata Postgres, two sample databases and a test mailbox
-make seed    # the invented sample company, Indigo Thread Co., into the sample databases
+make seed    # load the sample data
 ```
 
 Then open http://localhost:8000. Emails land in the test mailbox at http://localhost:8026.
@@ -21,8 +39,6 @@ MySQL 3307, mail 1026/8026, app 8000 (each can be changed with an `OTHOR_*_PORT`
 make test-fast                       # no containers needed
 make test                            # everything (needs make dev)
 make lint type contracts spdx css    # what CI checks first
-othor run --company indigothread --date 2026-11-01
-othor replay <run_id>                # must reproduce the run byte for byte
 ```
 
 ## The rules every change keeps
