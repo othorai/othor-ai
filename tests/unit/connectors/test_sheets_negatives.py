@@ -29,6 +29,13 @@ TODAY = dt.date(2026, 12, 15)
         ("−₹1,200.50", -1200.5),
         ("₹ 500", 500),
         ("1,23,456", 123456),
+        ("₹1250.50", 1250.5),
+        ("(₹1250.50)", -1250.5),
+        ("₹(1250.50)", -1250.5),
+        ("−$1250", -1250),
+        ("€ 1234567.89", 1234567.89),
+        ("₹12,34,567.89", 1234567.89),
+        ("($1,234,567.89)", -1234567.89),
     ],
 )
 def test_a_number_keeps_its_sign(cell: str, value: float) -> None:
@@ -38,6 +45,33 @@ def test_a_number_keeps_its_sign(cell: str, value: float) -> None:
 @pytest.mark.parametrize("cell", ["(see note)", "()", "₹($500)", "(FY26)"])
 def test_other_words_in_brackets_are_not_numbers(cell: str) -> None:
     assert parse_number(cell) is None
+
+
+@pytest.mark.parametrize("cell", ["₹1250,000", "₹1,,250", "$1250.5.0", "(₹1250", "€1250x"])
+def test_malformed_currency_is_not_a_number(cell: str) -> None:
+    assert parse_number(cell) is None
+
+
+@pytest.mark.parametrize(
+    ("cell", "total"),
+    [
+        ("₹1,250.50", "1650.50"),
+        ("₹1250.50", "1650.50"),
+        ("(₹1,250.50)", "-850.50"),
+        ("(₹1250.50)", "-850.50"),
+    ],
+)
+def test_grouping_does_not_change_the_invoice_total(cell: str, total: str) -> None:
+    sheet = {
+        "properties": {"title": "Invoices"},
+        "values": [["Invoice", "Amount (₹)"]]
+        + [[f"INV-{i}", "100.00"] for i in range(1, 5)]
+        + [["INV-5", cell]],
+    }
+    df, unread = extract_counted(sheet, detect(sheet, today=TODAY), today=TODAY)
+    assert unread == {}
+    assert df["amount"].count() == 5
+    assert sum(df["amount"]) == Decimal(total)
 
 
 @pytest.mark.parametrize("refund", ["$ (250.50)", "($250.50)", "(250.50)", "-$250.50"])

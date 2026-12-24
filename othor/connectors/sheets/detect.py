@@ -25,7 +25,8 @@ HEADER_SCAN_ROWS = 12  # look for the header in the first rows only
 
 _TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
-_NUM = re.compile(r"^[−-]?[₹$€]?\s*\(?[−-]?\d{1,3}(,\d{2,3})*(\.\d+)?\)?%?$|^[−-]?\d+(\.\d+)?%?$")
+# A currency symbol can precede either plain digits or a comma-grouped amount.
+_NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
 # a negative in brackets, the currency sign inside or outside: "(500)", "₹(500)", "($1,000.12)"
 _BRACKETS = re.compile(r"^([₹$€]?)\s*\(([^()]+)\)(%?)$")
 _UNITS: list[tuple[re.Pattern[str], str]] = [
