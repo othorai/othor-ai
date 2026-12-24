@@ -50,6 +50,8 @@ contributor of the month and the certificate.
      a split of the reward on the issue before they start.
 3. **Paid on merge.** When your pull request is merged, the reward is sent as an Amazon.in or
    Amazon.com e-gift card (the same amount, at the day's rate for Amazon.com) within 14 days.
+   We send you a link to a short form for the details we need to send it.
+   Never post your email or address on an issue.
 4. **The CLA is required.** Sign the [Contributor Licence Agreement](CLA.md) on your first pull
    request; no CLA, no merge and no reward.
 5. **Gift cards from 18.** Gift cards go only to contributors aged 18 or over. Under 18, the

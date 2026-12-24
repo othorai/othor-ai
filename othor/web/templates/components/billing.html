@@ -45,7 +45,7 @@
 {% set ch = b.choice %}
 <section class="plan-choose" id="choose" data-unfold-target aria-label="Choose a plan"{% if b.folded %} hidden{% endif %}>
   <h2 class="plan-choose-title">Choose a plan</h2>
-  <div class="plan-picks">{{ picker("Up to how many numbers", ch.sizes) }}{{ picker("Billing", ch.cycles) }}{{ picker("Currency", ch.curs) }}</div>
+  <div class="plan-picks">{{ picker("Up to how many numbers", ch.sizes) }}{% if ch.cycles %}{{ picker("Billing", ch.cycles) }}{% endif %}{{ picker("Currency", ch.curs) }}</div>
   <p class="plan-note">{{ ch.note }}</p>
   <div class="plan-cards">{% for c in ch.cards %}{{ plan_card(c, b.can_buy) }}{% endfor %}</div>
   <div class="plan-bar"><div><p class="plan-bar-title">{{ ch.bar_title }}</p><p class="plan-bar-sub">{{ ch.bar_sub }}</p>{% if ch.due %}<p class="plan-bar-sub">{{ ch.due }}</p>{% endif %}</div>

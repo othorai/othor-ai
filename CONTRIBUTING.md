@@ -25,6 +25,17 @@ othor run --company indigothread --date 2026-11-01
 othor replay <run_id>                # must reproduce the run byte for byte
 ```
 
+**Without Docker**, run your own PostgreSQL and MySQL, with a `sales_dw` and an `erp_db` database
+and the logins in `docker/sample-postgres/` and `docker/sample-mysql/`. Two variables say where
+they are; set them in the shell, since they aren't read from `.env`. `othor seed` uses the whole
+URL, `othor demo` only its host and port (it reads as the read-only `othor_ro`):
+
+```sh
+export OTHOR_SAMPLE_MYSQL_URL=mysql+pymysql://root:root_dev@127.0.0.1:3306/erp_db
+export OTHOR_SAMPLE_PG_URL=postgresql+psycopg://dw_admin:dw_admin_dev@127.0.0.1:5432/sales_dw
+uv run othor migrate && uv run othor seed && uv run othor demo
+```
+
 ## The rules every change keeps
 
 These are why Othor AI can be trusted with a business's numbers. A change that breaks one is
@@ -58,6 +69,7 @@ Looking for a place to start? See the issues with a reward label (🎁 or 💰, 
 
 - Open an issue first for anything bigger than a small fix, so we can agree on the approach.
 - Keep pull requests small, with tests. Engine code gets its tests first.
+- Adding a statistical check? Follow [docs/adding-a-check.md](docs/adding-a-check.md).
 - Every source file starts with its SPDX line (`make spdx` checks; `python scripts/check_spdx.py --fix` adds it).
 - **The Contributor Licence Agreement.** Before your first pull request is merged, you sign the
   [CLA](CLA.md) (a bot asks on the pull request). It lets Othor AI Private Limited license your

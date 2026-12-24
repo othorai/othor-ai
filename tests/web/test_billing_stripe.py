@@ -990,13 +990,36 @@ def test_an_upgrade_with_12_users_says_what_it_adds_and_opens_at_the_change(
         less = _text(env.client.get(H + "/billing?size=400&cycle=monthly&pick=growth").text)
         assert "Change to Growth 400" in less and "Starts when your plan renews on" in less
         assert len([k for k, _p in fake.calls if k == "preview_change"]) == n
-        # the same plan, yearly
-        fake.change = [{"amount": 14_000_000, "after": 0}]
-        year = _text(env.client.get(H + "/billing?size=1000&cycle=yearly&pick=growth").text)
-        assert "Switch to yearly" in year and "About ₹1,40,000 + GST now" in year
-        # the page opens on the plan's own cycle: nothing to change
+        # yearly is Stripe's page's to offer (owner, 24 Dec 2026): the app stays on the plan's cycle
+        year = _text(env.client.get(H + "/billing?size=1000&cycle=yearly&pick=scale").text)
+        assert "₹22,500 a month" in year and "switch to yearly there too" in year
+        # the plan it has: nothing to change
         own = env.client.get(H + "/billing?pick=growth").text
         assert 'action="/billing/portal"' not in own.split('id="choose"')[1].split("</section>")[0]
+
+
+def test_monthly_or_yearly_is_picked_on_stripes_page_and_read_back(
+    tmp_path: Path, fake: FakeStripe
+) -> None:
+    """Owner, 24 Dec 2026: no Billing switch in the app; the payment page has it. The metadata was
+    written before the buyer switched, so the plan is the subscription's own price."""
+    with _env(tmp_path) as env:
+        signup(env)
+        page = env.client.get(H + "/billing?size=400&pick=growth").text
+        text = _text(page)
+        assert "Yearly ·" not in text and "₹1,000 a month" in text
+        assert "Pay yearly and get 2 months free: switch on the payment page." in text
+        assert 'name="cycle" value="monthly"' in page
+        # metadata says monthly; the buyer switched to yearly on Stripe's page
+        done = json.loads(_completed(env))
+        done["data"]["object"]["metadata"]["cycle"] = "monthly"
+        yearly = "othor_growth_400_yearly_inr"
+        fake.item["price"] = {"id": "p", "lookup_key": yearly}
+        fake.item["current_period_end"] = 1829000000
+        assert _post(env, json.dumps(done).encode()).json() == {"result": "billing.subscribed"}
+        c = _company(env)
+        assert (c.plan, c.plan_numbers, c.plan_cycle) == ("growth", 400, "yearly")
+        assert c.billing_renews_at is not None
 
 
 def test_a_yearly_plan_charges_more_at_once_and_less_as_a_credit(

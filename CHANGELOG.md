@@ -6,6 +6,22 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.6] - 2026-12-24
+
+### Added
+- A guide to adding a statistical check, with a small worked example that is built and tested: [docs/adding-a-check.md](docs/adding-a-check.md).
+
+### Changed
+- Enterprise Edition, on Stripe: monthly or yearly is picked on Stripe's payment page, not in the app. The switch there is set by hand on each monthly price in the Stripe Dashboard (the price, Upsells, its yearly price).
+
+### Fixed
+- `othor demo` run without Docker finds the sample databases at the addresses in `OTHOR_SAMPLE_*_URL`, and says so and stops when it can't read one, instead of making an empty brief.
+
+### Thanks
+
+- [@ASURAA777](https://github.com/ASURAA777): the guide to adding a check ([PR #282](https://github.com/othorai/othor-ai/pull/282))
+- Gaurav Tiwari ([@Gauravtiwari31](https://github.com/Gauravtiwari31)): the sample databases outside Docker ([PR #284](https://github.com/othorai/othor-ai/pull/284))
+
 ## [0.61.5] - 2026-12-24
 
 ### Changed

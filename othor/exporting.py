@@ -223,6 +223,9 @@ TABLES: dict[str, Rule] = {
     "site_day": Rule(skip="othor.ai's daily visit totals, not company data"),
     "site_salt": Rule(skip="othor.ai's daily salt for visitor codes, not company data"),
     "site_signup": Rule(skip="othor.ai's sign-up counts by day, not company data"),
+    "site_reward_claim": Rule(
+        skip="what contributors gave othor.ai for a reward, not company data"
+    ),
     "site_sample": Rule(skip="which othor.ai sample a copy was made from, not the owner's data"),
 }
 
