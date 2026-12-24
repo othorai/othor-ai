@@ -370,6 +370,7 @@ def metrics_ctx(s: Session, settings: Settings, now: dt.datetime) -> dict[str, A
         )
     n_confirm = checks["confirm"]["n"]
     return {
+        "file_note": upload_note(settings, s, now),
         "checks": checks,
         "title": f"We found {n_found} metric{'s' if n_found != 1 else ''}.",
         "lede2": (
@@ -843,6 +844,18 @@ def progress_ctx(s: Session, now: dt.datetime | None = None) -> dict[str, Any]:
 # --- uploads and business ---------------------------------------------------------------------
 
 DOT = {"read": "ok", "read_as_text": "ok", "needs_model": "warn", "unreadable": "neg"}
+
+
+MODEL_READS = (
+    "The AI model reads PDFs and images in full, and the text of Word, text and SQL files. "
+    "From Excel and CSV files it gets column names only, and personal columns are left out."
+)
+
+
+def upload_note(settings: Settings, s: Session, now: dt.datetime) -> str:
+    """What the AI model is given of an uploaded file (owner, 24 Dec 2026); nothing to say on an
+    install with no model set up."""
+    return "" if model_status(settings, s, now)[1] in ("template", "no_key") else MODEL_READS
 
 
 def uploads_ctx(s: Session) -> dict[str, Any]:

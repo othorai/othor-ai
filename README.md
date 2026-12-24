@@ -73,7 +73,7 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   nothing depends on a service only Othor could host.
 - **Small bills.** Model tokens only for words (setup drafts, brief prose, chat answers, Big
   Picture, Weekly Digest stories, write-ups and suggestions), never for the nightly run or a
-  number; incremental reads; results stored, not tables copied.
+  number; incremental reads; a database’s results stored, not its tables copied (a Google Sheets tab is stored, without its personal columns).
 
 ![Morning Brief: the headline, computed figures with sparklines, goals with their likely range, and ranked findings with their charts](docs/images/morning-brief.webp)
 <sub>Rendered from Indigo Thread Co., the invented sample company the test suite generates.</sub>

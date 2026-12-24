@@ -400,20 +400,45 @@ _MEASURE_WORDS = {
 
 
 def blank_personal(
-    grid: list[list[str]], *, top: int = 15
+    grid: list[list[str]], *, tab: str = "", top: int = 50
 ) -> tuple[list[list[str]], tuple[str, ...]]:
-    """A spreadsheet grid with every personal column's cells blanked below its header, before
-    anything reads the values (non-negotiable 3; uploads, 17 Nov 2026). A header is found by
-    name only, in the first `top` rows; the header text stays so the shape is still seen.
-    Returns the new grid and the personal headers found."""
-    found: dict[int, tuple[int, str]] = {}
-    people = any(
-        _BARE_CONTACT.match(str(cell).strip().lower()) for row in grid[:top] for cell in row
+    """An uploaded spreadsheet's grid with every personal column's cells blanked below its header,
+    before anything reads the values (non-negotiable 3; uploads, 17 Nov 2026). A header is found
+    by name only; the header text stays so the shape is still seen. Returns the new grid and the
+    personal headers found.
+
+    As strict as a Google Sheets tab (`sheets/personal.py`; owner, 24 Dec 2026): the tab's own
+    name counts (a bare "Name" in a tab called Staff is a person's), SAP's tables about people
+    are left out whole, and a header is looked for as far down as a tab's can be set, 50 rows.
+    From the 16th row on, a name counts only in a row that looks like a header, one at least half
+    as full as the fullest. "Total" keeps its word: it marks a row to leave out."""
+    from othor.connectors.sheets.detect import _TOTAL
+
+    rows = [[str(c).strip() for c in row] for row in grid[:top]]
+    fill = [sum(1 for v in row if v) for row in rows]
+    fullest = max(fill, default=0)
+    # "Staff list" or "staff.csv" is a tab about people, as "staff_list" is
+    named = re.sub(r"[^a-z0-9]+", "_", re.sub(r"\.\w{1,5}$", "", tab.lower()))
+    whole = any(sap.is_personal_table(n) for n in (tab, named))
+    people = (
+        whole
+        or any(is_people_table(n) for n in (tab, named))
+        or any(_BARE_CONTACT.match(v.lower()) for row in rows for v in row)
     )
-    for r, row in enumerate(grid[:top]):
-        for c, cell in enumerate(row):
-            text = str(cell).strip()
-            if text and c not in found and personal_kind(text, people_table=people):
+    found: dict[int, tuple[int, str]] = {}
+    for r, row in enumerate(rows):
+        header = fill[r] >= 2 and 2 * fill[r] >= fullest
+        if r >= 15 and not header:
+            continue
+        names = [v for v in row if v]
+        for c, text in enumerate(row):
+            if not text or c in found:
+                continue
+            if (
+                (whole and header)
+                or personal_kind(text, people_table=people)
+                or sap.personal_in_table(tab, names, text)
+            ):
                 found[c] = (r, text)
     if not found:
         return grid, ()
@@ -422,6 +447,7 @@ def blank_personal(
         new = list(row)
         for c, (hr, _h) in found.items():
             if r > hr and c < len(new):
-                new[c] = ""
+                m = _TOTAL.match(str(new[c]))
+                new[c] = m.group(0).strip() if m else ""
         out.append(new)
     return out, tuple(h for _r, h in sorted(found.values()))

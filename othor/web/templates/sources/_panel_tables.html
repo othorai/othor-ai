@@ -12,7 +12,7 @@
 {% set all_rows = request.query_params.get("all") %}
 {% set limit = None if (all_rows or tl.searching) else 10 %}
 {% set counts = tl.match_counts if tl.searching else tl.counts %}
-{% call(part) side_panel("Tables", "How each " ~ unit[:-1] ~ " is used. Only names, counts and statistics are read here, never rows.", None, base, kicker=kn[psrc.kind] ~ " · " ~ (card.title if psrc.kind == "gsheets" else (psrc.config.database or psrc.name))) %}
+{% call(part) side_panel("Tables", "How each " ~ unit[:-1] ~ " is used." ~ ("" if psrc.kind == "gsheets" else " Only names, counts and statistics are read here, never rows."), None, base, kicker=kn[psrc.kind] ~ " · " ~ (card.title if psrc.kind == "gsheets" else (psrc.config.database or psrc.name))) %}
 {% if part == "body" %}
   <div class="flex items-center justify-between gap-12 flex-wrap">
     <span class="flex items-center gap-6 flex-wrap">

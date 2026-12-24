@@ -6,6 +6,15 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.4] - 2026-12-24
+
+### Changed
+- The upload step in setup, and the document upload beside your metrics, say what the AI model is given: PDFs and images in full, the text of Word, text and SQL files, and only the column names of Excel and CSV files. Nothing is shown on an install with no AI model.
+- The README and every page say exactly what is stored: a database's tables are never copied, only results are kept. A Google Sheets tab or a list read through an API can't be queried where it is, so it is stored, without its personal columns. A Look back report keeps the rows it was made from, encrypted, until the report is deleted.
+
+### Security
+- Uploaded Excel and CSV files: personal columns are found at least as strictly as in a Google Sheets tab. A plain "Name" column is left out in a sheet or file about people ("Staff list", "contacts.csv"), a header is looked for in the first 50 rows (was 15), and SAP's own personal columns and tables about people are left out.
+
 ## [0.61.3] - 2026-12-24
 
 ### Added

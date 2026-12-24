@@ -50,7 +50,7 @@
 {% endcall %}
 {% else %}
 {% call el('div', 'card dashed describe', layout='mt-24') %}
-  <div>{% call el("p", "strong") %}Not quite right?{% endcall %}{% call el("p", "hint") %}Upload a data dictionary or field notes and we’ll redraft these metrics with it.{% endcall %}</div>
+  <div>{% call el("p", "strong") %}Not quite right?{% endcall %}{% call el("p", "hint") %}Upload a data dictionary or field notes and we’ll redraft these metrics with it.{% if file_note %} {{ file_note }}{% endif %}{% endcall %}</div>
   <div class="flex items-center gap-12">{% call el('span', 'hint') %}PDF · DOCX · XLSX · MD{% endcall %}{{ doc_form }}</div>
 {% endcall %}
 {% endif %}
