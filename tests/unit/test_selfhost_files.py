@@ -8,14 +8,9 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
-from typing import Any
 
 import pytest
-from packaging.markers import InvalidMarker, Marker
-from packaging.tags import compatible_tags, cpython_tags
-from packaging.utils import InvalidWheelFilename, parse_wheel_filename
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -111,75 +106,16 @@ def _dockerfile_python_version() -> tuple[int, int, str]:
     return int(major_s), int(minor_s), full
 
 
-def _dockerfile_extras(root_pkg: dict[str, Any]) -> tuple[str, ...]:
+def _dockerfile_extras() -> tuple[str, ...]:
     dockerfile = (ROOT / "Dockerfile").read_text()
     sync_lines = re.findall(r"^RUN\s+uv sync\b.*$", dockerfile, re.M)
     assert sync_lines, "Dockerfile has no `uv sync` line"
     final_sync = sync_lines[-1]
-    if "--all-extras" in final_sync:
-        return tuple(sorted(root_pkg.get("optional-dependencies", {})))
+    assert "--all-extras" not in final_sync, (
+        "Dockerfile uses --all-extras; update this test to pass --all-extras to uv sync"
+    )
     extras = re.findall(r"--extra(?:=|\s+)([A-Za-z0-9._-]+)", final_sync)
     return tuple(sorted(set(extras)))
-
-
-def _linux_arm64_env(major: int, minor: int, full: str) -> dict[str, str]:
-    return {
-        "os_name": "posix",
-        "sys_platform": "linux",
-        "platform_machine": "aarch64",
-        "platform_system": "Linux",
-        "platform_release": "",
-        "platform_version": "",
-        "platform_python_implementation": "CPython",
-        "implementation_name": "cpython",
-        "implementation_version": full,
-        "python_version": f"{major}.{minor}",
-        "python_full_version": full,
-    }
-
-
-def _eval_marker(marker: str, env: dict[str, str]) -> bool:
-    """Evaluate a PEP 508 marker using `packaging.markers.Marker` (bundled via pytest/uv.lock)."""
-    return Marker(marker).evaluate(env)
-
-
-def _applies(marker: str | None, env: dict[str, str]) -> bool:
-    return True if not marker else _eval_marker(marker, env)
-
-
-def _pkg_applies(pkg: dict[str, Any], env: dict[str, str]) -> bool:
-    markers = pkg.get("resolution-markers")
-    if not markers:
-        return True
-    return any(_eval_marker(str(m), env) for m in markers)
-
-
-def _is_linux_arm64_wheel(
-    url: str, major: int, minor: int, *, max_glibc: tuple[int, int] | None = None
-) -> bool:
-    filename = url.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
-    if not filename.endswith(".whl"):
-        return False
-    try:
-        _, _, _, wheel_tags = parse_wheel_filename(filename)
-    except InvalidWheelFilename:
-        return False
-
-    glibc_major, glibc_minor = max_glibc if max_glibc is not None else (2, 40)
-    assert glibc_major == 2, f"unsupported glibc major version: {glibc_major}"
-    platforms = [f"manylinux_2_{v}_aarch64" for v in range(glibc_minor, 16, -1)]
-    if glibc_minor >= 17:
-        platforms.append("manylinux2014_aarch64")
-
-    allowed = set(cpython_tags(python_version=(major, minor), platforms=platforms))
-    allowed |= set(
-        compatible_tags(
-            python_version=(major, minor),
-            interpreter=f"cp{major}{minor}",
-            platforms=platforms,
-        )
-    )
-    return bool(wheel_tags & allowed)
 
 
 def _dockerfile_css_platform_exprs(dockerfile: str) -> list[tuple[bool, str]]:
@@ -257,100 +193,13 @@ def test_dockerfile_and_css_support_arm64() -> None:
         assert mapping in build_css, f"missing arch mapping in scripts/build_css.py: {mapping}"
 
 
-@pytest.mark.parametrize(
-    ("wheel", "expected"),
-    [
-        ("pkg-1.0-cp312-cp312-manylinux_2_17_aarch64.whl", True),
-        ("pkg-1.0-cp39-abi3-manylinux_2_17_aarch64.whl", True),
-        ("pkg-1.0-cp312-abi3-manylinux_2_17_aarch64.whl", True),
-        ("pkg-1.0-py3-none-any.whl", True),
-        ("pkg-1.0-py2.py3-none-any.whl", True),
-        ("pkg-1.0-py310-none-any.whl", True),
-        ("pkg-1.0-py312-none-any.whl", True),
-        ("pkg-1.0-cp312-none-any.whl", True),
-        ("pkg-1.0-py3-none-manylinux_2_17_aarch64.whl", True),
-        ("pkg-1.0-cp312-cp312-manylinux_2_40_aarch64.whl", True),
-        ("pkg-1.0-cp312-cp312-manylinux_2_41_aarch64.whl", False),
-        ("pkg-1.0-py313-none-any.whl", False),
-        ("pkg-1.0-cp313-none-any.whl", False),
-        ("pkg-1.0-cp312t-cp312t-manylinux_2_17_aarch64.whl", False),
-        ("pkg-1.0-cp312-cp312-manylinux_2_17_arm64.whl", False),
-        ("pkg-1.0-cp312-cp312-manylinux2010_aarch64.whl", False),
-        ("pkg-1.0-cp312-cp312-manylinux1_aarch64.whl", False),
-        ("pkg-1.0-cp312-cp312-musllinux_1_2_aarch64.whl", False),
-        ("pkg-1.0-cp312-cp312-manylinux_2_17_x86_64.whl", False),
-        ("pkg-1.0-cp311-cp311-manylinux_2_17_aarch64.whl", False),
-        ("pkg-1.0-cp313-abi3-manylinux_2_17_aarch64.whl", False),
-        ("pkg-1.0-cp312-cp312-win_amd64.whl", False),
-    ],
-)
-def test_linux_arm64_wheel_tag_matching(wheel: str, expected: bool) -> None:
-    assert _is_linux_arm64_wheel(f"https://example.invalid/{wheel}", 3, 12) is expected
-
-
-def test_eval_marker_operators_and_errors() -> None:
-    env = _linux_arm64_env(3, 12, "3.12.16")
-    assert _eval_marker("sys_platform == 'linux' and os_name != 'nt'", env) is True
-    assert _eval_marker("sys_platform == 'linux' and 'win' not in sys_platform", env) is True
-    assert _eval_marker("sys_platform == 'win32' or python_version >= '3.12'", env) is True
-    assert _eval_marker("sys_platform in 'linux darwin'", env) is True
-    assert _eval_marker("python_version >= '3.12.0'", env) is True
-    assert _eval_marker("python_full_version == '3.12.*'", env) is True
-    assert _eval_marker("python_version >= '3.13'", env) is False
-    # PEP 508 does not define unary `not` (use `!=` or `not in`).
-    with pytest.raises(InvalidMarker):
-        _eval_marker("sys_platform == 'linux' and not os_name == 'nt'", env)
-    with pytest.raises(InvalidMarker):
-        _eval_marker("bogus_var == 'foo'", env)
-
-
 def test_prod_dependencies_have_linux_arm64_wheels(tmp_path: Path) -> None:
-    major, minor, full = _dockerfile_python_version()
-    env = _linux_arm64_env(major, minor, full)
-    # Match uv's highest explicit --python-platform alias (aarch64-manylinux_2_40 <= glibc 2.41).
-    max_glibc = (2, 40)
-
-    lock: dict[str, Any] = tomllib.loads((ROOT / "uv.lock").read_text())
-    by_name: dict[str, list[dict[str, Any]]] = {}
-    for pkg in lock["package"]:
-        by_name.setdefault(str(pkg["name"]), []).append(pkg)
-
-    root_extras = _dockerfile_extras(by_name["othor"][0])
-    prod: set[str] = set()
-    stack: list[tuple[str, tuple[str, ...]]] = [("othor", root_extras)]
-    seen: set[tuple[str, tuple[str, ...]]] = set()
-    while stack:
-        name, extras = stack.pop()
-        if (name, extras) in seen:
-            continue
-        seen.add((name, extras))
-        prod.add(name)
-        for pkg in by_name.get(name, []):
-            if not _pkg_applies(pkg, env):
-                continue
-            deps: list[dict[str, Any]] = list(pkg.get("dependencies", []))
-            opt: dict[str, list[dict[str, Any]]] = pkg.get("optional-dependencies", {})
-            for extra in extras:
-                deps.extend(opt.get(extra, []))
-            for dep in deps:
-                if _applies(dep.get("marker"), env):
-                    stack.append((str(dep["name"]), tuple(str(e) for e in dep.get("extra", ()))))
-
-    missing: list[str] = []
-    for name in sorted(prod - {"othor"}):
-        for pkg in by_name[name]:
-            if not _pkg_applies(pkg, env):
-                continue
-            wheels: list[dict[str, Any]] = pkg.get("wheels", [])
-            if not any(
-                _is_linux_arm64_wheel(str(w["url"]), major, minor, max_glibc=max_glibc)
-                for w in wheels
-            ):
-                missing.append(f"{name}=={pkg.get('version')}")
-    assert missing == [], f"Missing linux/arm64 cp{major}{minor}/abi3 wheels: {missing}"
+    major, minor, _ = _dockerfile_python_version()
+    root_extras = _dockerfile_extras()
 
     # Authoritative offline, wheel-only check via uv itself.
-    # uv's highest explicit --python-platform alias is aarch64-manylinux_2_40 (<= glibc 2.41).
+    # uv's highest explicit --python-platform alias is aarch64-manylinux_2_40
+    # (<= Debian Trixie's glibc 2.41).
     uv = shutil.which("uv")
     assert uv is not None, "uv executable not found on PATH"
     assert (sys.version_info.major, sys.version_info.minor) == (major, minor)

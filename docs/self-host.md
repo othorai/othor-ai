@@ -40,10 +40,11 @@ wheel. Docker pulls the matching architecture automatically; no extra flag is ne
 - **Replay parity:** `othor replay <run_id>` is byte-identical on the same architecture.
   Cross-architecture replay parity between `linux/arm64` and `linux/amd64` is tracked separately
   in [#283](https://github.com/othorai/othor-ai/issues/283).
-- **What has been tested:** Docker `linux/arm64` (native) and `linux/amd64` (emulated) were
-  verified on Apple Silicon (`aarch64`) using `ghcr.io/othorai/othor:0.61.2`, and the local
-  `Dockerfile` was built and smoke-checked for `linux/arm64`. Bare-metal AWS Graviton and
-  Raspberry Pi 5 share the architecture but have not been tested on physical hardware.
+- **What has been tested:** 0.61.2 and later images are published for both `linux/amd64` and
+  `linux/arm64`. Verification on Apple Silicon (`aarch64`) ran Docker `linux/arm64` (native) and
+  `linux/amd64` (emulated) on `0.61.2`, plus a local `Dockerfile` `linux/arm64` build and smoke
+  check. Bare-metal AWS Graviton and Raspberry Pi 5 share the architecture but have not been
+  tested on physical hardware.
 
 ## Install in one command
 
