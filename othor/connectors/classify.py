@@ -72,6 +72,7 @@ _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
 ]
 # A bare `name` is personal only in a table about people (a customer's name is a company).
 _BARE_NAME = re.compile(r"^(name|names)$")
+_NOTE = re.compile(r"\([^)]*\)?")  # a header's "(₹ L)", "(10 digits)"
 _PEOPLE_TABLE = re.compile(
     r"(^|_)(employee|employees|emp|staff|contact|contacts|person|persons|people|"
     r"user|users|member|members|payroll|hr)($|_)"
@@ -96,8 +97,13 @@ def _shared_kind(column: str, *, people_table: bool) -> str | None:
 def personal_kind(column: str, *, people_table: bool) -> str | None:
     """A personal column by name: the shared rules first, then SAP's own column names (the SAP
     pack, 12 Dec 2026). An addition only: what the shared rules call personal stays personal,
-    with the same kind (tests/unit/connectors/test_sap_pack.py checks it can't loosen them)."""
-    return _shared_kind(column, people_table=people_table) or sap.personal_column(column)
+    with the same kind (tests/unit/connectors/test_sap_pack.py checks it can't loosen them).
+    A spreadsheet header's unit or note is read past: "Salary (₹ L)" is a salary."""
+    found = _shared_kind(column, people_table=people_table) or sap.personal_column(column)
+    if found is None and "(" in column:
+        bare = _NOTE.sub(" ", column).strip()
+        return personal_kind(bare, people_table=people_table) if bare else None
+    return found
 
 
 # --- table use --------------------------------------------------------------------------
@@ -181,12 +187,12 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
     non_key = [c for c in t.columns if not KEYISH.search(c.name.lower())]
     mostly_personal = bool(non_key) and len(personal) * 2 >= len(non_key)
     # SAP pack: a known SAP document or ledger table (invoices carry the customer's name and
-    # address) is used without its personal columns; they are still never read
+    # address) is used without its personal columns; they are still left out
     sap_doc = sap.is_business_table(t.name, [c.name for c in t.columns])
     people = is_people_table(name) or sap.is_personal_table(t.name)
     # #393 (14 Dec 2026): three kinds of personal data no longer exclude a business table whole
     # (a customer list with the buyer's name, email and phone keeps its region and channel);
-    # its personal columns are still never read. A table that is mostly personal still is.
+    # its personal columns are still left out. A table that is mostly personal still is.
     if personal and (people or (not sap_doc and mostly_personal)):
         return Sorted("excluded", None, personal)
 

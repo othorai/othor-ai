@@ -546,7 +546,7 @@ def _decision(r: SetupDraft, sugg: list[Any]) -> dict[str, Any] | None:
             "blocks": False,
             "required": False,
             "question": "Use it without personal columns?",
-            "why": r.note or "Its table holds personal data, which is never read.",
+            "why": r.note or "Its table holds personal data, which is left out.",
         }
     return None
 

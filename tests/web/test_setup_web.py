@@ -267,7 +267,7 @@ def test_personal_column_is_refused_by_the_form(env: Env, sample, need_sources):
         },
     )
     assert r.status_code == 422
-    assert "Othor AI never reads it" in r.text or "has no column" in r.text
+    assert "Othor AI leaves it out" in r.text or "has no column" in r.text
 
 
 def test_key_is_not_on_error_pages(tmp_path, monkeypatch, caplog):

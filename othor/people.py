@@ -6,7 +6,7 @@ memberships, sessions (times and browser only, never a token), sign-in codes (co
 Ask Othor AI conversations (counts per company; 0.43),
 invitations, brief recipient rows and their email deliveries (counts by status), contact-form
 requests, and how many audit events name them as the actor. No customer source rows: Othor AI
-never reads personal columns.
+leaves personal columns out and stores none of them.
 
 `erase(s, email, …)` removes or anonymises it: memberships, sessions, codes, invitations, contact
 requests and the person's Ask Othor AI conversations are deleted; a brief recipient row is

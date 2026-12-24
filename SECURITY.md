@@ -17,6 +17,7 @@ Fixes go into the latest release. Self-hosters upgrade by changing `OTHOR_VERSIO
 
 ## How Othor AI is built to be safe
 
-Sources are read with read-only logins (a login that can write is refused), personal columns
-are never read, no raw rows reach a model, source passwords are encrypted with a key that never
-leaves the install, and nothing calls home.
+Sources are read with read-only logins (a login that can write is refused), no raw rows reach a
+model, source passwords are encrypted with a key that never leaves the install, and nothing
+calls home. Personal columns are found by name and left out: never stored, never shown, never
+used in a number and never sent to an AI model.

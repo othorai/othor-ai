@@ -16,7 +16,7 @@ import pytest
 import sqlalchemy as sa
 
 from othor.connectors import kinds
-from othor.connectors.sql import databases, hostguard
+from othor.connectors.sql import databases, hostguard, scan
 from othor.connectors.sql.databases import (
     BigQuery,
     ClickHouse,
@@ -31,7 +31,7 @@ from othor.connectors.sql.databases import (
 )
 from othor.connectors.sql.engine import SqlCreds, creds_from_source, friendly_error, make_engine
 from othor.connectors.sql.query_log import QueryLog
-from othor.connectors.sql.scan import normalize_type, quote, stats_sql
+from othor.connectors.sql.scan import check_connection, normalize_type, quote, stats_sql
 
 NEW = ("sqlserver", "oracle", "snowflake", "bigquery", "redshift", "clickhouse")
 
@@ -259,6 +259,40 @@ def test_bigquery_editor_is_refused():
     ]
 
 
+def test_bigquery_asks_every_table_not_the_first_fifty():
+    rights = {f"p.sales.t{i:04}": ["bigquery.tables.getData"] for i in range(450)}
+    rights["p.sales.t0449"] = ["bigquery.tables.updateData"]  # granted on this one table
+    bq = FakeBigQuery(rights)
+    assert bigquery_write_rights(bq, "p", ["sales"]) == [
+        "bigquery.tables.updateData ON sales.t0449"
+    ]
+    assert len(bq.tested) == 450
+
+
+def test_bigquery_stops_early_when_a_dataset_grant_shows_on_every_table():
+    bq = FakeBigQuery({f"p.sales.t{i:04}": ["bigquery.tables.delete"] for i in range(1000)})
+    assert "bigquery.tables.delete ON sales.t0000" in bigquery_write_rights(bq, "p", ["sales"])
+    assert len(bq.tested) == databases.BIGQUERY_CHECK_BATCH
+
+
+def test_bigquery_a_table_dropped_during_the_check_is_passed_over_and_an_error_is_not():
+    from google.api_core.exceptions import Forbidden, NotFound
+
+    class Failing(FakeBigQuery):
+        error: Exception = NotFound("gone")
+
+        def test_iam_permissions(self, table: str, perms: list[str]) -> dict[str, Any]:
+            if table.endswith("gone"):
+                raise self.error
+            return super().test_iam_permissions(table, perms)
+
+    bq = Failing({"p.sales.gone": [], "p.sales.kept": ["bigquery.tables.getData"]})
+    assert bigquery_write_rights(bq, "p", ["sales"]) == []
+    bq.error = Forbidden("no")
+    with pytest.raises(Forbidden):  # unanswered isn't read-only: the connection test fails
+        bigquery_write_rights(bq, "p", ["sales"])
+
+
 def test_bigquery_session_is_read_only_scoped():
     assert databases.BIGQUERY_SCOPE.endswith("/auth/bigquery.readonly")
 
@@ -282,16 +316,112 @@ def test_bigquery_key_must_be_a_service_account():
             databases.service_account(bad)
 
 
+def _key(**kw: Any) -> str:
+    return json.dumps({**json.loads(KEY), **kw})
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"token_uri": "http://169.254.169.254/latest/api/token"},
+        {"token_uri": "https://attacker.example/token"},
+        {"token_uri": "https://oauth2.googleapis.com.attacker.example/token"},
+        {"token_uri": "https://oauth2.googleapis.com@attacker.example/token"},
+        {"token_uri": "http://oauth2.googleapis.com/token"},
+        {"token_uri": ["https://oauth2.googleapis.com/token"]},
+        {"universe_domain": "attacker.example"},
+        {"universe_domain": "googleapis.com/@attacker.example"},
+    ],
+)
+def test_bigquery_key_that_names_another_address_is_refused(extra):
+    with pytest.raises(databases.NotGoogle):
+        databases.service_account(_key(**extra))
+    # a key stored before this check is read the same way on every connection
+    c = creds("bigquery", database="acme-dw", key=_key(**extra))
+    with pytest.raises(databases.NotGoogle) as e:
+        make_engine(c)
+    assert friendly_error(e.value, c) == databases.NOT_GOOGLE
+    check = check_connection(c)  # said on the source, not a failed job
+    assert (check.ok, check.message) == (False, databases.NOT_GOOGLE)
+
+
+@pytest.mark.parametrize(
+    "uri", [None, "", *sorted(databases.GOOGLE_TOKEN_URIS)], ids=lambda u: str(u)[-12:]
+)
+def test_bigquery_key_with_googles_own_addresses_uses_todays(uri):
+    extra: dict[str, Any] = {} if uri is None else {"token_uri": uri}
+    info = databases.service_account(
+        _key(**extra, auth_uri="https://attacker.example", quota_project_id="x")
+    )
+    assert info["token_uri"] == "https://oauth2.googleapis.com/token"
+    assert info["universe_domain"] == "googleapis.com"
+    assert "auth_uri" not in info and "quota_project_id" not in info
+
+
+def test_bigquery_client_signs_in_and_reads_at_google_only():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    pem = (
+        rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        .private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        .decode()
+    )
+    key = _key(private_key=pem, token_uri="https://accounts.google.com/o/oauth2/token")
+    client = BigQuery().client(creds("bigquery", database="acme-dw", key=key), 20)
+    asked: list[str] = []
+
+    def transport(url: str, **_kw: Any) -> Any:
+        asked.append(url)
+        body = json.dumps({"access_token": "t", "expires_in": 3600}).encode()
+        return SimpleNamespace(status=200, headers={}, data=body)
+
+    client._credentials.refresh(transport)
+    assert asked == ["https://oauth2.googleapis.com/token"]
+    assert client._connection.API_BASE_URL == "https://bigquery.googleapis.com"
+
+
 # --- Redshift ----------------------------------------------------------------------------------
 
+GRANT_KEYS = ["database_name", "schema_name", "object_name", "object_type", "privilege_type"]
 
-def _redshift(superuser=False, create_db=False, create_schema=(), writable=()):
+
+def _redshift(
+    superuser=False,
+    create_db=False,
+    create_schema=(),
+    writable=(),
+    alter_schema=(),
+    grants=(),
+    role_grants=None,
+    system=(),
+):
+    """`grants`: SHOW GRANTS rows of the user; `role_grants`: role → (roles in it, its rows)."""
+    roles = role_grants or {}
     return Recorded(
         [
-            ("pg_user", None, [(superuser, False)]),
+            ("usesuper", None, [(superuser, False)]),
             ("has_database_privilege", None, [(create_db,)]),
-            *[("has_schema_privilege", {"s": s}, [(s in create_schema,)]) for s in ("public", "sales")],  # noqa: E501
-            ("pg_tables", None, [(t,) for t in writable]),
+            *[("'CREATE'", {"s": s}, [(s in create_schema,)]) for s in ("public", "sales")],
+            *[("'ALTER'", {"s": s}, [(s in alter_schema,)]) for s in ("public", "sales")],
+            *[("has_schema_privilege(:s, 'DROP')", {"s": s}, [(False,)]) for s in ("public", "sales")],  # noqa: E501
+            ("pg_class", None, [(t,) for t in writable]),
+            ("SELECT current_user", None, [("othor_ro",)]),
+            *[(f'SHOW GRANTS FOR ROLE "{r}"', None, _Result(list(g), GRANT_KEYS))
+              for r, (_in, g) in roles.items()],
+            ('SHOW GRANTS FOR "othor_ro"', None, _Result(list(grants), GRANT_KEYS)),
+            ("svv_user_grants", None, _Result(
+                [("othor_ro", r) for r in list(roles)[:1]] + [("someone", "loader")],
+                ["user_name", "role_name"])),
+            ("svv_role_grants", None, _Result(
+                [(r, x) for r, (inside, _g) in roles.items() for x in inside],
+                ["role_name", "granted_role_name"])),
+            ("svv_system_privileges", None, _Result(
+                list(system), ["system_privilege", "identity_name"])),
         ]
     )  # fmt: skip
 
@@ -311,6 +441,137 @@ def test_redshift_reader_passes():
 )
 def test_redshift_writer_is_refused(kw, bad):
     assert bad in Redshift().write_rights(_redshift(**kw), creds("redshift"), ["public", "sales"])
+
+
+READ_GRANTS = [
+    ("erp_db", None, None, "DATABASE", "TEMP"),
+    ("erp_db", "sales", None, "SCHEMA", "USAGE"),
+    ("erp_db", "sales", "invoices", "TABLE", "SELECT"),
+    ("other_db", "sales", "invoices", "TABLE", "TRUNCATE"),  # another database
+    ("erp_db", "scratch", "notes", "TABLE", "TRUNCATE"),  # a schema that isn't read
+]
+
+
+def test_redshift_reading_grants_pass():
+    conn = _redshift(grants=READ_GRANTS, role_grants={"reader": ([], READ_GRANTS)})
+    assert Redshift().write_rights(conn, creds("redshift"), ["public", "sales"]) == []
+
+
+@pytest.mark.parametrize(
+    ("kw", "bad"),
+    [
+        ({"alter_schema": ("sales",)}, "ALTER ON SCHEMA sales"),
+        # has_table_privilege can't be asked about these two
+        (
+            {"grants": [("erp_db", "sales", "invoices", "TABLE", "TRUNCATE")]},
+            "TRUNCATE ON sales.invoices",
+        ),
+        (
+            {"grants": [("erp_db", "sales", "invoices", "TABLE", "ALTER")]},
+            "ALTER ON sales.invoices",
+        ),
+        # granted for every table of the schema or the database
+        ({"grants": [("erp_db", "sales", None, "SCHEMA", "TRUNCATE")]}, "TRUNCATE ON sales"),
+        ({"grants": [("erp_db", None, None, "DATABASE", "ALTER")]}, "ALTER ON DATABASE"),
+        # through a role, and a role inside it
+        (
+            {
+                "role_grants": {
+                    "reader": (["loader"], []),
+                    "loader": ([], [("erp_db", "sales", "items", "TABLE", "TRUNCATE")]),
+                }
+            },
+            "TRUNCATE ON sales.items",
+        ),
+        (
+            {"role_grants": {"reader": ([], [])}, "system": [("TRUNCATE TABLE", "reader")]},
+            "TRUNCATE TABLE (ROLE reader)",
+        ),
+    ],
+)
+def test_redshift_alter_and_truncate_are_refused(kw, bad):
+    conn = _redshift(**kw)
+    assert Redshift().write_rights(conn, creds("redshift"), ["public", "sales"]) == [bad]
+
+
+def test_redshift_a_role_the_login_does_not_hold_is_not_counted():
+    conn = _redshift(
+        role_grants={"reader": ([], [])},
+        system=[("ALTER TABLE", "sys:superuser"), ("ACCESS SYSTEM TABLE", "reader")],
+    )
+    assert Redshift().write_rights(conn, creds("redshift"), ["sales"]) == []
+
+
+def test_redshift_asks_about_drop_ownership_and_views():
+    conn = _redshift()
+    Redshift().write_rights(conn, creds("redshift"), ["sales"])
+    sql = next(q for q in conn.ran if "pg_class" in q)
+    for p in ("INSERT", "UPDATE", "DELETE", "DROP"):
+        assert f"'{p}')" in sql
+    assert "TRUNCATE" not in sql and "ALTER" not in sql  # not values Redshift takes there
+    assert "relowner" in sql and "'v'" in sql and "'m'" in sql
+
+
+def test_redshift_refuses_a_login_whose_grants_cannot_be_read():
+    class Old(Recorded):
+        rolled = 0
+
+        def exec_driver_sql(self, sql: str, params: Any = None) -> _Result:
+            if "SHOW GRANTS" in sql or "svv_" in sql:
+                raise sa.exc.ProgrammingError(sql, {}, Exception("syntax error"))
+            return super().exec_driver_sql(sql, params)
+
+        def rollback(self) -> None:
+            self.rolled += 1
+
+    conn = Old(_redshift().answers)
+    assert Redshift().write_rights(conn, creds("redshift"), ["public", "sales"]) == [
+        databases.RIGHTS_UNREAD
+    ]
+    assert conn.rolled  # the failed statement's transaction is ended before the next
+    conn = Old(_redshift(writable=("public.invoices",)).answers)
+    got = Redshift().write_rights(conn, creds("redshift"), ["public", "sales"])
+    assert got and databases.RIGHTS_UNREAD not in got  # a write right found is what is said
+
+
+@pytest.mark.parametrize(
+    "bad,said", [([databases.RIGHTS_UNREAD], scan.UNREAD), (["WRITE ON x"], scan.REFUSED)]
+)
+def test_the_connection_test_says_which_refusal_it_is(monkeypatch, bad, said):
+    eng = sa.create_engine("sqlite://")
+    monkeypatch.setattr(scan, "make_engine", lambda c: eng)
+    monkeypatch.setattr(scan, "schemas_to_read", lambda conn, c: ("public",))
+    monkeypatch.setattr(Redshift, "write_rights", lambda self, conn, c, schemas: bad)
+    got = scan.check_connection(creds("redshift"))
+    assert not got.ok and got.message == said
+
+
+def test_redshift_transactions_are_read_only():
+    import psycopg
+
+    raw = psycopg.Connection.__new__(psycopg.Connection)
+    ran: list[str] = []
+
+    class Cur:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a: Any) -> None:
+            pass
+
+        def execute(self, sql: str) -> None:
+            ran.append(sql)
+
+    conn = SimpleNamespace(cursor=Cur, commit=lambda: ran.append("commit"), read_only=None)
+    eng = make_engine(creds("redshift", port=5439))
+    for fn in eng.pool.dispatch.connect:
+        if fn.__module__ == "othor.connectors.sql.databases":
+            fn(conn, None)
+    assert ran == ["SET statement_timeout TO 120000", "commit"] and conn.read_only is True
+    # what psycopg sends for a connection so marked
+    raw._begin_statement, raw._isolation_level, raw._deferrable = b"", None, None
+    raw._read_only = True
+    assert raw._get_tx_start_command() == b"BEGIN READ ONLY"
 
 
 # --- ClickHouse --------------------------------------------------------------------------------
@@ -541,6 +802,49 @@ def test_guard_connects_to_the_checked_address(guard_on, monkeypatch, dialect, k
     monkeypatch.setattr(hostguard, "check", lambda host, port: "203.0.113.7")
     eng = make_engine(creds(dialect, host="db.example.com", ssl="require", company_id=uuid.uuid4()))
     assert _do_connect(eng)[key] == "203.0.113.7"
+
+
+def test_guarded_clickhouse_never_follows_a_redirect(guard_on, monkeypatch):
+    """A server at a checked address could answer "look over there": nobody checked there."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    asked: list[str] = []
+
+    def serve(location: str | None) -> HTTPServer:
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                asked.append("moved" if location is None else "first")
+                self.send_response(303 if location else 200)
+                if location:
+                    self.send_header("Location", location)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            do_GET = do_POST
+
+            def log_message(self, *a: Any) -> None:
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv
+
+    inside = serve(None)
+    outside = serve(f"http://127.0.0.1:{inside.server_port}/internal")
+    monkeypatch.setattr(hostguard, "check", lambda host, port: "127.0.0.1")
+    try:
+        c = creds(
+            "clickhouse", host="ch.example.com", port=outside.server_port, ssl="disable",
+            company_id=uuid.uuid4(),
+        )  # fmt: skip
+        with pytest.raises(sa.exc.DBAPIError), make_engine(c).connect():
+            pass
+    finally:
+        for srv in (inside, outside):
+            srv.shutdown()
+            srv.server_close()
+    assert asked and set(asked) == {"first"}
 
 
 def test_guard_checks_snowflakes_account_name(guard_on, monkeypatch):

@@ -5,7 +5,7 @@
 {% from "components/panels.html" import side_panel %}
 {% from "components/sources.html" import use_menu, use_toast %}
 {# The Tables panel (M11c, t1–t2): Used · Ignored · Excluded with search. A use changes from
-   the row's menu, in place. Excluded tables hold personal data: listed, never read, no menu. #}
+   the row's menu, in place. Excluded tables hold personal data: listed, left out, no menu. #}
 {% set kn = kind_names %}
 {% set unit = "tabs" if psrc.kind == "gsheets" else "tables" %}
 {% set here = base ~ "?panel=tables&s=" ~ psrc.id %}
@@ -51,7 +51,7 @@
       <span class="flex items-center gap-12">{% if limit and tl.rows | length > limit %}{% call el('a', 'link', attrs={'href': here ~ '&tab=' ~ ttab ~ '&all=1'}) %}Show all{% endcall %}{% endif %}{% if tl.searching %}{% call el('a', 'link-u', attrs={'href': here ~ '&tab=' ~ ttab}) %}Clear search{% endcall %}{% endif %}</span>
     {% endcall %}
   {% endcall %}
-  {% call el('p', 'hint') %}Excluded {{ unit }} hold only personal data and are never read. In other {{ unit }}, personal columns (like customer phone numbers) are skipped the same way. Ignored {{ unit }} are logs, backups, copies and empty {{ unit }}; bring any back from its menu.{% endcall %}
+  {% call el('p', 'hint') %}Excluded {{ unit }} hold only personal data and are left out. In other {{ unit }}, personal columns (like customer phone numbers) are left out the same way. Ignored {{ unit }} are logs, backups, copies and empty {{ unit }}; bring any back from its menu.{% endcall %}
   {{ use_toast(toast) }}
 {% else %}
   {% call el('span', 'hint') %}Changes apply from tonight’s run{% endcall %}

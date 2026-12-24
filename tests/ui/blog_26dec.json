@@ -1,0 +1,351 @@
+{
+ "seed": 20261101,
+ "acquired": {
+  "months": [
+   "2026-08",
+   "2026-09",
+   "2026-10"
+  ],
+  "rows": {
+   "agreed": {
+    "crore": [
+     4.46,
+     4.81,
+     4.62
+    ],
+    "against_agreed_pct": 0.0,
+    "oct_on_sep_pct": -4.0
+   },
+   "no_rebates": {
+    "crore": [
+     4.47,
+     4.82,
+     4.64
+    ],
+    "against_agreed_pct": 0.3,
+    "oct_on_sep_pct": -3.8
+   },
+   "no_credits": {
+    "crore": [
+     4.54,
+     4.91,
+     4.78
+    ],
+    "against_agreed_pct": 3.6,
+    "oct_on_sep_pct": -2.5
+   },
+   "with_gst": {
+    "crore": [
+     4.67,
+     5.02,
+     4.95
+    ],
+    "against_agreed_pct": 7.2,
+    "oct_on_sep_pct": -1.4
+   },
+   "euros_as_rupees": {
+    "crore": [
+     2.63,
+     2.36,
+     3.41
+    ],
+    "against_agreed_pct": -26.1,
+    "oct_on_sep_pct": 44.8
+   },
+   "domestic_only": {
+    "crore": [
+     2.61,
+     2.33,
+     3.4
+    ],
+    "against_agreed_pct": -26.4,
+    "oct_on_sep_pct": 45.9
+   },
+   "orders": {
+    "crore": [
+     7.15,
+     5.15,
+     9.67
+    ],
+    "against_agreed_pct": 109.3,
+    "oct_on_sep_pct": 87.6
+   },
+   "joined_to_lines": {
+    "crore": [
+     8.07,
+     8.22,
+     7.9
+    ],
+    "against_agreed_pct": 71.1,
+    "oct_on_sep_pct": -3.9
+   }
+  }
+ },
+ "close": {
+  "erp_crore": 4.78,
+  "warehouse_crore": 4.78,
+  "invoices": [
+   319,
+   319
+  ],
+  "number_gaps": 0,
+  "number_repeats": 0,
+  "same_customer_same_amount": 0,
+  "header_less_lines_rupees": 0.14,
+  "gst": {
+   "lakh": 17.0,
+   "domestic_crore": 3.4,
+   "ratio_pct": 5.0,
+   "on_exports": 0.0
+  },
+  "fx": {
+   "invoices": 52,
+   "euros": 138051,
+   "crore": 1.38,
+   "rate_range": [
+    99.78,
+    101.05
+   ],
+   "off_the_days_rate": 0,
+   "month_end_rate": 101.05
+  },
+  "left_the_gate_no_invoice": {
+   "orders": 45,
+   "crore": 2.09,
+   "share_of_month_pct": 43.7,
+   "ordered_before_oct": 37
+  },
+  "credits": {
+   "october_lakh": 14.9,
+   "for_october_lakh": 4.0,
+   "late": {
+    "2025-10": {
+     "same_month_lakh": 3.3,
+     "later_lakh": 1.7
+    },
+    "2025-11": {
+     "same_month_lakh": 2.1,
+     "later_lakh": 5.2
+    },
+    "2025-12": {
+     "same_month_lakh": 2.8,
+     "later_lakh": 2.2
+    },
+    "2026-01": {
+     "same_month_lakh": 1.9,
+     "later_lakh": 2.5
+    },
+    "2026-02": {
+     "same_month_lakh": 3.1,
+     "later_lakh": 3.8
+    },
+    "2026-03": {
+     "same_month_lakh": 2.8,
+     "later_lakh": 4.1
+    },
+    "2026-04": {
+     "same_month_lakh": 6.3,
+     "later_lakh": 3.3
+    },
+    "2026-05": {
+     "same_month_lakh": 3.5,
+     "later_lakh": 5.9
+    },
+    "2026-06": {
+     "same_month_lakh": 4.7,
+     "later_lakh": 3.2
+    },
+    "2026-07": {
+     "same_month_lakh": 1.6,
+     "later_lakh": 5.4
+    },
+    "2026-08": {
+     "same_month_lakh": 1.5,
+     "later_lakh": 4.7
+    },
+    "2026-09": {
+     "same_month_lakh": 4.0,
+     "later_lakh": 10.9
+    }
+   },
+   "late_share_pct": 58.5
+  },
+  "receivables": {
+   "opening_crore": 6.62,
+   "invoiced_crore": 4.95,
+   "collected_crore": 4.75,
+   "closing_crore": 6.82,
+   "difference_rupees": 0.0,
+   "credits_with_gst_lakh": 15.4,
+   "bank_crore": 4.75,
+   "over60_lakh": [
+    142.8,
+    116.8
+   ],
+   "over60_pct": [
+    21.6,
+    17.1
+   ]
+  },
+  "customers": {
+   "count": 115,
+   "top1_pct": 26.1,
+   "top4_pct": 35.9
+  },
+  "last_three_days_pct": 6.1,
+  "largest_invoice_lakh": 22.9,
+  "largest_invoice_day": "2026-10-22",
+  "margin": {
+   "2026-08": {
+    "net_crore": 4.46,
+    "cost_crore": 3.06,
+    "saturdays": 5,
+    "margin_pct": 31.3,
+    "cost_by_day_crore": 2.51,
+    "margin_by_day_pct": 43.8
+   },
+   "2026-09": {
+    "net_crore": 4.81,
+    "cost_crore": 2.47,
+    "saturdays": 4,
+    "margin_pct": 48.7,
+    "cost_by_day_crore": 2.73,
+    "margin_by_day_pct": 43.2
+   },
+   "2026-10": {
+    "net_crore": 4.62,
+    "cost_crore": 2.88,
+    "saturdays": 5,
+    "margin_pct": 37.6,
+    "cost_by_day_crore": 2.5,
+    "margin_by_day_pct": 45.8
+   }
+  }
+ },
+ "snow": {
+  "series": 400,
+  "nights": 250,
+  "moved": 8,
+  "step_sd": 5,
+  "seed": 20261226,
+  "0.95": {
+   "alarms_a_night": 19.89,
+   "nights_with_any_pct": 100.0,
+   "found_of_8": 7.99,
+   "false_beside_them": 19.51
+  },
+  "0.99": {
+   "alarms_a_night": 4.01,
+   "nights_with_any_pct": 98.4,
+   "found_of_8": 7.93,
+   "false_beside_them": 3.91
+  },
+  "0.9999": {
+   "alarms_a_night": 0.04,
+   "nights_with_any_pct": 3.6,
+   "found_of_8": 6.95,
+   "false_beside_them": 0.04
+  },
+  "budget": {
+   "alarms_a_night": 0.05,
+   "nights_with_any_pct": 4.8,
+   "found_of_8": 7.62,
+   "false_beside_them": 0.42
+  },
+  "first_30": [
+   2,
+   5,
+   6,
+   5,
+   5,
+   4,
+   2,
+   1,
+   3,
+   2,
+   1,
+   5,
+   2,
+   5,
+   7,
+   2,
+   4,
+   2,
+   6,
+   7,
+   1,
+   2,
+   3,
+   3,
+   6,
+   2,
+   5,
+   2,
+   3,
+   5
+  ]
+ },
+ "fanout": {
+  "invoices": 319,
+  "joined_rows": 546,
+  "twice_joined_rows": 1104,
+  "true_crore": 4.78,
+  "joined_crore": 7.9,
+  "twice_joined_crore": 15.44,
+  "times": 1.65,
+  "distinct_values_crore": 4.78,
+  "lines_crore": 4.78,
+  "average_true": 149980,
+  "average_joined": 144768,
+  "by_lines": {
+   "1": 144,
+   "2": 123,
+   "3": 52
+  },
+  "regions": {
+   "West": {
+    "true": 1.94,
+    "joined": 3.01,
+    "times": 1.55,
+    "true_share": 40.6,
+    "joined_share": 38.1
+   },
+   "South": {
+    "true": 1.54,
+    "joined": 2.58,
+    "times": 1.68,
+    "true_share": 32.1,
+    "joined_share": 32.7
+   },
+   "Export": {
+    "true": 0.54,
+    "joined": 0.96,
+    "times": 1.79,
+    "true_share": 11.2,
+    "joined_share": 12.2
+   },
+   "North": {
+    "true": 0.42,
+    "joined": 0.73,
+    "times": 1.73,
+    "true_share": 8.9,
+    "joined_share": 9.3
+   },
+   "East": {
+    "true": 0.34,
+    "joined": 0.61,
+    "times": 1.79,
+    "true_share": 7.1,
+    "joined_share": 7.7
+   }
+  },
+  "example": {
+   "header": 38887.3,
+   "lines": [
+    6083.05,
+    26209.15,
+    6595.1
+   ]
+  }
+ }
+}

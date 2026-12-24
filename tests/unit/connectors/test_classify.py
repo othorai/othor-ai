@@ -184,3 +184,19 @@ def test_mostly_personal_table_is_excluded():
     got = classify(TableFacts("scan_stress", "t0042_vendor_personal_0042", cols, 120, None), TODAY)
     assert got.use == "excluded"
     assert {c for c, _ in got.personal} == {"name", "phone"}
+
+
+@pytest.mark.parametrize(
+    ("header", "kind"),
+    [
+        ("Salary (₹ L)", "salary"),
+        ("CTC (₹)", "salary"),
+        ("Phone (10 digits)", "phone"),
+        ("PAN (as on the card", "pan"),
+        ("Value (₹ L)", None),
+        ("(₹)", None),
+        ("Value (per phone)", None),
+    ],
+)
+def test_a_headers_unit_or_note_does_not_hide_a_personal_column(header, kind):
+    assert personal_kind(header, people_table=False) == kind

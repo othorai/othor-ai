@@ -185,7 +185,7 @@ def read_tabs(
                 )
                 s.commit()
                 continue
-            # personal columns are never read (non-negotiable 3), not even into the store
+            # the tab came whole; its personal columns are left out here, before the store (rule 3)
             personal = set(
                 s.scalars(
                     sa.select(SourceColumn.name).where(
@@ -193,6 +193,8 @@ def read_tabs(
                     )
                 ).all()
             )
+            # the scan stores a column's name to 200 characters
+            personal |= {c.header for c in shape.columns if c.header[:200] in personal}
             try:
                 df, unread = extract_counted(sheet, shape, skip=personal, today=clock().date())
                 n = load_duckdb(path, duckdb_table(tab), df)

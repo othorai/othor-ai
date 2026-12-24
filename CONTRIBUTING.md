@@ -35,7 +35,8 @@ not accepted, however useful it is.
 2. **Same inputs, same numbers.** The nightly run is deterministic; `othor replay` reproduces a
    run byte for byte, and CI fails if it doesn't.
 3. **Read-only, in place.** Sources are read with read-only credentials; a login that can write
-   is refused. No raw rows go to a model. Personal columns are never read.
+   is refused. No raw rows go to a model. Personal columns are found by name and left out: never
+   stored, never shown, never used in a number and never sent to an AI model.
 4. **The night needs no model.** Without one, the run, the detectors, the forecasts and the
    brief's numbers still work.
 5. **Every figure has provenance:** its definition, SQL, test, parameters and run.

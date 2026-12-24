@@ -58,7 +58,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "How Othor AI works, for your data team",
         "If someone on your side looks after data or IT, this is the page I'd send them: "
         "how Othor AI works, in five minutes. It reads in place with a read-only login, "
-        "never reads personal columns, and code computes every number; the AI only writes "
+        "leaves personal columns out, and code computes every number; the AI only writes "
         "the words. The methods and the statistics behind every finding are on "
         "https://othor.ai/engineering\n\n"
         "https://othor.ai/blog/how-othor-ai-works-in-five-minutes\n\n"

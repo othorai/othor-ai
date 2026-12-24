@@ -62,7 +62,7 @@ def extract(
     skip: set[str] | frozenset[str] = frozenset(),
     today: dt.date | None = None,
 ) -> pd.DataFrame:
-    """The tab's table, typed. `skip`: headers never read (personal columns); `today`: the
+    """The tab's table, typed. `skip`: headers left out (personal columns); `today`: the
     run's date, for dates written without a year (never the wall clock in a run)."""
     return extract_counted(sheet, s, skip=skip, today=today)[0]
 

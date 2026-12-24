@@ -62,7 +62,8 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   routines, an append-only run ledger), and `othor replay <run_id>` reproduces any night byte
   for byte. CI fails if it doesn't.
 - **Read-only, in place.** Sources are read through read-only credentials; a role that can write
-  is refused. Personal columns are never read, and no raw rows go to a model.
+  is refused. No raw rows go to a model. Personal columns are found by name and left out: never
+  stored, never shown, never used in a number and never sent to an AI model.
 - **The nightly run needs no model.** If the model provider is down, the run, the detectors, the
   forecasts and the brief's numbers still work; the prose falls back to templates.
 - **Every figure has provenance.** Every number, finding, forecast and brief sentence can show
@@ -157,8 +158,9 @@ backtest; goals are projected against their targets.
 
 - **Read-only, enforced:** the connection test inspects the login (PostgreSQL role attributes and
   object privileges, MySQL `SHOW GRANTS`) and refuses any role that can write or administer.
-- **PII never read:** personal columns are classified at scan time and excluded from every query,
-  sample and prompt; a query guard rejects SQL that names one.
+- **Personal columns:** found by name and left out: never stored, never shown, never used in a
+  number and never sent to an AI model. For a database, a query guard also rejects SQL that
+  names one.
 - **Secrets:** source credentials encrypted with AES-256-GCM under a per-install instance key;
   nothing calls home. Enterprise licences are Ed25519-signed and verified offline.
 
