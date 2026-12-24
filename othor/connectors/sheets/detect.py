@@ -59,6 +59,12 @@ _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("d mmm", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w*$", re.I), "%d %b"),
 ]
 _YEARLESS = {"ddd d mmm", "d mmm"}
+# "FY27", "FY26-27", "FY 2026-27": a year in two or four digits, and the one a range ends in;
+# in "FY27 - 28 Feb" the second number is a day, not a year
+_FY = re.compile(
+    r"FY\s?(?:20)?(\d{2})(?!\d)"
+    rf"(?:(?:[-–/]|\s?[-–/]\s(?!\d+ (?i:{_MONTHS})\b))(?:20)?(\d{{2}})(?!\d))?"
+)
 _BLANKISH = {"", "—", "-", "–", "n/a", "na"}
 
 
@@ -294,12 +300,25 @@ def order_years(
     return years, (first, at(years[last_r], last_m, last_d))
 
 
-def _year_hint(grid: list[list[str]], title_rows: list[int]) -> int | None:
+def title_fiscal_year(grid: list[list[str]], title_rows: list[int]) -> int | None:
+    """The fiscal year a title row names, by the year it ends in, as a goal's "FY27" is: "FY27"
+    and "FY26-27" are both 2027. A range of any other years ("FY24-27") names none."""
     for r in title_rows:
-        m = re.search(r"FY\s?(\d{2})\b", " ".join(grid[r - 1]))
+        m = _FY.search(" ".join(grid[r - 1]))
         if m:
-            return 2000 + int(m.group(1)) - 1
+            first, last = int(m[1]), int(m[2] or m[1])
+            return 2000 + last if m[2] is None or last == first + 1 else None
     return None
+
+
+def fiscal_date(v: str, fmt: str, fiscal_year: int, start_month: int) -> dt.date | None:
+    """A date written without a year, in the fiscal year that ends in `fiscal_year` and starts
+    on the 1st of `start_month`: from April, "15 Nov" in FY27 is 2026 and "10 Jan" is 2027."""
+    d = parse_date(v, fmt, year=2000)  # a leap year: 29 Feb parses
+    if d is None:
+        return None
+    ends_next_year = start_month > 1 and d.month >= start_month
+    return parse_date(v, fmt, year=fiscal_year - 1 if ends_next_year else fiscal_year)
 
 
 def detect(
@@ -372,7 +391,6 @@ def detect(
     ):
         width -= 1
 
-    year = _year_hint(grid, title_rows) or today.year
     cols: list[ColumnShape] = []
     blank_cols: list[str] = []
     notes_cols: list[str] = []
@@ -398,9 +416,9 @@ def detect(
                 kind = "date"
                 fmts = column_formats(found)
                 for v in present:
-                    if f := cell_format(v, fmts):
-                        d = parse_date(v, f, year=year)
-                        if d and f not in _YEARLESS and (newest is None or d > newest):
+                    if (f := cell_format(v, fmts)) and f not in _YEARLESS:
+                        d = parse_date(v, f)
+                        if d and (newest is None or d > newest):
                             newest = d
             elif sum(1 for v in present if parse_number(v) is not None) >= 0.8 * len(present):
                 kind = "number"
@@ -425,7 +443,7 @@ def detect(
         )
 
     yearless = None
-    hint = _year_hint(grid, title_rows)
+    hint = title_fiscal_year(grid, title_rows)
     dated = [i for i, c in enumerate(cols) if c.kind == "date"]
     for i, shape_col in enumerate(cols):
         if hint is None and shape_col.kind == "date" and set(shape_col.date_formats) & _YEARLESS:
