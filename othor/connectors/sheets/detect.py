@@ -325,7 +325,8 @@ def detect(
         return TabShape(title, "empty", grid_rows=len(grid))
 
     h = (header_row - 1) if header_row else _find_header(grid)
-    if h is None:
+    # A confirmed tab may have been shortened above its saved header since the scan.
+    if h is None or not 0 <= h < len(grid):
         return TabShape(title, "free_text", grid_rows=len(grid))
     title_rows = [i + 1 for i in range(h) if _nonblank(grid[i])]
     header = grid[h]
