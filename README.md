@@ -10,7 +10,7 @@
 [![Latest release](https://img.shields.io/github/v/release/othorai/othor-ai?label=release)](https://github.com/othorai/othor-ai/releases/latest)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml)
 [![Self-hostable](https://img.shields.io/badge/self--hostable-one%20image-0A7FA8)](docs/self-host.md)
-[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/yp5zKwQhhR)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/FNcEceSW2D)
 
 ![A 30-second tour of Othor AI on the sample company: Home, the Morning Brief, a finding's How it's calculated, Sweep, the Action plan and the Business Model](docs/images/readme-tour.webp)
 
@@ -20,7 +20,7 @@
 curl -fsSL https://othor.ai/install.sh | sh -s -- --local
 ```
 
-[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [Rewards](REWARDS.md) · [Discord](https://discord.gg/yp5zKwQhhR) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
+[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [Rewards](REWARDS.md) · [Discord](https://discord.gg/FNcEceSW2D) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
 
 </div>
 
@@ -292,7 +292,7 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 People who tell others about Othor AI, write about it, give talks, record videos or point us to
 the right places (📣 promotion · 📝 writing · 📢 talk · 📹 video · 🤔 ideas). No CLA is needed for
 these. Take part through the [promotion issue](https://github.com/othorai/othor-ai/issues/256),
-or talk with us on [Discord](https://discord.gg/yp5zKwQhhR).
+or talk with us on [Discord](https://discord.gg/FNcEceSW2D).
 
 No one yet: the first post, talk or video checked against the promotion issue's rules goes here.
 

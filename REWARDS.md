@@ -38,4 +38,4 @@ An issue with a reward label is open for help.
 ## Talk to us
 
 Questions about a reward: ask on the issue, in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions),
-or on [Discord](https://discord.gg/yp5zKwQhhR) (#contributors).
+or on [Discord](https://discord.gg/FNcEceSW2D) (#contributors).

@@ -48,7 +48,7 @@ in this repository; the code and its tests are the reference here.
 
 ## Sending a change
 
-**Talk to us:** join us on [Discord](https://discord.gg/yp5zKwQhhR) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
+**Talk to us:** join us on [Discord](https://discord.gg/FNcEceSW2D) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
 
 Some issues carry a reward, a gift card or Othor AI goodies, paid when the change is merged: see [REWARDS.md](REWARDS.md).
 
@@ -74,4 +74,4 @@ you make enters the code.
 
 ## Questions
 
-Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/yp5zKwQhhR). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).
+Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/FNcEceSW2D). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).
