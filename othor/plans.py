@@ -65,6 +65,11 @@ LINES = {
     SCALE: "Everything in Growth, with outside signals and MCP for AI.",
     ENTERPRISE: "More numbers, several companies, or on your own servers.",
 }
+# a paid plan's own card line, short enough for two lines (owner, 24 Dec 2026), app and website
+CARD_LINES = {
+    GROWTH: "See what’s ahead and why numbers move, as a team.",
+    SCALE: "Watch the world outside too, and ask in your own AI.",
+}
 ADDS = {
     GROWTH: ["Forecasts and the Weekly Digest", "Data Spy, Look back and Dashboards"],
     SCALE: ["External Signals", "MCP for AI: your numbers in the AI you already use"],

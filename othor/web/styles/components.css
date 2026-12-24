@@ -4177,7 +4177,7 @@ details.spy-how > .kv { margin-top: 8px; }
 @media (max-width: 640px) {
   .plan-cards { grid-template-columns: 1fr; }
   .plan-bar { flex-direction: column; align-items: stretch; }
-  .use-meter { min-width: 120px; } .use-meter-bar { width: 120px; }
+  .use-meter { width: 100%; min-width: 0; align-items: flex-start; }
 }
 /* 0.61.0 "Also worth a look": a two-systems card's Confirm, its two replies side by side; the answer once given */
 .brief-item .actions .confirm-pick { display: inline-flex; flex-wrap: wrap; gap: 8px; }

@@ -6,6 +6,16 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.5] - 2026-12-24
+
+### Changed
+- Enterprise Edition, on Stripe: changing a paid plan names the change on its button ("Upgrade to Scale 1,000") and says what it adds to the next bill, or that it starts when the plan renews; Stripe's page then opens at confirming that change.
+- Enterprise Edition, on Stripe: on a yearly plan, an added user, a bigger size and an upgrade are charged at once for the rest of the year, not at the next renewal. Monthly plans are unchanged. After updating, run `othor admin stripe sync --apply` once.
+- Billing & plans: shorter lines on the Growth and Scale cards; on a phone, What you use lines up on the left.
+
+### Fixed
+- Enterprise Edition, on Stripe: the same change of users made twice in a day (someone added, removed, then added again) always reaches Stripe.
+
 ## [0.61.4] - 2026-12-24
 
 ### Changed
