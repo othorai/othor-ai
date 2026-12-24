@@ -1,10 +1,11 @@
 {#- SPDX-License-Identifier: Apache-2.0 -#}
-{# Form controls (9b). #}
+{# Form controls (9b). attrs: a dict (each value escaped) or a fixed string, as in ui.html. #}
+{% from "components/ui.html" import attrs_html %}
 {% macro text_input(name, label=None, value="", type="text", placeholder="", state="", error=None, hint=None, autofocus=False, disabled=False, attrs="") -%}
 <div class="field">
   {% if label %}<label for="f-{{ name }}">{{ label }}</label>{% endif %}
   <input class="input{{ ' is-' ~ state if state else '' }}{{ ' is-error' if error else '' }}" id="f-{{ name }}" name="{{ name }}" type="{{ type }}"
-    value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}{% if autofocus %} autofocus{% endif %}{% if disabled %} disabled{% endif %} {{ attrs | safe }}>
+    value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}{% if autofocus %} autofocus{% endif %}{% if disabled %} disabled{% endif %}{{ attrs_html(attrs) }}>
   {% if error %}<p class="field-error" id="e-{{ name }}">{{ error }}</p>{% endif %}
   {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
 </div>
@@ -14,7 +15,7 @@
 {% macro text_area(name, label=None, value="", placeholder="", rows=3, error=None, autofocus=False, attrs="") -%}
 <div class="field">
   {% if label %}<label for="f-{{ name }}">{{ label }}</label>{% endif %}
-  <textarea class="input{{ ' is-error' if error else '' }}" id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}{% if autofocus %} autofocus{% endif %} {{ attrs | safe }}>{{ value }}</textarea>
+  <textarea class="input{{ ' is-error' if error else '' }}" id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}{% if autofocus %} autofocus{% endif %}{{ attrs_html(attrs) }}>{{ value }}</textarea>
   {% if error %}<p class="field-error" id="e-{{ name }}">{{ error }}</p>{% endif %}
 </div>
 {%- endmacro %}
@@ -22,7 +23,7 @@
 {% macro suffix_input(name, label, value="", suffix="", state="", attrs="") -%}
 <div class="field">
   <label for="f-{{ name }}">{{ label }}</label>
-  <div class="input-group{{ ' is-' ~ state if state else '' }}"><input id="f-{{ name }}" name="{{ name }}" value="{{ value }}" autocomplete="off" spellcheck="false" {{ attrs | safe }}><span class="suffix">{{ suffix }}</span></div>
+  <div class="input-group{{ ' is-' ~ state if state else '' }}"><input id="f-{{ name }}" name="{{ name }}" value="{{ value }}" autocomplete="off" spellcheck="false"{{ attrs_html(attrs) }}><span class="suffix">{{ suffix }}</span></div>
   {{ caller() if caller else "" }}
 </div>
 {%- endmacro %}
@@ -30,7 +31,7 @@
 {% macro select(name, options, selected=None, label=None, small=False, attrs="", id=None) -%}
 {% set fid = "f-" ~ (id or name) %}
 {% if label %}<div class="field"><label for="{{ fid }}">{{ label }}</label>{% endif %}
-<select class="select{{ ' sm' if small else '' }}" id="{{ fid }}" name="{{ name }}" {{ attrs | safe }}>
+<select class="select{{ ' sm' if small else '' }}" id="{{ fid }}" name="{{ name }}"{{ attrs_html(attrs) }}>
   {% for value, text in options %}<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>{% endfor %}
 </select>
 {% if label %}</div>{% endif %}
@@ -45,7 +46,7 @@
 {% set fid = "f-" ~ (id or name) %}
 {% if label %}<div class="field"><label for="{{ fid }}">{{ label }}</label>{% endif %}
 <div class="lb" x-data="listbox"{% if note %} data-note="{{ note }}"{% endif %}>
-<select class="select{{ ' sm' if small else '' }}" id="{{ fid }}" name="{{ name }}" {{ attrs | safe }}>
+<select class="select{{ ' sm' if small else '' }}" id="{{ fid }}" name="{{ name }}"{{ attrs_html(attrs) }}>
   {%- set ns = namespace(group=None) -%}
   {%- for o in options -%}
   {%- set g = o[3] if o | length > 3 else None -%}
@@ -70,7 +71,7 @@
 {%- endmacro %}
 
 {% macro toggle(name, on=True, state="", disabled=False, label="", attrs="") -%}
-<input type="checkbox" role="switch" class="toggle{{ ' is-' ~ state if state else '' }}" name="{{ name }}" aria-label="{{ label }}"{% if on %} checked{% endif %}{% if disabled %} disabled{% endif %} {{ attrs | safe }}>
+<input type="checkbox" role="switch" class="toggle{{ ' is-' ~ state if state else '' }}" name="{{ name }}" aria-label="{{ label }}"{% if on %} checked{% endif %}{% if disabled %} disabled{% endif %}{{ attrs_html(attrs) }}>
 {%- endmacro %}
 
 {% macro chip(label, state="", href=None, dot=None, soft=False, mono=False) -%}

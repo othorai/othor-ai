@@ -28,7 +28,7 @@
 </span>{% endcall %}
 <div class="flex flex-col gap-56">
 {% if src.schema_change and not src.schema_change.acknowledged %}
-<div class="mt-16">{{ banner("warn", "<b>Schema change on " ~ src.schema_change.at[:10] ~ ":</b> tables or columns were added, removed or retyped since the last scan. Uses you set are kept.", None) }}{% call el('button', 'link-u', attrs='type="submit" form="ack"') %}Acknowledge{% endcall %}</div>
+<div class="mt-16">{{ banner("warn", ("<b>Schema change on %s:</b> tables or columns were added, removed or retyped since the last scan. Uses you set are kept." | safe) | format(src.schema_change.at[:10]), None) }}{% call el('button', 'link-u', attrs='type="submit" form="ack"') %}Acknowledge{% endcall %}</div>
 <form id="ack" method="post" action="/sources/{{ src.id }}/action/acknowledge" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}"></form>
 {% endif %}
 {% if view.running %}{% call el("p", "progress-line", layout="mt-16") %}{{ view.line }}{% endcall %}{% endif %}

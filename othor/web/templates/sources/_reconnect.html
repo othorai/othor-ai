@@ -5,7 +5,7 @@
 {% call(part) side_panel("Reconnect " ~ kn[sel.src.kind], sel.title ~ " · read-only", sel.tile, "/sources?s=" ~ sel.src.id) %}
 {% if part == "body" %}
   {% if request.query_params.get("google") == "late" %}{{ callout("Google sign-in took too long. Try again.", "warn") }}{% endif %}
-  {{ banner("neg", "<b>Access expired</b>" ~ (" · " ~ fmt.date_short(sel.src.disconnected_at.date()) ~ " " ~ fmt.clock(sel.src.disconnected_at) if sel.src.disconnected_at else "") ~ " · " ~ (sel.src.disconnect_reason or "the sign-in no longer works")) }}
+  {{ banner("neg", ("<b>Access expired</b>" | safe) ~ (" · " ~ fmt.date_short(sel.src.disconnected_at.date()) ~ " " ~ fmt.clock(sel.src.disconnected_at) if sel.src.disconnected_at else "") ~ " · " ~ (sel.src.disconnect_reason or "the sign-in no longer works")) }}
   {% call el("p", "label-caps") %}What it affects{% endcall %}
   {% if affects %}
   {% call el("div", "table-wrap") %}{% call el("table", "table flush") %}<thead><tr><th>Number</th><th>Last good value</th><th>Used in</th></tr></thead><tbody>

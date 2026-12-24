@@ -194,7 +194,7 @@
   {% call el("td", "wrap") %}{{ d.from }}{% endcall %}
   <td>{{ confidence_pill(d.confidence) }}</td>
   <td>{% call el("div", layout="flex items-center gap-6 justify-end") %}
-    {{ select("way_" ~ d.id, d.choices, selected=d.pick, small=True, id="dir-" ~ d.key, attrs='form="dir-all" data-dir-way aria-label="Good when for ' ~ d.name ~ '"') }}
+    {{ select("way_" ~ d.id, d.choices, selected=d.pick, small=True, id="dir-" ~ d.key, attrs={"form": "dir-all", "data-dir-way": true, "aria-label": "Good when for " ~ d.name}) }}
     <button class="btn sm soft" type="submit" form="dir-all" formaction="/ontology/directions/{{ d.id }}/accept">Accept</button>
   {% endcall %}</td>
 </tr>

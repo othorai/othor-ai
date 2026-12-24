@@ -42,9 +42,9 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <input type="hidden" name="kind" value="{{ r.kind }}">
     {% call el("div", layout="grid gap-12 md:grid-cols-2") %}
-      {{ select("provider", m.providers, f.provider, label="Provider", id="provider-" ~ r.kind, attrs='hx-get="/settings/model" hx-vals=\'{"edit": "' ~ r.kind ~ '"}\' hx-include="this" hx-target="#model-pane" hx-swap="outerHTML"') }}
+      {{ select("provider", m.providers, f.provider, label="Provider", id="provider-" ~ r.kind, attrs={"hx-get": "/settings/model", "hx-vals": '{"edit": "' ~ r.kind ~ '"}', "hx-include": "this", "hx-target": "#model-pane", "hx-swap": "outerHTML"}) }}
       {% if f.preset.wire != "none" %}
-      {{ text_input("model_id", "Model", value=f.model_id, placeholder=(f.preset.models[0] if f.preset.models else "the model's name"), error=f.error[1] if f.error and f.error[0] == "model_id" else None, attrs='list="models-' ~ r.kind ~ '" spellcheck="false" maxlength="120"') }}
+      {{ text_input("model_id", "Model", value=f.model_id, placeholder=(f.preset.models[0] if f.preset.models else "the model's name"), error=f.error[1] if f.error and f.error[0] == "model_id" else None, attrs={"list": "models-" ~ r.kind, "spellcheck": "false", "maxlength": "120"}) }}
       <datalist id="models-{{ r.kind }}">{% for mid in f.preset.models %}<option value="{{ mid }}"></option>{% endfor %}</datalist>
       {% endif %}
       {% if f.preset.needs_url %}

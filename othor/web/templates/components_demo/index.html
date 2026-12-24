@@ -44,7 +44,7 @@
   <section class="flex flex-col gap-12"><p class="label-caps">Tabs and step bar</p>{{ tabs([("Executive summary", "#"), ("Product family", "#"), ("Region", "#")], "Executive summary") }}{{ step_bar(["Company", "Upload", "Business", "Sources", "Metrics", "First run"], 3) }}</section>
   <section class="flex flex-col gap-12"><p class="label-caps">Banners, callouts, toasts</p>
     {{ banner("neg", "erp_db could not be read at 02:03 · numbers from it are from Friday", "Reconnect") }}{{ banner("warn", "2 numbers need confirmation before the first brief", "Review") }}
-    <div class="flex items-center gap-12">{{ callout("Wrong code. 2 attempts left.", "err") }}{{ callout("Code expired.", "warn") }}{{ callout("New code sent. Resend in <span class='mono'>0:47</span>.") }}</div>
+    <div class="flex items-center gap-12">{{ callout("Wrong code. 2 attempts left.", "err") }}{{ callout("Code expired.", "warn") }}{{ callout("New code sent. Resend in <span class='mono'>0:47</span>." | safe) }}</div>
     <div>{{ toast("Time zone saved", action="Undo") }}</div></section>
   <section class="flex flex-col gap-12"><p class="label-caps">Table and KPI</p>
     <div class="grid gap-16 grid-cols-1 md:grid-cols-2"><table class="table"><thead><tr><th>Account</th><th class="num">Last invoice</th><th class="num">Last 12 m</th></tr></thead>

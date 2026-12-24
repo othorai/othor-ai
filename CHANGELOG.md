@@ -6,6 +6,18 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.8] - 2026-12-24
+
+### Security
+- A name from your data can no longer add attributes or markup to a page. On the Business Model page and in Look back, a specially written number or column name could make an admin's browser send a request as that admin. Everyone running their own copy should update.
+
+### Fixed
+- Edit brief: switching an area off under "Findings come from" is saved as you set it.
+
+### Thanks
+
+- Ambikesh Mishra: security report sent privately.
+
 ## [0.61.7] - 2026-12-24
 
 ### Changed
