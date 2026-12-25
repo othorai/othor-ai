@@ -714,15 +714,19 @@ def sql_test(
                 secret_key=key,
             )
         else:
-            service.update_sql_source(
-                s,
-                svc.key,
-                src,
-                config=cfg,
-                password=password or None,
-                actor=str(o.viewer.id),
-                secret_key=key or None,
-            )
+            try:
+                service.update_sql_source(
+                    s,
+                    svc.key,
+                    src,
+                    config=cfg,
+                    password=password or None,
+                    actor=str(o.viewer.id),
+                    secret_key=key or None,
+                )
+            except service.SecretNeeded:
+                what = "password or key" if kind == "snowflake" else "password"
+                return chip(f"The address changed, so enter the {what} for it.", src.id)
         service.request_test(s, src)
         s.commit()
         test = dict(src.last_test or {})

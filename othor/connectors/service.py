@@ -102,6 +102,21 @@ def create_sql_source(
     return src
 
 
+class SecretNeeded(ValueError):
+    """The source's address changed and no password or key came with it."""
+
+
+# where a source's password or key is sent; `account` is Snowflake's
+ADDRESS = ("host", "port", "account")
+
+
+def address_changed(before: dict[str, Any], after: dict[str, Any]) -> bool:
+    def at(c: dict[str, Any]) -> list[str]:
+        return [str(c.get(k) or "").strip().lower() for k in ADDRESS]
+
+    return at(before) != at(after)
+
+
 def update_sql_source(
     s: Session,
     key: InstanceKey,
@@ -112,7 +127,12 @@ def update_sql_source(
     actor: str,
     secret_key: str | None = None,
 ) -> None:
+    """A password or key left empty keeps what was stored, only while the address stays: a saved
+    secret never goes to an address it wasn't entered for (0.61.11)."""
     before = dict(src.config)
+    moved = address_changed(before, config)
+    if moved and not (password or secret_key):
+        raise SecretNeeded
     src.config = config
     # the name follows the database only when the database changed, and never onto a name in
     # use (indigo2, 12 Nov 2026: saving the details again turned "sales_dw 2" into "sales_dw")
@@ -120,8 +140,8 @@ def update_sql_source(
         src.name = unique_name(s, config["database"], exclude=src.id)
     src.last_test = {"pending": True}
     if password or secret_key:  # a field left empty keeps what was stored
-        old = credentials.load(s, key, src.company_id, src.id) or {}
-        new = {**old, **({"password": password} if password else {})}
+        old = {} if moved else credentials.load(s, key, src.company_id, src.id) or {}
+        new = {"password": "", **old, **({"password": password} if password else {})}
         if secret_key:
             new["key"] = secret_key
         credentials.store(s, key, src.company_id, src.id, new)

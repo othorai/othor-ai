@@ -76,9 +76,12 @@ def test_changepoint_4_takes_the_money_off_the_step_the_goal_wants():
 
 def _kept_here(versions):
     """The world has no forecasts, no pairs, no entities and no per-event values: forecast
-    breach, broken relationship, lead/lag, missing records and bimodal average record nothing."""
+    breach, broken relationship, lead/lag, missing records, bimodal average and concentration
+    record nothing."""
     gone = ("forecast_breach", "broken_relationship", "missing_records", "lead_lag")
-    return {k: v for k, v in versions.items() if k not in (*gone, "bimodal_average")}
+    return {
+        k: v for k, v in versions.items() if k not in (*gone, "bimodal_average", "concentration")
+    }
 
 
 def test_a_new_run_names_its_versions_and_runs_them():
@@ -129,6 +132,7 @@ def test_a_context_named_before_forecast_breach_was_kept_runs_its_first_version(
         "missing_records": "1",  # kept from 0.42.1: a context named before ran 1
         "lead_lag": "1",  # kept from 10 Dec 2026 (levels, the night's pool)
         "bimodal_average": "1",  # kept from 18 Dec 2026 (#426, #427)
+        "concentration": "1",  # kept from 25 Dec 2026
     }
     assert sealed_versions({}) == {}
     assert sealed_versions({"detector_versions": current_versions()}) == current_versions()

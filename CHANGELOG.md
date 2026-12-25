@@ -6,6 +6,23 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.11] - 2026-12-25
+
+Everyone running their own copy should update, above all if more than one admin signs in.
+
+### Security
+- An admin could change the address of a saved Azure OpenAI model, or of a connected database, and leave the key or password empty: the saved one was then sent to the new address. A changed address now needs its own key or password.
+
+### Fixed
+- `othor replay` of a night made before 0.61.9 said it differed when the night had tested how much a few customers carry. The numbers were the same: only the check's version was recorded wrongly. Such nights replay byte for byte again.
+- Google Sheets: in a US sheet, a column of dates that could each be read two ways (1/1/2026, 2/1/2026 … 12/1/2026) was read day first, so twelve months became twelve days in January. Othor AI now asks Google which day the sheet holds. A connected sheet is read right from its next night (#310).
+- Google Sheets: a column holding both 11/21/2026 and 22/12/2026 lost the second date. Both are read, and the tab is marked for you to check (#308).
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): security report sent privately (the model key).
+- [@ArrebolWind](https://github.com/ArrebolWind) (#308) and [@prrix999](https://github.com/prrix999) (#310): the Google Sheets date reports; [@forsakenhug](https://github.com/forsakenhug): reproduced #310.
+
 ## [0.61.10] - 2026-12-25
 
 Anyone running the Enterprise Edition with members should update.
