@@ -270,3 +270,10 @@ def test_a_time_of_day_can_name_its_date():
             assert fmt.clock("06:00") == "6:00 AM EDT"
         with fmt.display_now(lambda: dt.datetime(2026, 1, 15, 12, tzinfo=dt.UTC)):
             assert fmt.clock("06:00") == "6:00 AM EST"
+
+
+def test_trimmed_preserves_dotted_strings():
+    assert fmt.trimmed("1.0.2") == "1.0.2"
+    assert fmt.trimmed("v2.0.1") == "v2.0.1"
+    assert fmt.trimmed("3.0") == "3"
+
