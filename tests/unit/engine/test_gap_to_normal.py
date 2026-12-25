@@ -67,7 +67,7 @@ def test_a_wider_spread_in_days_puts_at_risk_its_extra_spread_as_a_share_of_the_
     x = 4.1 + noise(1, 140, 0.4)
     x[-50:] = 4.1 + noise(2, 50, 1.2)  # widens 50 days ago, the level holds
     r, _, _ = _spread(x, 200_000.0)
-    assert r.version == "4" and float(r.p_value) < 1e-6
+    assert r.version == "5" and float(r.p_value) < 1e-6
     s = r.slots
     gap = float(s["sd_recent"]) - float(s["sd_prior"])
     share = gap / float(s["mean_prior"])  # about 0.8 days of 4.1: ~20%
@@ -185,7 +185,7 @@ def test_a_flow_with_no_rupees_still_prices_its_move():
 def test_new_runs_name_the_new_versions_and_old_ones_replay():
     assert current_versions() == {
         "changepoint": "10",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297; 10: #397
-        "rising_variance": "4",  # 4: 0.44, the ×8 always
+        "rising_variance": "5",  # 4: 0.44, the ×8 always; 5: a flat number, #306
         "forecast_breach": "2",
         "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44
         "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)

@@ -24,12 +24,14 @@ from othor.engine.store import Point
 # made with (#138, 25 Nov 2026): changepoint 1 (a non-₹ step has no money), 2 (its linked ₹ in
 # full), 3 (the share of it the step's size says, capped); rising variance 1 (the start is the
 # first wide week), 2 (the week that best splits narrow from wide), 3 (as 2; its words say
-# tonight's start, the one its window and money run from, #155); forecast breach 1 (outside its
-# band either way is at risk), 2 (read by the number's good direction, 0.40); broken relationship
-# 1 (the mean of weekly ratios), 2 (total over total, #168, 0.41); missing records 1 (a gap ends
-# the day before the run), 2 (on the newest day the number has data for, 0.42.1); lead/lag 1
-# (levels, in the night's pool), 2 (week-to-week changes, its own pool; owner, 10 Dec 2026);
-# concentration 1 (a period with no total stops the night), 2 (it has no share, 0.61.9).
+# tonight's start, the one its window and money run from, #155), 4 (the ×8 for the search
+# always, 0.44), 5 (a flat number is no test; a flat start is tested by count, #306);
+# forecast breach 1 (outside its band either way is at risk), 2 (read by the number's good
+# direction, 0.40); broken relationship 1 (the mean of weekly ratios), 2 (total over total,
+# #168, 0.41); missing records 1 (a gap ends the day before the run), 2 (on the newest day the
+# number has data for, 0.42.1); lead/lag 1 (levels, in the night's pool), 2 (week-to-week
+# changes, its own pool; owner, 10 Dec 2026); concentration 1 (a period with no total stops the
+# night), 2 (it has no share, 0.61.9).
 # `tests/guards/test_detector_versions.py` fails when a detector past version 1 isn't here.
 VERSIONED = (
     "changepoint",

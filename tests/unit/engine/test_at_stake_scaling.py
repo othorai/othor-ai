@@ -258,7 +258,7 @@ def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
     sp, pts = _sweep_world()
     assert current_versions() == {
         "changepoint": "10",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297; 10: #397
-        "rising_variance": "4",  # 4: 0.44, the ×8 always
+        "rising_variance": "5",  # 4: 0.44, the ×8 always; 5: a flat number, #306
         "forecast_breach": "2",
         "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44
         "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)

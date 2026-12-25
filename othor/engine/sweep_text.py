@@ -955,6 +955,8 @@ def _slowest(f: dict[str, Any], sl: dict[str, Any]) -> str:
         lo, hi, lo0, hi0 = _four(
             f, sl["p10_recent"], sl["p90_recent"], sl["p10_prior"], sl["p90_prior"]
         )
+        if sl.get("flat_before"):  # #306 (rising variance 5): never "4 days to 4 days"
+            return f"The middle 80% now take {lo} to {hi}; before, all at {lo0}."
         return f"The middle 80% now take {lo} to {hi}, against {lo0} to {hi0} before."
     now, before = _units(f, sl["p90_recent"], sl["p90_prior"])
     if now == before:
