@@ -135,3 +135,14 @@ def test_real_record_with_no_percentage_errors_cannot_claim_high_confidence():
     t = track(real, None)
     assert t is not None and t["typical_error_pct"] is None
     assert t["level"] == "medium"
+
+
+def test_legacy_confidence_keeps_missing_real_errors_and_backtest_zero():
+    row = dict(period="2026-01-01", p10="0", p50="10", p90="20", actual="0", inside=True)
+    real = track([row] * MIN_REAL, None, confidence_rules=1)
+    assert real is not None and real["typical_error_pct"] is None and real["level"] == "high"
+    backtest = track(
+        [], {"calibration": {"inside": 4, "of": 4}, "mape": "0.0000"}, confidence_rules=1
+    )
+    assert backtest is not None and backtest["typical_error_pct"] == "0.00"
+    assert backtest["level"] == "high"

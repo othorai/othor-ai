@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from othor.engine.forecast.confidence import CONFIDENCE_RULES
 from othor.engine.forecast.ets import MIN_POINTS, baseline_name, candidates, forecast_named, masked
 
 BACKTEST = 12  # origins: the last 12 complete periods
@@ -58,7 +59,13 @@ def backtest(
     return out
 
 
-def select(values: list[float], grain: str, mask: list[bool] | None = None) -> Selection | None:
+def select(
+    values: list[float],
+    grain: str,
+    mask: list[bool] | None = None,
+    *,
+    confidence_rules: int = CONFIDENCE_RULES,
+) -> Selection | None:
     """The chosen method and every candidate's score; None with too little history to test."""
     y = np.asarray(values, dtype=float)
     base = baseline_name(grain, len(y))
@@ -76,9 +83,10 @@ def select(values: list[float], grain: str, mask: list[bool] | None = None) -> S
         a = [y[i] for i, _ in sorted(got)]
         mae = float(np.mean(np.abs(e)))
         pct = [abs(x) / abs(v) for x, v in zip(e, a, strict=True) if v]
+        mape = q(float(np.mean(pct)), "0.0001") if pct else None
         scores[name] = {
             "mae": q(mae),
-            "mape": q(float(np.mean(pct)), "0.0001") if pct else None,
+            "mape": "0.0000" if confidence_rules == 1 and mape is None else mape,
             "n": len(e),
         }
         errs[name] = e

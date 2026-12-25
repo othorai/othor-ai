@@ -112,6 +112,7 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
     fdoc: dict[str, Any] = {"goals": goals}
     if run.kind != "manual":  # the forecast step, from the same outputs (M7)
         from othor.engine.forecast import store as fstore
+        from othor.engine.forecast.confidence import sealed_confidence_rules
         from othor.engine.ledger import last_sealed
         from othor.engine.orchestrator import (
             CONTEXT,
@@ -138,6 +139,7 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             out.points,
             kind=run.kind,
             first=first,
+            confidence_rules=sealed_confidence_rules(read_json(files.inputs / CONTEXT)),
             prev=prev,
             also=brief_headlines(
                 read_json(files.inputs / CONTEXT) or {}, spec.compiled, out.points

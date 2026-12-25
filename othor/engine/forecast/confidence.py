@@ -13,9 +13,15 @@ from __future__ import annotations
 import statistics
 from typing import Any
 
+CONFIDENCE_RULES = 2
 MIN_REAL = 6
 HIGH_INSIDE, HIGH_ERROR = 0.75, 10.0
 LOW_INSIDE, LOW_ERROR = 0.60, 25.0
+
+
+def sealed_confidence_rules(context: dict[str, Any] | None) -> int:
+    """Before #311, a missing percentage error counted as zero for confidence."""
+    return int((context or {}).get("confidence_rules", 1))
 
 
 def level(inside_share: float, typical_error_pct: float | None) -> str:
@@ -30,7 +36,12 @@ def level(inside_share: float, typical_error_pct: float | None) -> str:
     return "medium"
 
 
-def track(record: list[dict[str, Any]], selection: dict[str, Any] | None) -> dict[str, Any] | None:
+def track(
+    record: list[dict[str, Any]],
+    selection: dict[str, Any] | None,
+    *,
+    confidence_rules: int = CONFIDENCE_RULES,
+) -> dict[str, Any] | None:
     """The summary for one series: the real record when long enough, else the backtest."""
     out: dict[str, Any]
     if len(record) >= MIN_REAL:
@@ -62,5 +73,7 @@ def track(record: list[dict[str, Any]], selection: dict[str, Any] | None) -> dic
     else:
         return None
     err = out["typical_error_pct"]
+    if confidence_rules == 1 and err is None:
+        err = 0.0  # Only the level used zero. The real record still displayed no error.
     out["level"] = level(inside / n, None if err is None else float(err))
     return out
