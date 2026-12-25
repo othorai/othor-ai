@@ -134,10 +134,11 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             before = last_sealed(s, before=run.number)
         first = before is None
         # #153: the run its context recorded (by date); a run made before: by number, as then
+        context = read_json(files.inputs / CONTEXT) or {}
         prev = prev_forecasts(
             forecast_prev(
                 files,
-                read_json(files.inputs / CONTEXT) or {},
+                context,
                 RunFiles(ctx.settings.runs_dir(run.company_id), before.id) if before else None,
             )
         )
@@ -146,11 +147,10 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             inputs.run_date,
             out.points,
             kind=run.kind,
+            reread=tuple(context.get("reread") or ()),
             first=first,
             prev=prev,
-            also=brief_headlines(
-                read_json(files.inputs / CONTEXT) or {}, spec.compiled, out.points
-            ),
+            also=brief_headlines(context, spec.compiled, out.points),
         )
         out.doc["forecast"] = forecast_summary(fdoc)
         goals = fdoc["goals"]
@@ -158,9 +158,7 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
         # Members 3.0 (0.50): the covered parts, only where the context sealed them
         from othor.engine.orchestrator import PARTS, parts_doc, parts_summary
 
-        pdoc = parts_doc(
-            spec.compiled, inputs.run_date, out.points, read_json(files.inputs / CONTEXT) or {}
-        )
+        pdoc = parts_doc(spec.compiled, inputs.run_date, out.points, context)
         if pdoc is not None:
             out.doc["forecast_parts"] = parts_summary(pdoc)
             diff += _same_file(files.outputs / PARTS, pdoc, "forecasts for covered parts")
