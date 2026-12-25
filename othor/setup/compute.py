@@ -265,10 +265,14 @@ class Runner:
                 c = self.at(comp, start, end, grain)
                 if c.value is None:
                     continue
-                period = (end - dt.timedelta(days=1)) if snapshot else start
-                con.execute(
+                points = [(grain, start)]
+                if snapshot and grain != "day":
+                    # a balance is its value on the period's last day: a week or month reads it as
+                    # the period's close (m29.3); a spec compiled before reads the daily row
+                    points.append(("day", end - dt.timedelta(days=1)))
+                con.executemany(
                     "INSERT INTO series VALUES (?, ?, '', NULL, ?, ?)",
-                    [comp, "day" if snapshot else grain, period.isoformat(), str(c.value)],
+                    [[comp, g, p.isoformat(), str(c.value)] for g, p in points],
                 )
             rows = con.execute(q).fetchall()
         finally:

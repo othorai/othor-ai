@@ -127,7 +127,7 @@
     {% if b.nd %}{% if b.question %}{{ button("Copy question" ~ (" for " ~ b.question.to[0].name.split(" ")[0] if b.question.to else ""), kind="primary", attrs={"data-copy": b.question.text}) }}{% endif %}
     {% elif p.held %}{% if p.held.undo %}{{ undo_hold(p.fp, run, p.held.undo, csrf_token, here) }}{% endif %}
     {% else %}{% if p.watching %}{{ watching_mark(p.watching) }}{% elif p.can_watch %}{{ watch_icon("/sweep/watch/" ~ p.fp ~ "?run=" ~ run) }}{% endif %}{{ hold_quiet("snooze", p.fp, run, "Snooze", "Hide this for a week; it comes back if it gets worse", csrf_token, panel=here) }}{{ hold_quiet("mute", p.fp, run, "Mute", "Stop showing this in your briefs; it stays in Sweep", csrf_token, panel=here) }}{% if features.BRIEFS and p.state != "needs_confirmation" %}{{ button("Add to a brief", kind="primary", href="/sweep/finding/" ~ p.fp ~ "/brief?run=" ~ run, attrs={"data-dialog-open": "add-brief"} if add_dialog is defined and add_dialog else {}) }}{% endif %}{% endif %}
-  {% elif p.tab == "test" %}{{ button("See the query", href=here ~ "&tab=sql") }}
+  {% elif p.tab == "test" %}{% if "sql" in (p.detail_tabs | map(attribute=0) | list) %}{{ button("See the query", href=here ~ "&tab=sql") }}{% endif %}
   {% elif p.tab == "metric" %}{{ button("Open in Business Model", href="/ontology") }}
   {% elif p.tab == "sql" %}{{ link("Download result", b.download) }}{% if b.statements %}{{ button("Copy query", attrs={"data-copy-text": b.statements | map(attribute="sql") | join("\n\n")}) }}{% endif %}
   {% elif p.get("plugin_template") %}

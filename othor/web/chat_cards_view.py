@@ -39,7 +39,8 @@ def _run_day(pv: dict[str, Any]) -> str:
 
 def provenance(card: dict[str, Any]) -> dict[str, Any] | None:
     """The summary line ("Net revenue · Business Model v2 · run of 1 Nov 2026") and the lines
-    behind it: definition, where it reads from, the SQL, the checks, the parameters (rule 5)."""
+    behind it: definition, where it reads from, the SQL, the checks, the parameters (rule 5).
+    A member gets neither the SQL nor the source it reads (owner, 25 Dec 2026), as on a finding."""
     pv = dict(card.get("provenance") or {})
     if not pv:
         return None
@@ -51,7 +52,7 @@ def provenance(card: dict[str, Any]) -> dict[str, Any] | None:
     lines: list[tuple[str, str]] = []
     if pv.get("definition"):
         lines.append(("Counts", str(pv["definition"])))
-    if pv.get("reads"):
+    if pv.get("reads") and not _member():
         lines.append(("Reads", str(pv["reads"])))
     if pv.get("tests"):
         lines.append(("Tested by", ", ".join(str(t) for t in pv["tests"])))
@@ -62,7 +63,11 @@ def provenance(card: dict[str, Any]) -> dict[str, Any] | None:
         lines.append(("Night", f"{_run_day(pv)} · run {int(pv['run'])}"))
     if pv.get("spec"):
         lines.append(("Spec", str(pv["spec"])))
-    return {"head": " · ".join(head), "lines": lines, "sql": str(pv.get("sql") or "")}
+    return {
+        "head": " · ".join(head),
+        "lines": lines,
+        "sql": "" if _member() else str(pv.get("sql") or ""),
+    }
 
 
 def card(c: dict[str, Any]) -> dict[str, Any]:

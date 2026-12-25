@@ -210,6 +210,58 @@ def test_no_panel_opens_a_number_outside_their_part(
         assert not problems, "\n".join(problems)
 
 
+def test_a_findings_query_and_run_are_an_admins(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.12 (a private report, 25 Dec 2026): a finding in a member's part, on each address it
+    opens at, with every tab the app knows: no SQL, no database's name, and no link to them. An
+    admin still reads both."""
+    from othor.briefs.scope import in_view
+    from othor.web import sweep_view
+
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):
+        # a member of every Sales place: this night's findings are outside North
+        wide = {**_world.NORTH, "only": {}, "others": {}, "company_totals": True}
+        with svc.sf() as s, tenant_scope(cid):
+            from othor import figures
+            from othor.core.models import Membership
+
+            m = s.scalars(sa.select(Membership).where(Membership.user_id == uid)).one()
+            m.scope = wide
+            s.commit()
+            spec = figures.latest_spec(s)
+            fps = [
+                f.fingerprint
+                for f in s.scalars(sa.select(Finding).where(Finding.run_id == rid))
+                if in_view(wide, "finding", dict(f.body or {}), spec)
+            ]
+        mine = member_brief(svc, cid, uid, wide)
+        tabs = [*sweep_view.PANEL_TABS, "other"]
+        problems, opened = [], 0
+        for fp in fps[:4]:
+            for base in (f"/sweep/finding/{fp}", f"/brief/{mine}/finding/{fp}"):
+                for tab in tabs:
+                    url = f"{base}?tab={tab}"
+                    got = mc.get(h + url, headers={**HX, "X-Othor-Panel": "overlay"})
+                    if got.status_code != 200:
+                        continue
+                    opened += 1
+                    text = _visible(got.text)
+                    if re.search(r"\bSELECT\b|Run id|Input hash", text):
+                        problems.append(f"{url}: shows the query or the run")
+                    if "tab=sql" in text or "tab=run" in text:
+                        problems.append(f"{url}: links to the query or the run")
+        assert opened >= len(tabs), (opened, len(fps))
+        page = mc.get(f"{h}/brief/{mine}?view=full")
+        assert page.status_code == 200 and "tab=run" not in page.text
+        assert not problems, "\n".join(problems)
+        admin = env.client.get(f"{h}/sweep/finding/{fps[0]}?tab=sql")
+        assert "SELECT" in admin.text and "tab=run" in admin.text
+
+
 def test_a_narrowed_brief_keeps_its_wider_issues_from_a_member(
     tmp_path,
     tmp_path_factory,
@@ -306,6 +358,8 @@ def test_member_tools_never_name_another_region(
                         raise
                     if leaked := _leaks(str(card.as_json()), names):
                         problems.append(f"{name}({args}): {leaked[:6]}")
+                    if re.search(r"\bSELECT\b", str(card.as_json())):  # 0.61.12: an admin's
+                        problems.append(f"{name}({args}): shows SQL")
                     answered.add(name)
                     north |= {name} if "North" in str(card.as_json()) else set()
             # another area's number: by its key, refused before anything runs; by its name, not

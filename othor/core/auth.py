@@ -40,6 +40,7 @@ from othor.core.models import (
     RecoveryCode,
     utcnow,
 )
+from othor.core.signing import same_text
 
 CODE_TTL = timedelta(minutes=10)
 MAX_ATTEMPTS = 5
@@ -164,7 +165,7 @@ def new_csrf_token() -> str:
 
 
 def csrf_ok(cookie: str | None, submitted: str | None) -> bool:
-    return bool(cookie and submitted) and hmac.compare_digest(str(cookie), str(submitted))
+    return bool(cookie and submitted) and same_text(str(cookie), str(submitted))
 
 
 class AuthService:
@@ -266,6 +267,7 @@ class AuthService:
                 sa.select(LoginCode)
                 .where(*self._same(email, purpose, company_id))
                 .order_by(LoginCode.created_at.desc())
+                .with_for_update()  # guesses sent together wait here, so each one is counted
             ).all()
             locked = [r.locked_until for r in rows if r.locked_until and r.locked_until > now]
             row = next((r for r in rows if r.used_at is None), None)

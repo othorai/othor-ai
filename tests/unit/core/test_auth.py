@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Email codes, sessions and the signup handoff (docs/01 §2, boards 1c/1d)."""
 
+import contextvars
 import datetime as dt
+import threading
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -12,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from othor.core import auth
 from othor.core.crypto import InstanceKey
 from othor.core.models import AppUser, AuthSession, LoginCode
+from othor.core.signing import BadSignature, Signer
 from othor.core.tenancy import system_scope
 
 T0 = dt.datetime(2026, 11, 4, 9, 0, tzinfo=dt.UTC)
@@ -196,3 +201,63 @@ def test_csrf_double_submit() -> None:
     assert auth.csrf_ok(t, t)
     assert not auth.csrf_ok(t, auth.new_csrf_token())
     assert not auth.csrf_ok(t, None) and not auth.csrf_ok(None, None)
+
+
+# --- guesses sent at the same moment (othor-ai #333) --------------------------------------------
+
+
+def _at_once(n: int, call: Callable[[int], object]) -> list[object]:
+    """`call(i)` from n threads released together; each one's result or the AuthError it raised."""
+    gate = threading.Barrier(n)
+
+    def one(i: int) -> object:
+        gate.wait(timeout=20)
+        try:
+            return call(i)
+        except auth.AuthError as e:
+            return e
+
+    with ThreadPoolExecutor(n) as pool:
+        ctxs = [contextvars.copy_context() for _ in range(n)]
+        return [f.result() for f in [pool.submit(c.run, one, i) for i, c in enumerate(ctxs)]]
+
+
+@pytest.mark.parametrize("db_url", ["postgres"], indirect=True)
+def test_guesses_at_the_same_moment_share_one_limit(
+    svc: auth.AuthService, two_companies: Ids
+) -> None:
+    a, _ = two_companies
+    good = svc.issue_code("uk@indigothread.example", "signin", company_id=a).code
+    bad = [f"{(int(good) + 1 + i) % 1_000_000:06d}" for i in range(12)]
+    got = _at_once(
+        12, lambda i: svc.verify_code("uk@indigothread.example", "signin", bad[i], company_id=a)
+    )
+    left = sorted(e.attempts_left for e in got if isinstance(e, auth.WrongCode))
+    assert left == [1, 2, 3, 4]  # each guess counted, none on another's old count
+    assert sum(isinstance(e, auth.Locked) for e in got) == 8
+    with pytest.raises(auth.Locked):
+        svc.verify_code("uk@indigothread.example", "signin", good, company_id=a)
+
+
+@pytest.mark.parametrize("db_url", ["postgres"], indirect=True)
+def test_a_right_code_at_the_same_moment_signs_in_once(
+    svc: auth.AuthService, two_companies: Ids
+) -> None:
+    a, _ = two_companies
+    good = svc.issue_code("uk@indigothread.example", "signin", company_id=a).code
+    got = _at_once(
+        8, lambda i: svc.verify_code("uk@indigothread.example", "signin", good, company_id=a)
+    )
+    assert sum(isinstance(r, LoginCode) for r in got) == 1
+    assert sum(isinstance(r, auth.NoCode) for r in got) == 7
+
+
+def test_a_token_with_other_letters_is_refused_not_an_error(key: InstanceKey) -> None:
+    assert not auth.csrf_ok("abc", "abcé")
+    assert not auth.csrf_ok("é", "abc")
+    assert auth.csrf_ok("abc", "abc")
+    signer = Signer(b"k", "test")
+    good = signer.dumps({"a": 1}, T0)
+    with pytest.raises(BadSignature):
+        signer.loads(good + "é", T0, 60)
+    assert signer.loads(good, T0, 60) == {"a": 1}

@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from othor.core.crypto import InstanceKey
 from othor.core.models import AppUser, RecoveryCode, utcnow
+from othor.core.signing import same_text
 from othor.core.tenancy import Repo
 
 STEP = 30
@@ -83,7 +84,7 @@ def match(secret: bytes, code: str, now: int, last_step: int | None) -> int | No
     here = now // STEP
     found = None
     for step in range(here - WINDOW, here + WINDOW + 1):
-        if hmac.compare_digest(totp(secret, step), code):
+        if same_text(totp(secret, step), code):
             found = step
     if found is None or (last_step is not None and found <= last_step):
         return None
@@ -192,10 +193,14 @@ class TwoStep:
 
         return t if t.tzinfo else t.replace(tzinfo=UTC)
 
-    def _user(self, s: Session, user_id: uuid.UUID) -> AppUser:
+    def _user(self, s: Session, user_id: uuid.UUID, *, lock: bool = False) -> AppUser:
+        """`lock`: held until the commit, wherever a code is checked, so codes sent at the same
+        moment are counted (and used up) one after the other (othor-ai #333)."""
         u = Repo(s).get(AppUser, user_id)
         if u is None:
             raise NotOn()
+        if lock:
+            s.refresh(u, with_for_update=True)
         return u
 
     # reading ------------------------------------------------------------------------------
@@ -259,7 +264,7 @@ class TwoStep:
         """The first code from the app turns two-step on; returns the ten recovery codes (shown
         once: only their hashes are kept)."""
         with self.sf() as s:
-            u = self._user(s, user_id)
+            u = self._user(s, user_id, lock=True)
             secret = self._open(u)
             if secret is None or u.totp_on_at is not None:
                 raise NotOn()
@@ -312,7 +317,7 @@ class TwoStep:
     def check(self, user_id: uuid.UUID, code: str) -> None:
         """A code from the app at sign-in (or before turning off); WrongCode / Locked."""
         with self.sf() as s:
-            u = self._user(s, user_id)
+            u = self._user(s, user_id, lock=True)
             secret = self._open(u)
             if secret is None or u.totp_on_at is None:
                 raise NotOn()
@@ -322,7 +327,7 @@ class TwoStep:
     def use_recovery(self, user_id: uuid.UUID, code: str) -> int:
         """A recovery code instead of the app's: used up; returns how many are left."""
         with self.sf() as s:
-            u = self._user(s, user_id)
+            u = self._user(s, user_id, lock=True)
             if u.totp_on_at is None:
                 raise NotOn()
             self._locked(u)
@@ -352,7 +357,7 @@ class TwoStep:
     def new_codes(self, user_id: uuid.UUID, code: str) -> list[str]:
         """Ten new recovery codes after a fresh code from the app (the old ones stop working)."""
         with self.sf() as s:
-            u = self._user(s, user_id)
+            u = self._user(s, user_id, lock=True)
             secret = self._open(u)
             if secret is None or u.totp_on_at is None:
                 raise NotOn()
@@ -373,7 +378,7 @@ class TwoStep:
         """Off, after a fresh code from the app (the route refuses it while a company requires
         two-step)."""
         with self.sf() as s:
-            u = self._user(s, user_id)
+            u = self._user(s, user_id, lock=True)
             secret = self._open(u)
             if secret is None or u.totp_on_at is None:
                 raise NotOn()

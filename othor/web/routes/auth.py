@@ -22,6 +22,7 @@ from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import AppUser, Company, Membership, SetupState
 from othor.core.names import name_problem
 from othor.core.signing import BadSignature
+from othor.core.temp_email import is_temporary
 from othor.core.tenancy import tenant_scope
 from othor.mail.messages import sign_in_code
 from othor.mail.relay import MailSendError
@@ -850,6 +851,8 @@ def signup_submit(
         errors["name"] = problem
     if "@" not in email or "." not in email.split("@")[-1]:
         errors["email"] = "Enter your work email."
+    elif svc.settings.edition == "hosted" and not invite and is_temporary(email):
+        errors["email"] = "Please use your work email. We can’t accept temporary addresses."
     if company and (problem := name_problem(company)):
         errors["form"] = problem  # only a sign-up that names its company (no field for it here)
     form = {"name": name, "email": email, "company": company}

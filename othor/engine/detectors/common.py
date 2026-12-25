@@ -83,6 +83,23 @@ def is_average(ctx: Context, metric: str) -> bool:
     return any(unit(ctx, str(c)) != "inr" for c in m.get("components") or [])
 
 
+def adds_up(ctx: Context, metric: str, query: str) -> bool:
+    """A flow whose missing row means 0: a sum or a count, or a derived number that only adds and
+    subtracts such flows. A row is absent only when every part's is, so the result is 0. An
+    average, or a formula that divides, has no value there. `query` is the derived number's
+    compiled query to read (`month:region`)."""
+    m = ctx.metric(metric)
+    if is_snapshot(ctx, metric):
+        return False
+    if m.get("type") != "derived":
+        return m.get("agg") in ("sum", "count")
+    comps = [str(c) for c in m.get("components") or []]
+    sql = str((m.get("queries") or {}).get(query) or "")
+    if not comps or not sql or "/" in sql:
+        return False
+    return all(adds_up(ctx, c, query) for c in comps)
+
+
 def low_card_breakdowns(ctx: Context, metric: str, grain: str) -> list[str]:
     out = []
     for b in ctx.series.breakdowns(metric, grain):
