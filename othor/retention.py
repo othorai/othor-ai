@@ -54,15 +54,17 @@ def clean(s: Session, now: dt.datetime) -> dict[str, int]:
     mc = _t("model_call")
     if mc is not None:
         cut = now - dt.timedelta(days=MODEL_CALL_DAYS)
-        # first, a call without text (unavailable, refused): its inputs, in the week past 90 days
-        # (a daily job; the week covers missed days without rewriting old rows every night)
+        # first, a call without text (unavailable, refused): its inputs, however old (#349: a
+        # worker stopped for over a week, or rows from before this clean-up, were never reached
+        # by a one-week window). Only inputs not yet cleared, so no row is rewritten every night.
+        # Compared as text: Postgres has no `=` for json, and a cleared input is stored as "{}".
         done["model_call_inputs"] = _n(
             s.execute(
                 sa.update(mc)
                 .where(
                     mc.c.created_at < cut,
-                    mc.c.created_at >= cut - dt.timedelta(days=7),
                     mc.c.output.is_(None),
+                    sa.cast(mc.c.input, sa.Text) != "{}",
                 )
                 .values(input={})
             )
