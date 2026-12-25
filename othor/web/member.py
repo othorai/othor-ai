@@ -74,10 +74,9 @@ ACTIONS = tuple(
         r"/dashboards/[a-z0-9_-]+/mine",
     )
 )
-# Home's and the pages' side panels a member may open (the rest are admins')
-PANELS = frozenset(
-    {"", "othor", "finding", "forecast", "metric", "question", "questions", "add", "share"}
-)
+# Home's and the pages' side panels a member may open (the rest are admins'). Never "metric": the
+# Business Model's number panel is the whole company's figure, chart, SQL and findings (0.61.10)
+PANELS = frozenset({"", "othor", "finding", "forecast", "question", "questions", "add", "share"})
 # while an admin previews a member, nothing may change; only leaving the preview
 PREVIEW_ACTIONS = (re.compile(r"/people/view-as/exit"),)
 

@@ -6,6 +6,18 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.10] - 2026-12-25
+
+Anyone running the Enterprise Edition with members should update.
+
+### Security
+- Enterprise Edition with members: a member who may open a brief could open any number's panel over it, with its chart and query, by changing the address. The number panel is for the super admin and admins only, and a member's brief tiles are no longer links.
+- Enterprise Edition with members: when a brief that covered more was narrowed to a member's part, they could also read its older, wider issues, on the page, in the PDF and on Home, the Action plan and the briefs' list. A member now sees only the issues made for their part.
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): two security reports sent privately.
+
 ## [0.61.9] - 2026-12-25
 
 Everyone running their own copy should update.

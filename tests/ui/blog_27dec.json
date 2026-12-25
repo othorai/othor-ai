@@ -1,0 +1,1955 @@
+{
+ "seed": 20261101,
+ "renewal": {
+  "seed": 20261227,
+  "seats": 400,
+  "kinds": [
+   {
+    "kind": "Most days",
+    "seats": 60,
+    "unused_28_12": 0,
+    "unused_90_12": 0,
+    "unused_365_12": 0,
+    "unused_28_05": 0,
+    "unused_90_05": 0,
+    "unused_365_05": 0
+   },
+   {
+    "kind": "Most weeks",
+    "seats": 90,
+    "unused_28_12": 5,
+    "unused_90_12": 0,
+    "unused_365_12": 0,
+    "unused_28_05": 0,
+    "unused_90_05": 0,
+    "unused_365_05": 0
+   },
+   {
+    "kind": "After month-end",
+    "seats": 100,
+    "unused_28_12": 8,
+    "unused_90_12": 0,
+    "unused_365_12": 0,
+    "unused_28_05": 7,
+    "unused_90_05": 0,
+    "unused_365_05": 0
+   },
+   {
+    "kind": "After quarter-end",
+    "seats": 55,
+    "unused_28_12": 55,
+    "unused_90_12": 11,
+    "unused_365_12": 0,
+    "unused_28_05": 55,
+    "unused_90_05": 4,
+    "unused_365_05": 0
+   },
+   {
+    "kind": "Budget season",
+    "seats": 25,
+    "unused_28_12": 25,
+    "unused_90_12": 25,
+    "unused_365_12": 0,
+    "unused_28_05": 25,
+    "unused_90_05": 23,
+    "unused_365_05": 0
+   },
+   {
+    "kind": "Never",
+    "seats": 70,
+    "unused_28_12": 70,
+    "unused_90_12": 70,
+    "unused_365_12": 70,
+    "unused_28_05": 70,
+    "unused_90_05": 70,
+    "unused_365_05": 70
+   }
+  ],
+  "looks_unused": {
+   "unused_28_12": 163,
+   "unused_90_12": 106,
+   "unused_365_12": 70,
+   "unused_28_05": 157,
+   "unused_90_05": 97,
+   "unused_365_05": 70
+  },
+  "never": 70,
+  "price": {
+   "old": 10,
+   "new": 14
+  },
+  "year_old": 48000,
+  "year_new": 67200,
+  "never_a_year": 11760,
+  "wrong_cut_28_12": 93
+ },
+ "probe": {
+  "base": 30,
+  "if_right": 45,
+  "bar_points": 8,
+  "rows": [
+   {
+    "each": 10,
+    "right": 68,
+    "wrong": 40
+   },
+   {
+    "each": 20,
+    "right": 69,
+    "wrong": 30
+   },
+   {
+    "each": 40,
+    "right": 72,
+    "wrong": 20
+   },
+   {
+    "each": 80,
+    "right": 82,
+    "wrong": 13
+   },
+   {
+    "each": 160,
+    "right": 91,
+    "wrong": 6
+   }
+  ]
+ },
+ "phases": {
+  "months": [
+   {
+    "month": 1,
+    "average": 42000,
+    "projects": 108,
+    "share": 18.0,
+    "typical_small": 7883,
+    "typical_project": 179184,
+    "project_value_share": 83.2
+   },
+   {
+    "month": 2,
+    "average": 42000,
+    "projects": 104,
+    "share": 17.3,
+    "typical_small": 7902,
+    "typical_project": 186401,
+    "project_value_share": 82.7
+   },
+   {
+    "month": 3,
+    "average": 42000,
+    "projects": 100,
+    "share": 16.7,
+    "typical_small": 8046,
+    "typical_project": 200196,
+    "project_value_share": 82.1
+   },
+   {
+    "month": 4,
+    "average": 42000,
+    "projects": 97,
+    "share": 16.2,
+    "typical_small": 7902,
+    "typical_project": 209089,
+    "project_value_share": 82.4
+   },
+   {
+    "month": 5,
+    "average": 42000,
+    "projects": 93,
+    "share": 15.5,
+    "typical_small": 7952,
+    "typical_project": 205316,
+    "project_value_share": 81.6
+   },
+   {
+    "month": 6,
+    "average": 42000,
+    "projects": 89,
+    "share": 14.8,
+    "typical_small": 8163,
+    "typical_project": 224282,
+    "project_value_share": 81.6
+   },
+   {
+    "month": 7,
+    "average": 42000,
+    "projects": 85,
+    "share": 14.2,
+    "typical_small": 7848,
+    "typical_project": 239279,
+    "project_value_share": 82.4
+   },
+   {
+    "month": 8,
+    "average": 42000,
+    "projects": 81,
+    "share": 13.5,
+    "typical_small": 7934,
+    "typical_project": 246564,
+    "project_value_share": 81.8
+   },
+   {
+    "month": 9,
+    "average": 42000,
+    "projects": 77,
+    "share": 12.8,
+    "typical_small": 7996,
+    "typical_project": 255522,
+    "project_value_share": 81.9
+   },
+   {
+    "month": 10,
+    "average": 42000,
+    "projects": 74,
+    "share": 12.3,
+    "typical_small": 8006,
+    "typical_project": 275684,
+    "project_value_share": 81.7
+   },
+   {
+    "month": 11,
+    "average": 42000,
+    "projects": 70,
+    "share": 11.7,
+    "typical_small": 7956,
+    "typical_project": 260072,
+    "project_value_share": 81.7
+   },
+   {
+    "month": 12,
+    "average": 42000,
+    "projects": 66,
+    "share": 11.0,
+    "typical_small": 8121,
+    "typical_project": 303647,
+    "project_value_share": 81.4
+   }
+  ],
+  "near_average_pct": [
+   0.0,
+   0.0
+  ],
+  "hist": {
+   "edges": [
+    3.1761,
+    3.2545,
+    3.333,
+    3.4114,
+    3.4899,
+    3.5683,
+    3.6467,
+    3.7252,
+    3.8036,
+    3.8821,
+    3.9605,
+    4.039,
+    4.1174,
+    4.1958,
+    4.2743,
+    4.3527,
+    4.4312,
+    4.5096,
+    4.588,
+    4.6665,
+    4.7449,
+    4.8234,
+    4.9018,
+    4.9803,
+    5.0587,
+    5.1371,
+    5.2156,
+    5.294,
+    5.3725,
+    5.4509,
+    5.5293,
+    5.6078,
+    5.6862,
+    5.7647,
+    5.8431,
+    5.9216,
+    6.0
+   ],
+   "first": [
+    0,
+    0,
+    2,
+    6,
+    10,
+    36,
+    44,
+    69,
+    69,
+    77,
+    67,
+    56,
+    26,
+    19,
+    9,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    4,
+    5,
+    11,
+    19,
+    33,
+    15,
+    11,
+    3,
+    5,
+    2,
+    0,
+    0,
+    0,
+    0
+   ],
+   "last": [
+    0,
+    0,
+    2,
+    9,
+    9,
+    22,
+    33,
+    70,
+    91,
+    99,
+    78,
+    61,
+    30,
+    19,
+    8,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    6,
+    10,
+    11,
+    13,
+    12,
+    9,
+    3,
+    0,
+    0,
+    0
+   ]
+  },
+  "checks": {
+   "two": {
+    "values": 1800,
+    "average": 42000,
+    "dip": 0.0344,
+    "p": 0.001,
+    "groups": [
+     {
+      "weight": 88,
+      "typical": 7927
+     },
+     {
+      "weight": 12,
+      "typical": 279244
+     }
+    ]
+   },
+   "one": {
+    "values": 1800,
+    "average": 41004,
+    "dip": 0.0055,
+    "p": 1.0,
+    "groups": [
+     {
+      "weight": 100,
+      "typical": 27564
+     }
+    ]
+   }
+  }
+ },
+ "otif": {
+  "month": "2026-06",
+  "orders": 256,
+  "on_time": 68.0,
+  "within_1": 78.9,
+  "within_2": 87.1,
+  "within_3": 100.0,
+  "late_days": {
+   "-5": 25,
+   "-4": 35,
+   "-3": 26,
+   "-2": 28,
+   "-1": 29,
+   "0": 31,
+   "1": 28,
+   "2": 21,
+   "3": 33
+  },
+  "ordered_m": 379600,
+  "shipped_as_kept_pct": 104.7,
+  "shipped_in_metres_pct": 100.0,
+  "coimbatore_as_kept_pct": 109.4,
+  "coimbatore_5pc_short_reads_pct": 103.9,
+  "ten": {
+   "orders": 10,
+   "lines": 15,
+   "strict_orders": [
+    "A",
+    "B",
+    "G",
+    "I"
+   ],
+   "otif_first_promise": 40,
+   "otif_current_promise": 50,
+   "otif_5pc_short_allowed": 60,
+   "left_warehouse_by_promise": 80,
+   "first_delivery_on_time": 90,
+   "lines_on_time_in_full": 67,
+   "units_by_promise": 72,
+   "in_full_in_the_end": 90
+  }
+ },
+ "bridge": {
+  "invoiced_crore": [
+   27.95,
+   28.89
+  ],
+  "change_lakh": 93.5,
+  "metres": [
+   2289772,
+   2379773
+  ],
+  "average": [
+   122.08,
+   121.39
+  ],
+  "cuts": {
+   "none": {
+    "volume": 109.9,
+    "mix": 0.0,
+    "price": -16.3,
+    "groups": 1
+   },
+   "region": {
+    "volume": 109.9,
+    "mix": 0.3,
+    "price": -16.6,
+    "groups": 5
+   },
+   "family": {
+    "volume": 109.9,
+    "mix": -12.4,
+    "price": -3.9,
+    "groups": 3
+   },
+   "item": {
+    "volume": 109.9,
+    "mix": -16.0,
+    "price": -0.3,
+    "groups": 28
+   },
+   "item_currency": {
+    "volume": 109.9,
+    "mix": -16.2,
+    "price": -0.2,
+    "groups": 56
+   },
+   "customer_item": {
+    "volume": 109.9,
+    "mix": -18.0,
+    "price": 1.6,
+    "groups": 2908
+   }
+  },
+  "families": {
+   "Cotton": {
+    "metres": [
+     828306,
+     843215
+    ],
+    "share": [
+     36.2,
+     35.4
+    ],
+    "price": [
+     117.77,
+     117.86
+    ],
+    "mix_lakh": 0.8,
+    "price_lakh": 0.8
+   },
+   "Linen blends": {
+    "metres": [
+     596320,
+     596346
+    ],
+    "share": [
+     26.0,
+     25.1
+    ],
+    "price": [
+     150.78,
+     150.75
+    ],
+    "mix_lakh": -6.7,
+    "price_lakh": -0.2
+   },
+   "Poly-cotton blends": {
+    "metres": [
+     865146,
+     940211
+    ],
+    "share": [
+     37.8,
+     39.5
+    ],
+    "price": [
+     106.41,
+     105.93
+    ],
+    "mix_lakh": -6.4,
+    "price_lakh": -4.5
+   }
+  },
+  "currency": {
+   "rate": [
+    97.99,
+    99.82
+   ],
+   "euro_invoiced_crore": [
+    10.57,
+    11.66
+   ],
+   "fx_lakh": 21.3,
+   "price_by_currency_lakh": {
+    "EUR": 0.0,
+    "INR": -0.2
+   },
+   "euro_metres": [
+    865880,
+    966602
+   ],
+   "euro_price": [
+    1.2458,
+    1.209
+   ],
+   "price_without_fx_lakh": -21.5
+  },
+  "price_at_last_years_metres_lakh": -0.6,
+  "deductions": {
+   "credit_notes_lakh": [
+    49.3,
+    48.2
+   ],
+   "rebates_lakh": [
+    7.9,
+    7.6
+   ]
+  },
+  "net_crore": [
+   27.38,
+   28.33
+  ],
+  "net_change_lakh": 95.0,
+  "items": {
+   "CB-0254": {
+    "metres": [
+     99126,
+     94447
+    ],
+    "price": [
+     109.28,
+     107.68
+    ],
+    "price_lakh": -1.5,
+    "name": "Poly-cotton blends Oxford 66in"
+   },
+   "CB-0261": {
+    "metres": [
+     69548,
+     98399
+    ],
+    "price": [
+     113.17,
+     112.25
+    ],
+    "price_lakh": -0.9,
+    "name": "Poly-cotton blends Chambray 68in"
+   },
+   "CB-0268": {
+    "metres": [
+     80298,
+     93590
+    ],
+    "price": [
+     139.58,
+     138.82
+    ],
+    "price_lakh": -0.7,
+    "name": "Linen blends Poplin 58in"
+   },
+   "CB-0275": {
+    "metres": [
+     78826,
+     63529
+    ],
+    "price": [
+     143.43,
+     142.45
+    ],
+    "price_lakh": -0.6,
+    "name": "Linen blends Twill 60in"
+   },
+   "SU-0121": {
+    "metres": [
+     69926,
+     61615
+    ],
+    "price": [
+     120.36,
+     119.48
+    ],
+    "price_lakh": -0.5,
+    "name": "Cotton Dobby 64in"
+   },
+   "CB-0219": {
+    "metres": [
+     67001,
+     50937
+    ],
+    "price": [
+     117.62,
+     116.65
+    ],
+    "price_lakh": -0.5,
+    "name": "Cotton Dobby 64in"
+   },
+   "SU-0156": {
+    "metres": [
+     87814,
+     79954
+    ],
+    "price": [
+     108.19,
+     107.67
+    ],
+    "price_lakh": -0.4,
+    "name": "Poly-cotton blends Dobby 64in"
+   },
+   "SU-0107": {
+    "metres": [
+     105203,
+     106257
+    ],
+    "price": [
+     108.22,
+     107.89
+    ],
+    "price_lakh": -0.3,
+    "name": "Cotton Poplin 58in"
+   },
+   "CB-0296": {
+    "metres": [
+     58911,
+     67331
+    ],
+    "price": [
+     162.82,
+     162.43
+    ],
+    "price_lakh": -0.3,
+    "name": "Linen blends Voile 70in"
+   },
+   "SU-0149": {
+    "metres": [
+     93632,
+     111862
+    ],
+    "price": [
+     104.54,
+     104.42
+    ],
+    "price_lakh": -0.1,
+    "name": "Poly-cotton blends Sateen 62in"
+   },
+   "SU-0184": {
+    "metres": [
+     90627,
+     82582
+    ],
+    "price": [
+     149.85,
+     149.75
+    ],
+    "price_lakh": -0.1,
+    "name": "Linen blends Sateen 62in"
+   },
+   "CB-0212": {
+    "metres": [
+     91954,
+     88166
+    ],
+    "price": [
+     113.01,
+     113.05
+    ],
+    "price_lakh": 0.0,
+    "name": "Cotton Sateen 62in"
+   },
+   "SU-0170": {
+    "metres": [
+     82453,
+     96802
+    ],
+    "price": [
+     120.06,
+     120.14
+    ],
+    "price_lakh": 0.1,
+    "name": "Poly-cotton blends Voile 70in"
+   },
+   "SU-0198": {
+    "metres": [
+     58710,
+     54181
+    ],
+    "price": [
+     161.47,
+     161.63
+    ],
+    "price_lakh": 0.1,
+    "name": "Linen blends Chambray 68in"
+   },
+   "SU-0177": {
+    "metres": [
+     62905,
+     70388
+    ],
+    "price": [
+     145.78,
+     145.93
+    ],
+    "price_lakh": 0.1,
+    "name": "Linen blends Twill 60in"
+   },
+   "SU-0142": {
+    "metres": [
+     119188,
+     122635
+    ],
+    "price": [
+     95.64,
+     95.73
+    ],
+    "price_lakh": 0.1,
+    "name": "Poly-cotton blends Poplin 58in"
+   },
+   "CB-0205": {
+    "metres": [
+     88118,
+     102057
+    ],
+    "price": [
+     104.76,
+     104.89
+    ],
+    "price_lakh": 0.1,
+    "name": "Cotton Poplin 58in"
+   },
+   "SU-0135": {
+    "metres": [
+     77797,
+     65847
+    ],
+    "price": [
+     131.69,
+     131.91
+    ],
+    "price_lakh": 0.1,
+    "name": "Cotton Voile 70in"
+   },
+   "CB-0247": {
+    "metres": [
+     99337,
+     124123
+    ],
+    "price": [
+     101.17,
+     101.28
+    ],
+    "price_lakh": 0.1,
+    "name": "Poly-cotton blends Sateen 62in"
+   },
+   "CB-0289": {
+    "metres": [
+     43812,
+     60440
+    ],
+    "price": [
+     154.74,
+     155.14
+    ],
+    "price_lakh": 0.2,
+    "name": "Linen blends Oxford 66in"
+   },
+   "SU-0114": {
+    "metres": [
+     92574,
+     88491
+    ],
+    "price": [
+     111.82,
+     112.14
+    ],
+    "price_lakh": 0.3,
+    "name": "Cotton Twill 60in"
+   },
+   "CB-0282": {
+    "metres": [
+     62426,
+     47305
+    ],
+    "price": [
+     150.54,
+     151.19
+    ],
+    "price_lakh": 0.3,
+    "name": "Linen blends Dobby 64in"
+   },
+   "SU-0191": {
+    "metres": [
+     59805,
+     57002
+    ],
+    "price": [
+     157.16,
+     157.85
+    ],
+    "price_lakh": 0.4,
+    "name": "Linen blends Oxford 66in"
+   },
+   "SU-0163": {
+    "metres": [
+     104483,
+     78250
+    ],
+    "price": [
+     115.75,
+     116.35
+    ],
+    "price_lakh": 0.5,
+    "name": "Poly-cotton blends Chambray 68in"
+   },
+   "SU-0128": {
+    "metres": [
+     59527,
+     102427
+    ],
+    "price": [
+     123.6,
+     124.14
+    ],
+    "price_lakh": 0.6,
+    "name": "Cotton Oxford 66in"
+   },
+   "CB-0240": {
+    "metres": [
+     109567,
+     133740
+    ],
+    "price": [
+     97.02,
+     97.56
+    ],
+    "price_lakh": 0.7,
+    "name": "Poly-cotton blends Twill 60in"
+   },
+   "CB-0226": {
+    "metres": [
+     78076,
+     83007
+    ],
+    "price": [
+     124.42,
+     125.3
+    ],
+    "price_lakh": 0.7,
+    "name": "Cotton Chambray 68in"
+   },
+   "CB-0233": {
+    "metres": [
+     98128,
+     94410
+    ],
+    "price": [
+     128.13,
+     129.36
+    ],
+    "price_lakh": 1.2,
+    "name": "Cotton Voile 70in"
+   }
+  }
+ },
+ "weekly": {
+  "weeks": 26,
+  "from": "2026-04-27",
+  "to": "2026-10-19",
+  "top_by_percent": {
+   "Credit notes": 20,
+   "Metres dispatched": 2,
+   "Orders booked": 2,
+   "Collections": 2
+  },
+  "top_by_usual": {
+   "Orders booked": 8,
+   "Collections": 6,
+   "Freight": 4,
+   "Invoiced value": 3,
+   "Metres dispatched": 3,
+   "Credit notes": 2
+  },
+  "same_top": 6,
+  "over_10_pct": {
+   "Invoiced value": 16,
+   "Orders booked": 20,
+   "Metres dispatched": 17,
+   "Collections": 20,
+   "Credit notes": 25,
+   "Freight": 20
+  },
+  "twice_usual": {
+   "Invoiced value": 2,
+   "Orders booked": 3,
+   "Metres dispatched": 3,
+   "Collections": 2,
+   "Credit notes": 4,
+   "Freight": 3
+  },
+  "quiet_weeks": 16,
+  "collections_31_aug_rank_13": 1,
+  "collections_31_aug_highest_since": "2026-01-26",
+  "median_abs_pct": {
+   "Invoiced value": 11.3,
+   "Orders booked": 24.0,
+   "Metres dispatched": 18.7,
+   "Collections": 22.0,
+   "Credit notes": 76.2,
+   "Freight": 23.4
+  },
+  "table": [
+   {
+    "week": "2026-04-27",
+    "pct": {
+     "Invoiced value": -4.3,
+     "Orders booked": 22.9,
+     "Metres dispatched": -4.2,
+     "Collections": 51.1,
+     "Credit notes": 248.0,
+     "Freight": -5.8
+    },
+    "times": {
+     "Invoiced value": -0.14,
+     "Orders booked": 0.93,
+     "Metres dispatched": -0.12,
+     "Collections": 2.45,
+     "Credit notes": 2.82,
+     "Freight": -0.21
+    },
+    "value": {
+     "Invoiced value": 10741311,
+     "Orders booked": 11449812,
+     "Metres dispatched": 91277,
+     "Collections": 15913215,
+     "Credit notes": 612949,
+     "Freight": 385198
+    }
+   },
+   {
+    "week": "2026-05-04",
+    "pct": {
+     "Invoiced value": 0.6,
+     "Orders booked": -3.7,
+     "Metres dispatched": 4.0,
+     "Collections": -27.6,
+     "Credit notes": -85.8,
+     "Freight": -3.6
+    },
+    "times": {
+     "Invoiced value": 0.02,
+     "Orders booked": -0.18,
+     "Metres dispatched": 0.11,
+     "Collections": -1.69,
+     "Credit notes": -2.68,
+     "Freight": -0.12
+    },
+    "value": {
+     "Invoiced value": 10800940,
+     "Orders booked": 11028263,
+     "Metres dispatched": 94887,
+     "Collections": 11524096,
+     "Credit notes": 87006,
+     "Freight": 371204
+    }
+   },
+   {
+    "week": "2026-05-11",
+    "pct": {
+     "Invoiced value": 44.1,
+     "Orders booked": 2.5,
+     "Metres dispatched": 41.7,
+     "Collections": 13.7,
+     "Credit notes": -47.7,
+     "Freight": 45.7
+    },
+    "times": {
+     "Invoiced value": 1.47,
+     "Orders booked": 0.12,
+     "Metres dispatched": 1.25,
+     "Collections": 0.56,
+     "Credit notes": -0.17,
+     "Freight": 1.49
+    },
+    "value": {
+     "Invoiced value": 15567051,
+     "Orders booked": 11300712,
+     "Metres dispatched": 134410,
+     "Collections": 13102110,
+     "Credit notes": 45546,
+     "Freight": 540828
+    }
+   },
+   {
+    "week": "2026-05-18",
+    "pct": {
+     "Invoiced value": -43.4,
+     "Orders booked": -4.2,
+     "Metres dispatched": -46.3,
+     "Collections": -22.6,
+     "Credit notes": 558.4,
+     "Freight": -42.4
+    },
+    "times": {
+     "Invoiced value": -1.99,
+     "Orders booked": -0.22,
+     "Metres dispatched": -1.91,
+     "Collections": -1.07,
+     "Credit notes": 1.03,
+     "Freight": -1.91
+    },
+    "value": {
+     "Invoiced value": 8816058,
+     "Orders booked": 10823451,
+     "Metres dispatched": 72115,
+     "Collections": 10135654,
+     "Credit notes": 299861,
+     "Freight": 311314
+    }
+   },
+   {
+    "week": "2026-05-25",
+    "pct": {
+     "Invoiced value": 26.6,
+     "Orders booked": 27.9,
+     "Metres dispatched": 31.2,
+     "Collections": 12.6,
+     "Credit notes": -22.8,
+     "Freight": 12.2
+    },
+    "times": {
+     "Invoiced value": 0.62,
+     "Orders booked": 1.48,
+     "Metres dispatched": 0.63,
+     "Collections": 0.46,
+     "Credit notes": -0.27,
+     "Freight": 0.28
+    },
+    "value": {
+     "Invoiced value": 11163449,
+     "Orders booked": 13841040,
+     "Metres dispatched": 94615,
+     "Collections": 11417254,
+     "Credit notes": 231634,
+     "Freight": 349146
+    }
+   },
+   {
+    "week": "2026-06-01",
+    "pct": {
+     "Invoiced value": -9.7,
+     "Orders booked": -31.9,
+     "Metres dispatched": -9.4,
+     "Collections": -22.4,
+     "Credit notes": -69.5,
+     "Freight": 13.4
+    },
+    "times": {
+     "Invoiced value": -0.31,
+     "Orders booked": -2.06,
+     "Metres dispatched": -0.28,
+     "Collections": -0.91,
+     "Credit notes": -0.65,
+     "Freight": 0.4
+    },
+    "value": {
+     "Invoiced value": 10075083,
+     "Orders booked": 9421102,
+     "Metres dispatched": 85748,
+     "Collections": 8862013,
+     "Credit notes": 70738,
+     "Freight": 396000
+    }
+   },
+   {
+    "week": "2026-06-08",
+    "pct": {
+     "Invoiced value": -5.2,
+     "Orders booked": 46.5,
+     "Metres dispatched": -0.9,
+     "Collections": 24.6,
+     "Credit notes": 448.8,
+     "Freight": -8.8
+    },
+    "times": {
+     "Invoiced value": -0.16,
+     "Orders booked": 1.85,
+     "Metres dispatched": -0.02,
+     "Collections": 0.78,
+     "Credit notes": 1.27,
+     "Freight": -0.33
+    },
+    "value": {
+     "Invoiced value": 9552990,
+     "Orders booked": 13805373,
+     "Metres dispatched": 85005,
+     "Collections": 11046293,
+     "Credit notes": 388181,
+     "Freight": 361200
+    }
+   },
+   {
+    "week": "2026-06-15",
+    "pct": {
+     "Invoiced value": 7.7,
+     "Orders booked": -13.9,
+     "Metres dispatched": 4.4,
+     "Collections": -20.9,
+     "Credit notes": -52.2,
+     "Freight": 19.4
+    },
+    "times": {
+     "Invoiced value": 0.23,
+     "Orders booked": -0.73,
+     "Metres dispatched": 0.12,
+     "Collections": -0.81,
+     "Credit notes": -0.79,
+     "Freight": 0.66
+    },
+    "value": {
+     "Invoiced value": 10284543,
+     "Orders booked": 11887575,
+     "Metres dispatched": 88726,
+     "Collections": 8736371,
+     "Credit notes": 185730,
+     "Freight": 431238
+    }
+   },
+   {
+    "week": "2026-06-22",
+    "pct": {
+     "Invoiced value": 25.0,
+     "Orders booked": -26.1,
+     "Metres dispatched": 22.8,
+     "Collections": 57.2,
+     "Credit notes": 110.5,
+     "Freight": -10.6
+    },
+    "times": {
+     "Invoiced value": 0.88,
+     "Orders booked": -1.16,
+     "Metres dispatched": 0.77,
+     "Collections": 1.71,
+     "Credit notes": 0.82,
+     "Freight": -0.44
+    },
+    "value": {
+     "Invoiced value": 12852157,
+     "Orders booked": 8789407,
+     "Metres dispatched": 108941,
+     "Collections": 13729773,
+     "Credit notes": 390976,
+     "Freight": 385368
+    }
+   },
+   {
+    "week": "2026-06-29",
+    "pct": {
+     "Invoiced value": 0.7,
+     "Orders booked": 108.4,
+     "Metres dispatched": 0.5,
+     "Collections": -15.3,
+     "Credit notes": -84.2,
+     "Freight": 20.7
+    },
+    "times": {
+     "Invoiced value": 0.03,
+     "Orders booked": 3.91,
+     "Metres dispatched": 0.02,
+     "Collections": -0.67,
+     "Credit notes": -1.27,
+     "Freight": 0.76
+    },
+    "value": {
+     "Invoiced value": 12940167,
+     "Orders booked": 18316471,
+     "Metres dispatched": 109435,
+     "Collections": 11627575,
+     "Credit notes": 61922,
+     "Freight": 465289
+    }
+   },
+   {
+    "week": "2026-07-06",
+    "pct": {
+     "Invoiced value": 2.6,
+     "Orders booked": -0.9,
+     "Metres dispatched": -3.4,
+     "Collections": 25.5,
+     "Credit notes": 5.9,
+     "Freight": -4.6
+    },
+    "times": {
+     "Invoiced value": 0.13,
+     "Orders booked": -0.05,
+     "Metres dispatched": -0.16,
+     "Collections": 0.97,
+     "Credit notes": 0.01,
+     "Freight": -0.22
+    },
+    "value": {
+     "Invoiced value": 13278505,
+     "Orders booked": 18143331,
+     "Metres dispatched": 105668,
+     "Collections": 14588740,
+     "Credit notes": 65598,
+     "Freight": 443815
+    }
+   },
+   {
+    "week": "2026-07-13",
+    "pct": {
+     "Invoiced value": -25.2,
+     "Orders booked": -30.9,
+     "Metres dispatched": -18.1,
+     "Collections": -16.9,
+     "Credit notes": 174.5,
+     "Freight": -26.0
+    },
+    "times": {
+     "Invoiced value": -1.27,
+     "Orders booked": -1.54,
+     "Metres dispatched": -0.82,
+     "Collections": -0.78,
+     "Credit notes": 0.42,
+     "Freight": -1.25
+    },
+    "value": {
+     "Invoiced value": 9938479,
+     "Orders booked": 12535616,
+     "Metres dispatched": 86530,
+     "Collections": 12117427,
+     "Credit notes": 180092,
+     "Freight": 328304
+    }
+   },
+   {
+    "week": "2026-07-20",
+    "pct": {
+     "Invoiced value": -9.3,
+     "Orders booked": 28.9,
+     "Metres dispatched": -12.0,
+     "Collections": -0.8,
+     "Credit notes": -87.4,
+     "Freight": -11.4
+    },
+    "times": {
+     "Invoiced value": -0.33,
+     "Orders booked": 0.92,
+     "Metres dispatched": -0.43,
+     "Collections": -0.03,
+     "Credit notes": -0.58,
+     "Freight": -0.38
+    },
+    "value": {
+     "Invoiced value": 9011783,
+     "Orders booked": 16163333,
+     "Metres dispatched": 76143,
+     "Collections": 12021572,
+     "Credit notes": 22661,
+     "Freight": 291022
+    }
+   },
+   {
+    "week": "2026-07-27",
+    "pct": {
+     "Invoiced value": 38.3,
+     "Orders booked": -20.7,
+     "Metres dispatched": 39.4,
+     "Collections": 2.1,
+     "Credit notes": 712.6,
+     "Freight": 38.8
+    },
+    "times": {
+     "Invoiced value": 1.23,
+     "Orders booked": -0.83,
+     "Metres dispatched": 1.25,
+     "Collections": 0.09,
+     "Credit notes": 0.67,
+     "Freight": 1.15
+    },
+    "value": {
+     "Invoiced value": 12460393,
+     "Orders booked": 12818975,
+     "Metres dispatched": 106146,
+     "Collections": 12276641,
+     "Credit notes": 184158,
+     "Freight": 403835
+    }
+   },
+   {
+    "week": "2026-08-03",
+    "pct": {
+     "Invoiced value": -10.5,
+     "Orders booked": 39.7,
+     "Metres dispatched": 12.1,
+     "Collections": -0.8,
+     "Credit notes": 71.9,
+     "Freight": 13.7
+    },
+    "times": {
+     "Invoiced value": -0.44,
+     "Orders booked": 1.22,
+     "Metres dispatched": 0.5,
+     "Collections": -0.04,
+     "Credit notes": 0.68,
+     "Freight": 0.54
+    },
+    "value": {
+     "Invoiced value": 11157333,
+     "Orders booked": 17912525,
+     "Metres dispatched": 118980,
+     "Collections": 12182470,
+     "Credit notes": 316516,
+     "Freight": 459061
+    }
+   },
+   {
+    "week": "2026-08-10",
+    "pct": {
+     "Invoiced value": -14.9,
+     "Orders booked": -14.3,
+     "Metres dispatched": -25.8,
+     "Collections": -25.9,
+     "Credit notes": -61.7,
+     "Freight": -6.9
+    },
+    "times": {
+     "Invoiced value": -0.62,
+     "Orders booked": -0.58,
+     "Metres dispatched": -1.32,
+     "Collections": -1.29,
+     "Credit notes": -0.99,
+     "Freight": -0.34
+    },
+    "value": {
+     "Invoiced value": 9492652,
+     "Orders booked": 15346056,
+     "Metres dispatched": 88307,
+     "Collections": 9024131,
+     "Credit notes": 121256,
+     "Freight": 427509
+    }
+   },
+   {
+    "week": "2026-08-17",
+    "pct": {
+     "Invoiced value": 12.2,
+     "Orders booked": 9.5,
+     "Metres dispatched": 9.8,
+     "Collections": 2.0,
+     "Credit notes": 66.0,
+     "Freight": -9.7
+    },
+    "times": {
+     "Invoiced value": 0.61,
+     "Orders booked": 0.33,
+     "Metres dispatched": 0.51,
+     "Collections": 0.07,
+     "Credit notes": 0.42,
+     "Freight": -0.64
+    },
+    "value": {
+     "Invoiced value": 10649329,
+     "Orders booked": 16801306,
+     "Metres dispatched": 96995,
+     "Collections": 9204550,
+     "Credit notes": 201239,
+     "Freight": 385963
+    }
+   },
+   {
+    "week": "2026-08-24",
+    "pct": {
+     "Invoiced value": -2.2,
+     "Orders booked": 7.7,
+     "Metres dispatched": 72.8,
+     "Collections": -21.6,
+     "Credit notes": -80.6,
+     "Freight": 48.2
+    },
+    "times": {
+     "Invoiced value": -0.13,
+     "Orders booked": 0.29,
+     "Metres dispatched": 4.41,
+     "Collections": -0.82,
+     "Credit notes": -0.84,
+     "Freight": 2.87
+    },
+    "value": {
+     "Invoiced value": 10419472,
+     "Orders booked": 18097680,
+     "Metres dispatched": 167614,
+     "Collections": 7215575,
+     "Credit notes": 39111,
+     "Freight": 572002
+    }
+   },
+   {
+    "week": "2026-08-31",
+    "pct": {
+     "Invoiced value": -18.8,
+     "Orders booked": -34.7,
+     "Metres dispatched": -48.6,
+     "Collections": 134.3,
+     "Credit notes": 502.8,
+     "Freight": -37.4
+    },
+    "times": {
+     "Invoiced value": -1.11,
+     "Orders booked": -1.48,
+     "Metres dispatched": -3.16,
+     "Collections": 4.06,
+     "Credit notes": 1.02,
+     "Freight": -2.57
+    },
+    "value": {
+     "Invoiced value": 8462686,
+     "Orders booked": 11818574,
+     "Metres dispatched": 86114,
+     "Collections": 16908874,
+     "Credit notes": 235744,
+     "Freight": 358210
+    }
+   },
+   {
+    "week": "2026-09-07",
+    "pct": {
+     "Invoiced value": 17.0,
+     "Orders booked": 19.1,
+     "Metres dispatched": 36.9,
+     "Collections": -29.4,
+     "Credit notes": -59.5,
+     "Freight": 33.0
+    },
+    "times": {
+     "Invoiced value": 0.78,
+     "Orders booked": 0.51,
+     "Metres dispatched": 0.91,
+     "Collections": -1.37,
+     "Credit notes": -0.79,
+     "Freight": 1.15
+    },
+    "value": {
+     "Invoiced value": 9904073,
+     "Orders booked": 14080131,
+     "Metres dispatched": 117906,
+     "Collections": 11945402,
+     "Credit notes": 95586,
+     "Freight": 476242
+    }
+   },
+   {
+    "week": "2026-09-14",
+    "pct": {
+     "Invoiced value": 10.1,
+     "Orders booked": -17.5,
+     "Metres dispatched": -19.3,
+     "Collections": 27.3,
+     "Credit notes": -56.9,
+     "Freight": 36.5
+    },
+    "times": {
+     "Invoiced value": 0.53,
+     "Orders booked": -0.55,
+     "Metres dispatched": -0.63,
+     "Collections": 0.85,
+     "Credit notes": -0.31,
+     "Freight": 1.63
+    },
+    "value": {
+     "Invoiced value": 10899528,
+     "Orders booked": 11616336,
+     "Metres dispatched": 95160,
+     "Collections": 15202604,
+     "Credit notes": 41235,
+     "Freight": 650035
+    }
+   },
+   {
+    "week": "2026-09-21",
+    "pct": {
+     "Invoiced value": 24.7,
+     "Orders booked": -27.0,
+     "Metres dispatched": 28.0,
+     "Collections": -42.5,
+     "Credit notes": 924.8,
+     "Freight": -56.3
+    },
+    "times": {
+     "Invoiced value": 1.54,
+     "Orders booked": -0.71,
+     "Metres dispatched": 0.73,
+     "Collections": -1.76,
+     "Credit notes": 2.33,
+     "Freight": -3.12
+    },
+    "value": {
+     "Invoiced value": 13591487,
+     "Orders booked": 8483269,
+     "Metres dispatched": 121764,
+     "Collections": 8736980,
+     "Credit notes": 422589,
+     "Freight": 284289
+    }
+   },
+   {
+    "week": "2026-09-28",
+    "pct": {
+     "Invoiced value": -10.0,
+     "Orders booked": 87.6,
+     "Metres dispatched": -16.1,
+     "Collections": -18.7,
+     "Credit notes": -31.7,
+     "Freight": 43.5
+    },
+    "times": {
+     "Invoiced value": -0.71,
+     "Orders booked": 2.08,
+     "Metres dispatched": -0.53,
+     "Collections": -0.4,
+     "Credit notes": -0.77,
+     "Freight": 0.79
+    },
+    "value": {
+     "Invoiced value": 12232459,
+     "Orders booked": 15916480,
+     "Metres dispatched": 102168,
+     "Collections": 7103105,
+     "Credit notes": 288559,
+     "Freight": 407902
+    }
+   },
+   {
+    "week": "2026-10-05",
+    "pct": {
+     "Invoiced value": -10.2,
+     "Orders booked": 13.5,
+     "Metres dispatched": -9.4,
+     "Collections": 51.1,
+     "Credit notes": -34.5,
+     "Freight": -26.8
+    },
+    "times": {
+     "Invoiced value": -0.64,
+     "Orders booked": 0.52,
+     "Metres dispatched": -0.26,
+     "Collections": 0.9,
+     "Credit notes": -0.56,
+     "Freight": -0.68
+    },
+    "value": {
+     "Invoiced value": 10984302,
+     "Orders booked": 18069014,
+     "Metres dispatched": 92613,
+     "Collections": 10729854,
+     "Credit notes": 188961,
+     "Freight": 298402
+    }
+   },
+   {
+    "week": "2026-10-12",
+    "pct": {
+     "Invoiced value": -56.3,
+     "Orders booked": -25.2,
+     "Metres dispatched": -58.6,
+     "Collections": -8.3,
+     "Credit notes": -30.6,
+     "Freight": 53.9
+    },
+    "times": {
+     "Invoiced value": -3.56,
+     "Orders booked": -1.17,
+     "Metres dispatched": -1.46,
+     "Collections": -0.22,
+     "Credit notes": -0.33,
+     "Freight": 1.01
+    },
+    "value": {
+     "Invoiced value": 4796237,
+     "Orders booked": 13521003,
+     "Metres dispatched": 38353,
+     "Collections": 9841825,
+     "Credit notes": 131150,
+     "Freight": 459287
+    }
+   },
+   {
+    "week": "2026-10-19",
+    "pct": {
+     "Invoiced value": 343.7,
+     "Orders booked": 31.7,
+     "Metres dispatched": 380.9,
+     "Collections": 7.9,
+     "Credit notes": 561.3,
+     "Freight": 30.9
+    },
+    "times": {
+     "Invoiced value": 6.66,
+     "Orders booked": 1.08,
+     "Metres dispatched": 3.64,
+     "Collections": 0.19,
+     "Credit notes": 4.3,
+     "Freight": 0.86
+    },
+    "value": {
+     "Invoiced value": 21282435,
+     "Orders booked": 17813094,
+     "Metres dispatched": 184427,
+     "Collections": 10623742,
+     "Credit notes": 867228,
+     "Freight": 601150
+    }
+   }
+  ]
+ },
+ "raisins": {
+  "seed": 20261227,
+  "mornings": 250,
+  "list_average": 10.9,
+  "list_max": 17,
+  "lines_full": 2717,
+  "lines_fresh": 281,
+  "fresh_share_pct": 10.3,
+  "fresh_a_morning": 1.1,
+  "mornings_nothing_fresh": 76,
+  "first_20": [
+   [
+    14,
+    0
+   ],
+   [
+    14,
+    1
+   ],
+   [
+    14,
+    1
+   ],
+   [
+    14,
+    0
+   ],
+   [
+    14,
+    0
+   ],
+   [
+    14,
+    1
+   ],
+   [
+    13,
+    1
+   ],
+   [
+    12,
+    0
+   ],
+   [
+    12,
+    1
+   ],
+   [
+    12,
+    1
+   ],
+   [
+    12,
+    2
+   ],
+   [
+    11,
+    0
+   ],
+   [
+    12,
+    2
+   ],
+   [
+    12,
+    1
+   ],
+   [
+    14,
+    4
+   ],
+   [
+    13,
+    1
+   ],
+   [
+    14,
+    2
+   ],
+   [
+    13,
+    2
+   ],
+   [
+    12,
+    0
+   ],
+   [
+    12,
+    1
+   ]
+  ]
+ },
+ "models": {
+  "cap": {
+   "7": 2.27,
+   "8": 2.47,
+   "9": 2.67,
+   "10": 2.85,
+   "11": 3.02,
+   "12": 3.18,
+   "13": 3.33,
+   "24": 4.69,
+   "52": 7.07
+  },
+  "quiet": {
+   "12": {
+    "z": {
+     "charts_marked_pct": 0.0,
+     "points": 0.0
+    },
+    "iqr": {
+     "charts_marked_pct": 27.0,
+     "points": 0.38
+    },
+    "pct": {
+     "charts_marked_pct": 100.0,
+     "points": 2.0
+    }
+   },
+   "24": {
+    "z": {
+     "charts_marked_pct": 1.9,
+     "points": 0.02
+    },
+    "iqr": {
+     "charts_marked_pct": 32.3,
+     "points": 0.51
+    },
+    "pct": {
+     "charts_marked_pct": 100.0,
+     "points": 4.0
+    }
+   },
+   "52": {
+    "z": {
+     "charts_marked_pct": 8.8,
+     "points": 0.09
+    },
+    "iqr": {
+     "charts_marked_pct": 41.6,
+     "points": 0.69
+    },
+    "pct": {
+     "charts_marked_pct": 100.0,
+     "points": 6.0
+    }
+   }
+  },
+  "ten": {
+   "values": [
+    100.0,
+    104.0,
+    97.0,
+    101.0,
+    95.0,
+    103.0,
+    99.0,
+    106.0,
+    98.0,
+    1000.0
+   ],
+   "z": 2.85,
+   "marked": {
+    "z": 0,
+    "iqr": 1,
+    "pct": 2
+   }
+  },
+  "freight": {
+   "weeks": 52,
+   "first": "2025-11-03",
+   "after": 7,
+   "before": 4.034,
+   "now": 4.07,
+   "marked_after": {
+    "z": 1,
+    "iqr": 4,
+    "pct": 4
+   },
+   "marked_before": {
+    "z": 0,
+    "iqr": 2,
+    "pct": 2
+   },
+   "week": [
+    "2025-11-03",
+    "2025-11-10",
+    "2025-11-17",
+    "2025-11-24",
+    "2025-12-01",
+    "2025-12-08",
+    "2025-12-15",
+    "2025-12-22",
+    "2025-12-29",
+    "2026-01-05",
+    "2026-01-12",
+    "2026-01-19",
+    "2026-01-26",
+    "2026-02-02",
+    "2026-02-09",
+    "2026-02-16",
+    "2026-02-23",
+    "2026-03-02",
+    "2026-03-09",
+    "2026-03-16",
+    "2026-03-23",
+    "2026-03-30",
+    "2026-04-06",
+    "2026-04-13",
+    "2026-04-20",
+    "2026-04-27",
+    "2026-05-04",
+    "2026-05-11",
+    "2026-05-18",
+    "2026-05-25",
+    "2026-06-01",
+    "2026-06-08",
+    "2026-06-15",
+    "2026-06-22",
+    "2026-06-29",
+    "2026-07-06",
+    "2026-07-13",
+    "2026-07-20",
+    "2026-07-27",
+    "2026-08-03",
+    "2026-08-10",
+    "2026-08-17",
+    "2026-08-24",
+    "2026-08-31",
+    "2026-09-07",
+    "2026-09-14",
+    "2026-09-21",
+    "2026-09-28",
+    "2026-10-05",
+    "2026-10-12",
+    "2026-10-19",
+    "2026-10-26"
+   ],
+   "per_metre": [
+    4.654,
+    4.451,
+    4.0,
+    4.014,
+    3.679,
+    4.02,
+    3.029,
+    4.308,
+    4.054,
+    4.22,
+    4.347,
+    3.019,
+    4.138,
+    4.081,
+    4.177,
+    4.346,
+    3.838,
+    3.895,
+    4.276,
+    4.248,
+    3.369,
+    4.329,
+    3.649,
+    4.67,
+    4.295,
+    4.22,
+    3.912,
+    4.024,
+    4.317,
+    3.69,
+    4.618,
+    4.249,
+    4.86,
+    3.537,
+    4.252,
+    4.2,
+    3.794,
+    3.822,
+    3.805,
+    3.858,
+    4.841,
+    3.979,
+    3.413,
+    4.16,
+    4.039,
+    6.831,
+    2.335,
+    3.992,
+    3.222,
+    11.975,
+    3.26,
+    2.732
+   ],
+   "limits": {
+    "z": 8.0,
+    "iqr": 5.04,
+    "p95": 4.85
+   }
+  }
+ }
+}

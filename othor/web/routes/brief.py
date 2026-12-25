@@ -1415,8 +1415,11 @@ def brief(
             (k, v) for k, v in request.query_params.multi_items() if k not in ("panel", "metric")
         ]
         here = request.url.path + ("?" + urlencode(keep) if keep else "")
-        ctx["tile_href"] = here + ("&" if keep else "?") + "panel=metric&metric="
-        if panel == "metric" and metric:
+        # a member's tiles aren't links: that panel is the whole company's number (0.61.10)
+        whole = not o.viewer.is_member
+        if whole:
+            ctx["tile_href"] = here + ("&" if keep else "?") + "panel=metric&metric="
+        if whole and panel == "metric" and metric:
             mp = ov.metric_panel(s, svc.settings, o.company, metric, _today(request, o))
             if mp is None:
                 return not_found(request, o.site, f"There’s no number called {metric}", GONE[1])
