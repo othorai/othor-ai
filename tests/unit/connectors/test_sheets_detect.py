@@ -267,3 +267,20 @@ def test_weeks_without_a_year_take_it_from_the_tab_order():
     tab = SimpleNamespace(shape=_shape_json(s, "metric_source"))
     line = ("Weeks", "Weeks have no year; we read them as Oct 2026 – Jan 2027.", "Please confirm")
     assert line in check_view(tab).read  # type: ignore[arg-type]
+
+
+def test_rs_and_inr_column_is_detected_as_number() -> None:
+    sheet = {
+        "properties": {"title": "Invoices"},
+        "values": [
+            ["Order date", "Vendor", "Amount"],
+            ["2026-11-01", "A", "Rs. 1,000.00"],
+            ["2026-11-02", "B", "Rs. 1,250.50"],
+            ["2026-11-03", "C", "INR 500.00"],
+            ["2026-11-04", "D", "(Rs. 250.00)"],
+        ],
+    }
+    s = detect(sheet, today=TODAY)
+    assert {c.header: c.kind for c in s.columns}["Amount"] == "number"
+    df = extract(sheet, s, today=TODAY)
+    assert sum(df["amount"]) == Decimal("2500.50")

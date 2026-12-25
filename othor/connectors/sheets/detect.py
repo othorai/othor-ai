@@ -36,10 +36,12 @@ _PERIOD_OR_COUNT = re.compile(
 )
 _COUNT_NOTE = re.compile(r"\(\s*\d[^()]*\)")  # "(12 orders)", "(1,250 customers)"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
-# A currency symbol can precede either plain digits or a comma-grouped amount.
-_NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
+# A currency symbol or Rs./INR prefix can precede either plain digits or a comma-grouped amount.
+_CUR = r"(?:[₹$€]|(?:rs\.?|inr)(?=\s|\()|rs\.(?=\d))"
+_STRIP = re.compile(r"rs\.?|inr|[₹$€,()%\s]", re.I)
+_NUM = re.compile(rf"^-?{_CUR}?\s*-?(?:\d+|\d{{1,3}}(?:,\d{{2,3}})+)(?:\.\d+)?%?$", re.I)
 # a negative in brackets (optional leading minus; currency inside or outside)
-_BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
+_BRACKETS = re.compile(rf"^(-?)\s*({_CUR}?)\s*\(([^()]+)\)(%?)$", re.I)
 _INR = r"(?:₹|inr|rs\.?)"
 _INR_SCALE = rf"\(\s*{_INR}\s*(?:in\s+)?"
 _UNITS: list[tuple[re.Pattern[str], str]] = [
@@ -96,17 +98,23 @@ def blankish(v: str) -> bool:
     return v.strip().lower() in _BLANKISH
 
 
+def strip_number(v: str) -> str:
+    """Strip currency, commas, brackets, % and spaces for numeric parsing."""
+    return _STRIP.sub("", v.strip().replace("−", "-"))
+
+
 def parse_number(v: str) -> float | None:
     t = v.strip().replace("−", "-")
     neg = _BRACKETS.match(t)
     if neg:
-        lead = neg.group(1)
-        t = "".join(p.strip() for p in neg.groups()[1:])
-        if lead and "-" in t:
+        lead, cur, inner, pct = neg.groups()
+        inner = inner.strip()
+        if lead and "-" in inner:
             return None
+        t = f"{cur} {inner}{pct}".strip() if cur else f"{inner}{pct}".strip()
     if not _NUM.match(t):
         return None
-    t = re.sub(r"[₹$€,()%\s]", "", t)
+    t = strip_number(t)
     try:
         n = float(t)
     except ValueError:
