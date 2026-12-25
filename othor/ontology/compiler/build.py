@@ -41,9 +41,10 @@ from othor.ontology.compiler.render import (
 from othor.ontology.compiler.terms import terms as signed_terms
 from othor.ontology.types import CORE_BODIES, walk
 
-COMPILER_VERSION = "m29.3"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
+COMPILER_VERSION = "m29.4"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
 # 0.41.1: days_between on PostgreSQL in exact NUMERIC (a double's AVG hung on the row order)
 # m29.3: a derived number's week or month reads the engine's closing balance, not each value's last
+# m29.4: zero or NULL allocation totals go to Unmapped once
 SPEC_FORMAT = 1
 GRAINS = ("day", "week", "month")
 EVIDENCE_LIMIT = 50
@@ -341,30 +342,31 @@ def _allocation_sql(
     date = scope.date_column(_date_ref(body["date"]), where="date")
     p = period(date, grain, dialect)
     fk = scope.column(_date_ref(fkey), where="allocation key", convert=False)
-    on_w: exp.Expr = exp.EQ(this=fk.copy(), expression=exp.column("k", table=ALLOC_W, quoted=True))
-    on_t: exp.Expr = exp.EQ(
-        this=exp.column("k", table=ALLOC_W, quoted=True),
-        expression=exp.column("k", table=ALLOC_T, quoted=True),
+    # Join a usable total before expanding to breakdown rows. A missing, zero or NULL total
+    # leaves one unmatched row, so the full amount goes to Unmapped only once.
+    total = exp.column("tot", table=ALLOC_T, quoted=True)
+    on_t = exp.and_(
+        exp.EQ(this=fk, expression=exp.column("k", table=ALLOC_T, quoted=True)),
+        exp.NEQ(this=total.copy(), expression=lit(0)),
     )
     if per:
         fp = period(date.copy(), per, dialect)
-        on_w = exp.and_(
-            on_w, exp.EQ(this=fp, expression=exp.column("p", table=ALLOC_W, quoted=True))
-        )
         on_t = exp.and_(
-            on_t,
-            exp.EQ(
-                this=exp.column("p", table=ALLOC_W, quoted=True),
-                expression=exp.column("p", table=ALLOC_T, quoted=True),
-            ),
+            on_t, exp.EQ(this=fp, expression=exp.column("p", table=ALLOC_T, quoted=True))
         )
-    share = exp.Coalesce(
-        this=exp.Div(
-            this=exp.column("wt", table=ALLOC_W, quoted=True),
-            expression=exp.Nullif(
-                this=exp.column("tot", table=ALLOC_T, quoted=True), expression=lit(0)
-            ),
+    wt_col = exp.column("wt", table=ALLOC_W, quoted=True)
+    on_w = exp.and_(
+        wt_col.copy().is_(exp.Null()).not_(),
+        *(
+            exp.EQ(
+                this=exp.column(k.name, table=ALLOC_W, quoted=True),
+                expression=exp.column(k.name, table=ALLOC_T, quoted=True),
+            )
+            for k in tkeys
         ),
+    )
+    share = exp.Coalesce(
+        this=exp.Div(this=wt_col, expression=exp.Nullif(this=total, expression=lit(0))),
         expressions=[lit(1)],
     )
     bv = exp.Coalesce(
@@ -377,8 +379,8 @@ def _allocation_sql(
         exp.alias_(exp.Sum(this=exp.Mul(this=value, expression=share)), "value", quoted=True),
     )
     sel = _from(scope, sel)
-    sel = sel.join(exp.Table(this=ident(ALLOC_W)), on=on_w, join_type="left")
     sel = sel.join(exp.Table(this=ident(ALLOC_T)), on=on_t, join_type="left")
+    sel = sel.join(exp.Table(this=ident(ALLOC_W)), on=on_w, join_type="left")
     for c in _where(scope, body):
         sel = sel.where(c)
     sel = sel.where(exp.GTE(this=date.copy(), expression=exp.cast(placeholder("from"), "DATE")))

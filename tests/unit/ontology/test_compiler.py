@@ -681,6 +681,40 @@ def test_allocation_to_plants_adds_up_and_matches_the_rule(world, sample, metric
         assert abs(by_plant.get(plant, Decimal(0)) - Decimal(str(v))) < Decimal("1"), plant
 
 
+@pytest.mark.parametrize("metric", ["credit_note_value", "rebates"])
+@pytest.mark.parametrize(
+    ("weights", "expected"),
+    [
+        ((100, -100), {"Unmapped": 100_000}),
+        ((None, None), {"Unmapped": 100_000}),
+        ((100, None), {"Surat": 100_000}),
+    ],
+)
+def test_allocation_preserves_amount_with_zero_or_null_weights(
+    world, sample, metric, weights, expected
+):
+    records, cat, _ = _records(world)
+    sql = render_base(records, cat, metric, "duckdb")["queries"]["month:plant"]
+    con = _duck(sample)
+    for table in ("invoices", "invoice_lines", "credit_notes", "cost_ledger"):
+        con.execute(f"DELETE FROM erp_db.{table}")
+    con.execute("""
+        INSERT INTO erp_db.invoices (invoice_id, customer_id, invoice_date, status)
+        VALUES (1, 42, '2026-10-01', 'posted');
+        INSERT INTO erp_db.credit_notes (invoice_id, cn_date, net_amount)
+        VALUES (1, '2026-10-02', 100000);
+        INSERT INTO erp_db.cost_ledger (customer_id, entry_date, account_code, amount)
+        VALUES (42, '2026-10-02', 4410, 100000)
+    """)
+    con.execute(
+        """INSERT INTO erp_db.invoice_lines (invoice_id, item_code, net_amount)
+           VALUES (1, 'SU-0001', ?), (1, 'CB-0001', ?)""",
+        weights,
+    )
+    rows = _run(con, sql, **{"from": "2026-10-01", "to": "2026-11-01"})
+    assert {plant: amount for _, plant, amount in rows} == expected
+
+
 def test_rules_without_text_are_said_from_the_rule(world):
     """The metric panel (4f1) lists every rule that applies, joins and allocations included:
     a rule without its own text gets a sentence generated from the rule (decided 5 Nov 2026)."""
