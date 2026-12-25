@@ -78,7 +78,7 @@ def select(values: list[float], grain: str, mask: list[bool] | None = None) -> S
         pct = [abs(x) / abs(v) for x, v in zip(e, a, strict=True) if v]
         scores[name] = {
             "mae": q(mae),
-            "mape": q(float(np.mean(pct)) if pct else 0.0, "0.0001"),
+            "mape": q(float(np.mean(pct)), "0.0001") if pct else None,
             "n": len(e),
         }
         errs[name] = e
