@@ -29,12 +29,14 @@ _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 _NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
 # a negative in brackets (optional leading minus; currency inside or outside)
 _BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
+_INR = r"(?:₹|inr|rs\.?)"
+_INR_SCALE = rf"\(\s*{_INR}\s*(?:in\s+)?"
 _UNITS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\(\s*₹\s*/\s*m\s*\)", re.I), "inr_per_m"),
-    (re.compile(r"\(\s*₹\s*(l|lakh|lakhs|lac)\s*\)", re.I), "lakh"),
-    (re.compile(r"\(\s*₹\s*(cr|crore|crores)\s*\)", re.I), "crore"),
+    (re.compile(rf"{_INR_SCALE}(?:l|lakhs?|lacs?)\s*\)", re.I), "lakh"),
+    (re.compile(rf"{_INR_SCALE}(?:cr|crores?)\s*\)", re.I), "crore"),
     (re.compile(r"\(\s*₹\s*(k|thousand)\s*\)", re.I), "thousand"),
-    (re.compile(r"\(\s*(₹|inr|rs\.?)\s*\)", re.I), "inr"),
+    (re.compile(rf"\(\s*{_INR}\s*\)", re.I), "inr"),
     # en_US sheets (#385): "Sales ($K)", "($M)", "($ thousands)"
     (re.compile(r"\(\s*\$\s*(k|thousands?)\s*\)", re.I), "thousand"),
     (re.compile(r"\(\s*\$\s*(m|mm|millions?)\s*\)", re.I), "million"),
