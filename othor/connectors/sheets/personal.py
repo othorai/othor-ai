@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
-from othor.connectors.classify import _BARE_CONTACT, is_people_table, personal_kind
+from othor.connectors.classify import is_bare_contact, is_people_table, personal_kind
 from othor.connectors.sheets.detect import _TOTAL, TabShape, _grid
 
 NAME_ROWS = 50  # as far down as the owner can set the header (10c)
@@ -39,9 +39,7 @@ def hide(
         return sum(1 for v in grid[r] if v.strip())
 
     top = [r for r in range(min(NAME_ROWS, len(grid))) if full(r) >= 2]
-    people = is_people_table(s.tab) or any(
-        _BARE_CONTACT.match(v.strip().lower()) for r in top for v in grid[r]
-    )
+    people = is_people_table(s.tab) or any(is_bare_contact(v) for r in top for v in grid[r])
     start = {i: header for i, c in enumerate(s.columns) if c.header in personal}
     for r in top:
         if r != header and 2 * full(r) >= full(header):

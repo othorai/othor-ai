@@ -6,6 +6,35 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.9] - 2026-12-25
+
+Everyone running their own copy should update.
+
+### Security
+- Enterprise Edition with several companies on one install: a company's super admin could see and replace the licence every company there runs on. The licence is now the operator's alone, set with `OTHOR_LICENCE` or the licence file; Settings › Licence and the System Health light stay on an install with one company.
+- Google Sheets: anyone signed in to a company who can open its data sources could get the Google access token of the colleague who connected a source (it reads only the spreadsheets that colleague picked). Now only the person who signed in to Google gets it.
+- Personal columns named in camelCase (`customerEmail`, `phoneNumber`, `dateOfBirth`, a table called `EmployeeDetails`) are recognised as personal, as `customer_email` always was, and so is `salary_amount`. Columns scanned earlier are marked on update and their stored statistics cleared. A number built on such a column stops until it's changed to use another.
+
+### Changed
+- The Concentration check (version 2) needs six periods whose total isn't zero. Earlier nights replay as they were made.
+- CONTRIBUTING shows how to run the sample company and replay its night in the app's container ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299)).
+
+### Fixed
+- A nightly run no longer stops when a number's total is zero in every period ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303)).
+- Google Sheets: a four-digit amount with a currency sign and no thousands separator ("₹1250") is read ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)).
+- Google Sheets: a refund in brackets, "(-500)" or "(₹-1,250.50)", stays negative ([#293](https://github.com/othorai/othor-ai/issues/293), [PR #302](https://github.com/othorai/othor-ai/pull/302)).
+- Google Sheets: a tab shortened to above its saved header row is reported instead of stopping the read ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)).
+- Google Sheets: "FY27" in a tab's title puts January to March dates in the right year for the company's financial year ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301)).
+
+### Thanks
+
+- Ambikesh Mishra ([@ambikeesshh](https://github.com/ambikeesshh)): security report sent privately (the licence).
+- Ashfaque Jahan: two security reports sent privately (the Google token and personal column names).
+- Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the report and fix of the run that stopped on zero totals ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303))
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): three reports and their fixes: four-digit amounts ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)), the shortened tab ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)) and the CONTRIBUTING steps ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299))
+- Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets ([PR #302](https://github.com/othorai/othor-ai/pull/302)), reported by Nameet Kumar Behera ([@NBPkiller143](https://github.com/NBPkiller143)) ([#293](https://github.com/othorai/othor-ai/issues/293))
+- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the report and fix of the financial year in a tab's title ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301))
+
 ## [0.61.8] - 2026-12-24
 
 ### Security

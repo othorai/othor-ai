@@ -57,6 +57,12 @@ def test_never_looser_than_a_google_sheets_tab(tab: str, header: list[str]) -> N
     assert in_sheets <= set(blank_personal(grid, tab=tab)[1])
 
 
+def test_camel_case_headers_and_tab_names_are_left_out() -> None:
+    grid = [["name", "customerEmail", "Days"], ["Asha", "a@x.example", "4"]]
+    out, found = blank_personal(grid, tab="StaffList")
+    assert set(found) == {"name", "customerEmail"} and out[1] == ["", "", "4"]
+
+
 def test_an_uploaded_staff_list_keeps_no_name() -> None:
     raw = "Name,Region,Days\n" + "\n".join(",".join(r) for r in ROWS)
     got = parse.parse_csv(raw.encode(), "staff.csv")

@@ -80,7 +80,7 @@ document.addEventListener("keydown", (e) => {
 // Every Copy button (one script): data-copy-text="…", data-copy="…" (or empty: the question
 // beside it), data-copy-target="#id" (an element's text). The clipboard API, then a "Copied"
 // toast; where the browser doesn't allow it, the text is selected for Ctrl+C / ⌘C.
-function copyToast(text) {
+function copyToast(text, ms = 2500) {
   let dock = document.getElementById("toast-dock");
   if (!dock) {
     dock = document.createElement("div");
@@ -98,7 +98,7 @@ function copyToast(text) {
   msg.textContent = text;
   t.append(dot, msg);
   dock.replaceChildren(t);
-  setTimeout(() => { if (t.isConnected) t.remove(); }, 2500);
+  setTimeout(() => { if (t.isConnected) t.remove(); }, ms);
 }
 function selectText(el) {
   if (!el) return false;

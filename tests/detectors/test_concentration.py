@@ -41,3 +41,51 @@ def test_a_steady_spread_does_not_fire():
         ctx, _ = _ctx(1.0, 100 + seed * 20)
         (r,), _ = run(ctx)
         assert float(r.p_value) > 0.001, seed
+
+
+def test_all_zero_totals_are_ineligible():
+    sp = spec(book={"kind": "snapshot", "unit": "inr", "agg": "sum", "breakdowns": ["customer"]})
+    w6 = weeks(6)
+    pts = points("book", "week", w6, np.zeros(6))
+    for i in range(2):
+        pts += points("book", "week", w6, np.zeros(6), "customer", f"C{i:02d}")
+    (r,), _ = run(context(sp, pts))
+    assert not r.eligible
+    assert r.reason == "no nonzero total in window"
+
+
+def test_too_few_nonzero_totals_are_ineligible():
+    sp = spec(book={"kind": "snapshot", "unit": "inr", "agg": "sum", "breakdowns": ["customer"]})
+    w6 = weeks(6)
+    vals = np.array([0.0, 0.0, 0.0, 100.0, 120.0, 140.0])
+    pts = points("book", "week", w6, vals)
+    pts += points("book", "week", w6, vals * 0.6, "customer", "C00")
+    pts += points("book", "week", w6, vals * 0.4, "customer", "C01")
+    (r,), _ = run(context(sp, pts))
+    assert not r.eligible
+    assert r.reason == "insufficient history"
+
+
+def test_zero_final_total_does_not_crash():
+    sp = spec(book={"kind": "snapshot", "unit": "inr", "agg": "sum", "breakdowns": ["customer"]})
+    w7 = weeks(7)
+    vals = np.array([100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 0.0])
+    pts = points("book", "week", w7, vals)
+    pts += points("book", "week", w7, vals * 0.6, "customer", "C00")
+    pts += points("book", "week", w7, vals * 0.4, "customer", "C01")
+    (r,), _ = run(context(sp, pts))
+    assert r.eligible
+    assert all(e["share"] is None for e in r.evidence)
+
+
+def test_a_night_made_on_version_1_replays_as_it_was_made():
+    """Version 2 leaves out a series with under 6 periods that have a total; version 1 tested it."""
+    sp = spec(book={"kind": "snapshot", "unit": "inr", "agg": "sum", "breakdowns": ["customer"]})
+    w6 = weeks(6)
+    vals = np.array([0.0, 0.0, 0.0, 100.0, 120.0, 140.0])
+    pts = points("book", "week", w6, vals)
+    pts += points("book", "week", w6, vals * 0.6, "customer", "C00")
+    ctx = context(sp, pts)
+    ctx.versions["concentration"] = "1"
+    (r,), _ = run(ctx)
+    assert r.eligible and r.version == "1" and r.p_value is not None

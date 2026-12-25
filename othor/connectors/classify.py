@@ -46,7 +46,8 @@ AUDIT = re.compile(
 KEYISH = re.compile(r"(^id$|_id$|_key$|_no$|_code$|_num$|^line_no$|_seq$)")
 
 # --- personal columns -------------------------------------------------------------------
-# Name-based only. Each pattern matches whole underscore-separated words.
+# Name-based only. Each pattern matches whole underscore-separated words; a name written
+# customerEmail or CustomerEmail is read as customer_email too (`_forms`).
 _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
     ("email", re.compile(r"(^|_)e?_?mail(_id|_address)?($|_)|(^|_)email")),
     ("phone", re.compile(r"(^|_)(phone|mobile|mob|telephone|tel|whatsapp)(_no|_number)?($|_)")),
@@ -59,7 +60,7 @@ _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
     ("ssn", re.compile(r"(^|_)(ssn|social_security|itin)(_no|_number|_last_?4)?$")),
     ("address", re.compile(r"(^|_)(address|addr|street)(_line)?(_?\d)?$|^(home|residential)_")),
     ("dob", re.compile(r"(^|_)(dob|date_of_birth|birth_date|birthday)$")),
-    ("salary", re.compile(r"(^|_)(salary|ctc|wage|wages|basic_pay|gross_pay)$")),
+    ("salary", re.compile(r"(^|_)(salary|ctc|wage|wages|basic_pay|gross_pay)(_amount|_amt)?$")),
     (
         "name",
         re.compile(
@@ -79,18 +80,35 @@ _PEOPLE_TABLE = re.compile(
 )
 
 
+# customerEmail → customer|Email, PANNumber → PAN|Number; "iPhone" is a product, not a phone
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?<!i(?=Phone))(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _forms(name: str) -> tuple[str, ...]:
+    """A name as it stands, and with its capitals read as word breaks (0.61.9). Both are tried,
+    so splitting only ever finds more: "eMail" and "FirstName" stay what they were."""
+    n = name.strip()
+    return tuple(dict.fromkeys((n.lower(), _CAMEL.sub("_", n).lower())))
+
+
 def is_people_table(name: str) -> bool:
-    return bool(_PEOPLE_TABLE.search(name.lower()))
+    return any(_PEOPLE_TABLE.search(n) for n in _forms(name))
+
+
+def is_bare_contact(name: str) -> bool:
+    """A bare phone or email, the sign that a bare `name` beside it is a person's."""
+    return any(_BARE_CONTACT.match(n) for n in _forms(name))
 
 
 def _shared_kind(column: str, *, people_table: bool) -> str | None:
     """The shared name rules (every source). The SAP pack only adds to them."""
-    c = column.strip().lower().replace(" ", "_").replace("-", "_")
-    if _BARE_NAME.match(c):
-        return "name" if people_table else None
-    for kind, pat in _PERSONAL:
-        if pat.search(c):
-            return kind
+    for form in _forms(column):
+        c = form.replace(" ", "_").replace("-", "_")
+        if _BARE_NAME.match(c):
+            return "name" if people_table else None
+        for kind, pat in _PERSONAL:
+            if pat.search(c):
+                return kind
     return None
 
 
@@ -163,11 +181,7 @@ def personal_columns(t: TableFacts) -> tuple[tuple[str, str], ...]:
     # `contact_email` it is the company's name.
     names = [c.name for c in t.columns]
     whole = sap.is_personal_table(t.name, names)  # SAP's tables about people: every column
-    people = (
-        whole
-        or is_people_table(t.name)
-        or any(_BARE_CONTACT.match(c.name.strip().lower()) for c in t.columns)
-    )
+    people = whole or is_people_table(t.name) or any(is_bare_contact(c.name) for c in t.columns)
     found = []
     for c in t.columns:
         k = (
@@ -189,7 +203,7 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
     # SAP pack: a known SAP document or ledger table (invoices carry the customer's name and
     # address) is used without its personal columns; they are still left out
     sap_doc = sap.is_business_table(t.name, [c.name for c in t.columns])
-    people = is_people_table(name) or sap.is_personal_table(t.name)
+    people = is_people_table(t.name) or sap.is_personal_table(t.name)
     # #393 (14 Dec 2026): three kinds of personal data no longer exclude a business table whole
     # (a customer list with the buyer's name, email and phone keeps its region and channel);
     # its personal columns are still left out. A table that is mostly personal still is.
@@ -418,12 +432,12 @@ def blank_personal(
     fill = [sum(1 for v in row if v) for row in rows]
     fullest = max(fill, default=0)
     # "Staff list" or "staff.csv" is a tab about people, as "staff_list" is
-    named = re.sub(r"[^a-z0-9]+", "_", re.sub(r"\.\w{1,5}$", "", tab.lower()))
+    named = re.sub(r"[^A-Za-z0-9]+", "_", re.sub(r"\.\w{1,5}$", "", tab))
     whole = any(sap.is_personal_table(n) for n in (tab, named))
     people = (
         whole
         or any(is_people_table(n) for n in (tab, named))
-        or any(_BARE_CONTACT.match(v.lower()) for row in rows for v in row)
+        or any(is_bare_contact(v) for row in rows for v in row)
     )
     found: dict[int, tuple[int, str]] = {}
     for r, row in enumerate(rows):

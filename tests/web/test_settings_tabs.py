@@ -26,11 +26,11 @@ def test_the_tabs_open_on_company_and_follow_the_address(tmp_path: Path) -> None
         signup(env)
         h = env.host("indigothread")
         page = env.client.get(h + "/settings").text
-        # Licence last when the install runs several companies (as here)
-        assert _tabs(page) == ["company", "ai", "charts", "delivery", "security", "data", "licence"]
+        # no Licence tab: with several companies the licence is the operator's (0.61.9)
+        assert _tabs(page) == ["company", "ai", "charts", "delivery", "security", "data"]
         assert _shown(page) == ["company"]
         # every pane is in the page, so a tab shows without asking the server again
-        for key in ("company", "ai", "charts", "delivery", "security", "data", "licence"):
+        for key in ("company", "ai", "charts", "delivery", "security", "data"):
             assert f'data-pane="{key}"' in page
         assert 'href="?tab=charts"' in page
         charts = env.client.get(h + "/settings?tab=charts").text

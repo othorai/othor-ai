@@ -288,6 +288,12 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 - [@YashChaudhari999](https://github.com/YashChaudhari999): `make doctor` counts a port held only on 127.0.0.1 as taken ([PR #226](https://github.com/othorai/othor-ai/pull/226))
 - [@ANDROIDHASSAN](https://github.com/ANDROIDHASSAN): Postgres on a SQL_ASCII database ([PR #266](https://github.com/othorai/othor-ai/pull/266)), the address review board ([PR #264](https://github.com/othorai/othor-ai/pull/264)) the open-core test skip ([PR #265](https://github.com/othorai/othor-ai/pull/265)) and every colour in the stylesheet through a token, the first part of dark mode ([#236](https://github.com/othorai/othor-ai/issues/236), [PR #258](https://github.com/othorai/othor-ai/pull/258))
 - [@adhirajgaharwar](https://github.com/adhirajgaharwar): the SQL_ASCII report and diagnosis ([issue #260](https://github.com/othorai/othor-ai/issues/260))
+- [@ASURAA777](https://github.com/ASURAA777): the guide to adding a check ([PR #282](https://github.com/othorai/othor-ai/pull/282)), and the report of the test that read a developer's `.env` ([issue #234](https://github.com/othorai/othor-ai/issues/234))
+- Gaurav Tiwari ([@Gauravtiwari31](https://github.com/Gauravtiwari31)): `othor demo` with the sample databases outside Docker ([PR #284](https://github.com/othorai/othor-ai/pull/284))
+- Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): a night no longer stops on a number whose total is zero ([PR #303](https://github.com/othorai/othor-ai/pull/303))
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): Google Sheets amounts without a thousands separator ([PR #297](https://github.com/othorai/othor-ai/pull/297)), a shortened tab ([PR #298](https://github.com/othorai/othor-ai/pull/298)), and the steps to run and replay the sample company ([PR #299](https://github.com/othorai/othor-ai/pull/299))
+- Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets in Google Sheets ([PR #302](https://github.com/othorai/othor-ai/pull/302))
+- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the financial year in a Google Sheets tab's title ([PR #301](https://github.com/othorai/othor-ai/pull/301))
 
 ### Community
 

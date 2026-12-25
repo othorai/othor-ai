@@ -33,7 +33,7 @@ from othor.connectors.sheets.extract import extract_counted, header_fingerprint,
 from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.events import SYSTEM_ACTOR, record_event
-from othor.core.models import Event
+from othor.core.models import Company, Event
 from othor.core.numbers import N
 
 log = logging.getLogger(__name__)
@@ -110,6 +110,8 @@ def read_tabs(
     with sf() as s:
         src = s.scalars(sa.select(Source).where(Source.id == source_id)).one()
         secret = credentials.load(s, key, src.company_id, src.id)
+        company = s.scalars(sa.select(Company).where(Company.id == src.company_id)).one()
+        fy_start = int(company.fiscal_year_start_month or 4)
         tabs = s.scalars(
             sa.select(SheetTab).where(
                 SheetTab.source_id == source_id,
@@ -196,7 +198,9 @@ def read_tabs(
             # the scan stores a column's name to 200 characters
             personal |= {c.header for c in shape.columns if c.header[:200] in personal}
             try:
-                df, unread = extract_counted(sheet, shape, skip=personal, today=clock().date())
+                df, unread = extract_counted(
+                    sheet, shape, skip=personal, today=clock().date(), fy_start_month=fy_start
+                )
                 n = load_duckdb(path, duckdb_table(tab), df)
             except Exception as e:  # one tab's failure keeps its last good copy, not the night
                 log.warning("sheet tab not read: %s", type(e).__name__)

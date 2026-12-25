@@ -18,7 +18,9 @@ from othor.engine.detectors import common
 from othor.engine.detectors.base import Context, Coverage, Result, Series, Spec, dec, pval, register
 
 NAME = "concentration"
-VERSION = "1"
+# 2 (0.61.9): a period whose total is zero has no share, so it doesn't count towards the periods
+# the check needs; nights made on 1 replay as they were made
+VERSION = "2"
 OTHER = "Other"
 STRONG_RISE = 0.10  # share points over the window
 
@@ -68,7 +70,7 @@ def _test(
     ]
     r = Result(
         detector=NAME,
-        version=VERSION,
+        version=ctx.version(NAME, VERSION),
         series=[f"{metric}|{grain}|{b}|"],
         metric=metric,
         breakdown=b,
@@ -105,6 +107,11 @@ def _test(
         ]
     )
     ok = np.isfinite(share)
+    # under 2 there is no line to fit (version 1 stopped the night there)
+    if int(ok.sum()) < (2 if ctx.version(NAME, VERSION) == "1" else max(min_periods, 6)):
+        r.eligible = False
+        r.reason = "no nonzero total in window" if not ok.any() else "insufficient history"
+        return r
     t = np.arange(len(periods))[ok]
     fit = stats.linregress(t, share[ok])
     p_rise = float(stats.t.sf(fit.slope / fit.stderr, len(t) - 2)) if fit.stderr > 0 else 1.0
@@ -132,7 +139,11 @@ def _test(
     }
     r.params = {"top_n": top_n, "share": str(limit), "window": window, "grain": grain}
     r.evidence = [
-        {"name": k, "value": dec(by[k].get(last)), "share": dec(by[k].get(last, 0.0) / tot[last])}
+        {
+            "name": k,
+            "value": dec(by[k].get(last)),
+            "share": dec(by[k].get(last, 0.0) / tot[last]) if tot[last] else None,
+        }
         for k in ranked[:10]
     ]
     if not fires:

@@ -1023,6 +1023,7 @@ def _signed_in_google(
             before = src.status
             src.status, src.disconnected_at, src.disconnect_reason = "connected", None, None
             src.config = {**src.config, "account": account}
+            src.connected_by = str(o.viewer.id)  # the sign-in is this person's now (0.61.9)
             record_event(
                 s,
                 actor=str(o.viewer.id),
@@ -1200,10 +1201,17 @@ def picker(
     return page(request, "sources/_picker.html", {"sid": sid, "files": files, "pre": pre})
 
 
+NOT_YOUR_GOOGLE = (
+    "Someone else signed in to Google for this source. To add spreadsheets, connect Google Sheets "
+    "with your own account."
+)
+
+
 @router.post("/sources/{sid}/picker-token", dependencies=CSRF)
 def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)) -> Response:
-    """Real mode only: the Picker runs in the browser with the owner's own drive.file token.
-    The one place the web process reads a source secret, and only for Google Picker."""
+    """Real mode only: the Picker runs in the browser with the person's own drive.file token.
+    The one place the web process reads a source secret, and only for Google Picker. Only the
+    person whose Google sign-in it is gets it (0.61.9); anyone else signs in with their own."""
     from fastapi.responses import JSONResponse
 
     from othor.connectors import credentials
@@ -1216,6 +1224,10 @@ def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)
         src = _source(s, sid)
         if src is None or src.kind != "gsheets":
             return not_found(request, o.site, *GONE)
+        if src.connected_by != str(o.viewer.id):
+            return JSONResponse(
+                {"error": NOT_YOUR_GOOGLE}, status_code=403, headers={"Cache-Control": "no-store"}
+            )
         secret = credentials.load(s, svc.key, o.company.id, src.id) or {}
         _client, new = client_for(svc.settings, secret)
         if new:
