@@ -19,7 +19,10 @@ LOW_INSIDE, LOW_ERROR = 0.60, 25.0
 
 
 def level(inside_share: float, typical_error_pct: float | None) -> str:
-    err = typical_error_pct if typical_error_pct is not None else 0.0
+    # Coverage alone cannot establish high accuracy when all actuals were zero.
+    if typical_error_pct is None:
+        return "low" if inside_share < LOW_INSIDE else "medium"
+    err = typical_error_pct
     if inside_share < LOW_INSIDE or err > LOW_ERROR:
         return "low"
     if inside_share >= HIGH_INSIDE and err <= HIGH_ERROR:
@@ -47,12 +50,13 @@ def track(record: list[dict[str, Any]], selection: dict[str, Any] | None) -> dic
         n, inside = int(cal.get("of") or 0), int(cal.get("inside") or 0)
         if not n:
             return None
-        typical = round(float(selection.get("mape") or 0) * 100, 2)
+        mape = selection.get("mape")
+        typical = round(float(mape) * 100, 2) if mape is not None else None
         out = {
             "source": "backtest",
             "n": n,
             "inside": inside,
-            "typical_error_pct": f"{typical:.2f}",
+            "typical_error_pct": None if typical is None else f"{typical:.2f}",
             "last": None,
         }
     else:
