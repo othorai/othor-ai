@@ -590,16 +590,49 @@ def test_clickhouse_reader_passes():
     [
         ("GRANT ALL ON *.* TO default WITH GRANT OPTION", ["ALL", "GRANT OPTION"]),
         ("GRANT INSERT, ALTER UPDATE ON erp_db.* TO x", ["ALTER UPDATE", "INSERT"]),
+        ("GRANT SELECT, UPDATE ON erp_db.* TO x", ["UPDATE"]),
+        ("GRANT DELETE ON erp_db.orders TO x", ["DELETE"]),
         ("GRANT TRUNCATE ON erp_db.invoices TO x", ["TRUNCATE"]),
         ("GRANT writer TO x", ["ROLE writer"]),
+        ("GRANT CURRENT GRANTS(INSERT) TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT CURRENT GRANTS(INSERT ON erp_db.*) TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT `role(1)` TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT SELECT ON a.b.c TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT INSERT ON erp_db.*, SELECT ON other.* TO reader", ["UNREADABLE GRANT"]),
+        (
+            "GRANT SELECT ON erp_db.* TO reader; GRANT INSERT ON erp_db.* TO reader",
+            ["UNREADABLE GRANT"],
+        ),
+        (
+            "GRANT SELECT ON erp_db.* TO reader\nGRANT INSERT ON erp_db.* TO reader",
+            ["UNREADABLE GRANT"],
+        ),
+        ("GRANT ON erp_db.* TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT ALL ON *.*", ["UNREADABLE GRANT"]),
+        ("GRANT", ["UNREADABLE GRANT"]),
+        ("GRANT (a) ON erp_db.* TO x", ["UNREADABLE GRANT"]),
+        ("GRANT SELECT(a, (b)) ON erp_db.t TO x", ["UNREADABLE GRANT"]),
     ],
 )
 def test_clickhouse_writer_is_refused(line, bad):
     assert clickhouse_write_privileges([line], "erp_db") == bad
 
 
+def test_clickhouse_quoted_database_identifiers():
+    assert clickhouse_write_privileges(["GRANT INSERT ON `my.db`.* TO reader"], "my.db") == [
+        "INSERT"
+    ]
+    assert clickhouse_write_privileges(['GRANT INSERT ON "my.db".* TO reader'], "my.db") == [
+        "INSERT"
+    ]
+    assert clickhouse_write_privileges(["GRANT INSERT ON `a``b`.* TO reader"], "a`b") == ["INSERT"]
+    assert clickhouse_write_privileges(["GRANT INSERT ON `my.db`.* TO reader"], "my") == []
+    assert clickhouse_write_privileges(["GRANT SELECT ON `my.db`.* TO reader"], "my.db") == []
+
+
 def test_clickhouse_rights_on_another_database_do_not_count():
     assert clickhouse_write_privileges(["GRANT INSERT ON scratch.* TO x"], "erp_db") == []
+    assert clickhouse_write_privileges(["REVOKE INSERT ON erp_db.* FROM x"], "erp_db") == []
 
 
 def test_clickhouse_session_must_be_read_only():

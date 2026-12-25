@@ -1052,31 +1052,57 @@ CLICKHOUSE_READ = frozenset(
         "NONE",
     }
 )
-_CH_GRANT = re.compile(r"^GRANT\s+(?P<privs>.+?)\s+ON\s+(?P<on>\S+)\s+TO\s", re.I)
+# One identifier in a grant's ON part: `quoted` (`` is a backtick inside), "quoted" ("" is a
+# quote inside), *, or a bare name without quotes, dots, spaces or parens.
+_CH_PART = r'(?:`(?:[^`]|``)*`|"(?:[^"]|"")*"|\*|[^\s`".()]+)'
+_CH_GRANT = re.compile(
+    rf"^GRANT\s+(?P<privs>.+?)\s+ON\s+(?P<db>{_CH_PART})(?:\.(?P<obj>{_CH_PART}))?\s+TO\s",
+    re.I,
+)
 _CH_ROLE = re.compile(r"^GRANT\s+(?P<roles>[^()]+?)\s+TO\s", re.I)
 
 
+def _ch_ident(part: str) -> str:
+    if len(part) >= 2 and part[0] == part[-1] and part[0] in ("`", '"'):
+        q = part[0]
+        return part[1:-1].replace(q + q, q)
+    return part
+
+
 def clickhouse_write_privileges(grants: Sequence[str], database: str) -> list[str]:
-    """The rights in `SHOW GRANTS` output beyond reading `database`. Empty = read-only."""
+    """The rights in `SHOW GRANTS` output beyond reading `database`. Empty = read-only.
+
+    A GRANT line that can't be read counts as a write (refuse rather than guess); a line that is
+    read and names another database doesn't count."""
     bad: list[str] = []
     for line in grants:
         line = line.strip()
-        m = _CH_GRANT.match(line)
-        if m:
-            db = m.group("on").replace("`", "").split(".", 1)[0]
-            if db not in ("*", database):
-                continue
-            privs = re.sub(r"\([^)]*\)", "", m.group("privs"))  # column lists: SELECT(a, b)
-            for p in privs.split(","):
-                p = p.strip().upper()
-                if p and p not in CLICKHOUSE_READ:
-                    bad.append(p)
-            if re.search(r"WITH\s+GRANT\s+OPTION", line, re.I):
-                bad.append("GRANT OPTION")
+        if not line.upper().startswith("GRANT"):
             continue
-        r = _CH_ROLE.match(line)
-        if r and not line.upper().startswith("REVOKE"):  # a role's rights aren't listed here
-            bad += [f"ROLE {x.strip().strip('`')}" for x in r.group("roles").split(",")]
+        if "\n" in line or "\r" in line or ";" in line.rstrip(";"):
+            bad.append("UNREADABLE GRANT")
+            continue
+        m = _CH_GRANT.match(line)
+        if not m:
+            r = _CH_ROLE.match(line)
+            if r and not re.search(r"(?:^|\s)ON\s", r.group("roles"), re.I):
+                # a role's rights aren't listed here: refuse rather than guess
+                bad += [f"ROLE {_ch_ident(x.strip())}" for x in r.group("roles").split(",")]
+            else:
+                bad.append("UNREADABLE GRANT")
+            continue
+        privs = re.sub(r"\([^)]*\)", "", m.group("privs"))  # column lists: SELECT(a, b)
+        tokens = [p.strip().upper() for p in privs.split(",") if p.strip()]
+        if "(" in privs or ")" in privs or re.search(r"\bON\b", privs, re.I) or not tokens:
+            bad.append("UNREADABLE GRANT")
+            continue
+        if _ch_ident(m.group("db")) not in ("*", database):
+            continue
+        for p in tokens:
+            if p not in CLICKHOUSE_READ:
+                bad.append(p)
+        if re.search(r"WITH\s+GRANT\s+OPTION", line, re.I):
+            bad.append("GRANT OPTION")
     return sorted(set(bad))
 
 
