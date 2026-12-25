@@ -92,7 +92,7 @@ def said_units() -> bool:
 # "14.0%"; "4 days", never "4.0 days"), the one rule for the sentence formatter, a finding chart's
 # labels and a chart's axis. Off (figure style 10 and before): a run sealed before replays so.
 _NO_ZEROS: ContextVar[bool] = ContextVar("othor_no_trailing_zeros", default=True)
-_ZEROS = re.compile(r"(\d)\.0+(?!\d)")
+_ZEROS = re.compile(r"(\d)\.0+(?![\d.])")
 
 
 @contextmanager
