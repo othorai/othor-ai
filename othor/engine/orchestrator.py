@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import Company
 from othor.engine import periods
-from othor.engine.compute import Inputs, compute
+from othor.engine.compute import ROLLUPS, Inputs, compute
 from othor.engine.context import EngineContext
 from othor.engine.ledger import last_sealed, run_hash, sha
 from othor.engine.models import Run, RunStep, SeriesMeta
@@ -780,6 +780,7 @@ def manifest(info: RunInfo, spec: Spec) -> dict[str, Any]:
         "kind": info.kind,
         "scope": info.scope,
         "spec_hash": spec.hash,
+        "rollups": ROLLUPS,
         "sources": sources,
         "probes": probes,
         "context": sha(ctxf.read_bytes()) if ctxf.exists() else None,
@@ -1106,6 +1107,7 @@ def load_inputs(files: RunFiles, spec_doc: dict[str, Any], doc: dict[str, Any]) 
         spec_hash=doc["spec_hash"],
         sources=doc["sources"],
         points=points,
+        rollups=int(doc.get("rollups", 1)),  # a run sealed before it was named: rule 1
     )
 
 
