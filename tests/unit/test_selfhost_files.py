@@ -59,13 +59,17 @@ def test_the_installer_survives_curl_pipe_sh() -> None:
 
 
 @pytest.mark.parametrize(
-    ("args", "version"),
-    [([], "0.61.0"), (["--version", "0.61.12"], "0.61.12")],
+    ("args", "override", "version"),
+    [
+        ([], "", "0.61.0"),
+        (["--version", "0.61.12"], "", "0.61.12"),
+        ([], "0.61.12", "0.61.12"),
+    ],
 )
 def test_installer_keeps_an_existing_version_until_explicitly_upgraded(
-    tmp_path: Path, args: list[str], version: str
+    tmp_path: Path, args: list[str], override: str, version: str
 ) -> None:
-    """A harmless rerun must download the installed release, not silently upgrade it (#339)."""
+    """A rerun keeps its release unless `--version` or `OTHOR_VERSION` explicitly changes it."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     calls = tmp_path / "curl-calls"
@@ -100,6 +104,7 @@ done
         cwd=tmp_path,
         env={
             **os.environ,
+            "OTHOR_VERSION": override,
             "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}",
             "CURL_CALLS": str(calls),
         },

@@ -25,6 +25,9 @@ DOMAIN=""
 SMTP=""
 VERSION="${OTHOR_VERSION:-}"
 VERSION_EXPLICIT=0
+# Environment configuration is an explicit deployment choice too; preserve it when rerunning an
+# existing install, just as `--version` does.
+if [ -n "$VERSION" ]; then VERSION_EXPLICIT=1; fi
 EDITION_IMAGE="${OTHOR_IMAGE:-ghcr.io/othorai/othor}"
 
 say() { printf '%s\n' "$*"; }
