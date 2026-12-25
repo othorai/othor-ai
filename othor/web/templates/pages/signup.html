@@ -8,7 +8,7 @@
 {% from "components/forms.html" import text_input, contact_fields, honeypot %}
 {% from "components/signup.html" import google_button, or_line %}
 {% block title %}{% if state %}Request access{% else %}Sign up{% endif %} · Othor AI{% endblock %}
-{% block auth_class %}{% if not state %} roomy{% endif %}{% endblock %}
+{% block auth_class %}{% if not state %} roomy joining{% endif %}{% endblock %}
 {% block card %}
 {% if state %}
 {% call el('form', 'auth-card', attrs='method="post" action="/contact" novalidate') %}
@@ -44,3 +44,5 @@
 {% endcall %}
 {% endif %}
 {% endblock %}
+{# a plug-in's words beside the form (othor.ai: press and recognition, owner, 25 Dec 2026) #}
+{% block beside %}{% if not state %}{{ slot("signup.beside") }}{% endif %}{% endblock %}

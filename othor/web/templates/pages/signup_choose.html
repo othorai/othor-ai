@@ -9,7 +9,7 @@
 {% from "components/forms.html" import text_input %}
 {% from "components/signup.html" import way, ways %}
 {% block title %}How do you want to start · Othor AI{% endblock %}
-{% block auth_class %} roomy{% endblock %}
+{% block auth_class %} roomy joining{% endblock %}
 {% macro own_form() -%}
 {% call el("form", "choose-form", attrs='method="post" action="/signup/choose" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">

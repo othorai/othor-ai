@@ -4315,3 +4315,31 @@ tr.off .dt-short { color: var(--color-muted); }
   .sr-t td.w { margin: 4px 0 6px; }
 }
 .finding-money.is-none { color: var(--color-muted); font-weight: 500; }
+
+/* The sign-up's steps (owner, 25 Dec 2026): the form, the code and the choose step sit on a soft
+   shadow, and a plug-in may stand a few words beside the form (slot signup.beside: othor.ai's
+   press and recognition). The form comes first in the page, so on a phone it stays on top. */
+.auth.joining .auth-card { box-shadow: var(--shadow-join); }
+.join-proof { width: 100%; max-width: 480px; }
+.auth .join-proof blockquote { margin: 0; font-size: var(--text-24); font-weight: 500; line-height: var(--leading-read); color: var(--color-ink-2); text-wrap: balance; }
+.join-proof .by { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--text-row); color: var(--color-muted); }
+.join-proof .by img { height: 24px; width: auto; }
+.join-proof .known { margin-top: 40px; font-size: var(--text-row); color: var(--color-muted); }
+.join-proof .marks { margin-top: 14px; display: flex; align-items: center; gap: 32px; }
+.join-proof .marks img { width: auto; height: 18px; flex: none; }
+.join-proof .marks img.is-tall { height: 74px; }
+.join-proof .marks img.is-mid { height: 28px; }
+@media (min-width: 960px) {
+  .auth-main:has(> .join-proof) { gap: 72px; }
+  .auth-main > .join-proof { order: -1; }
+}
+@media (max-width: 959px) {
+  .auth-main:has(> .join-proof) { flex-direction: column; align-items: center; justify-content: flex-start; gap: 32px; }
+  .join-proof { max-width: 446px; }
+  .auth .join-proof blockquote { font-size: var(--text-page); }
+  .join-proof .known { margin-top: 28px; }
+  .join-proof .marks { gap: 16px; }
+  .join-proof .marks img { height: 16px; }
+  .join-proof .marks img.is-tall { height: 70px; }
+  .join-proof .marks img.is-mid { height: 24px; }
+}
