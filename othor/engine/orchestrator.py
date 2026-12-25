@@ -602,6 +602,11 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     from othor.briefs.rules import BRIEF_RULES
 
     ctx_doc["brief_rules"] = BRIEF_RULES
+    # #314: how a yearly goal adds up its forecast months, so replay projects it the same (a
+    # context stored before has none: replay adds them as they were then, rules 1)
+    from othor.engine.forecast.goals_v2 import GOAL_RULES
+
+    ctx_doc["goal_rules"] = GOAL_RULES
     # 0.28.3: a full re-read asked for this run (othor admin reread), sealed with the inputs so a
     # replay forecasts the same; only when there is one, so earlier runs' contexts are unchanged
     from othor.engine.sources import reread_request
@@ -848,6 +853,7 @@ def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
 
 def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
     from othor.engine.forecast import store as fstore
+    from othor.engine.forecast.goals_v2 import sealed_goal_rules
 
     points = read_points(info.files.series)
     context = read_json(info.files.inputs / CONTEXT) or {}
@@ -860,6 +866,7 @@ def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
         prev=prev_forecasts(forecast_prev(info.files, context, info.prev)),
         also=brief_headlines(context, info.spec, points),
         reread=tuple(context.get("reread") or ()),
+        goal_rules=sealed_goal_rules(context),
     )
 
 
