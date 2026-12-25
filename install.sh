@@ -24,6 +24,7 @@ MODE=""
 DOMAIN=""
 SMTP=""
 VERSION="${OTHOR_VERSION:-}"
+VERSION_EXPLICIT=0
 EDITION_IMAGE="${OTHOR_IMAGE:-ghcr.io/othorai/othor}"
 
 say() { printf '%s\n' "$*"; }
@@ -51,7 +52,7 @@ while [ $# -gt 0 ]; do
 		--domain) [ $# -ge 2 ] || fail "--domain needs a name"; DOMAIN="$2"; MODE="${MODE:-server}"; shift ;;
 		--smtp) [ $# -ge 2 ] || fail "--smtp needs a URL"; SMTP="$2"; shift ;;
 		--internal) INTERNAL=1 ;;
-		--version) [ $# -ge 2 ] || fail "--version needs a number"; VERSION="$2"; shift ;;
+		--version) [ $# -ge 2 ] || fail "--version needs a number"; VERSION="$2"; VERSION_EXPLICIT=1; shift ;;
 		--dir) [ $# -ge 2 ] || fail "--dir needs a path"; DIR="$2"; shift ;;
 		-h|--help) usage; exit 0 ;;
 		*) usage; fail "unknown option $1" ;;
@@ -124,6 +125,12 @@ if [ "$MODE" = server ]; then
 fi
 
 step "2/5 Getting the release"
+# A rerun starts the version already installed. It must not discover a newer release and migrate
+# a live installation merely because someone ran the installer again.
+if [ -f "$DIR/.env" ] && [ "$VERSION_EXPLICIT" -eq 0 ]; then
+	VERSION=$(sed -n 's/^OTHOR_VERSION=//p' "$DIR/.env" | head -1)
+	[ -n "$VERSION" ] || fail "$DIR/.env has no OTHOR_VERSION; pass --version X.Y.Z to repair it."
+fi
 if [ -z "$VERSION" ]; then
 	VERSION=$(curl -fsSL "$RAW/main/.env.selfhost.example" | sed -n 's/^OTHOR_VERSION=//p' | head -1)
 	[ -n "$VERSION" ] || fail "couldn't read the latest release from GitHub. Pass --version X.Y.Z."
@@ -165,8 +172,12 @@ setenv() {
 	rm -f "$tmp"
 }
 if [ -f .env ]; then
-	say "Keeping your .env (it's never overwritten); the release is set to $VERSION"
-	setenv OTHOR_VERSION "$VERSION"
+	if [ "$VERSION_EXPLICIT" -eq 1 ]; then
+		say "Keeping your .env (it's never overwritten); upgrading the release to $VERSION"
+		setenv OTHOR_VERSION "$VERSION"
+	else
+		say "Keeping your .env and its Othor AI $VERSION release (pass --version to upgrade)"
+	fi
 else
 	umask 077
 	cp .env.selfhost.example .env
