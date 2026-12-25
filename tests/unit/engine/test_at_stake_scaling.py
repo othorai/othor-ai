@@ -265,6 +265,7 @@ def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
         "lead_lag": "2",  # week-to-week changes, its own pool (owner, 10 Dec 2026)
         "bimodal_average": "2",  # whole-number ties spread, 82 fixed starts (#426, #427)
         "concentration": "2",  # a period with no total has no share (0.61.9)
+        "net_hiding_gross": "2",  # no row in a month is 0 (0.61.12)
     }
     v1 = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "1"}})
     old = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "2"}})

@@ -78,7 +78,7 @@ in this repository; the code and its tests are the reference here.
 
 **Talk to us:** join us on [Discord](https://discord.gg/FNcEceSW2D) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
 
-Some issues carry a reward, a gift card or Othor AI goodies, paid when the change is merged: see [REWARDS.md](REWARDS.md).
+Some issues carry a reward, a gift card, paid when the change is merged: see [REWARDS.md](REWARDS.md).
 
 Looking for a place to start? See the issues with a reward label (🎁 or 💰, every one is open for help: [REWARDS.md](REWARDS.md)) and [`good first issue`](https://github.com/othorai/othor-ai/labels/good%20first%20issue), or share an idea in [Ideas](https://github.com/othorai/othor-ai/discussions/246).
 

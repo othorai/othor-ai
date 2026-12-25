@@ -87,3 +87,25 @@ def test_head_answers_like_get(env: Env) -> None:
         assert head.status_code == got.status_code == 200, path
         assert head.content == b"", path
     assert env.client.head(ROOT + "/emails/stop?t=x").status_code != 200
+
+
+def test_a_temporary_address_is_refused_on_othor_ai_only(env: Env) -> None:
+    """25 Dec 2026: a new address from a throwaway service was a new free trial. A subdomain is
+    refused too; a self-hosted install refuses none."""
+    svc = env.app.state.services
+    was = svc.settings.edition
+    try:
+        svc.settings.edition = "hosted"
+        for address in ("a@mailinator.com", "a@x.yopmail.com"):
+            sent = len(env.relay.outbox)
+            r = _post(env, email=address, t=str(_shown(env) - 30))
+            assert r.status_code == 400, address  # type: ignore[attr-defined]
+            assert "Please use your work email." in r.text  # type: ignore[attr-defined]
+            assert len(env.relay.outbox) == sent
+        r = _post(env, email="asha@gmail.com", t=str(_shown(env) - 30))
+        assert r.status_code == 303  # type: ignore[attr-defined]
+        svc.settings.edition = "ee"
+        r = _post(env, email="a@mailinator.com", t=str(_shown(env) - 30))
+        assert r.status_code == 303  # type: ignore[attr-defined]
+    finally:
+        svc.settings.edition = was

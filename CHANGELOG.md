@@ -6,6 +6,30 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.12] - 2026-12-25
+
+Everyone running their own copy should update.
+
+### Security
+- Sign-in: wrong codes sent at the same moment were not all counted, so more than five guesses could be made before the 15-minute lock. Each one is now counted, for the email code, the authenticator code and recovery codes (#333).
+- A form or cookie holding a letter outside plain English in its security token gave an error page; it is refused like any other wrong token (#333).
+- A member no longer sees a finding's Query and Run tabs, or the SQL behind an answer. Admins still do.
+
+### Fixed
+- A goal for a year that hasn't started added this year's remaining months to its projection. Only the goal's own months count now (#314, #315).
+- A balance paid off part-way through a week or month kept the customer's old amount at the period's close, so the customers added up to more than the total. It closes at 0 (#318, #319).
+- A region, product or customer with no sales in a month was left out of the check for a loss hidden inside a steady total. It counts as a fall to 0 (#316, #317).
+- Google Sheets: a header such as "Sales (₹ in lakhs)", "(Rs. in Lakhs)" or "(INR Cr)" is read in lakh or crore, not in single rupees (#321).
+- A version written with dots, such as 1.0.2, no longer loses its zero in text (#322).
+
+Nights already made replay as they were.
+
+### Thanks
+
+- [@half-Blood-Prince-2005](https://github.com/half-Blood-Prince-2005) (#315, #317, #319), [@joyantaghosh](https://github.com/joyantaghosh) (#321) and [@swayamshoubinsahoo](https://github.com/swayamshoubinsahoo) (#322): the fixes above.
+- [@subhodip012345-jpg](https://github.com/subhodip012345-jpg): the sign-in report (#333).
+- [@skaqibit](https://github.com/skaqibit): checking #315.
+
 ## [0.61.11] - 2026-12-25
 
 Everyone running their own copy should update, above all if more than one admin signs in.

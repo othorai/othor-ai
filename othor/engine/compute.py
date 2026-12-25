@@ -3,8 +3,8 @@
 re-executes (docs/02 "Determinism and replay").
 
 1. the breakdown cap (top N by size, ties by name, the rest summed as "Other" when additive);
-2. snapshot roll-ups: the last daily value in each week and month, so back-filled Sundays and
-   daily snapshots form one continuous weekly series (5 Nov 2026);
+2. snapshot roll-ups: the values on the last captured day of each week and month, so back-filled
+   Sundays and daily snapshots form one continuous weekly series (5 Nov 2026);
 3. derived metrics, in the spec's order, from the `series` table the compiler's SQL reads;
 4. completeness and staleness of every point;
 5. baselines per total series: history, the last 12 complete periods' mean and spread;
@@ -30,6 +30,7 @@ OUTPUTS_FORMAT = 1
 ADDITIVE = ("sum", "count", "last")
 BASELINE_PERIODS = 12
 OTHER = "Other"
+ROLLUPS = 2  # how a balance closes a week or month (`_rollups`); sealed in the manifest
 
 
 @dataclass
@@ -41,6 +42,7 @@ class Inputs:
     spec_hash: str
     sources: dict[str, dict[str, Any]]  # name → status, last_good, unmapped, hashes
     points: list[Point]
+    rollups: int = ROLLUPS
 
 
 @dataclass
@@ -56,7 +58,7 @@ def compute(inp: Inputs) -> Outputs:
     base = [p for p in inp.points if p.period < inp.run_date]
     base = _exact_allocations(spec, base)
     base = _cap(spec, base)
-    base += _rollups(spec, base, inp.run_date)
+    base += _rollups(spec, base, inp.run_date, inp.rollups)
     derived = _derive(spec, base, inp.run_date)
     stale_sources = {n for n, m in inp.sources.items() if m.get("status") == "stale"}
     points = [_finish(spec, p, inp.run_date, stale_sources) for p in [*base, *derived]]
@@ -191,33 +193,52 @@ def _top(m: dict[str, Any], pts: list[Point], cap: int) -> list[str | None]:
 # --- 2. snapshot roll-ups ---------------------------------------------------------------------
 
 
-def _rollups(spec: dict[str, Any], points: list[Point], run_date: dt.date) -> list[Point]:
+def _rollups(
+    spec: dict[str, Any], points: list[Point], run_date: dt.date, rule: int = ROLLUPS
+) -> list[Point]:
+    """Each week's and month's closing balance: the values on the last day it was captured.
+
+    Rule 1 (runs sealed before `rollups` was in the manifest) took each breakdown value's own
+    last row, so a customer who paid off part-way kept the old balance. From rule 2, a value with
+    rows in the period but none on its closing day closes at 0, or, for a number that doesn't
+    add up (an average), has no point."""
     snap = {
         k
         for k, m in spec["metrics"].items()
         if m.get("type") == "base" and m.get("kind") == "snapshot"
     }
     last: dict[tuple[str, str, str, str | None, dt.date], Point] = {}
+    closing: dict[tuple[str, str, str, dt.date], Point] = {}  # a row of the last captured day
     for p in points:
         if p.metric not in snap or p.grain != "day":
             continue
         for grain in ("week", "month"):
-            k = (
-                p.metric,
-                grain,
-                p.breakdown,
-                p.breakdown_value,
-                periods.period_start(p.period, grain),
-            )
+            start = periods.period_start(p.period, grain)
+            k = (p.metric, grain, p.breakdown, p.breakdown_value, start)
             if k not in last or last[k].period < p.period:
                 last[k] = p
-    return [
-        Point(k[0], k[1], k[2], k[3], k[4], p.value, p.reconstructed)
-        for k, p in sorted(
-            last.items(),
-            key=lambda kv: (*kv[0][:3], "" if kv[0][3] is None else "\x01" + kv[0][3], kv[0][4]),
-        )
-    ]
+            c = (p.metric, grain, p.breakdown, start)
+            if c not in closing or closing[c].period < p.period:
+                closing[c] = p
+    out = []
+    for k, p in sorted(
+        last.items(),
+        key=lambda kv: (*kv[0][:3], "" if kv[0][3] is None else "\x01" + kv[0][3], kv[0][4]),
+    ):
+        metric, grain, bkey, _, start = k
+        if rule >= 2 and bkey:
+            end = closing[(metric, grain, bkey, start)]
+            total = closing.get((metric, grain, "", start))
+            # no value has a row on a later day whose total is nothing: all of them were paid.
+            # A later total that isn't nothing means the breakdown wasn't captured that day
+            if total is not None and total.period > end.period and not total.value:
+                end = total
+            if p.period < end.period:
+                if spec["metrics"][metric].get("agg") not in ADDITIVE:
+                    continue
+                p = p._replace(value=Decimal(0).quantize(Q), reconstructed=end.reconstructed)
+        out.append(Point(*k, p.value, p.reconstructed))
+    return out
 
 
 # --- 3. derived metrics -----------------------------------------------------------------------

@@ -192,6 +192,7 @@ def test_new_runs_name_the_new_versions_and_old_ones_replay():
         "lead_lag": "2",  # week-to-week changes, its own pool (owner, 10 Dec 2026)
         "bimodal_average": "2",  # whole-number ties spread, 82 fixed starts (#426, #427)
         "concentration": "2",  # a period with no total has no share (0.61.9)
+        "net_hiding_gross": "2",  # no row in a month is 0 (0.61.12)
     }
     _, _, sp, pts = _stock(21_500.0)
     old = {"detector_versions": {"changepoint": "3", "rising_variance": "2"}}

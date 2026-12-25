@@ -5,23 +5,26 @@ We thank people whose changes are merged. Some issues carry a reward, shown by a
 
 | Label | Reward |
 |---|---|
-| `🎁 reward: goodies` | Othor AI goodies |
+| `💰 reward: ₹100 ($1)` | ₹100 gift card (about $1) |
+| `💰 reward: ₹250 ($3)` | ₹250 gift card (about $3) |
 | `💰 reward: ₹500 ($6)` | ₹500 gift card (about $6) |
-| `💰 reward: ₹1000 ($12)` | ₹1,000 gift card (about $12); on issues that already carry it |
+| `💰 reward: ₹750 ($9)` | ₹750 gift card (about $9) |
+| `💰 reward: ₹1000 ($12)` | ₹1,000 gift card (about $12) |
 | `💰 reward: ₹2500 ($30)` | ₹2,500 gift card (about $30) |
 | `💰 reward: ₹5000 ($60)` | ₹5,000 gift card (about $60) |
 
-Every open `good first issue` carries goodies, even without a label.
+Othor AI goodies are now for special cases. An issue that already carries goodies keeps them.
 
-An issue with a reward label is open for help. Once someone has it, it also carries the blue `🔒 taken` label until it is merged or released: see [the rewards still free to take](https://github.com/othorai/othor-ai/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22%F0%9F%8E%81%20reward%3A%20goodies%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9500%20%28%246%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B91000%20%28%2412%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B92500%20%28%2430%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B95000%20%28%2460%29%22).
+An issue with a reward label is open for help. Once someone has it, it also carries the blue `🔒 taken` label until it is merged or released: see [the rewards still free to take](https://github.com/othorai/othor-ai/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9100%20%28%241%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9250%20%28%243%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9500%20%28%246%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9750%20%28%249%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B91000%20%28%2412%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B92500%20%28%2430%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B95000%20%28%2460%29%22).
 
-**Found something yourself?** Open an issue and say you'd like to fix it. A maintainer will confirm it's wanted and, if it qualifies, add a reward before you start. An issue you open carries a reward only if a maintainer adds one; a fix sent before that is welcome and thanked with goodies when merged, but no money reward is added afterwards. Security problems: email security@othor.ai, never a public issue.
+**Found something yourself?** Open an issue and say you'd like to fix it. A maintainer will confirm it's wanted and, if it qualifies, add a reward before you start. An issue you open carries a reward only if a maintainer adds one; a fix sent before that is welcome and credited when merged, but no reward is added afterwards. Security problems: email security@othor.ai, never a public issue.
 
 **Real-data feedback (₹5,000, about $60):** see [the issue](https://github.com/othorai/othor-ai/issues/280). It must be a real, established business with annual revenue of at least ₹10 crore (about $1.2 million) and several branches, plants, regions or product lines; startups and small businesses don't qualify. Email support@othor.ai first with the details the issue lists (kept in email only, used only to confirm permission, deleted after review), and send the report only to support@othor.ai, since it can contain private details. Run Othor AI self-hosted and your database stays on your side; on a hosted trial it is read with a read-only user. Personal columns are found by name and left out: never stored, never shown, never used in a number and never sent to an AI model. Rows from your connected data are never sent to an AI model either. It sees the names of tables and columns, computed results, what you type, and the documents you upload (for Excel and CSV files, only the column names), so don't upload documents that hold personal details. With an outside AI provider's key, that provider gets these; with a local model, or none, nothing goes to a provider. Never post the data publicly.
 
 ## What each reward is for
 
-- **🎁 Goodies and 💰 ₹500 (about $6):** most rewarded issues. Fixes, tests, docs, install snags and small improvements.
+- **💰 ₹100 to ₹500 (about $1 to $6):** most rewarded issues, by the size of the work. Fixes, tests, docs, install snags and small improvements.
+- **💰 ₹750 (about $9) and ₹1,000 (about $12):** a bigger fix or improvement, or several pieces of work together.
 - **💰 ₹2,500 (about $30):** a feature a customer needs, or one on our immediate roadmap.
 - **💰 ₹5,000 (about $60):** work that matters at scale, when a real, large business uses Othor AI.
 
@@ -59,7 +62,7 @@ contributor of the month and the certificate.
    reward is Othor AI goodies.
 6. **Maintainers decide.** The maintainers decide who is assigned, whether a change meets the issue
    and qualifies, and who is paid; their decision is final.
-   A change that only partly does the job may get a smaller reward or goodies.
+   A change that only partly does the job may get a smaller reward.
 7. **A monthly cap.** Rewards have a monthly budget; when it is used up, new rewards wait for the
    next month. Rewards can be paused or ended at any time. A reward already
    promised is always honoured.

@@ -38,8 +38,8 @@ from othor.engine.forecast.ahead import known_ahead
 from othor.engine.forecast.changes import changes
 from othor.engine.forecast.confidence import track as track_of
 from othor.engine.forecast.ets import BAND_WEEKS, Fit, Forecast, _s, fit, masked, next_periods
+from othor.engine.forecast.goals_v2 import GOAL_RULES, one_source
 from othor.engine.forecast.goals_v2 import goals as goals_v2
-from othor.engine.forecast.goals_v2 import one_source
 from othor.engine.forecast.parts import drivers
 from othor.engine.forecast.record import carry
 from othor.engine.forecast.select import Selection, q, select
@@ -287,6 +287,7 @@ def tonight(
     prev: dict[str, Any] | None = None,
     also: tuple[str, ...] = (),
     reread: tuple[str, ...] = (),
+    goal_rules: int = GOAL_RULES,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Tonight's forecasts document and the weeks-ahead document (v0.12): each weekly series is
     fitted once, for `AHEAD_WEEKS` weeks; its first week is the row it always was.
@@ -431,7 +432,7 @@ def tonight(
     ahead.sort(key=lambda r: (r["series"], r["horizon"]))
     doc: dict[str, Any] = {
         "rows": rows,
-        "goals": goals(spec, index, rows),
+        "goals": goals(spec, index, rows, goal_rules),
         "quality": quality,
         "waiting": sorted(waiting),
         # v0.19 (M19.1): the backtest that chose each v2 method, and when v2 says nothing
@@ -439,7 +440,7 @@ def tonight(
         "selection": dict(sorted(selection.items())),
         "abstain": dict(sorted(abstain.items())),
         # v0.19 (M19.2): goals' chances, what drives a total, what's known ahead, what changed
-        "goals_v2": goals_v2(spec, month_actuals, month_v2, abstain),
+        "goals_v2": goals_v2(spec, month_actuals, month_v2, abstain, goal_rules),
         "parts": dict(sorted(parts.items())),
         "known_ahead": dict(sorted(known.items())),
         "definitions": definitions,
@@ -529,7 +530,10 @@ def _backtest(
 
 
 def goals(
-    spec: dict[str, Any], index: SeriesIndex, rows: list[dict[str, Any]]
+    spec: dict[str, Any],
+    index: SeriesIndex,
+    rows: list[dict[str, Any]],
+    rules: int = GOAL_RULES,
 ) -> list[dict[str, Any]]:
     out = []
     for g in spec.get("forecast", {}).get("goals", []):
@@ -583,7 +587,9 @@ def goals(
                 if last
                 else []
             )
-            found = [tonight.get(p.isoformat()) for p in months if p <= by]
+            # a goal for a year not begun: the months before its start are another year's (rules 2)
+            months = [p for p in months if p <= by and (rules < 2 or start <= p)]
+            found = [tonight.get(p.isoformat()) for p in months]
             ahead = [r for r in found if r is not None]
             if not ahead or len(ahead) != len(found):
                 continue

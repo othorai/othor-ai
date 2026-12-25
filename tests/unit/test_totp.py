@@ -3,7 +3,10 @@
 recovery codes and the lock, in othor.core.two_step. Written before the code."""
 
 import datetime as dt
+import threading
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -181,3 +184,48 @@ def test_turn_off_needs_a_fresh_code_and_reset_clears_everything(
     assert not svc.status(user).on and svc.status(user).codes_left == 0
     with session_factory() as s:
         assert s.scalar(sa.select(sa.func.count()).select_from(RecoveryCode)) == 0
+
+
+# --- codes sent at the same moment (othor-ai #333) ---------------------------------------------
+
+
+def _at_once(n: int, call: Callable[[int], object]) -> list[object]:
+    gate = threading.Barrier(n)
+
+    def one(i: int) -> object:
+        gate.wait(timeout=20)
+        try:
+            return call(i)
+        except (two_step.WrongCode, two_step.Locked) as e:
+            return e
+
+    with ThreadPoolExecutor(n) as pool:
+        return list(pool.map(one, range(n)))
+
+
+@pytest.mark.parametrize("db_url", ["postgres"], indirect=True)
+def test_wrong_codes_at_the_same_moment_share_one_limit(
+    svc: two_step.TwoStep, user: uuid.UUID, clock: Clock
+) -> None:
+    svc.begin(user)
+    svc.confirm(user, _now_code(svc, user, clock))
+    clock.t += dt.timedelta(seconds=90)
+    real = {_now_code(svc, user, clock, d) for d in (-1, 0, 1)}
+    bad = [c for c in (f"{i:06d}" for i in range(20)) if c not in real][:12]
+    got = _at_once(12, lambda i: svc.check(user, bad[i]))
+    assert sorted(e.attempts_left for e in got if isinstance(e, two_step.WrongCode)) == [1, 2, 3, 4]
+    assert sum(isinstance(e, two_step.Locked) for e in got) == 8
+
+
+@pytest.mark.parametrize("db_url", ["postgres"], indirect=True)
+def test_one_recovery_code_at_the_same_moment_works_once(
+    svc: two_step.TwoStep, user: uuid.UUID, clock: Clock
+) -> None:
+    svc.begin(user)
+    codes = svc.confirm(user, _now_code(svc, user, clock))
+    got = _at_once(4, lambda i: svc.use_recovery(user, codes[0]))
+    assert got.count(9) == 1 and sum(isinstance(e, two_step.WrongCode) for e in got) == 3
+
+
+def test_digits_of_another_script_are_wrong_not_an_error() -> None:
+    assert two_step.match(RFC_SECRET, "١٢٣٤٥٦", 1234567890, None) is None
