@@ -600,7 +600,9 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     # 0.39.2 (#162–#165): the rules its brief issues are made by, so replay makes the same issues
     # (a context stored before has none: replay makes them by rules 1)
     from othor.briefs.rules import BRIEF_RULES
+    from othor.engine.forecast.confidence import CONFIDENCE_RULES
 
+    ctx_doc["confidence_rules"] = CONFIDENCE_RULES
     ctx_doc["brief_rules"] = BRIEF_RULES
     # 0.28.3: a full re-read asked for this run (othor admin reread), sealed with the inputs so a
     # replay forecasts the same; only when there is one, so earlier runs' contexts are unchanged
@@ -848,6 +850,7 @@ def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
 
 def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
     from othor.engine.forecast import store as fstore
+    from othor.engine.forecast.confidence import sealed_confidence_rules
 
     points = read_points(info.files.series)
     context = read_json(info.files.inputs / CONTEXT) or {}
@@ -857,6 +860,7 @@ def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
         points,
         kind=info.kind,
         first=info.prev is None,
+        confidence_rules=sealed_confidence_rules(context),
         prev=prev_forecasts(forecast_prev(info.files, context, info.prev)),
         also=brief_headlines(context, info.spec, points),
         reread=tuple(context.get("reread") or ()),

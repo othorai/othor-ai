@@ -7,6 +7,7 @@ import datetime as dt
 
 from othor.engine.forecast.confidence import MIN_REAL, level, track
 from othor.engine.forecast.record import KEEP, carry
+from othor.engine.forecast.select import select
 
 D = dt.date
 
@@ -89,3 +90,59 @@ def test_the_three_levels():
     assert level(0.9, 15.0) == "medium"
     assert level(0.5, 5.0) == "low"
     assert level(0.9, 30.0) == "low"
+
+
+def test_zero_actuals_do_not_turn_missing_percentage_error_into_perfect_accuracy():
+    sel = select([10.0] * 6 + [0.0] * 4, "month")
+    assert sel is not None
+    score = sel.scores["naive"]
+    assert score["n"] == 4 and score["mae"] == "2.500000"
+    assert score["mape"] is None
+    t = track([], {"calibration": {"inside": 4, "of": 4}, "mape": score["mape"]})
+    assert t is not None and t["typical_error_pct"] is None
+    assert t["level"] == "medium"
+    assert level(0.5, None) == "low"
+
+
+def test_zero_percentage_error_is_distinct_from_missing_error():
+    sel = select([10.0] * 10, "month")
+    assert sel is not None
+    score = sel.scores["naive"]
+    assert score["mape"] == "0.0000"
+    t = track([], {"calibration": {"inside": 4, "of": 4}, "mape": score["mape"]})
+    assert t is not None and t["typical_error_pct"] == "0.00"
+    assert t["level"] == "high"
+
+
+def test_mixed_window_scores_percentage_only_on_nonzero_actuals():
+    sel = select([10.0] * 6 + [0.0, 10.0, 10.0, 0.0], "month")
+    assert sel is not None
+    score = sel.scores["naive"]
+    assert score["n"] == 4 and score["mae"] == "7.500000"
+    assert score["mape"] == "0.5000"
+
+
+def test_real_record_with_no_percentage_errors_cannot_claim_high_confidence():
+    row = {
+        "p10": "0",
+        "p50": "10",
+        "p90": "20",
+        "actual": "0",
+        "inside": True,
+        "error_pct": None,
+    }
+    real = [dict(row, period=f"2026-{i:02d}-01") for i in range(1, MIN_REAL + 1)]
+    t = track(real, None)
+    assert t is not None and t["typical_error_pct"] is None
+    assert t["level"] == "medium"
+
+
+def test_legacy_confidence_keeps_missing_real_errors_and_backtest_zero():
+    row = dict(period="2026-01-01", p10="0", p50="10", p90="20", actual="0", inside=True)
+    real = track([row] * MIN_REAL, None, confidence_rules=1)
+    assert real is not None and real["typical_error_pct"] is None and real["level"] == "high"
+    backtest = track(
+        [], {"calibration": {"inside": 4, "of": 4}, "mape": "0.0000"}, confidence_rules=1
+    )
+    assert backtest is not None and backtest["typical_error_pct"] == "0.00"
+    assert backtest["level"] == "high"

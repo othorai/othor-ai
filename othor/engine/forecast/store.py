@@ -36,6 +36,7 @@ from othor.engine.forecast import abstain as abst
 from othor.engine.forecast import band as fband
 from othor.engine.forecast.ahead import known_ahead
 from othor.engine.forecast.changes import changes
+from othor.engine.forecast.confidence import CONFIDENCE_RULES
 from othor.engine.forecast.confidence import track as track_of
 from othor.engine.forecast.ets import BAND_WEEKS, Fit, Forecast, _s, fit, masked, next_periods
 from othor.engine.forecast.goals_v2 import goals as goals_v2
@@ -132,6 +133,7 @@ def forecast_series(
     mask: list[bool],
     band: bool,
     per_day: bool = False,
+    confidence_rules: int = CONFIDENCE_RULES,
 ) -> tuple[Fit | None, Selection | None]:
     """v0.19 (M19.1): the method its backtest chose, P50 from it fitted on the whole series, and
     the calibrated 80% band from its out-of-sample errors (never narrower than the fitted model's
@@ -145,7 +147,7 @@ def forecast_series(
 
     scale = [float(_days(p, grain)) if per_day else 1.0 for p in periods]
     vals = [v / s for v, s in zip(values, scale, strict=True)]
-    sel = select(vals, grain, mask)
+    sel = select(vals, grain, mask, confidence_rules=confidence_rules)
     if sel is None:
         return None, None
     y = masked(np.asarray(vals, dtype=float), np.asarray(mask, dtype=bool))
@@ -209,15 +211,27 @@ def best_series(
     mask: list[bool],
     band: bool,
     flow: bool,
+    confidence_rules: int = CONFIDENCE_RULES,
 ) -> tuple[Fit | None, Selection | None]:
     """The plain v2 forecast, or for a monthly flow the per-day one when it beats the plain one's
     backtest error by the same 5% margin (M19.2, days in the month)."""
     from othor.engine.forecast.select import BEAT
 
-    plain = forecast_series(periods, values, grain, horizon, mask=mask, band=band)
+    plain = forecast_series(
+        periods, values, grain, horizon, mask=mask, band=band, confidence_rules=confidence_rules
+    )
     if grain != "month" or not flow or plain[0] is None:
         return plain
-    daily = forecast_series(periods, values, grain, horizon, mask=mask, band=band, per_day=True)
+    daily = forecast_series(
+        periods,
+        values,
+        grain,
+        horizon,
+        mask=mask,
+        band=band,
+        per_day=True,
+        confidence_rules=confidence_rules,
+    )
     if daily[0] is None:
         return plain
     if float(daily[0].params["mae"]) <= float(plain[0].params["mae"]) * (1 - BEAT):
@@ -285,6 +299,7 @@ def tonight(
     kind: str,
     first: bool,
     prev: dict[str, Any] | None = None,
+    confidence_rules: int = CONFIDENCE_RULES,
     also: tuple[str, ...] = (),
     reread: tuple[str, ...] = (),
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -345,6 +360,7 @@ def tonight(
                 max(n_ahead, PAGE_AHEAD),
                 mask=mask,
                 band=band,
+                confidence_rules=confidence_rules,
                 flow=m.get("kind", "flow") == "flow",
             )
             if got2 is not None:
@@ -457,7 +473,9 @@ def tonight(
     doc["track"] = {
         s: t
         for s in sorted(set(selection) | set(record))
-        if s not in abstain and (t := track_of(record.get(s, []), selection.get(s))) is not None
+        if s not in abstain
+        and (t := track_of(record.get(s, []), selection.get(s), confidence_rules=confidence_rules))
+        is not None
     }
     return doc, {"format": AHEAD_FORMAT, "weeks": AHEAD_WEEKS, "rows": ahead}
 
