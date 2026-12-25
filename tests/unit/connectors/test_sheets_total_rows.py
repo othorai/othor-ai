@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """A customer whose name starts with "Total" is data, not a total row (#294).
 
-A plain label ("Total", "Grand total", "Subtotal") is always a total. A longer one ("Total
-Environment Pvt Ltd") is data when its row has its own date, and a total when it has none.
+"Total", "Grand total" or "Subtotal", alone or with only a period or a count after it ("Total Dec
+2026", "Total (12 orders)"), is always a total. Any other label ("Total Environment Pvt Ltd") is
+data when its row has its own date, and a total when it has none.
 """
 
 from __future__ import annotations
@@ -58,11 +59,50 @@ def test_a_plain_label_is_a_total_with_or_without_a_date(label: str, date: str) 
     assert _read(ACME, BETA, row) == ([4], ["Acme", "Beta"], Decimal(300), {})
 
 
+@pytest.mark.parametrize("date", ["", "2026-12-31"])
 @pytest.mark.parametrize(
-    "label", ["Total North", "Total (12 orders)", "Grand total FY27", "Total Dec 2026"]
+    "label",
+    [
+        "Total Dec 2026",
+        "TOTAL DEC 2026",
+        "Total - December",
+        "Total for December",
+        "Total Dec-26",
+        "Total 31-12-2026",
+        "Total 2026",
+        "Total FY27",
+        "Grand total FY 2026-27",
+        "Total Q3",
+        "Total Q3 FY27",
+        "Subtotal 1st quarter",
+        "Total for the month",
+        "Total for week ending 5 Dec",
+        "Total YTD",
+        "Total (12 orders)",
+        "Total: 12 orders",
+        "Total orders: 12",
+        "Total Dec 2026 (1,250 customers)",
+    ],
 )
-def test_a_longer_label_without_its_own_date_is_a_total(label: str) -> None:
-    """A date inside the label is part of its name, not the row's own date."""
+def test_a_period_or_a_count_is_a_total_with_or_without_a_date(label: str, date: str) -> None:
+    """Counted as data, a month's own total would add the month twice."""
+    row = [label, date, "300"]
+    assert _read(ACME, row, BETA) == ([3], ["Acme", "Beta"], Decimal(300), {})
+    assert _read(ACME, BETA, row) == ([4], ["Acme", "Beta"], Decimal(300), {})
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Total Marketing", "Total Decor", "Total 360 Solutions", "Total Environment (2 sites)"],
+)
+def test_a_name_that_only_starts_like_a_period_or_a_count_is_data(name: str) -> None:
+    row = [name, "2026-12-02", "5000"]
+    assert _read(ACME, row, BETA) == ([], ["Acme", name, "Beta"], Decimal(5300), {})
+    assert _read(ACME, BETA, row) == ([], ["Acme", "Beta", name], Decimal(5300), {})
+
+
+@pytest.mark.parametrize("label", ["Total North", "Total Environment Pvt Ltd"])
+def test_any_other_label_without_its_own_date_is_a_total(label: str) -> None:
     row = [label, "", "300"]
     assert _read(ACME, row, BETA) == ([3], ["Acme", "Beta"], Decimal(300), {})
     assert _read(ACME, BETA, row) == ([4], ["Acme", "Beta"], Decimal(300), {})
