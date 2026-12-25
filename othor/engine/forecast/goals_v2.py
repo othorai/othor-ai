@@ -123,7 +123,8 @@ def goals(
             ahead = [
                 r
                 for k, r in sorted(rows.items())
-                if (last is None or k > last.isoformat()) and k <= by.isoformat()
+                if start.isoformat() <= k <= by.isoformat()
+                and (last is None or k > last.isoformat())
             ]
             if not ahead or any(r["p10"] is None for r in ahead):
                 out.append({**base, "probability": None, "why": "no_band"})

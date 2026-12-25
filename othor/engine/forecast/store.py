@@ -583,7 +583,8 @@ def goals(
                 if last
                 else []
             )
-            found = [tonight.get(p.isoformat()) for p in months if p <= by]
+            # a goal for a year not begun: the months before its start are another year's
+            found = [tonight.get(p.isoformat()) for p in months if start <= p <= by]
             ahead = [r for r in found if r is not None]
             if not ahead or len(ahead) != len(found):
                 continue
