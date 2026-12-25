@@ -143,7 +143,8 @@ from othor.engine.sweep_text import (
 # goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
 # between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
 # card's (i). A report made before keeps its scenario as its one figure (replay).
-FIGURE_STYLE = "21"
+# From 22, compare signed range ends and spell out ranges across zero (#351).
+FIGURE_STYLE = "22"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -471,15 +472,25 @@ def band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     return _once(got) if _style(11) else got
 
 
-_SAME_ENDS = re.compile(r"^(\D*?)([\d.,]+)–([\d.,]+)(\D*)$")
+_LEGACY_ENDS = re.compile(r"^(\D*?)([\d.,]+)–([\d.,]+)(\D*)$")
+_SIGNED_ENDS = re.compile(r"^([^\d−]*)(−?[\d.,]+)–(−?[\d.,]+)(\D*)$")
 
 
 def _once(text: str) -> str:
     """A range written with the same figure at both ends, as that figure: '₹5.8–5.8 L' → '₹5.8 L',
-    '100–100%' → '100%'; every other range as written."""
-    m = _SAME_ENDS.match(text)
-    if m and m.group(2) == m.group(3):
-        return f"{m.group(1)}{m.group(2)}{m.group(4)}"
+    '100–100%' → '100%'. Keep the sign with its number when comparing rounded ends."""
+    m = (_SIGNED_ENDS if _style(22) else _LEGACY_ENDS).match(text)
+    if not m:
+        return text
+    prefix, low, high, suffix = m.groups()
+    if low == high:
+        if low.startswith("−"):
+            return f"−{prefix}{low[1:]}{suffix}"
+        return f"{prefix}{low}{suffix}"
+    if low.startswith("−") and not high.startswith("−"):
+        # Repeat currency and percent on both ends, but share a trailing unit like " d".
+        low_suffix = suffix if prefix or suffix in ("%", "×") else ""
+        return f"−{prefix}{low[1:]}{low_suffix} to {prefix}{high}{suffix}"
     return text
 
 

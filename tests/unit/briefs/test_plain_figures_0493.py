@@ -96,6 +96,21 @@ def test_a_range_with_the_same_figure_at_both_ends_is_one_figure() -> None:
         assert values.band("percent", Decimal(1), Decimal(1)) == "100–100%"
 
 
+def test_a_range_crossing_zero_keeps_both_signed_ends() -> None:
+    assert values.band("percent", -0.03, 0.03) == "−3% to 3%"
+    assert values.band("count", -12, 12) == "−12 to 12"
+    assert values.band("days", -2, 2) == "−2 to 2 d"
+    with fmt.money_style("INR"):
+        assert values.band("inr", -2.43e7, 2.38e7) == "−₹2.4 Cr to ₹2.4 Cr"
+    with figure_style("21"):  # sealed runs keep their original wording
+        assert values.band("percent", -0.03, 0.03) == "−3%"
+
+
+def test_equal_negative_figures_are_said_once() -> None:
+    assert values.band("count", -12, -12) == "−12"
+    assert values.band("days", -2, -2) == "−2 d"
+
+
 def test_a_percent_axis_reads_whole_ticks() -> None:
     """#294 (night 087): a chart axis '10.0% / 15.0%'."""
     days = [dt.date(2026, 8, 2) + dt.timedelta(weeks=w) for w in range(8)]
