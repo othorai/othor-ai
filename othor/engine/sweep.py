@@ -28,7 +28,8 @@ from othor.engine.store import Point
 # band either way is at risk), 2 (read by the number's good direction, 0.40); broken relationship
 # 1 (the mean of weekly ratios), 2 (total over total, #168, 0.41); missing records 1 (a gap ends
 # the day before the run), 2 (on the newest day the number has data for, 0.42.1); lead/lag 1
-# (levels, in the night's pool), 2 (week-to-week changes, its own pool; owner, 10 Dec 2026).
+# (levels, in the night's pool), 2 (week-to-week changes, its own pool; owner, 10 Dec 2026);
+# net hiding gross 1 (a value with no row in a month is left out), 2 (it is 0).
 VERSIONED = (
     "changepoint",
     "rising_variance",
@@ -37,6 +38,7 @@ VERSIONED = (
     "missing_records",
     "lead_lag",
     "bimodal_average",
+    "net_hiding_gross",
 )
 # a detector kept in VERSIONED later than the others: a context that named its versions before
 # it was kept was made by its first version
@@ -46,6 +48,7 @@ FIRST_KEPT = {
     "missing_records": "1",
     "lead_lag": "1",
     "bimodal_average": "1",  # version 2: #426, #427 (18 Dec 2026)
+    "net_hiding_gross": "1",  # version 2: no row in a month is 0
 }
 
 
