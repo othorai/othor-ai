@@ -191,6 +191,7 @@ def test_new_runs_name_the_new_versions_and_old_ones_replay():
         "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)
         "lead_lag": "2",  # week-to-week changes, its own pool (owner, 10 Dec 2026)
         "bimodal_average": "2",  # whole-number ties spread, 82 fixed starts (#426, #427)
+        "concentration": "2",  # a period with no total has no share (0.61.9)
     }
     _, _, sp, pts = _stock(21_500.0)
     old = {"detector_versions": {"changepoint": "3", "rising_variance": "2"}}

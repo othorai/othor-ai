@@ -26,6 +26,7 @@
   {% call el("p", "hint") %}Works best with{% endcall %}
   {% call el("div", "up-chips") %}{% for k in ["Dashboard screenshot", "Weekly MIS or Excel", "Board deck", "SQL or a report"] %}{% call el("span", "chip lg") %}{{ k }}{% endcall %}{% endfor %}{% endcall %}
 {% endcall %}
+{% if note %}{% call el("p", "up-nofiles") %}{{ note }}{% endcall %}{% endif %}
 {% call el("p", "up-nofiles") %}No files? Just continue — you’ll answer a few questions instead.{% endcall %}
 {% endcall %}
 {% call el('form', 'onb-foot', attrs='method="post" action="/setup/upload/continue"') %}

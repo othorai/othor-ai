@@ -69,7 +69,7 @@
 {% if sug and sug.done %}<div id="two-step-line">{{ banner("ok", "Everyone signs in with two steps now. The others set it up at their next sign-in.") }}</div>
 {% elif sug %}<div class="ts-line" id="two-step-line" role="status">
   <span class="ts-line-text"><b>Ask everyone to sign in with two steps</b><span class="hint">{{ N.count(sug.on) | show }} of {{ N.count(sug.people) | show }} people use it now. The others set it up at their next sign-in.</span></span>
-  {{ toggle("value", False, label="Everyone signs in with two steps", attrs='hx-post="/settings/two-step" hx-target="' ~ target ~ '" hx-swap="outerHTML" hx-vals=\'{"from": "' ~ ("line" if target == "#two-step-line" else "settings") ~ '"}\'') }}
+  {{ toggle("value", False, label="Everyone signs in with two steps", attrs={"hx-post": "/settings/two-step", "hx-target": target, "hx-swap": "outerHTML", "hx-vals": '{"from": "line"}' if target == "#two-step-line" else '{"from": "settings"}'}) }}
 </div>{% endif %}
 {%- endmacro %}
 

@@ -6,7 +6,7 @@ memberships, sessions (times and browser only, never a token), sign-in codes (co
 Ask Othor AI conversations (counts per company; 0.43),
 invitations, brief recipient rows and their email deliveries (counts by status), contact-form
 requests, and how many audit events name them as the actor. No customer source rows: Othor AI
-never reads personal columns.
+leaves personal columns out and stores none of them.
 
 `erase(s, email, …)` removes or anonymises it: memberships, sessions, codes, invitations, contact
 requests and the person's Ask Othor AI conversations are deleted; a brief recipient row is
@@ -194,6 +194,11 @@ def held(s: Session, email: str) -> dict[str, Any]:
         }
         for r in s.execute(sa.select(ar).where(sa.func.lower(ar.c.email) == e))
     ]
+    if (rw := _t("site_reward_claim", s)) is not None:  # othor.ai's contributor rewards
+        out["reward_details"] = [
+            {k: _iso(v) if k.endswith("_at") else v for k, v in r._mapping.items() if k != "id"}
+            for r in s.execute(sa.select(rw).where(rw.c.email == e))
+        ]
     return out
 
 
@@ -280,6 +285,10 @@ def erase(s: Session, email: str, *, now: dt.datetime, actor: str = "operator") 
     done["contact_requests"] = int(
         s.execute(sa.delete(ar).where(sa.func.lower(ar.c.email) == e)).rowcount  # type: ignore[attr-defined]
     )
+    if (rw := _t("site_reward_claim", s)) is not None:
+        done["reward_details"] = int(
+            s.execute(sa.delete(rw).where(rw.c.email == e)).rowcount  # type: ignore[attr-defined]
+        )
     if user is not None:
         u = _tab("app_user")
         done["account"] = int(s.execute(sa.delete(u).where(u.c.id == user.id)).rowcount)  # type: ignore[attr-defined]

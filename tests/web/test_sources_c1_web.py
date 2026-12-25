@@ -118,6 +118,20 @@ def test_bigquery_key_is_encrypted_and_never_shown(env: Env, monkeypatch):
     assert PEM.split("\n")[0] not in page and "Reading as othor-ro@acme-dw" in page
 
 
+def test_bigquery_key_that_signs_in_elsewhere_is_refused_before_saving(env: Env):
+    _to_sources(env)
+    panel = "/setup/sources?panel=connect&kind=bigquery"
+    for extra in (
+        {"token_uri": "http://169.254.169.254/latest"},
+        {"universe_domain": "attacker.example"},
+    ):
+        key = json.dumps({**json.loads(KEY), **extra})
+        r = _post(env, "/sources/sql/bigquery/test", {"key": key, "setup": "1"}, page=panel)
+        assert "That key signs in somewhere other than Google." in r.text
+        assert "169.254" not in r.text and "attacker" not in r.text
+    assert not _db(env, Source)
+
+
 def test_a_login_that_can_write_is_refused(env: Env, monkeypatch):
     monkeypatch.setattr(
         "othor.jobs.scan_job.check_connection",

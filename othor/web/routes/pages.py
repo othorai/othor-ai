@@ -314,11 +314,13 @@ def settings_page(request: Request, o: Owner, tab: str = "") -> HTMLResponse:
 
 
 def licence_view(svc: Any, error: str = "", saved: bool = False) -> dict[str, Any] | None:
-    """Settings › Licence (M20.3): shown when the install has enterprise features or runs
-    several companies; the key itself is never shown back."""
+    """Settings › Licence (M20.3): shown when the install has enterprise features; the key itself
+    is never shown back. On an install for several companies the licence is the operator's, not
+    any one company's, so no company sees it (0.61.9): it is set with OTHOR_LICENCE or the
+    licence file."""
     from othor.core import licence, plugins
 
-    if "ee" not in {p.name for p in plugins.loaded()} and svc.settings.tenancy != "multi":
+    if svc.settings.tenancy == "multi" or "ee" not in {p.name for p in plugins.loaded()}:
         return None
     st = licence.status(svc.settings, svc.clock().date())
     return {
@@ -338,6 +340,8 @@ def settings_licence(
     from othor.core import licence
 
     svc = services(request)
+    if svc.settings.tenancy == "multi":  # one file for every company here: the operator's to set
+        return not_found(request, o.site)
     st = licence.check(key, svc.clock().date())
     if st.state not in ("valid", "grace") or str(svc.settings.licence or "").strip():
         why = (

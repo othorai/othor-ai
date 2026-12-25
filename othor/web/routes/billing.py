@@ -64,7 +64,7 @@ def billing(
         o.company, svc.settings, o.viewer, owner, people, used, now,
         size=size, cycle=cycle, cur=cur, pick=pick,
         opened=any(v is not None for v in (size, cycle, cur, pick)), watched=watched, uses=uses,
-        invoices=invoices, added=added,
+        invoices=invoices, added=added, cost=lambda ch: _cost(svc.settings, o.company, ch, now),
     )  # fmt: skip
     return page(request, "pages/billing.html", {**shell_ctx(o, "billing"), "b": b})
 
@@ -86,6 +86,17 @@ def _added(settings: Any, company: Any) -> int:
     if not billing.on(settings) or not billing_view.on_stripe(company):
         return 0
     return seats.since_last_invoice(sb.gateway(settings), company)
+
+
+def _cost(settings: Any, company: Any, ch: billing_view.Choice, now: Any) -> int | None:
+    """What the picked change to a paid plan adds, asked of Stripe only when there is one to make
+    that starts now."""
+    from othor.billing import seats
+    from othor.billing import stripe as sb
+
+    if ch.post != "/billing/portal" or billing_view.at_renewal(company, ch.pick, ch.size, ch.cycle):
+        return None
+    return seats.change_cost(sb.gateway(settings), company, ch.pick, ch.size, ch.cycle, now)
 
 
 def _uses(s: Any) -> tuple[str, ...]:
@@ -200,6 +211,16 @@ async def checkout(request: Request, o: Owner = Depends(signed_in)) -> Response:
     return _go(request, url)
 
 
+def _wanted(form: Any) -> tuple[str, int, str] | None:
+    """The plan, size and cycle a form asks for, or None (the card row's form asks for none)."""
+    from othor.billing import stripe as sb
+
+    plan, size, cycle = (str(form.get(k) or "") for k in ("plan", "size", "cycle"))
+    if plan not in plans.PAID or cycle not in sb.CYCLES or not size.isdigit():
+        return None
+    return (plan, plans.group(int(size)), cycle) if int(size) <= plans.GROUPS[-1] else None
+
+
 async def _portal(request: Request, o: Owner, c: Any, s: Any) -> Response:
     from othor.billing import stripe as sb
     from othor.core.events import record_event
@@ -211,13 +232,22 @@ async def _portal(request: Request, o: Owner, c: Any, s: Any) -> Response:
         gw = sb.gateway(svc.settings)
         # our portal configuration: plan and cycle changes only, never the quantity (People
         # sets the users; owner, 23 Dec 2026); before the first sync there is none to open
-        config = sb.portal_config_id(gw)
+        want = _wanted(await request.form())
+        now = billing_view.cycle_of(c)
+        config = sb.portal_config_id(gw, "yearly" if want and want[2] == "yearly" else now)
         if config is None:
             log.error("stripe: no portal configuration; run `othor admin stripe sync`")
             return _trouble(request)
-        url = gw.portal(
-            c.billing_customer_id, svc.settings.instance_url(c.slug, "/billing"), config
-        )
+        back = svc.settings.instance_url(c.slug, "/billing")
+        flow = _flow(gw, c, want, back) if want else None
+        try:
+            url = gw.portal(c.billing_customer_id, back, config, flow)
+        except Exception:
+            if flow is None:
+                raise
+            # Stripe won't confirm this one directly: its own page, to pick the plan there
+            log.warning("stripe: the portal couldn't open at the change; opening it plain")
+            url = gw.portal(c.billing_customer_id, back, config, None)
     except Exception:
         log.warning("stripe: the customer portal couldn't open")
         return _trouble(request)
@@ -227,6 +257,22 @@ async def _portal(request: Request, o: Owner, c: Any, s: Any) -> Response:
     )  # fmt: skip
     s.commit()
     return _go(request, url)
+
+
+def _flow(gw: Any, c: Any, want: tuple[str, int, str], back: str) -> dict[str, Any] | None:
+    """The portal straight at confirming the change picked, the users unchanged; None when there
+    is nothing to change or a change already waits for the renewal."""
+    from othor.billing import seats
+    from othor.billing import stripe as sb
+
+    plan, size, cycle = want
+    price = gw.price_id(sb.lookup_key(plan, size, cycle, str(c.plan_currency)))
+    sub = gw.subscription(str(c.billing_subscription_id))
+    item = seats._item(sub)
+    if price is None or sub.get("schedule") or (item.get("price") or {}).get("id") == price:
+        return None
+    line = {"id": item.get("id"), "price": price, "quantity": item.get("quantity")}
+    return sb.change_flow(str(c.billing_subscription_id), line, back)
 
 
 @stripe_router.post("/billing/portal", dependencies=CSRF)

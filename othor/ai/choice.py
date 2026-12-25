@@ -49,6 +49,10 @@ def _public(row: ModelSetting | None) -> dict[str, Any] | None:
     }
 
 
+def _same_address(provider: str, a: str, b: str) -> bool:
+    return base_url_of(provider, a).lower() == base_url_of(provider, b).lower()
+
+
 def save(
     s: Session,
     key: InstanceKey,
@@ -63,7 +67,8 @@ def save(
     now: dt.datetime,
 ) -> ModelSetting:
     """A new choice for `kind` ("all" or one kind). A key left empty keeps the one saved for the
-    same provider (in this kind, else in "all"). Inside the company's tenant scope."""
+    same provider at the same address (in this kind, else in "all"): a saved key never goes to an
+    address it wasn't entered for (0.61.11). Inside the company's tenant scope."""
     if kind != routing.ALL and kind not in KINDS:
         raise ChoiceError("kind", "Choose a kind of work.")
     p = PRESETS.get(provider)
@@ -95,10 +100,18 @@ def save(
         if api_key:
             blob = routing.encrypt_key(key, company_id, p.key, api_key)
         else:
-            for prev in (live.get(kind), live.get(routing.ALL)):
-                if prev is not None and prev.provider == p.key and prev.key_ciphertext:
-                    blob = prev.key_ciphertext  # bound to company + provider: still valid
-                    break
+            kept = [
+                prev
+                for prev in (live.get(kind), live.get(routing.ALL))
+                if prev is not None and prev.provider == p.key and prev.key_ciphertext
+            ]
+            here = [r for r in kept if _same_address(p.key, r.base_url, url)]
+            if here:
+                blob = here[0].key_ciphertext  # bound to company + provider: still valid
+            elif kept:
+                raise ChoiceError(
+                    "api_key", f"The address changed, so paste the {p.label} key for it."
+                )
         if p.needs_key and blob is None:
             raise ChoiceError("api_key", f"Paste your {p.label} key.")
     if before is not None:

@@ -19,7 +19,9 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
+from othor.briefs import issue_scope
 from othor.core.models import Base, IdMixin, TenantMixin
+from othor.core.tenancy import member_criteria
 
 
 class Brief(IdMixin, TenantMixin, Base):
@@ -103,3 +105,7 @@ class BigPicture(IdMixin, TenantMixin, Base):
     input_hash: Mapped[str] = mapped_column(sa.String(64))
     guard: Mapped[str] = mapped_column(sa.String(32))  # passed · dropped:N
     deleted_at: Mapped[datetime | None] = mapped_column()
+
+
+# wherever the tables are, their guard is (0.61.10): a member reads only issues made for their part
+member_criteria(issue_scope.criteria)

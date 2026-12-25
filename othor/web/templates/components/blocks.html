@@ -3,10 +3,10 @@
 {# A banner's own Dismiss sits inside it, after its link (Home review #17, owner 7 Dec 2026: a
    principle for every banner): `{% call banner(…) %}<form…>Dismiss</form>{% endcall %}` #}
 {% macro banner(kind, text, action=None, href="#") -%}
-<div class="banner {{ kind }}" role="status"><span class="banner-text">{% if kind in ("neg", "warn", "ok", "note") %}<span class="dot {{ 'accent' if kind == 'note' else kind }}"></span>{% endif %}<span>{{ text | safe }}</span></span>{% if action or caller is defined %}<span class="banner-acts">{% if action %}<a href="{{ href }}">{{ action }}</a>{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</span>{% endif %}</div>
+<div class="banner {{ kind }}" role="status"><span class="banner-text">{% if kind in ("neg", "warn", "ok", "note") %}<span class="dot {{ 'accent' if kind == 'note' else kind }}"></span>{% endif %}<span>{{ text }}</span></span>{% if action or caller is defined %}<span class="banner-acts">{% if action %}<a href="{{ href }}">{{ action }}</a>{% endif %}{% if caller is defined %}{{ caller() }}{% endif %}</span>{% endif %}</div>
 {%- endmacro %}
 
-{% macro callout(text, kind="") -%}<div class="callout {{ kind }}" role="status">{{ text | safe }}</div>{%- endmacro %}
+{% macro callout(text, kind="") -%}<div class="callout {{ kind }}" role="status">{{ text }}</div>{%- endmacro %}
 
 {% macro toast(text, kind="info", sub=None, action=None, href="#", retry=None) -%}
 <div class="toast{{ ' err' if kind == 'err' else '' }}" role="status">

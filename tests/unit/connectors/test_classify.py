@@ -111,6 +111,36 @@ def test_customers_stays_a_dimension_with_two_personal_columns(all_tables):
         ("name", True, "name"),
         ("name", False, None),  # a customer's or item's name is not personal data
         ("customer_name", False, None),
+        # camelCase and PascalCase (0.61.9)
+        ("customerEmail", False, "email"),
+        ("contactEmail", False, "email"),
+        ("userEmail", False, "email"),
+        ("EmailID", False, "email"),
+        ("eMail", False, "email"),
+        ("phoneNumber", False, "phone"),
+        ("mobileNumber", False, "phone"),
+        ("ContactMobileNo", False, "phone"),
+        ("dateOfBirth", False, "dob"),
+        ("birthDate", False, "dob"),
+        ("homeAddress", False, "address"),
+        ("addressLine1", False, "address"),
+        ("salaryAmount", False, "salary"),
+        ("salary_amount", False, "salary"),
+        ("grossPay", False, "salary"),
+        ("bankAccountNumber", False, "bank_account"),
+        ("panNumber", False, "pan"),
+        ("PANNo", False, "pan"),
+        ("aadhaarNumber", False, "aadhaar"),
+        ("ssnLast4", False, "ssn"),
+        ("EmployeeName", False, "name"),
+        ("firstName", False, "name"),
+        ("customerName", False, None),
+        ("companyName", False, None),
+        ("productName", False, None),
+        ("panelCount", False, None),
+        ("orderValue", False, None),
+        ("iPhone units", False, None),
+        ("GSTIN", False, None),
         ("company", False, None),
         ("gstin", False, None),
         ("panel_count", False, None),
@@ -132,6 +162,19 @@ def test_people_table_with_personal_columns_is_excluded():
     got = classify(t, TODAY)
     assert got.use == "excluded"
     assert {c for c, _ in got.personal} == {"name", "phone"}
+
+
+@pytest.mark.parametrize("table", ["EmployeeDetails", "tblStaff", "hrPayroll", "UserMaster"])
+def test_a_people_table_named_in_camel_case_is_excluded(table):
+    cols = (Col("Id", "int"), Col("Name", "text"), Col("phoneNumber", "text"))
+    got = classify(TableFacts("dbo", table, cols, 120, None), TODAY)
+    assert got.use == "excluded" and {c for c, _ in got.personal} == {"Name", "phoneNumber"}
+
+
+def test_a_bare_name_beside_a_camel_case_contact_is_a_persons():
+    cols = (Col("id", "int"), Col("name", "text"), Col("emailId", "text"), Col("city", "text"))
+    got = classify(TableFacts("crm", "leads", cols, 120, None), TODAY)
+    assert {c for c, _ in got.personal} == {"name", "emailId"}
 
 
 def test_a_table_of_three_personal_kinds_and_little_else_is_excluded():
@@ -184,3 +227,19 @@ def test_mostly_personal_table_is_excluded():
     got = classify(TableFacts("scan_stress", "t0042_vendor_personal_0042", cols, 120, None), TODAY)
     assert got.use == "excluded"
     assert {c for c, _ in got.personal} == {"name", "phone"}
+
+
+@pytest.mark.parametrize(
+    ("header", "kind"),
+    [
+        ("Salary (₹ L)", "salary"),
+        ("CTC (₹)", "salary"),
+        ("Phone (10 digits)", "phone"),
+        ("PAN (as on the card", "pan"),
+        ("Value (₹ L)", None),
+        ("(₹)", None),
+        ("Value (per phone)", None),
+    ],
+)
+def test_a_headers_unit_or_note_does_not_hide_a_personal_column(header, kind):
+    assert personal_kind(header, people_table=False) == kind

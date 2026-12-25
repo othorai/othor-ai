@@ -217,3 +217,69 @@ def test_an_empty_sheets_source_is_not_shown_as_scanning(env: Env, google) -> No
     page = env.client.get(f"{h}/sources")
     assert page.status_code == 200
     assert "No spreadsheets chosen" in page.text
+
+
+def _google_source(env: Env) -> str:
+    h = env.host("indigothread")
+    state = _start(env, h)["state"][0]
+    r = env.client.get(CALLBACK, params={"code": "c1", "state": state}, follow_redirects=False)
+    setup_url = env.client.get(r.headers["location"], follow_redirects=False).headers["location"]
+    return parse_qs(urlparse(setup_url).query)["sid"][0]
+
+
+def _connected_by(env: Env, sid: str, value: str | None = None) -> str | None:
+    import uuid
+
+    from othor.connectors.models import Source
+    from othor.core.tenancy import system_scope
+
+    with env.app.state.services.sf() as s, system_scope("test: who connected it"):  # type: ignore[attr-defined]
+        src = s.get(Source, uuid.UUID(sid))
+        assert src is not None
+        if value:
+            src.connected_by = value
+            s.commit()
+        return src.connected_by
+
+
+def test_only_the_person_who_signed_in_to_google_gets_its_token(env: Env, google, monkeypatch):
+    """0.61.9: anyone signed in to the company could get a colleague's Google access token."""
+    import uuid
+
+    from othor.connectors import credentials
+    from othor.connectors.sheets import access
+
+    _to_sources(env)
+    h = env.host("indigothread")
+    sid = _google_source(env)
+    monkeypatch.setattr(access, "client_for", lambda *a, **k: (None, None))
+    tok = env.csrf(f"{h}/sources")
+    url = f"{h}/sources/{sid}/picker-token"
+    mine = env.client.post(url, data={"csrf": tok})
+    assert mine.status_code == 200 and "at-c1" in mine.text
+
+    _connected_by(env, sid, str(uuid.uuid4()))  # a colleague's sign-in
+    loads: list[int] = []
+    monkeypatch.setattr(credentials, "load", lambda *a, **k: loads.append(1) or {})
+    r = env.client.post(url, data={"csrf": tok})
+    assert r.status_code == 403 and "at-c1" not in r.text and "token" not in r.json()
+    assert "connect Google Sheets with your own account" in r.json()["error"]
+    assert r.headers["cache-control"] == "no-store" and not loads  # never even read
+
+
+def test_reconnecting_makes_the_sign_in_that_persons(env: Env, google) -> None:
+    import uuid
+
+    _to_sources(env)
+    h = env.host("indigothread")
+    sid = _google_source(env)
+    me = _connected_by(env, sid)
+    _connected_by(env, sid, str(uuid.uuid4()))
+    tok = env.csrf(f"{h}/sources")
+    r = env.client.post(
+        f"{h}/sources/google/start", data={"csrf": tok, "reconnect": sid}, follow_redirects=False
+    )
+    state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
+    r = env.client.get(CALLBACK, params={"code": "c2", "state": state}, follow_redirects=False)
+    env.client.get(r.headers["location"], follow_redirects=False)
+    assert _connected_by(env, sid) == me

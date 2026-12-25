@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from othor.connectors.classify import Col, Sorted, TableFacts, classify
+from othor.connectors.classify import Col, Sorted, TableFacts, classify, personal_columns
 
 TabKind = Literal["table", "free_text", "pivot", "stale", "empty"]
 STALE_AFTER_DAYS = 365
@@ -36,9 +36,10 @@ _PERIOD_OR_COUNT = re.compile(
 )
 _COUNT_NOTE = re.compile(r"\(\s*\d[^()]*\)")  # "(12 orders)", "(1,250 customers)"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
-_NUM = re.compile(r"^[−-]?[₹$€]?\s*\(?[−-]?\d{1,3}(,\d{2,3})*(\.\d+)?\)?%?$|^[−-]?\d+(\.\d+)?%?$")
-# a negative in brackets, the currency sign inside or outside: "(500)", "₹(500)", "($1,000.12)"
-_BRACKETS = re.compile(r"^([₹$€]?)\s*\(([^()]+)\)(%?)$")
+# A currency symbol can precede either plain digits or a comma-grouped amount.
+_NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
+# a negative in brackets (optional leading minus; currency inside or outside)
+_BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
 _UNITS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\(\s*₹\s*/\s*m\s*\)", re.I), "inr_per_m"),
     (re.compile(r"\(\s*₹\s*(l|lakh|lakhs|lac)\s*\)", re.I), "lakh"),
@@ -62,7 +63,7 @@ _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("dd-mm-yyyy", re.compile(r"^\d{2}-\d{2}-\d{4}$"), "%d-%m-%Y"),
     ("yyyy-mm-dd", re.compile(r"^\d{4}-\d{2}-\d{2}$"), "%Y-%m-%d"),
     ("dd/mm/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%d/%m/%Y"),
-    # en_US (#385): month first, "11/21/2026"; a column is one or the other (`slash_order`)
+    # en_US (#385): month first, "11/21/2026"; a column is one or the other (`column_formats`)
     ("mm/dd/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%m/%d/%Y"),
     ("d mmm yyyy", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w* \d{{4}}$", re.I), "%d %b %Y"),
     ("mmm yyyy", re.compile(rf"^({_MONTHS})\w* \d{{4}}$", re.I), "%b %Y"),
@@ -70,6 +71,12 @@ _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("d mmm", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w*$", re.I), "%d %b"),
 ]
 _YEARLESS = {"ddd d mmm", "d mmm"}
+# "FY27", "FY26-27", "FY 2026-27": a year in two or four digits, and the one a range ends in;
+# in "FY27 - 28 Feb" the second number is a day, not a year
+_FY = re.compile(
+    r"FY\s?(?:20)?(\d{2})(?!\d)"
+    rf"(?:(?:[-–/]|\s?[-–/]\s(?!\d+ (?i:{_MONTHS})\b))(?:20)?(\d{{2}})(?!\d))?"
+)
 _BLANKISH = {"", "—", "-", "–", "n/a", "na"}
 
 
@@ -91,7 +98,10 @@ def parse_number(v: str) -> float | None:
     t = v.strip().replace("−", "-")
     neg = _BRACKETS.match(t)
     if neg:
-        t = "".join(p.strip() for p in neg.groups())
+        lead = neg.group(1)
+        t = "".join(p.strip() for p in neg.groups()[1:])
+        if lead and "-" in t:
+            return None
     if not _NUM.match(t):
         return None
     t = re.sub(r"[₹$€,()%\s]", "", t)
@@ -99,10 +109,12 @@ def parse_number(v: str) -> float | None:
         n = float(t)
     except ValueError:
         return None
-    return -n if neg else n
+    return -abs(n) if neg else n
 
 
 SLASH = ("dd/mm/yyyy", "mm/dd/yyyy")
+# on a tab as the client returns it: the 0-based columns Google itself holds month-first (#310)
+MONTH_FIRST = "x_month_first"
 
 
 def date_format(v: str) -> str | None:
@@ -120,12 +132,30 @@ def date_format(v: str) -> str | None:
     return None
 
 
-def column_formats(found: Sequence[str | None]) -> tuple[str, ...]:
-    """A column's date formats: when any slash date can only be month-first and none can only be
-    day-first, every slash date in it is month-first (a column keeps one order)."""
-    got = {f for f in found if f}
-    if "mm/dd/yyyy" in got and "dd/mm/yyyy" in got:
-        got.discard("dd/mm/yyyy")
+def slash_orders(v: str) -> tuple[str, ...]:
+    """The orders a slash date can be read in: both for "2/1/2026", one for "22/12/2026"."""
+    t = v.strip()
+    out = []
+    for name, pat, spec in _DATE_FORMATS:
+        if name in SLASH and pat.match(t):
+            try:
+                dt.datetime.strptime(t, spec)
+            except ValueError:
+                continue
+            out.append(name)
+    return tuple(out)
+
+
+def column_formats(values: Sequence[str], *, month_first: bool = False) -> tuple[str, ...]:
+    """A column's date formats. The slash dates that can be read only one way settle the ones
+    that could be either; a column holding both kinds keeps both, for the owner to check (#308).
+    With none to settle it, `month_first` does (Google's own dates, #310), else day-first."""
+    got = {f for v in values if (f := date_format(v))}
+    if got & set(SLASH):
+        orders = [o for v in values if (o := slash_orders(v))]
+        sure = {o[0] for o in orders if len(o) == 1}
+        got -= set(SLASH)
+        got |= sure or {"mm/dd/yyyy" if month_first else "dd/mm/yyyy"}
     return tuple(sorted(got))
 
 
@@ -323,12 +353,25 @@ def order_years(
     return years, (first, at(years[last_r], last_m, last_d))
 
 
-def _year_hint(grid: list[list[str]], title_rows: list[int]) -> int | None:
+def title_fiscal_year(grid: list[list[str]], title_rows: list[int]) -> int | None:
+    """The fiscal year a title row names, by the year it ends in, as a goal's "FY27" is: "FY27"
+    and "FY26-27" are both 2027. A range of any other years ("FY24-27") names none."""
     for r in title_rows:
-        m = re.search(r"FY\s?(\d{2})\b", " ".join(grid[r - 1]))
+        m = _FY.search(" ".join(grid[r - 1]))
         if m:
-            return 2000 + int(m.group(1)) - 1
+            first, last = int(m[1]), int(m[2] or m[1])
+            return 2000 + last if m[2] is None or last == first + 1 else None
     return None
+
+
+def fiscal_date(v: str, fmt: str, fiscal_year: int, start_month: int) -> dt.date | None:
+    """A date written without a year, in the fiscal year that ends in `fiscal_year` and starts
+    on the 1st of `start_month`: from April, "15 Nov" in FY27 is 2026 and "10 Jan" is 2027."""
+    d = parse_date(v, fmt, year=2000)  # a leap year: 29 Feb parses
+    if d is None:
+        return None
+    ends_next_year = start_month > 1 and d.month >= start_month
+    return parse_date(v, fmt, year=fiscal_year - 1 if ends_next_year else fiscal_year)
 
 
 def detect(
@@ -349,12 +392,14 @@ def detect(
     number on the source; the cells that don't fit are read as empty and counted)."""
     title = str(sheet.get("properties", {}).get("title", ""))
     grid = _grid(sheet)
+    month_first = set(sheet.get(MONTH_FIRST, ()))
     filled = [i for i, r in enumerate(grid) if _nonblank(r)]
     if not filled:
         return TabShape(title, "empty", grid_rows=len(grid))
 
     h = (header_row - 1) if header_row else _find_header(grid)
-    if h is None:
+    # A confirmed tab may have been shortened above its saved header since the scan.
+    if h is None or not 0 <= h < len(grid):
         return TabShape(title, "free_text", grid_rows=len(grid))
     title_rows = [i + 1 for i in range(h) if _nonblank(grid[i])]
     header = grid[h]
@@ -399,7 +444,6 @@ def detect(
     ):
         width -= 1
 
-    year = _year_hint(grid, title_rows) or today.year
     cols: list[ColumnShape] = []
     blank_cols: list[str] = []
     notes_cols: list[str] = []
@@ -423,18 +467,18 @@ def detect(
             found = [date_format(v) for v in present]
             if sum(1 for f in found if f) >= 0.8 * len(present):
                 kind = "date"
-                fmts = column_formats(found)
+                fmts = column_formats(present, month_first=c in month_first)
                 for v in present:
-                    if f := cell_format(v, fmts):
-                        d = parse_date(v, f, year=year)
-                        if d and f not in _YEARLESS and (newest is None or d > newest):
+                    if (f := cell_format(v, fmts)) and f not in _YEARLESS:
+                        d = parse_date(v, f)
+                        if d and (newest is None or d > newest):
                             newest = d
             elif sum(1 for v in present if parse_number(v) is not None) >= 0.8 * len(present):
                 kind = "number"
         kept = (kinds or {}).get(head)
         if kept in ("date", "number", "text") and kept != kind:
             kind = kept
-            fmts = column_formats([date_format(v) for v in present]) if kept == "date" else ()
+            fmts = column_formats(present, month_first=c in month_first) if kept == "date" else ()
         # merged cells count as present after fill-down
         merged_blanks = sum(1 for (L, r) in filled_down if letter == L)
         cols.append(
@@ -452,7 +496,7 @@ def detect(
         )
 
     yearless = None
-    hint = _year_hint(grid, title_rows)
+    hint = title_fiscal_year(grid, title_rows)
     dated = [i for i, c in enumerate(cols) if c.kind == "date"]
     for i, shape_col in enumerate(cols):
         if hint is None and shape_col.kind == "date" and set(shape_col.date_formats) & _YEARLESS:
@@ -514,15 +558,16 @@ _KIND_TO_COL = {"date": "date", "number": "decimal", "text": "text"}
 
 
 def tab_use(s: TabShape) -> Sorted:
-    """Default use of a tab, with the same rules as a database table."""
-    if s.kind == "pivot":
-        return Sorted("ignored", "copy")
+    """Default use of a tab, with the same rules as a database table. An ignored tab's personal
+    columns are named too: it keeps no value of theirs either."""
     if s.kind in ("free_text", "empty"):
         return Sorted("ignored", "no_table")
-    if s.kind == "stale":
-        return Sorted("ignored", "old")
     cols = tuple(Col(c.header, _KIND_TO_COL[c.kind]) for c in s.data_columns)
     t = TableFacts("sheet", s.tab, cols, s.row_count, s.newest_date)
+    if s.kind == "pivot":
+        return Sorted("ignored", "copy", personal_columns(t))
+    if s.kind == "stale":
+        return Sorted("ignored", "old", personal_columns(t))
     got = classify(t, dt.date.max if s.newest_date is None else s.newest_date)
     if got.use == "excluded":
         return got

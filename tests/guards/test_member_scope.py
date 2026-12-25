@@ -162,6 +162,97 @@ def test_a_member_sees_only_their_part(tmp_path, tmp_path_factory, sample, need_
         assert not problems, "\n".join(problems)
 
 
+def test_no_panel_opens_a_number_outside_their_part(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.10 (a private report, 25 Dec 2026): a page's side panels are chosen by the query, not
+    the path. Every page a member may open, with every panel the app knows and every number of the
+    Business Model: no other region, no SQL, and never a number that isn't theirs."""
+    from othor import figures
+    from othor.briefs.scope import in_view
+
+    panels = [*sorted(member.PANELS - {""}), "metric", "watch", "weather", "lights", "history"]
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        names = forbidden_names(sample)
+        mine = member_brief(svc, cid, uid)
+        with svc.sf() as s, tenant_scope(cid):
+            metrics = figures.latest_spec(s)["metrics"]
+        spec = {"metrics": metrics}
+        out = {k for k in metrics if not in_view(_world.NORTH, "metric", k, spec)}
+        assert {"cash_balance", "receivables_over_60"} <= out
+        problems = []
+        brief = f"/brief/{mine}"
+        for page in ("/home", "/action-plan", "/sweep", "/forecasts", "/ontology", brief):
+            for panel in panels:
+                # every number where the panel was, one of another area's elsewhere
+                keys = sorted(metrics) if page == brief and panel == "metric" else ["cash_balance"]
+                for key in keys:
+                    url = f"{page}?panel={panel}&metric={key}"
+                    got = mc.get(h + url, follow_redirects=False)
+                    text = _visible(got.text)
+                    if got.status_code >= 500:
+                        problems.append(f"{url}: {got.status_code}")
+                    if leaked := _leaks(text, names):
+                        problems.append(f"{url}: shows {leaked[:6]}")
+                    if re.search(r"\bSELECT\b", text):
+                        problems.append(f"{url}: shows SQL")
+                    if key in out and got.status_code == 200:
+                        name = str(metrics[key].get("name") or key)
+                        if _leaks(text, {name}):
+                            problems.append(f"{url}: shows {name}")
+                    if panel == "metric" and got.status_code != 404:
+                        problems.append(f"{url}: {got.status_code}, not the calm state")
+        assert "panel=metric" not in mc.get(h + brief).text  # their tiles aren't links
+        assert env.client.get(f"{h}{brief}?panel=metric&metric=net_revenue").status_code == 200
+        assert not problems, "\n".join(problems)
+
+
+def test_a_narrowed_brief_keeps_its_wider_issues_from_a_member(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.10 (a private report, 25 Dec 2026): the Leadership brief is narrowed to Sales in North
+    after its issue was made. He may open the brief now, never the wider issue: not by page, date,
+    issue, finding or PDF, nor on Home, the Action plan, the briefs' list or the Sweep report. The
+    super admin still reads it."""
+    from othor.briefs import service
+    from othor.briefs.models import Brief, BriefIssue
+    from othor.core import viewing
+
+    NORTH = _world.NORTH
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        names = forbidden_names(sample)
+        with svc.sf() as s, tenant_scope(cid):
+            b = s.scalars(sa.select(Brief).where(Brief.is_default.is_(True))).one()
+            iss = s.scalars(sa.select(BriefIssue).where(BriefIssue.brief_id == b.id)).one()
+            scope = {k: NORTH[k] for k in ("areas", "metrics", "only", "exclude")}
+            now = service.current(s, b)
+            assert now is not None
+            service.save_version(s, b, {**now.body, "scope": scope}, actor="t", reason="narrowed")
+            s.commit()
+            base, day, fp = f"/brief/{b.id}", iss.date, iss.body["items"][0]["fingerprint"]
+            gone = [f"{base}?date={day}", f"{base}?issue={iss.id}", f"{base}/pdf?date={day}"]
+            gone += [f"{base}/pdf", f"{base}/finding/{fp}?date={day}"]
+        with svc.sf() as s, tenant_scope(cid), viewing.as_view(viewing.View(NORTH, uid, "R")):
+            assert s.scalars(sa.select(BriefIssue)).all() == []
+        problems = []
+        for url in [base, *gone, "/home", "/action-plan", "/brief", "/sweep/report"]:
+            for headers in ({}, HX):
+                got = mc.get(h + url, headers=headers, follow_redirects=False)
+                if leaked := _leaks(_visible(got.text), names):
+                    problems.append(f"{url}: shows {leaked[:6]}")
+                if got.status_code >= 500 or (url in gone and got.status_code != 404):
+                    problems.append(f"{url}: {got.status_code}")
+        assert mc.get(h + base).status_code == 200  # the brief itself is theirs to open now
+        assert env.client.get(f"{h}{base}?date={day}").status_code == 200
+        assert not problems, "\n".join(problems)
+
+
 def test_member_tools_never_name_another_region(
     tmp_path,
     tmp_path_factory,

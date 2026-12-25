@@ -10,6 +10,7 @@ the sample's data ends 4 Nov, so a night the worker queued for today would becom
 from __future__ import annotations
 
 import datetime as dt
+import os
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -19,9 +20,10 @@ import sqlalchemy as sa
 from othor.connectors import credentials
 from othor.connectors.models import Source
 from othor.core.events import record_event
-from othor.core.models import AppUser, Company, Membership, SetupState
+from othor.core.models import AppUser, Company, Event, Membership, SetupState
 from othor.core.tenancy import system_scope, tenant_scope
 from othor.engine.context import EngineContext
+from othor.engine.models import Run
 from othor.ontology import service
 from tests.fixtures.sample_company import generate
 from tests.fixtures.sample_company.catalog import catalog_from_generator
@@ -34,7 +36,7 @@ EMAIL = "owner@indigothread.example"
 OWNER_NAME = "Uday Kamath"
 
 # the sample databases as the app and worker containers reach them (docker-compose.yml)
-CONFIG = {
+CONFIG: dict[str, dict[str, Any]] = {
     "erp_db": {"host": "erp-db", "port": 3306, "database": "erp_db", "user": "othor_ro"},
     "sales_dw": {
         "host": "sales-dw",
@@ -44,6 +46,8 @@ CONFIG = {
         "schemas": ["public", "sales_dw"],
     },
 }
+# outside Docker those names mean nothing (#259): the URLs `othor seed` reads say where they are
+URL_VARS = {"erp-db": "OTHOR_SAMPLE_MYSQL_URL", "sales-dw": "OTHOR_SAMPLE_PG_URL"}
 PASSWORD = "othor_ro_dev"  # the read-only login `make seed` creates in both sample databases
 
 # the public demo in US dollars by default, rupees on request (owner, 25 Nov 2026); the time zone
@@ -60,10 +64,31 @@ class Installed:
     currency: str = "USD"
 
 
+def at_sample_hosts(config: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """`config` with each compose host and port replaced by its URL variable's, where set; without
+    them, as in Docker, unchanged. Only the host and port: the URLs carry the admin login that
+    seeds the databases, and a source is read through the read-only one. Every sample company's
+    installer reads its hosts here."""
+    return {name: {**c, **_address(URL_VARS[c["host"]])} for name, c in config.items()}
+
+
+def _address(var: str) -> dict[str, Any]:
+    raw = os.environ.get(var, "").strip()
+    if not raw:
+        return {}
+    try:
+        url = sa.make_url(raw)
+    except (sa.exc.ArgumentError, ValueError):
+        # never the value: it holds a password
+        raise ValueError(f"{var} isn't a database URL (.env.example shows one)") from None
+    return {k: v for k, v in (("host", url.host), ("port", url.port)) if v}
+
+
 def install(ctx: EngineContext, *, as_of: dt.date = AS_OF, currency: str = "USD") -> Installed:
     """Idempotent: an existing indigothread is left as it is (created=False), its currency too."""
     if currency not in TIMEZONE:
         raise ValueError(f"currency is one of {', '.join(sorted(TIMEZONE))}")
+    config = at_sample_hosts(CONFIG)  # before anything is saved: it refuses a bad URL
     with ctx.sf() as s, system_scope("demo: install the sample company"):
         found = s.scalars(sa.select(Company).where(Company.slug == SLUG)).first()
         user = s.scalars(sa.select(AppUser).where(AppUser.email == EMAIL)).first()
@@ -95,7 +120,7 @@ def install(ctx: EngineContext, *, as_of: dt.date = AS_OF, currency: str = "USD"
         ids = catalog_from_generator(s, sample)
         for name, sid in ids.items():
             src = s.scalars(sa.select(Source).where(Source.id == sid)).one()
-            src.config = {**CONFIG[name], "ssl": "disable"}
+            src.config = {**config[name], "ssl": "disable"}
             credentials.store(s, ctx.key, cid, sid, {"password": PASSWORD})
         service.apply(s, sample_ontology(), actor=str(uid), reason="Sample Business Model")
         service.confirm(s, actor=str(uid))
@@ -148,6 +173,27 @@ def hold(ctx: EngineContext, company_id: uuid.UUID) -> bool:
         )
         s.commit()
     return True
+
+
+def unread(ctx: EngineContext, company_id: uuid.UUID, night: dt.date) -> list[str]:
+    """The sources the night's last run couldn't read, each as "erp_db at erp-db:3306: <why>".
+    Such a night still makes a brief, an empty one that reads as a quiet day (#259)."""
+    with ctx.sf() as s, tenant_scope(company_id):
+        run = s.scalars(
+            sa.select(Run).where(Run.run_date == night).order_by(Run.number.desc()).limit(1)
+        ).first()
+        stale = (run.summary or {}).get("stale_sources") if run is not None else None
+        if run is None or not stale:
+            return []
+        q = sa.select(Event).where(Event.action == "source.stale", Event.object_id == str(run.id))
+        reasons = {e.after["source"]: e.after["reason"] for e in s.scalars(q) if e.after}
+        config = {x.name: x.config for x in s.scalars(sa.select(Source))}
+    out = []
+    for name in stale:
+        c = config.get(name) or {}
+        at = f" at {c['host']}:{c.get('port')}" if c.get("host") else ""  # an upload has no host
+        out.append(f"{name}{at}: {reasons.get(name) or 'no reason recorded'}")
+    return out
 
 
 def brief_path(ctx: EngineContext, company_id: uuid.UUID, date: str) -> str:

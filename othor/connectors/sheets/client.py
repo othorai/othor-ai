@@ -17,6 +17,7 @@ from urllib.parse import quote
 
 import httpx
 
+from othor.connectors.sheets.detect import MONTH_FIRST, col_letter, parse_date, slash_orders
 from othor.core.http import outbound_client
 
 DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
@@ -98,6 +99,37 @@ class FixtureSheetsClient:
         return self._doc(file_id)
 
 
+_SERIAL_DAY_0 = dt.date(1899, 12, 30)  # what Google Sheets counts its dates from
+
+
+def _a1(title: str) -> str:
+    return "'" + title.replace("'", "''") + "'"
+
+
+def unsettled_columns(values: list[list[Any]]) -> list[int]:
+    """Columns whose slash dates could all be read either way ("1/1/2026", "2/1/2026", …)."""
+    seen: dict[int, bool] = {}
+    for row in values:
+        for i, v in enumerate(row):
+            if orders := slash_orders(str(v)):
+                seen[i] = seen.get(i, True) and len(orders) == 2
+    return [i for i, either in sorted(seen.items()) if either]
+
+
+def month_first(shown: list[Any], held: list[Any]) -> bool:
+    """Whether Google holds a column's dates month-first: the text shown against the day counts
+    behind it. Only when every date that can tell says so."""
+    said = set()
+    for v, n in zip(shown, held, strict=False):
+        if len(slash_orders(str(v))) != 2 or isinstance(n, bool) or not isinstance(n, int | float):
+            continue
+        day, month = parse_date(str(v), "dd/mm/yyyy"), parse_date(str(v), "mm/dd/yyyy")
+        held_day = _SERIAL_DAY_0 + dt.timedelta(days=int(n))
+        if day != month and held_day in (day, month):
+            said.add(held_day == month)
+    return said == {True}
+
+
 class GoogleSheetsClient:
     """The real API with an access token for the `drive.file` scope."""
 
@@ -134,6 +166,28 @@ class GoogleSheetsClient:
             (d.get("lastModifyingUser") or {}).get("displayName"),
         )
 
+    def _settle_slash_dates(self, file_id: str, sheets: list[dict[str, Any]]) -> None:
+        """ "2/1/2026" is 1 February in a US sheet and 2 January in an Indian one, and the text
+        alone can't say. Only for columns where no date settles it, ask Google for the day it
+        holds (#310); the sheet's locale isn't enough, as a column can have its own format."""
+        asked = [(tab, i) for tab in sheets for i in unsettled_columns(tab.get("values", []))]
+        if not asked:
+            return
+        cols = [(tab, i, col_letter(i)) for tab, i in asked]
+        got = self._get(
+            f"{SHEETS_API}/{quote(file_id)}/values:batchGet",
+            [("ranges", f"{_a1(tab['properties']['title'])}!{c}:{c}") for tab, _, c in cols]
+            + [
+                ("valueRenderOption", "UNFORMATTED_VALUE"),
+                ("dateTimeRenderOption", "SERIAL_NUMBER"),
+                ("majorDimension", "COLUMNS"),
+            ],
+        )
+        for (tab, i, _), vr in zip(cols, got.get("valueRanges", []), strict=False):
+            held = (vr.get("values") or [[]])[0]
+            if month_first([r[i] if i < len(r) else "" for r in tab["values"]], held):
+                tab.setdefault(MONTH_FIRST, []).append(i)
+
     def get(self, file_id: str) -> dict[str, Any]:
         """Same shape as the stand-in: properties, merges and formatted values per sheet."""
         doc = self._get(
@@ -144,11 +198,12 @@ class GoogleSheetsClient:
         if titles:
             vals = self._get(
                 f"{SHEETS_API}/{quote(file_id)}/values:batchGet",
-                [("ranges", f"'{t.replace(chr(39), chr(39) * 2)}'") for t in titles]
+                [("ranges", _a1(t)) for t in titles]
                 + [("valueRenderOption", "FORMATTED_VALUE"), ("majorDimension", "ROWS")],
             )
             for sheet, vr in zip(doc["sheets"], vals.get("valueRanges", []), strict=False):
                 sheet["values"] = vr.get("values", [])
+            self._settle_slash_dates(file_id, doc["sheets"])
         meta = self.file_meta(file_id)
         doc["x_drive"] = {
             "modifiedTime": meta.modified.isoformat() if meta.modified else None,

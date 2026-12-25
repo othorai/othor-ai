@@ -4,10 +4,12 @@ plan is priced per user, and the users are the company's people. People is the o
 managed; nothing asks for a number of users.
 
 - Someone joins or leaves (`changed`, called after the People change is committed): the Stripe
-  subscription's quantity is set to the company's people now, with Stripe's prorations
-  ("create_prorations": an added user is charged for the rest of the period on the next invoice;
-  a removed one is a credit on the next invoice, never a cash refund). The quantity is set, not
-  added to, and each change carries an idempotency key, so a retry is applied once.
+  subscription's quantity is set to the company's people now, with Stripe's prorations (an added
+  user is charged for the rest of the period: on the next invoice of a monthly plan, at once on a
+  yearly one, `stripe.prorate`, owner 24 Dec 2026; a removed one is a credit on the next invoice,
+  never a cash refund). The quantity is set, not added to, and each change carries an idempotency
+  key, so a retry is applied once; the key counts the changes before it, so the same step made
+  again the same day (1 to 2, back, 1 to 2) is a new change to Stripe.
 - The plan's size follows the numbers watched (`tick`): a bigger size at once, prorated; a smaller
   one at the next renewal through a Stripe subscription schedule, never mid-period (owner, 23 Dec
   2026, as Slack and Notion). The quantity is unchanged either way.
@@ -36,7 +38,6 @@ from othor.core.models import Company, Membership
 log = logging.getLogger(__name__)
 
 SYSTEM = "othor"  # the actor of a change the worker makes
-PRORATE = "create_prorations"
 
 
 def people(s: Session) -> int:
@@ -47,6 +48,49 @@ def people(s: Session) -> int:
 def paying(c: Any) -> bool:
     """On a paid plan through a Stripe subscription."""
     return bool(getattr(c, "billing_subscription_id", None)) and c.plan in plans.PAID
+
+
+def _made(s: Session, company_id: uuid.UUID, action: str) -> int:
+    """How many such changes the company has had: part of the next one's idempotency key."""
+    from othor.core.models import Event
+
+    return int(
+        s.scalar(
+            sa.select(sa.func.count())
+            .select_from(Event)
+            .where(Event.action == action, Event.object_id == str(company_id))
+        )
+        or 0
+    )
+
+
+def change_cost(gw: Any, c: Any, plan: str, size: int, cycle: str, at: dt.datetime) -> int | None:
+    """What moving to this plan now adds, in paise or cents before tax, as Stripe works it out;
+    nothing changes. On a monthly plan: the rest of this period's difference, on the next
+    invoice. On a yearly plan, or a change of cycle: what is charged at once. None when Stripe
+    doesn't answer."""
+    now = str(getattr(c, "plan_cycle", None) or "monthly")
+    try:
+        price = gw.price_id(sb.lookup_key(plan, size, cycle, str(c.plan_currency)))
+        sub = gw.subscription(str(c.billing_subscription_id))
+        if price is None or sub.get("schedule"):
+            return None
+        item = _item(sub)
+        t = int(at.timestamp())
+        inv = gw.preview_change(
+            str(c.billing_customer_id),
+            str(c.billing_subscription_id),
+            {"id": item.get("id"), "price": price, "quantity": item.get("quantity")},
+            sb.prorate(cycle),
+            t,
+        )
+        lines = (inv.get("lines") or {}).get("data") or []
+    except Exception:
+        log.warning("stripe: a plan change couldn't be previewed")
+        return None
+    if cycle == now == "monthly":  # this change's own lines, not the next period's price
+        lines = [x for x in lines if int((x.get("period") or {}).get("start") or 0) == t]
+    return sum(int(x.get("amount") or 0) for x in lines)
 
 
 def _item(sub: dict[str, Any]) -> dict[str, Any]:
@@ -70,16 +114,18 @@ def changed(
             return "unpaid"
         with tenant_scope(c.id):
             n = max(people(s), 1)
-        sub_id = str(c.billing_subscription_id)
+            k = _made(s, c.id, "billing.seats")
+        sub_id, cycle = str(c.billing_subscription_id), c.plan_cycle
     gw = sb.gateway(settings)
     try:
         item = _item(gw.subscription(sub_id))
         had = int(item.get("quantity") or 0)
+        prorate = sb.prorate(cycle, more=n > had)
         if had != n:
             gw.update_subscription(
                 sub_id,
-                {"items": [{"id": item.get("id"), "quantity": n}], "proration_behavior": PRORATE},
-                key=f"othor-seats-{sub_id}-{had}-{n}",
+                {"items": [{"id": item.get("id"), "quantity": n}], "proration_behavior": prorate},
+                key=f"othor-seats-{sub_id}-{had}-{n}-{k}",
             )
     except Exception:
         log.warning("stripe: the users couldn't be updated; the worker will try again")
@@ -91,7 +137,7 @@ def changed(
             with tenant_scope(c.id):
                 record_event(
                     s, actor=actor, action="billing.seats", object_type="company", object_id=c.id,
-                    before={"seats": had}, after={"seats": n, "why": why, "proration": PRORATE},
+                    before={"seats": had}, after={"seats": n, "why": why, "proration": prorate},
                     at=now,
                 )  # fmt: skip
         s.commit()
@@ -143,6 +189,7 @@ def resize(
         with tenant_scope(c.id):
             n = watched(s, settings)
             pending = _pending(s, c.id)
+            k = _made(s, c.id, "billing.resized")
         size = int(c.plan_numbers or 0)
         if pending is not None and pending >= size:
             pending = None  # applied at the renewal (Stripe's update set the size)
@@ -163,7 +210,7 @@ def resize(
         schedule = str(raw.get("id") if isinstance(raw, dict) else raw) if raw else None
         if schedule and target >= size:
             # the count grew back (or past): the waiting downgrade is undone first
-            gw.release_schedule(schedule, key=f"othor-unsize-{sub_id}-{pending}-{target}")
+            gw.release_schedule(schedule, key=f"othor-unsize-{sub_id}-{pending}-{target}-{k}")
         if target == size:
             when, result = "cancelled", "cancelled"
         else:
@@ -177,15 +224,15 @@ def resize(
                     sub_id,
                     {
                         "items": [{"id": item.get("id"), "price": price, "quantity": qty}],
-                        "proration_behavior": PRORATE,
+                        "proration_behavior": sb.prorate(cycle),
                     },
-                    key=f"othor-size-{sub_id}-{size}-{target}",
+                    key=f"othor-size-{sub_id}-{size}-{target}-{k}",
                 )
                 when, result = "now", "resized"
             else:
                 # a smaller size from the next period: this period as it is, then the new price
                 sched = schedule or str(
-                    gw.create_schedule(sub_id, key=f"othor-schedule-{sub_id}-{size}")["id"]
+                    gw.create_schedule(sub_id, key=f"othor-schedule-{sub_id}-{size}-{k}")["id"]
                 )
                 now_phase = (gw.schedule(sched).get("phases") or [{}])[0]
                 current = (item.get("price") or {}).get("id")
@@ -205,7 +252,7 @@ def resize(
                             },
                         ],
                     },
-                    key=f"othor-downsize-{sub_id}-{size}-{target}",
+                    key=f"othor-downsize-{sub_id}-{size}-{target}-{k}",
                 )
                 when, result = "period_end", "scheduled"
     except Exception:
@@ -218,7 +265,7 @@ def resize(
             c.plan_numbers = target  # a smaller size is set by Stripe's update at the renewal
         after = {
             **plans.snapshot(c), "watched": n, "from": size, "to": target, "when": when,
-            "proration": PRORATE if when == "now" else "none",
+            "proration": sb.prorate(cycle) if when == "now" else "none",
         }  # fmt: skip
         with tenant_scope(c.id):
             record_event(

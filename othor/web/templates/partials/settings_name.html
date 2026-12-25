@@ -9,7 +9,7 @@
   {% if edit %}
   {% call el("form", layout="flex flex-col gap-6 w-full md:w-auto", attrs={"hx-post": "/settings/name", "hx-target": "#name-row", "hx-swap": "outerHTML", "hx-sync": "this:drop"}) %}
     {% call el("div", layout="flex items-center gap-8 w-full") %}
-      {% call el("div", layout="flex-1 min-w-0 md:flex-none md:w-280") %}{{ text_input("company_name", value=typed, state="error" if error else "", autofocus=True, attrs='aria-label="Company name" autocomplete="organization" maxlength="80" required' ~ (' aria-invalid="true" aria-describedby="e-company_name"' if error else '')) }}{% endcall %}
+      {% call el("div", layout="flex-1 min-w-0 md:flex-none md:w-280") %}{{ text_input("company_name", value=typed, state="error" if error else "", autofocus=True, attrs={"aria-label": "Company name", "autocomplete": "organization", "maxlength": "80", "required": true, "aria-invalid": "true" if error else none, "aria-describedby": "e-company_name" if error else none}) }}{% endcall %}
       {{ button("Save", "primary", type="submit", attrs={"data-busy": "Saving…"}) }}
       {{ button("Cancel", "quiet", attrs={"hx-get": "/settings/name", "hx-target": "#name-row", "hx-swap": "outerHTML"}) }}
     {% endcall %}

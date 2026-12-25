@@ -168,17 +168,21 @@ def _missing(kind: str, cfg: dict[str, Any], has_secret: bool) -> str | None:
     return None
 
 
-def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None]:
-    """The pasted JSON key, and its fields when it's a service account's (else None)."""
-    from othor.connectors.sql.databases import service_account
+def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None, str]:
+    """The pasted JSON key, its fields when it's a service account's (else None) and, when it
+    can't be used, why."""
+    from othor.connectors.sql.databases import NOT_GOOGLE, NotGoogle, service_account
 
     raw = raw.strip()
     if not raw:
-        return "", None
+        return "", None, ""
     try:
-        return raw, service_account(raw)
+        return raw, service_account(raw), ""
+    except NotGoogle:
+        return raw, None, NOT_GOOGLE
     except ValueError:
-        return raw, None
+        why = "That isn't a service account's JSON key. Download one from Google Cloud."
+        return raw, None, why
 
 
 def _role_sql(kind: str, cfg: dict[str, Any], egress: list[str]) -> str:
@@ -654,12 +658,9 @@ def sql_test(
         keep = list((src.config or {}).get("schemas") or []) if src else []
         extra = {"account": account, "warehouse": warehouse, "role": role, "location": location}
         if kind == "bigquery":
-            key, info = _bigquery_key(key)
-            if key and info is None:
-                return chip(
-                    "That isn't a service account's JSON key. Download one from Google Cloud.",
-                    src.id if src else None,
-                )
+            key, info, why_not = _bigquery_key(key)
+            if why_not:
+                return chip(why_not, src.id if src else None)
             if info is not None:
                 user = str(info["client_email"])
                 database = database.strip() or str(info["project_id"])
@@ -713,15 +714,19 @@ def sql_test(
                 secret_key=key,
             )
         else:
-            service.update_sql_source(
-                s,
-                svc.key,
-                src,
-                config=cfg,
-                password=password or None,
-                actor=str(o.viewer.id),
-                secret_key=key or None,
-            )
+            try:
+                service.update_sql_source(
+                    s,
+                    svc.key,
+                    src,
+                    config=cfg,
+                    password=password or None,
+                    actor=str(o.viewer.id),
+                    secret_key=key or None,
+                )
+            except service.SecretNeeded:
+                what = "password or key" if kind == "snowflake" else "password"
+                return chip(f"The address changed, so enter the {what} for it.", src.id)
         service.request_test(s, src)
         s.commit()
         test = dict(src.last_test or {})
@@ -1022,6 +1027,7 @@ def _signed_in_google(
             before = src.status
             src.status, src.disconnected_at, src.disconnect_reason = "connected", None, None
             src.config = {**src.config, "account": account}
+            src.connected_by = str(o.viewer.id)  # the sign-in is this person's now (0.61.9)
             record_event(
                 s,
                 actor=str(o.viewer.id),
@@ -1199,10 +1205,17 @@ def picker(
     return page(request, "sources/_picker.html", {"sid": sid, "files": files, "pre": pre})
 
 
+NOT_YOUR_GOOGLE = (
+    "Someone else signed in to Google for this source. To add spreadsheets, connect Google Sheets "
+    "with your own account."
+)
+
+
 @router.post("/sources/{sid}/picker-token", dependencies=CSRF)
 def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)) -> Response:
-    """Real mode only: the Picker runs in the browser with the owner's own drive.file token.
-    The one place the web process reads a source secret, and only for Google Picker."""
+    """Real mode only: the Picker runs in the browser with the person's own drive.file token.
+    The one place the web process reads a source secret, and only for Google Picker. Only the
+    person whose Google sign-in it is gets it (0.61.9); anyone else signs in with their own."""
     from fastapi.responses import JSONResponse
 
     from othor.connectors import credentials
@@ -1215,6 +1228,10 @@ def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)
         src = _source(s, sid)
         if src is None or src.kind != "gsheets":
             return not_found(request, o.site, *GONE)
+        if src.connected_by != str(o.viewer.id):
+            return JSONResponse(
+                {"error": NOT_YOUR_GOOGLE}, status_code=403, headers={"Cache-Control": "no-store"}
+            )
         secret = credentials.load(s, svc.key, o.company.id, src.id) or {}
         _client, new = client_for(svc.settings, secret)
         if new:

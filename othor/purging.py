@@ -52,6 +52,7 @@ GLOBAL: dict[str, str] = {
     "site_day": "kept: othor.ai's daily visit totals, no company data",
     "site_salt": "kept: the day's salt for othor.ai's visitor codes, no company data",
     "site_signup": "othor.ai's sign-up count: the company's rows (by its address) deleted",
+    "site_reward_claim": "kept: a contributor's details for a reward, no company data",
     "auth_session": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
     "login_code": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
     "recovery_code": "deleted by othor.core.auth.purge_rows with a gone user (two-step, 0.61)",

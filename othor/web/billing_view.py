@@ -8,6 +8,7 @@ paid plan shows its card, its invoices and a payment that didn't go through."""
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -81,6 +82,8 @@ class Choice:
     # these fields, instead of following action_href
     post: str = ""
     fields: dict[str, str] = field(default_factory=dict)
+    # a change to a paid plan: what it adds and when, or when it starts (owner, 24 Dec 2026)
+    due: str = ""
 
 
 @dataclass
@@ -187,7 +190,8 @@ def _card(
     elif current.trial and p == plans.FREE:
         tag, tone = "After your trial", "grey"
     name = plans.name(p, size) if p in plans.PAID else plans.PLAN_WORDS[p]
-    return Card(p, name, tag, tone, price, per, plans.LINES[p], points, p == pick, url(pick=p))
+    line = plans.CARD_LINES.get(p, plans.LINES[p])
+    return Card(p, name, tag, tone, price, per, line, points, p == pick, url(pick=p))
 
 
 def choice(
@@ -213,7 +217,8 @@ def choice(
     )
     free_months = 12 - plans.MONTHS_CHARGED_PER_YEAR
     words = {"yearly": f"Yearly · {free_months} months free", "monthly": "Monthly"}
-    cycles = [(words[c], url(cycle=c), c == cycle) for c in CYCLES]
+    # on Stripe the switch is on Stripe's payment page (owner, 24 Dec 2026): none here
+    cycles = [] if stripe else [(words[c], url(cycle=c), c == cycle) for c in CYCLES]
     curs = [("₹ INR" if c == "inr" else "$ USD", url(cur=c), c == cur) for c in CURS]
     shown = (plans.ENTERPRISE,) if more else (plans.FREE, plans.GROWTH, plans.SCALE)
     cards = [_card(p, size, cycle, cur, current, pick, url) for p in shown]
@@ -256,18 +261,51 @@ def choice(
         "The size sets the price of each user on Growth and Scale, with any number of users. "
         "You pay for the size, not each number. You can't change the currency after you buy."
     )
+    if stripe and cycle == "monthly":
+        note += f" Pay yearly and get {free_months} months free: switch on the payment page."
     post, fields = "", {}
     if stripe and pick in plans.PAID and action:
-        if on_stripe(company):
-            # a paid plan changes on Stripe's own page (the Customer Portal)
-            action, post = "Change on Stripe", "/billing/portal"
-        else:
-            post = "/billing/checkout"
-            fields = {"plan": pick, "size": str(size), "cycle": cycle, "cur": cur}
+        # a paid plan's change is confirmed on Stripe's own page (the Customer Portal)
+        post = "/billing/portal" if on_stripe(company) else "/billing/checkout"
+        fields = {"plan": pick, "size": str(size), "cycle": cycle, "cur": cur}
     return Choice(
         size, cycle, cur, pick, sizes, cycles, curs, cards, title, sub, action, href, note,
         post, fields,
     )  # fmt: skip
+
+
+def cycle_of(company: Any) -> str:
+    c = getattr(company, "plan_cycle", None)
+    return c if c in CYCLES else "monthly"
+
+
+def at_renewal(company: Any, plan: str, size: int, cycle: str) -> bool:
+    """Whether a change to a paid plan waits for the renewal: a lower price (the portal's
+    `schedule_at_period_end`)."""
+    cur = company.plan_currency
+    return plans.per_user(plan, size, cur, cycle) < plans.per_user(
+        company.plan, company.plan_numbers or 0, cur, cycle
+    )
+
+
+def due_line(company: Any, ch: Choice, cost: int | None) -> str:
+    """What the picked change adds, in plain words: "About ₹3,750 + GST more on your next bill, for
+    the rest of this month". `cost`: `seats.change_cost`, in paise or cents."""
+    if ch.post != "/billing/portal":
+        return ""
+    if at_renewal(company, ch.pick, ch.size, ch.cycle):
+        t = getattr(company, "billing_renews_at", None)
+        return f"Starts when your plan renews{f' on {_on(company, t)}' if t else ''}"
+    if cost is None or cost <= 0:
+        return ""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    whole = Decimal(cost).scaleb(-2).quantize(Decimal(1), ROUND_HALF_UP)
+    tax = "GST" if ch.cur == "inr" else "taxes"
+    amount = f"About {plans.money(whole, ch.cur)} + {tax}"
+    if ch.cycle == "yearly":
+        return f"{amount} now, for the rest of this year"
+    return f"{amount} more on your next bill, for the rest of this month"
 
 
 def on_stripe(company: Any) -> bool:
@@ -331,6 +369,7 @@ def view(
     uses: tuple[str, ...] = (),
     invoices: list[Any] | None = None,
     added: int = 0,
+    cost: Callable[[Choice], int | None] | None = None,
 ) -> Billing:
     from othor import billing
 
@@ -339,7 +378,10 @@ def view(
     paid_cur = getattr(company, "plan_currency", None)
     # the currency can't change once bought (Checkout would refuse a second one)
     cur = paid_cur if paid_cur in CURS and stripe else cur if cur in CURS else _cur_of(company)
-    cycle = cycle if cycle in CYCLES else "yearly"  # owner decision 2: yearly first
+    if stripe:  # monthly or yearly is picked on Stripe's page (owner, 24 Dec 2026), not here
+        cycle = cycle_of(company) if on_stripe(company) else "monthly"
+    elif cycle not in CYCLES:
+        cycle = "yearly"  # yearly first (owner decision 2)
     more = bool(size and size > plans.GROUPS[-1])
     size = plans.group(size) if size else (pl.numbers if pl.plan in plans.PAID else plans.GROUPS[0])
     if pick not in PICKS:
@@ -441,13 +483,15 @@ def view(
             "share": min(tokens_used / tcap, 1.0) if tcap else None,
         }
     )
+    ch = choice(company, pl, size, cycle, cur, pick, more, stripe, people)
+    ch.due = due_line(company, ch, cost(ch) if cost is not None and can_buy else None)
     folded = not opened  # owner, 17 Dec 2026: folded on every plan until "See all plans" is clicked
     paid = pl.plan in plans.PAID and not pl.trial and pl.until is None
     action = "Change plan" if paid and can_buy else "See all plans"
     return Billing(
         pl, pl.name, tag, tone, sub, after, can_buy, owner_line,
-        choice(company, pl, size, cycle, cur, pick, more, stripe, people), folded, action, use,
-        _suggestion(pl, watched, uses, cur, people),
+        ch, folded, action, use,
+        _suggestion(pl, watched, uses, cur, people, cycle if stripe else "yearly"),
         _payment(company) if stripe else None,
         invoice_rows(company, invoices or []) if stripe else [],
         failed_line(company, settings),
@@ -476,7 +520,8 @@ def _payment(company: Any) -> dict[str, str] | None:
         title = f"{words.get(brand.lower(), brand.capitalize() or 'Card')} ending {last4}"
     else:
         title = "Your card on Stripe"
-    return {"title": title, "sub": "Kept by Stripe, with your invoices"}
+    yearly = " · switch to yearly there too" if cycle_of(company) == "monthly" else ""
+    return {"title": title, "sub": f"Kept by Stripe, with your invoices{yearly}"}
 
 
 def failed_line(company: Any, settings: Any) -> str:
@@ -496,7 +541,12 @@ _FEATURE_WORDS = {"outside_signals": "External Signals", "mcp": "MCP for AI"}
 
 
 def _suggestion(
-    pl: plans.Plan, watched: int | None, uses: tuple[str, ...], cur: str, people: int = 1
+    pl: plans.Plan,
+    watched: int | None,
+    uses: tuple[str, ...],
+    cur: str,
+    people: int = 1,
+    cycle: str = "yearly",
 ) -> dict[str, Any] | None:
     """Othor AI's suggested plan, from the numbers watched and the features used (owner, 17 Dec
     2026): shown on a trial, on Free, on given months, and on a paid plan its numbers outgrew;
@@ -519,13 +569,14 @@ def _suggestion(
     why = [f"your {_count(watched)} numbers fit in {_count(size)}"]
     if used:
         why.append(f"you use {' and '.join(used)}")
-    price = plans.money(plans.price(plan, size, cur, "yearly", people), cur)
+    price = plans.money(plans.price(plan, size, cur, cycle, people), cur)
+    per = "a year" if cycle == "yearly" else "a month"
     name = plans.name(plan, size)
     return {
         "title": f"Suggested: {name}",
-        "sub": f"{'; '.join(why).capitalize()} · {price} a year for {users_count(people)}",
+        "sub": f"{'; '.join(why).capitalize()} · {price} {per} for {users_count(people)}",
         "button": f"Keep {name}" if (pl.plan, pl.numbers) == (plan, size) else f"Upgrade to {name}",
-        "href": f"/billing?size={size}&cycle=yearly&cur={cur}&pick={plan}#choose",
+        "href": f"/billing?size={size}&cycle={cycle}&cur={cur}&pick={plan}#choose",
         "panel": False,
     }
 

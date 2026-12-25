@@ -16,6 +16,10 @@ from othor.core.tenancy import system_scope
 from othor.jobs import licence_check
 from tests.conftest import _TEST_SIGNER
 from tests.web.conftest import ROOT, make_env, signup
+from tests.web.test_single_company import HOST
+from tests.web.test_single_company import _signup as signup_single
+
+ONE = {"tenancy": "single", "signup": "open", "base_domain": "reports.example.org"}
 
 
 def _key(**over: object) -> str:
@@ -53,9 +57,9 @@ def test_the_company_limit(tmp_path: Path) -> None:
 def test_paste_a_key_in_settings(tmp_path: Path) -> None:
     lic = tmp_path / "lic.key"
     lic.write_text(_key() + "\n")
-    with make_env(tmp_path, licence="", licence_file=str(lic)) as env:
-        signup(env)
-        h = env.host("indigothread")
+    with make_env(tmp_path, licence="", licence_file=str(lic), **ONE) as env:
+        env.client.get(signup_single(env).headers["location"])
+        h = HOST
         page = env.client.get(h + "/settings").text
         assert 'id="licence"' in page and "Acme · Enterprise Edition · trial" in page
         tok = env.csrf(h + "/settings")
@@ -73,13 +77,35 @@ def test_paste_a_key_in_settings(tmp_path: Path) -> None:
 
 
 def test_a_server_set_key_cant_be_replaced_in_settings(tmp_path: Path) -> None:
-    with make_env(tmp_path, licence=_key()) as env:
-        signup(env)
-        h = env.host("indigothread")
+    with make_env(tmp_path, licence=_key(), **ONE) as env:
+        env.client.get(signup_single(env).headers["location"])
+        h = HOST
         assert "Set by the server (OTHOR_LICENCE)." in env.client.get(h + "/settings").text
         tok = env.csrf(h + "/settings")
         r = env.client.post(h + "/settings/licence", data={"csrf": tok, "key": _key()})
         assert r.status_code == 400 and "Set by the server" in r.text
+
+
+def test_with_several_companies_the_licence_is_the_operators(tmp_path: Path) -> None:
+    """0.61.9: one licence serves every company on the install, so no company's super admin sees
+    or replaces it. The operator sets OTHOR_LICENCE or the licence file."""
+    lic = tmp_path / "lic.key"
+    lic.write_text(_key() + "\n")
+    with make_env(tmp_path, licence="", licence_file=str(lic)) as env:
+        signup(env)
+        h = env.host("indigothread")
+        for url in ("/settings", "/settings?tab=licence"):
+            page = env.client.get(h + url).text
+            assert 'id="licence"' not in page and ">Licence</a>" not in page
+            assert "Acme" not in page
+        tok = env.csrf(h + "/settings")
+        for key in (_key(customer="Someone else"), "nonsense"):
+            r = env.client.post(h + "/settings/licence", data={"csrf": tok, "key": key})
+            assert r.status_code == 404 and "Acme" not in r.text
+        assert lic.read_text().strip() == _key()
+        svc = env.app.state.services  # type: ignore[attr-defined]
+        with svc.sf() as s, system_scope("test: no licence event"):
+            assert not s.scalars(sa.select(Event).where(Event.action == "licence.updated")).all()
 
 
 def test_the_worker_records_each_change_of_state(tmp_path: Path) -> None:

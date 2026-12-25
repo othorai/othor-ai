@@ -6,6 +6,122 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.11] - 2026-12-25
+
+Everyone running their own copy should update, above all if more than one admin signs in.
+
+### Security
+- An admin could change the address of a saved Azure OpenAI model, or of a connected database, and leave the key or password empty: the saved one was then sent to the new address. A changed address now needs its own key or password.
+
+### Fixed
+- `othor replay` of a night made before 0.61.9 said it differed when the night had tested how much a few customers carry. The numbers were the same: only the check's version was recorded wrongly. Such nights replay byte for byte again.
+- Google Sheets: in a US sheet, a column of dates that could each be read two ways (1/1/2026, 2/1/2026 … 12/1/2026) was read day first, so twelve months became twelve days in January. Othor AI now asks Google which day the sheet holds. A connected sheet is read right from its next night (#310).
+- Google Sheets: a column holding both 11/21/2026 and 22/12/2026 lost the second date. Both are read, and the tab is marked for you to check (#308).
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): security report sent privately (the model key).
+- [@ArrebolWind](https://github.com/ArrebolWind) (#308) and [@prrix999](https://github.com/prrix999) (#310): the Google Sheets date reports; [@forsakenhug](https://github.com/forsakenhug): reproduced #310.
+
+## [0.61.10] - 2026-12-25
+
+Anyone running the Enterprise Edition with members should update.
+
+### Security
+- Enterprise Edition with members: a member who may open a brief could open any number's panel over it, with its chart and query, by changing the address. The number panel is for the super admin and admins only, and a member's brief tiles are no longer links.
+- Enterprise Edition with members: when a brief that covered more was narrowed to a member's part, they could also read its older, wider issues, on the page, in the PDF and on Home, the Action plan and the briefs' list. A member now sees only the issues made for their part.
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): two security reports sent privately.
+
+## [0.61.9] - 2026-12-25
+
+Everyone running their own copy should update.
+
+### Security
+- Enterprise Edition with several companies on one install: a company's super admin could see and replace the licence every company there runs on. The licence is now the operator's alone, set with `OTHOR_LICENCE` or the licence file; Settings › Licence and the System Health light stay on an install with one company.
+- Google Sheets: anyone signed in to a company who can open its data sources could get the Google access token of the colleague who connected a source (it reads only the spreadsheets that colleague picked). Now only the person who signed in to Google gets it.
+- Personal columns named in camelCase (`customerEmail`, `phoneNumber`, `dateOfBirth`, a table called `EmployeeDetails`) are recognised as personal, as `customer_email` always was, and so is `salary_amount`. Columns scanned earlier are marked on update and their stored statistics cleared. A number built on such a column stops until it's changed to use another.
+
+### Changed
+- The Concentration check (version 2) needs six periods whose total isn't zero. Earlier nights replay as they were made.
+- CONTRIBUTING shows how to run the sample company and replay its night in the app's container ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299)).
+
+### Fixed
+- A nightly run no longer stops when a number's total is zero in every period ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303)).
+- Google Sheets: a four-digit amount with a currency sign and no thousands separator ("₹1250") is read ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)).
+- Google Sheets: a refund in brackets, "(-500)" or "(₹-1,250.50)", stays negative ([#293](https://github.com/othorai/othor-ai/issues/293), [PR #302](https://github.com/othorai/othor-ai/pull/302)).
+- Google Sheets: a tab shortened to above its saved header row is reported instead of stopping the read ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)).
+- Google Sheets: "FY27" in a tab's title puts January to March dates in the right year for the company's financial year ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301)).
+
+### Thanks
+
+- Ambikesh Mishra ([@ambikeesshh](https://github.com/ambikeesshh)): security report sent privately (the licence).
+- Ashfaque Jahan: two security reports sent privately (the Google token and personal column names).
+- Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the report and fix of the run that stopped on zero totals ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303))
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): three reports and their fixes: four-digit amounts ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)), the shortened tab ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)) and the CONTRIBUTING steps ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299))
+- Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets ([PR #302](https://github.com/othorai/othor-ai/pull/302)), reported by Nameet Kumar Behera ([@NBPkiller143](https://github.com/NBPkiller143)) ([#293](https://github.com/othorai/othor-ai/issues/293))
+- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the report and fix of the financial year in a tab's title ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301))
+
+## [0.61.8] - 2026-12-24
+
+### Security
+- A name from your data can no longer add attributes or markup to a page. On the Business Model page and in Look back, a specially written number or column name could make an admin's browser send a request as that admin. Everyone running their own copy should update.
+
+### Fixed
+- Edit brief: switching an area off under "Findings come from" is saved as you set it.
+
+### Thanks
+
+- Ambikesh Mishra: security report sent privately.
+
+## [0.61.7] - 2026-12-24
+
+### Changed
+- [REWARDS.md](REWARDS.md): there is no waiting period between pull requests, rule 9 is new, and the real-data paragraph says exactly what an AI model is given.
+
+### Thanks
+
+- Ambikesh Mishra and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): security reports sent privately, fixed in 0.61.3.
+
+## [0.61.6] - 2026-12-24
+
+### Added
+- A guide to adding a statistical check, with a small worked example that is built and tested: [docs/adding-a-check.md](docs/adding-a-check.md).
+
+### Changed
+- Enterprise Edition, on Stripe: monthly or yearly is picked on Stripe's payment page, not in the app. The switch there is set by hand on each monthly price in the Stripe Dashboard (the price, Upsells, its yearly price).
+
+### Fixed
+- `othor demo` run without Docker finds the sample databases at the addresses in `OTHOR_SAMPLE_*_URL`, and says so and stops when it can't read one, instead of making an empty brief.
+
+### Thanks
+
+- [@ASURAA777](https://github.com/ASURAA777): the guide to adding a check ([PR #282](https://github.com/othorai/othor-ai/pull/282))
+- Gaurav Tiwari ([@Gauravtiwari31](https://github.com/Gauravtiwari31)): the sample databases outside Docker ([PR #284](https://github.com/othorai/othor-ai/pull/284))
+
+## [0.61.5] - 2026-12-24
+
+### Changed
+- Enterprise Edition, on Stripe: changing a paid plan names the change on its button ("Upgrade to Scale 1,000") and says what it adds to the next bill, or that it starts when the plan renews; Stripe's page then opens at confirming that change.
+- Enterprise Edition, on Stripe: on a yearly plan, an added user, a bigger size and an upgrade are charged at once for the rest of the year, not at the next renewal. Monthly plans are unchanged. After updating, run `othor admin stripe sync --apply` once.
+- Billing & plans: shorter lines on the Growth and Scale cards; on a phone, What you use lines up on the left.
+
+### Fixed
+- Enterprise Edition, on Stripe: the same change of users made twice in a day (someone added, removed, then added again) always reaches Stripe.
+
+## [0.61.4] - 2026-12-24
+
+### Changed
+- The upload step in setup, and the document upload beside your metrics, say what the AI model is given: PDFs and images in full, the text of Word, text and SQL files, and only the column names of Excel and CSV files. Nothing is shown on an install with no AI model.
+- The README and every page say exactly what is stored: a database's tables are never copied, only results are kept. A Google Sheets tab or a list read through an API can't be queried where it is, so it is stored, without its personal columns. A Look back report keeps the rows it was made from, encrypted, until the report is deleted.
+
+### Security
+- Uploaded Excel and CSV files: personal columns are found at least as strictly as in a Google Sheets tab. A plain "Name" column is left out in a sheet or file about people ("Staff list", "contacts.csv"), a header is looked for in the first 50 rows (was 15), and SAP's own personal columns and tables about people are left out.
+
+## [0.61.3] - 2026-12-24
+
 ### Added
 - Sign up first: sign-up asks only for your name and work email (or Continue with Google, where an install has Google sign-in set up), then, once the address is confirmed, how to start: explore a sample company (on othor.ai: Start free demo, straight to the sample with no second code) or set up your own company (Start free trial). An install without samples goes straight to the company name. Nothing is stored until you choose.
 - othor.ai only: an optional "How did you hear about us?" on Contact us, kept without the email address. A self-hosted install never asks.
@@ -15,6 +131,7 @@ Notable changes for people running Othor AI, newest first. The format follows
 - A third sample company, Lamp Software (US software and services: sales, support and finance data), offered in the sample sign-up once an install names its template.
 
 ### Changed
+- Every page, the README and the setup screens say exactly what happens to personal columns: they are found by name and left out, never stored, never shown, never used in a number and never sent to an AI model. "Never read", as written before, was not right for Google Sheets, where the whole tab is downloaded and those columns are then dropped.
 - Enterprise Edition: paid plans are priced per user a month (owner, 23 Dec 2026). The size picked on Billing & plans (the numbers watched) sets the price of one user, with any number of users and no minimum: Growth $5.00, $10.00, $12.50, $15.00 or $25.00 a user a month (₹500 to ₹2,500, GST on top) and Scale 1.5 × Growth. A card shows one user's price; the bar and the suggested plan show the total for the company's users now. A paid plan no longer limits how many people can be invited; Free and the 14-day free trial are for one person, and inviting a second person during the trial says "The free trial is for one person. Buy a plan to add your team.", linking Billing & plans. Prices in dollars always show cents.
 - othor.ai only: the free trial is described as "for one user" wherever the site names it (the Free card, the pricing FAQ, the Start free line on every page, /llms.txt). /pricing, /pricing/numbers, the home and /data-teams pricing card, /llms.txt and /llm-info quote per-user prices ("/user/month" on the paid cards, "Any number of users, with members who see only their part"), Growth's line reads "Everything in Free, with forecasts, Data Spy and dashboards for your teams.", Enterprise is for more than 10,000 numbers or a group of companies, and the company-size card above the plans has more room and a hairline border.
 - Enterprise Edition, on Stripe: a paid subscription is for the company's people. Checkout is for the people now, with no quantity to type; adding someone on People raises the subscription by one user (charged for the rest of the period on the next invoice) and removing someone lowers it by one (a credit on the next invoice, never a cash refund), each change sent once and recorded in the audit log. When the numbers watched outgrow the plan's size, the subscription moves to the next size's price at once, prorated; when they fall to a smaller size, it moves down at the next renewal, never mid-period. The users are unchanged either way. On Stripe's page an upgrade takes effect at once and a downgrade or a shorter cycle at the end of the period paid for. Billing & plans shows "12 users × ₹1,250 = ₹15,000 a month", users added since the last invoice, and Manage people; Stripe's own page changes the plan or cycle, never the number of users. `othor admin stripe sync` makes the per-user prices, moves each lookup key to its new price and archives the old one, and sets up that page. A migration adds `company.billing_seats`. Without `OTHOR_BILLING=stripe` nothing of this runs.
@@ -37,6 +154,10 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ### Security
 - pypdf 7.4.2 (was 6.21.4): a crafted PDF uploaded at setup could make the PDF reader use too much memory.
+- Google Sheets: a scan keeps no value from a personal column. Before, the rows shown while you check a tab's header, a column's total and its count of different values could include one, kept in Othor AI's own database and shown only to people in your company. The upgrade clears what earlier scans kept (migration 0059); database backups made before it still hold it until they expire. A name with a unit or note, such as "Salary (₹ L)", is now recognised as personal in every kind of source.
+- BigQuery: a service account key is used with Google's own addresses only. A key that names another address is refused, one already saved included.
+- BigQuery and Redshift: the read-only check covers more. BigQuery asks about every table, not the first 50 of a dataset; Redshift also looks for DROP, ALTER, TRUNCATE and ownership, reads in a read-only transaction, and refuses a login whose rights it can't list. A login accepted before may be refused at its next check: give it read rights only.
+- ClickHouse: a connection never follows a redirect to another address.
 
 ## [0.61.2] - 2026-12-21
 

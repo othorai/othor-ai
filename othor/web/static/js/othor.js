@@ -80,7 +80,7 @@ document.addEventListener("keydown", (e) => {
 // Every Copy button (one script): data-copy-text="…", data-copy="…" (or empty: the question
 // beside it), data-copy-target="#id" (an element's text). The clipboard API, then a "Copied"
 // toast; where the browser doesn't allow it, the text is selected for Ctrl+C / ⌘C.
-function copyToast(text) {
+function copyToast(text, ms = 2500) {
   let dock = document.getElementById("toast-dock");
   if (!dock) {
     dock = document.createElement("div");
@@ -98,7 +98,7 @@ function copyToast(text) {
   msg.textContent = text;
   t.append(dot, msg);
   dock.replaceChildren(t);
-  setTimeout(() => { if (t.isConnected) t.remove(); }, 2500);
+  setTimeout(() => { if (t.isConnected) t.remove(); }, ms);
 }
 function selectText(el) {
   if (!el) return false;
@@ -1211,6 +1211,19 @@ async function inplaceSubmit(form, submitter) {
   if (window.htmx) { htmx.process(main); if (newOv) htmx.process(newOv); }
   restorePicks(picks);
   focusSpot(spot, form);
+  // a long form that is the whole page (data-inplace="top": the website's Contact us and
+  // Contributor details) shows its answer: the first field to correct, else the page's top.
+  // Keeping the place would leave the reader below a short thank-you, on an empty screen.
+  if (form.dataset.inplace === "top") {
+    main.style.minHeight = "";
+    const wrong = main.querySelector('[aria-invalid="true"], .field-error');
+    if (wrong) {
+      wrong.scrollIntoView({ block: "center" });
+      if (wrong.matches("input, select, textarea")) wrong.focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }
   // 0.33.1: a page's own state that lives in the address (What to do's tab) comes back after a swap
   document.dispatchEvent(new CustomEvent("othor:swapped"));
   // #99: a toast the new page brings (Create brief's "created · Undo") goes on its own, and its

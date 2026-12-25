@@ -490,8 +490,8 @@ def _next(n: dict[str, Any]) -> dict[str, Any]:
 
 
 def _licence(lic: dict[str, Any]) -> dict[str, Any]:
-    """The enterprise licence (M20.3): shown when the install has enterprise features or runs
-    several companies. Expiry never locks anyone out; after the grace, no new companies."""
+    """The enterprise licence (M20.3): shown on an install for one company with enterprise features.
+    Expiry never locks anyone out; after the grace, no new companies."""
     state, href, link = lic["state"], "/settings?tab=licence", "Licence"
     used = lic.get("companies")
     limit = (lic.get("limits") or {}).get("companies")
@@ -828,15 +828,16 @@ def _hosts(hosts: list[str]) -> dict[str, Any]:
 
 
 def _licence_facts(s: Session, now: dt.datetime) -> dict[str, Any] | None:
-    """The licence's state for the Licence light: only when the install has enterprise features
-    (the othor_ee plug-in) or runs several companies (M20.3)."""
+    """The licence's state for the Licence light: only on an install for one company that has
+    enterprise features (the othor_ee plug-in). With several companies the licence, whose it is
+    and how many companies it covers are the operator's to know, not a company's (0.61.9)."""
     from othor.core import licence, plugins
     from othor.core.config import get_settings
     from othor.core.models import Company
 
     loaded = {p.name for p in plugins.loaded()}
     settings = plugins.settings() or get_settings()
-    if "ee" not in loaded and settings.tenancy != "multi":
+    if settings.tenancy == "multi" or "ee" not in loaded:
         return None
     st = licence.status(settings, now.date())
     n = s.scalar(

@@ -247,7 +247,9 @@ def demo(
     sample databases connected read-only and its Business Model confirmed, its own nightly runs
     paused (#212: the sample's data ends 4 Nov); then one night run, a one-time sign-in link (15
     minutes) and that night's brief link. Needs `make dev && make seed` and OTHOR_ENV=dev. An
-    existing indigothread is left as it is."""
+    existing indigothread is left as it is. Outside Docker, a new install takes the sample
+    databases' host and port from OTHOR_SAMPLE_MYSQL_URL and OTHOR_SAMPLE_PG_URL, as `othor seed`
+    does (#259). Exit code 1, with the reason, when the night couldn't read them."""
     import os
 
     if get_settings().env != "dev":
@@ -268,7 +270,11 @@ def demo(
     from othor.ontology import service as ontology_service
 
     ctx, _ = _engine_ctx(None)
-    got = app_demo.install(ctx, currency=currency)
+    try:
+        got = app_demo.install(ctx, currency=currency)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from None
     with ctx.sf() as s, tenant_scope(got.company_id):
         if not ontology_service.confirmed(s) or got.user_id is None:
             typer.echo(
@@ -302,6 +308,17 @@ def demo(
         f"(nightly runs are paused for the sample company: its data ends on "
         f"{fmt.day_month(app_demo.AS_OF)})"
     )
+    if missed := app_demo.unread(ctx, got.company_id, night):  # last, so the links don't hide it
+        typer.echo(
+            "\nThis brief is missing numbers. The night couldn't read:\n"
+            + "".join(f"  {m}\n" for m in missed)
+            + "In Docker, check that the sample databases are up and seeded (make dev && make "
+            "seed).\nWithout Docker, set OTHOR_SAMPLE_MYSQL_URL and OTHOR_SAMPLE_PG_URL in the "
+            "shell, as for `othor seed`.\nThen run the demo again on an empty app database: a "
+            "demo already set up keeps its addresses and this brief.",
+            err=True,
+        )
+        raise typer.Exit(1)
 
 
 @app.command()

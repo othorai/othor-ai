@@ -1,7 +1,7 @@
 blank_issues_enabled: true
 contact_links:
   - name: Chat on Discord
-    url: https://discord.gg/yp5zKwQhhR
+    url: https://discord.gg/FNcEceSW2D
     about: Talk with the maintainers and other contributors (#contributors, #help).
   - name: Questions → GitHub Discussions
     url: https://github.com/othorai/othor-ai/discussions

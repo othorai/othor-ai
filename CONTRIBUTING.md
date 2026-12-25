@@ -8,9 +8,27 @@ keeps, and how contributions are accepted.
 You need Docker (with Compose) and [uv](https://docs.astral.sh/uv/). No Node.
 On Windows, run them in a WSL 2 terminal (the checks are in the README's [See it in 5 minutes](README.md#see-it-in-5-minutes)).
 
+To run the sample company from a fresh checkout, use:
+
+```sh
+make demo
+```
+
+This starts the services, seeds the sample databases, registers Indigo Thread Co. in the app
+and runs the night of 1 November 2026. Open the sign-in link printed in the terminal.
+To replay that same run, replace `RUN_UUID` below with the UUID after `started · run` in the
+output (not the short number starting with `#`). The replay should report `identical`.
+
+```sh
+docker compose exec -T app othor replay RUN_UUID
+```
+
+If you only need the services and sample data, use these **instead**. Seeding alone does
+not register `indigothread` in the app.
+
 ```sh
 make dev     # the app, a metadata Postgres, two sample databases and a test mailbox
-make seed    # the invented sample company, Indigo Thread Co., into the sample databases
+make seed    # load the sample data
 ```
 
 Then open http://localhost:8000. Emails land in the test mailbox at http://localhost:8026.
@@ -21,8 +39,17 @@ MySQL 3307, mail 1026/8026, app 8000 (each can be changed with an `OTHOR_*_PORT`
 make test-fast                       # no containers needed
 make test                            # everything (needs make dev)
 make lint type contracts spdx css    # what CI checks first
-othor run --company indigothread --date 2026-11-01
-othor replay <run_id>                # must reproduce the run byte for byte
+```
+
+**Without Docker**, run your own PostgreSQL and MySQL, with a `sales_dw` and an `erp_db` database
+and the logins in `docker/sample-postgres/` and `docker/sample-mysql/`. Two variables say where
+they are; set them in the shell, since they aren't read from `.env`. `othor seed` uses the whole
+URL, `othor demo` only its host and port (it reads as the read-only `othor_ro`):
+
+```sh
+export OTHOR_SAMPLE_MYSQL_URL=mysql+pymysql://root:root_dev@127.0.0.1:3306/erp_db
+export OTHOR_SAMPLE_PG_URL=postgresql+psycopg://dw_admin:dw_admin_dev@127.0.0.1:5432/sales_dw
+uv run othor migrate && uv run othor seed && uv run othor demo
 ```
 
 ## The rules every change keeps
@@ -35,7 +62,8 @@ not accepted, however useful it is.
 2. **Same inputs, same numbers.** The nightly run is deterministic; `othor replay` reproduces a
    run byte for byte, and CI fails if it doesn't.
 3. **Read-only, in place.** Sources are read with read-only credentials; a login that can write
-   is refused. No raw rows go to a model. Personal columns are never read.
+   is refused. No raw rows go to a model. Personal columns are found by name and left out: never
+   stored, never shown, never used in a number and never sent to an AI model.
 4. **The night needs no model.** Without one, the run, the detectors, the forecasts and the
    brief's numbers still work.
 5. **Every figure has provenance:** its definition, SQL, test, parameters and run.
@@ -48,7 +76,7 @@ in this repository; the code and its tests are the reference here.
 
 ## Sending a change
 
-**Talk to us:** join us on [Discord](https://discord.gg/yp5zKwQhhR) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
+**Talk to us:** join us on [Discord](https://discord.gg/FNcEceSW2D) (#contributors for working on an issue, #help for setup questions), or ask in [GitHub Discussions](https://github.com/othorai/othor-ai/discussions).
 
 Some issues carry a reward, a gift card or Othor AI goodies, paid when the change is merged: see [REWARDS.md](REWARDS.md).
 
@@ -57,6 +85,7 @@ Looking for a place to start? See the issues with a reward label (🎁 or 💰, 
 
 - Open an issue first for anything bigger than a small fix, so we can agree on the approach.
 - Keep pull requests small, with tests. Engine code gets its tests first.
+- Adding a statistical check? Follow [docs/adding-a-check.md](docs/adding-a-check.md).
 - Every source file starts with its SPDX line (`make spdx` checks; `python scripts/check_spdx.py --fix` adds it).
 - **The Contributor Licence Agreement.** Before your first pull request is merged, you sign the
   [CLA](CLA.md) (a bot asks on the pull request). It lets Othor AI Private Limited license your
@@ -74,4 +103,4 @@ you make enters the code.
 
 ## Questions
 
-Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/yp5zKwQhhR). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).
+Ask in a GitHub issue, or talk with us on [Discord](https://discord.gg/FNcEceSW2D). Security problems: please don't open an issue; see [SECURITY.md](SECURITY.md).

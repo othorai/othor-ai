@@ -194,10 +194,19 @@ class Gateway:
     def session(self, sid: str) -> dict[str, Any]:
         return _plain(self._c.v1.checkout.sessions.retrieve(sid))
 
-    def portal(self, customer: str, return_url: str, configuration: str | None = None) -> str:
-        params = {"customer": customer, "return_url": return_url}
+    def portal(
+        self,
+        customer: str,
+        return_url: str,
+        configuration: str | None = None,
+        flow: dict[str, Any] | None = None,
+    ) -> str:
+        """The Customer Portal; with `flow` (`change_flow`), straight at confirming one change."""
+        params: dict[str, Any] = {"customer": customer, "return_url": return_url}
         if configuration:
             params["configuration"] = configuration
+        if flow:
+            params["flow_data"] = flow
         return str(self._c.v1.billing_portal.sessions.create(params=params).url)  # type: ignore[arg-type]
 
     def portal_configs(self) -> list[dict[str, Any]]:
@@ -245,6 +254,22 @@ class Gateway:
     def preview_invoice(self, customer: str, sub: str) -> dict[str, Any]:
         """The next invoice as Stripe would make it now (its proration lines included)."""
         params = {"customer": customer, "subscription": sub}
+        return _plain(self._c.v1.invoices.create_preview(params=params))  # type: ignore[arg-type]
+
+    def preview_change(
+        self, customer: str, sub: str, item: dict[str, Any], proration: str, at: int
+    ) -> dict[str, Any]:
+        """The invoice Stripe would make if the subscription's item changed at `at`; nothing
+        changes."""
+        params = {
+            "customer": customer,
+            "subscription": sub,
+            "subscription_details": {
+                "items": [item],
+                "proration_behavior": proration,
+                "proration_date": at,
+            },
+        }
         return _plain(self._c.v1.invoices.create_preview(params=params))  # type: ignore[arg-type]
 
     def subscription(self, sub: str) -> dict[str, Any]:
@@ -424,7 +449,7 @@ def sync(gw: Any | None, apply: bool) -> list[str]:
                 # subscriptions on it and is offered to no one new
                 gw.archive_price(str(got["id"]))
     if gw is not None:
-        out.append(portal_sync(gw, rows, apply))
+        out += [portal_sync(gw, rows, apply, cycle) for cycle in CYCLES]
         rates = gw.tax_rates()
         for want in (GST, EXPORT):
             found = next(
@@ -456,7 +481,7 @@ def _old_money(got: dict[str, Any], r: Row) -> str:
 
 # the Customer Portal (owner, 23 Dec 2026): a card, invoices, a change of plan or cycle, and
 # cancelling; never the quantity, which People sets
-PORTAL_TAG = "othor-per-user-1"
+PORTAL_TAGS = {"monthly": "othor-per-user-1", "yearly": "othor-per-user-1-yearly"}
 PORTAL_FEATURES: dict[str, Any] = {
     "payment_method_update": {"enabled": True},
     "invoice_history": {"enabled": True},
@@ -465,10 +490,17 @@ PORTAL_FEATURES: dict[str, Any] = {
 }
 
 
-def portal_params(products: list[dict[str, Any]]) -> dict[str, Any]:
-    """The portal configuration: plan and cycle changes between our prices (an upgrade at once,
-    prorated; a downgrade or a shorter cycle at the period's end); no quantity change anywhere
-    (`default_allowed_updates` has "price" only)."""
+def prorate(cycle: str | None, more: bool = True) -> str:
+    """How a change mid-period is charged (owner, 24 Dec 2026): on a yearly plan, more users or a
+    bigger plan are invoiced at once, since the next invoice may be a year away; on a monthly plan
+    the difference is on the next invoice. Less is always a credit on the next invoice."""
+    return "always_invoice" if more and cycle == "yearly" else "create_prorations"
+
+
+def portal_params(products: list[dict[str, Any]], cycle: str = "monthly") -> dict[str, Any]:
+    """The portal configuration for a plan on this cycle: plan and cycle changes between our
+    prices (an upgrade at once, prorated as `prorate` says; a downgrade or a shorter cycle at the
+    period's end); no quantity change anywhere (`default_allowed_updates` has "price" only)."""
     return {
         "features": {
             **PORTAL_FEATURES,
@@ -477,7 +509,7 @@ def portal_params(products: list[dict[str, Any]]) -> dict[str, Any]:
                 "default_allowed_updates": ["price"],
                 # an upgrade at once, prorated; a downgrade or a shorter cycle at the end of the
                 # period paid for (terms section 7; Slack and Notion do the same)
-                "proration_behavior": "create_prorations",
+                "proration_behavior": prorate(cycle),
                 "schedule_at_period_end": {
                     "conditions": [
                         {"type": "decreasing_item_amount"},
@@ -487,22 +519,31 @@ def portal_params(products: list[dict[str, Any]]) -> dict[str, Any]:
                 "products": products,
             },
         },
-        "metadata": {"othor": PORTAL_TAG},
+        "metadata": {"othor": PORTAL_TAGS[cycle]},
     }
 
 
-def portal_config_id(gw: Any) -> str | None:
-    """Our portal configuration's id (made by the sync), or None before the first sync."""
+def portal_config_id(gw: Any, cycle: str = "monthly") -> str | None:
+    """Our portal configuration's id for this cycle (made by the sync), or None before it."""
     for c in gw.portal_configs():
-        if (c.get("metadata") or {}).get("othor") == PORTAL_TAG:
+        if (c.get("metadata") or {}).get("othor") == PORTAL_TAGS[cycle]:
             return str(c.get("id"))
     return None
 
 
-def portal_sync(gw: Any, rows: list[Row], apply: bool) -> str:
+def change_flow(sub: str, item: dict[str, Any], return_url: str) -> dict[str, Any]:
+    """The portal opened at confirming one change, then back to Billing & plans."""
+    return {
+        "type": "subscription_update_confirm",
+        "subscription_update_confirm": {"subscription": sub, "items": [item]},
+        "after_completion": {"type": "redirect", "redirect": {"return_url": return_url}},
+    }
+
+
+def portal_sync(gw: Any, rows: list[Row], apply: bool, cycle: str = "monthly") -> str:
     """The portal configuration made or brought up to date (after the prices)."""
-    label = "portal: plan and cycle changes only, no quantity changes"
-    cid = portal_config_id(gw)
+    label = f"portal, {cycle} plans: plan and cycle changes only, no quantity changes"
+    cid = portal_config_id(gw, cycle)
     if not apply:
         return f"{label} ({'update' if cid else 'create'})"
     have = gw.prices([r.key for r in rows])
@@ -511,7 +552,7 @@ def portal_sync(gw: Any, rows: list[Row], apply: bool) -> str:
         if (p := have.get(r.key)) and p.get("id"):
             by_product.setdefault(product_id(r.plan, r.group), []).append(str(p["id"]))
     products = [{"product": k, "prices": v} for k, v in by_product.items()]
-    params = portal_params(products)
+    params = portal_params(products, cycle)
     if cid:
         gw.update_portal_config(cid, params)
         return f"{label} (updated)"

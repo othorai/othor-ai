@@ -89,6 +89,15 @@ def sealed_rules(settings: Any, run: Run) -> str | None:
     return _sealed(settings, run, "brief_rules")
 
 
+def made_with(context: dict[str, Any], stored: list[dict[str, Any]]) -> dict[str, str]:
+    """The detector versions a night was made with: the ones its context names, and for a
+    detector it doesn't name (sealed before #138, or before the detector was kept), the one its
+    stored results recorded."""
+    from othor.engine.sweep import stored_versions
+
+    return {**stored_versions(stored), **(context.get("detector_versions") or {})}
+
+
 def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
     with ctx.sf() as s:
         run = s.scalars(sa.select(Run).where(Run.id == run_id)).one()
@@ -157,15 +166,10 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             diff += _same_file(files.outputs / PARTS, pdoc, "forecasts for covered parts")
     if run.kind not in ("manual", "fixture"):  # neither runs Sweep
         from othor.engine.orchestrator import sweep_inputs
-        from othor.engine.sweep import run_sweep, stored_versions
+        from othor.engine.sweep import run_sweep
 
         extra = sweep_inputs(files, spec.compiled, doc)
-        made_with: dict[str, Any] = {}
-        if "detector_versions" not in extra["context"]:
-            # sealed before its context named them (#138): the versions its results recorded,
-            # so it replays with the rules it was made with
-            stored = read_json(files.outputs / "detection.json") or []
-            made_with = {"detector_versions": stored_versions(stored)}
+        stored = read_json(files.outputs / "detection.json") or []
         sw = run_sweep(
             spec.compiled,
             spec.hash,
@@ -173,7 +177,11 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             inputs.points,
             out.points,
             extra["probe_files"],
-            {**extra["context"], **made_with, "goals": goals},
+            {
+                **extra["context"],
+                "detector_versions": made_with(extra["context"], stored),
+                "goals": goals,
+            },
         )
         out.doc["sweep"] = sw.doc
         if run.kind in BRIEF_KINDS:  # the brief issues (M8), from the same outputs

@@ -151,17 +151,18 @@ def _card(c: Company, pm: Any) -> None:
         c.billing_card_last4 = str(card.get("last4") or "")[:4] or None
 
 
-def _card_from_stripe(settings: Any, c: Company, sub_id: str | None) -> None:
+def _card_from_stripe(settings: Any, c: Company, sub_id: str | None) -> dict[str, Any]:
     """The card on the subscription (brand and last four only), asked of Stripe; a failure
-    leaves the old one shown and never stops the event."""
+    leaves the old one shown and never stops the event. Returns the subscription read."""
     if not sub_id:
-        return
+        return {}
     try:
-        sub = sb.gateway(settings).subscription(sub_id)
+        sub: dict[str, Any] = sb.gateway(settings).subscription(sub_id)
     except Exception:
         log.warning("stripe: the card couldn't be read")
-        return
+        return {}
     _card(c, sub.get("default_payment_method"))
+    return sub
 
 
 def _set_plan(c: Company, plan: str, group: int, cycle: str, cur: str) -> None:
@@ -268,11 +269,14 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
             return "ignored"
         c.billing_customer_id = _id(obj.get("customer")) or c.billing_customer_id
         c.billing_subscription_id = _id(obj.get("subscription")) or c.billing_subscription_id
-        _set_plan(c, *key)
+        # the plan bought is the subscription's own price: the buyer may have switched to yearly on
+        # Stripe's page (owner, 24 Dec 2026), and the metadata was written before that
+        sub = _card_from_stripe(settings, c, c.billing_subscription_id)
+        _set_plan(c, *(_plan_of(sub) or key))
+        c.billing_renews_at = _renews(sub) or c.billing_renews_at
         if str(meta.get("users") or "").isdigit():  # the people at checkout (23 Dec 2026)
             c.billing_seats = int(meta["users"])
         c.billing_failed_at = None
-        _card_from_stripe(settings, c, c.billing_subscription_id)
         action = "billing.subscribed"
     elif kind in ("customer.subscription.created", "customer.subscription.updated"):
         sub_id = _id(obj.get("id"))

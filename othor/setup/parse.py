@@ -96,7 +96,7 @@ def _grid_refs(grid: list[list[str]], tab: str) -> tuple[list[Ref], int, str]:
 
     # personal columns' values are blanked before detect reads the grid (non-negotiable 3);
     # their headers are left out of the refs too
-    grid, personal = blank_personal(grid)
+    grid, personal = blank_personal(grid, tab=tab)
     shape = detect({"properties": {"title": tab}, "values": grid}, today=_today())
     if shape.kind not in ("table", "stale"):
         return [], 0, shape.kind

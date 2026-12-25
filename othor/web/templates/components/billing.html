@@ -45,10 +45,10 @@
 {% set ch = b.choice %}
 <section class="plan-choose" id="choose" data-unfold-target aria-label="Choose a plan"{% if b.folded %} hidden{% endif %}>
   <h2 class="plan-choose-title">Choose a plan</h2>
-  <div class="plan-picks">{{ picker("Up to how many numbers", ch.sizes) }}{{ picker("Billing", ch.cycles) }}{{ picker("Currency", ch.curs) }}</div>
+  <div class="plan-picks">{{ picker("Up to how many numbers", ch.sizes) }}{% if ch.cycles %}{{ picker("Billing", ch.cycles) }}{% endif %}{{ picker("Currency", ch.curs) }}</div>
   <p class="plan-note">{{ ch.note }}</p>
   <div class="plan-cards">{% for c in ch.cards %}{{ plan_card(c, b.can_buy) }}{% endfor %}</div>
-  <div class="plan-bar"><div><p class="plan-bar-title">{{ ch.bar_title }}</p><p class="plan-bar-sub">{{ ch.bar_sub }}</p></div>
+  <div class="plan-bar"><div><p class="plan-bar-title">{{ ch.bar_title }}</p><p class="plan-bar-sub">{{ ch.bar_sub }}</p>{% if ch.due %}<p class="plan-bar-sub">{{ ch.due }}</p>{% endif %}</div>
     {% if b.can_buy and ch.action and ch.post %}{# 0.60: to Stripe Checkout (or the Customer Portal on a paid plan) #}{% call action_form(ch.post, csrf, nav=True, attrs={"hx-post": ch.post, "hx-swap": "none"}) %}{% for k, v in ch.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{{ button(ch.action, "primary", type="submit", attrs={"data-busy": "Opening Stripe…"}) }}{% endcall %}
     {% elif b.can_buy and ch.action %}{{ button(ch.action, "primary", href=ch.action_href, attrs={"data-panel": true} if ch.action_href.startswith("?") else "") }}{% endif %}</div>
 </section>

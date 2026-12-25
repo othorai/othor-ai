@@ -48,7 +48,13 @@ class FakeStripe:
         # per-user billing (23 Dec 2026): the subscription's one item, the portal configurations,
         # the next invoice, the idempotency keys seen, archived prices
         self.item: dict[str, Any] = {"id": "si_1", "quantity": 1, "price": {"id": "price_old"}}
-        self.configs: list[dict[str, Any]] = [{"id": "bpc_1", "metadata": {"othor": sb.PORTAL_TAG}}]
+        self.flows: list[Any] = []
+        self.fail_flow = False
+        self.change: list[dict[str, Any]] = []
+        self.configs: list[dict[str, Any]] = [
+            {"id": "bpc_1", "metadata": {"othor": sb.PORTAL_TAGS["monthly"]}},
+            {"id": "bpc_year", "metadata": {"othor": sb.PORTAL_TAGS["yearly"]}},
+        ]
         self.preview: dict[str, Any] = {"lines": {"data": []}}
         self.keys: set[str] = set()
         self.archived: list[str] = []
@@ -76,8 +82,13 @@ class FakeStripe:
     def session(self, sid: str) -> dict[str, Any]:
         return self.sessions.get(sid, {})
 
-    def portal(self, customer: str, return_url: str, configuration: str | None = None) -> str:
+    def portal(
+        self, customer: str, return_url: str, configuration: str | None = None, flow: Any = None
+    ) -> str:
+        if flow is not None and self.fail_flow:
+            raise RuntimeError("stripe: this change can't be confirmed directly")
         self.calls.append(("portal", (customer, return_url, configuration)))
+        self.flows.append(flow)
         return "https://billing.stripe.com/p/session/test_1"
 
     def portal_configs(self) -> list[dict[str, Any]]:
@@ -131,6 +142,14 @@ class FakeStripe:
     def preview_invoice(self, customer: str, sub: str) -> dict[str, Any]:
         self.calls.append(("preview_invoice", (customer, sub)))
         return self.preview
+
+    def preview_change(
+        self, customer: str, sub: str, item: dict[str, Any], proration: str, at: int
+    ) -> dict[str, Any]:
+        self.calls.append(("preview_change", (item, proration)))
+        return {
+            "lines": {"data": [{**x, "period": {"start": at + x["after"]}} for x in self.change]}
+        }
 
     def archive_price(self, price: str) -> None:
         self.archived.append(price)
@@ -450,16 +469,16 @@ def test_a_paid_plan_changes_on_stripe_and_lists_its_invoices(
         assert "Invoices" in text and "Growth 400 · yearly" in text
         assert "₹1,00,000 + GST ₹18,000" in text and "₹1,18,000" in text
         assert "https://pay.stripe.com/invoice/x/pdf" in page
-        # the bar's button on a paid plan: Change on Stripe (the Customer Portal)
+        # the bar's button on a paid plan names the change; Stripe's page confirms it
         part = env.client.get(H + "/billing?size=1000&pick=growth").text
-        assert 'action="/billing/portal"' in part and "Change on Stripe" in _text(part)
+        assert 'action="/billing/portal"' in part and "Upgrade to Growth 1,000" in _text(part)
         tok = env.csrf(H + "/billing")
         r = env.client.post(
             H + "/billing/portal", data={"csrf": tok}, headers={"HX-Request": "true"}
         )
         assert r.headers["HX-Redirect"] == "https://billing.stripe.com/p/session/test_1"
         # our portal configuration: plan and cycle changes only, never the quantity (23 Dec 2026)
-        assert fake.calls[-1] == ("portal", ("cus_test1", HTTPS + "/billing", "bpc_1"))
+        assert fake.calls[-1] == ("portal", ("cus_test1", HTTPS + "/billing", "bpc_year"))
         # a change made on Stripe's page comes back as a subscription update
         upd = _event(
             "evt_upd",
@@ -735,8 +754,8 @@ def test_someone_joining_or_leaving_changes_the_users_with_prorations(
         _join(env, _invite(env, H))
         ups = [p for k, p in fake.calls if k == "update_subscription"]
         assert len(ups) == 1
-        sub, params, key = ups[0]
-        assert sub == "sub_test1" and key == "othor-seats-sub_test1-1-2"
+        sub, params, once = ups[0]
+        assert sub == "sub_test1" and once == "othor-seats-sub_test1-1-2-0"
         assert params == {
             "items": [{"id": "si_1", "quantity": 2}],
             "proration_behavior": "create_prorations",
@@ -765,7 +784,7 @@ def test_someone_joining_or_leaving_changes_the_users_with_prorations(
         )
         assert r.status_code == 200
         sub, params, key = [p for k, p in fake.calls if k == "update_subscription"][-1]
-        assert params["items"][0]["quantity"] == 1 and key == "othor-seats-sub_test1-2-1"
+        assert params["items"][0]["quantity"] == 1 and key == "othor-seats-sub_test1-2-1-1"
         assert params["proration_behavior"] == "create_prorations"
         assert "refund" not in json.dumps(params)
         ev = _events(env, "billing.seats")
@@ -878,7 +897,7 @@ def test_a_bigger_size_moves_to_its_price_with_the_users_unchanged(
             ],
             "proration_behavior": "create_prorations",
         }
-        assert key == "-".join(("othor", "size", "sub_test1", "400", "1000"))
+        assert key == "-".join(("othor", "size", "sub_test1", "400", "1000", "0"))
         assert _company(env).plan_numbers == 1000
         ev = _events(env, "billing.resized")
         assert len(ev) == 1 and ev[0].actor == "othor" and ev[0].after["watched"] == 650
@@ -928,6 +947,124 @@ def test_a_smaller_size_waits_for_the_renewal(
         assert seats.tick(svc.sf, svc.settings, svc.clock()) == 0  # in line again
 
 
+def test_an_upgrade_with_12_users_says_what_it_adds_and_opens_at_the_change(
+    tmp_path: Path, fake: FakeStripe
+) -> None:
+    """Owner, 24 Dec 2026: the button names the plan, the bar says what it adds to the next bill,
+    and Stripe's page opens at confirming that change, the users unchanged."""
+    with _env(tmp_path) as env:
+        signup(env)
+        _paying(env, seats=12, billing_renews_at=dt.datetime(2026, 12, 4, tzinfo=dt.UTC))
+        _set(env, plan_numbers=1000)
+        _add_people(env, 11)
+        fake.item.update({"quantity": 12, "price": {"id": "price_growth_1000"}})
+        fake.change = [
+            {"amount": -750_000, "after": 0},
+            {"amount": 1_125_000, "after": 0},
+            {"amount": 2_250_000, "after": 900_000},  # the next period's price: not this change
+        ]
+        page = env.client.get(H + "/billing?size=1000&cycle=monthly&pick=scale").text
+        text = _text(page)
+        assert "Upgrade to Scale 1,000" in text and "₹22,500 a month" in text
+        assert "About ₹3,750 + GST more on your next bill, for the rest of this month" in text
+        assert "ask in your own AI" in text  # the website's short card lines
+        item, how = next(p for k, p in fake.calls if k == "preview_change")
+        assert item["quantity"] == 12 and how == "create_prorations"
+        form = {"plan": "scale", "size": "1000", "cycle": "monthly", "cur": "inr"}
+        tok = env.csrf(H + "/billing")
+        hx = {"HX-Request": "true"}
+        r = env.client.post(H + "/billing/portal", data={"csrf": tok, **form}, headers=hx)
+        assert r.headers["HX-Redirect"]
+        flow = fake.flows[-1]
+        assert flow["type"] == "subscription_update_confirm"
+        assert flow["subscription_update_confirm"]["items"] == [
+            {"id": "si_1", "price": "price_othor_scale_1000_monthly_inr", "quantity": 12}
+        ]
+        assert fake.calls[-1][1][2] == "bpc_1"  # a monthly plan's configuration
+        # Stripe refuses to open at the change: its own page instead, never an error
+        fake.fail_flow = True
+        r = env.client.post(H + "/billing/portal", data={"csrf": tok, **form}, headers=hx)
+        assert r.status_code == 200 and fake.flows[-1] is None
+        # a cheaper plan waits for the renewal, and nothing is asked of Stripe
+        n = len([k for k, _p in fake.calls if k == "preview_change"])
+        less = _text(env.client.get(H + "/billing?size=400&cycle=monthly&pick=growth").text)
+        assert "Change to Growth 400" in less and "Starts when your plan renews on" in less
+        assert len([k for k, _p in fake.calls if k == "preview_change"]) == n
+        # yearly is Stripe's page's to offer (owner, 24 Dec 2026): the app stays on the plan's cycle
+        year = _text(env.client.get(H + "/billing?size=1000&cycle=yearly&pick=scale").text)
+        assert "₹22,500 a month" in year and "switch to yearly there too" in year
+        # the plan it has: nothing to change
+        own = env.client.get(H + "/billing?pick=growth").text
+        assert 'action="/billing/portal"' not in own.split('id="choose"')[1].split("</section>")[0]
+
+
+def test_monthly_or_yearly_is_picked_on_stripes_page_and_read_back(
+    tmp_path: Path, fake: FakeStripe
+) -> None:
+    """Owner, 24 Dec 2026: no Billing switch in the app; the payment page has it. The metadata was
+    written before the buyer switched, so the plan is the subscription's own price."""
+    with _env(tmp_path) as env:
+        signup(env)
+        page = env.client.get(H + "/billing?size=400&pick=growth").text
+        text = _text(page)
+        assert "Yearly ·" not in text and "₹1,000 a month" in text
+        assert "Pay yearly and get 2 months free: switch on the payment page." in text
+        assert 'name="cycle" value="monthly"' in page
+        # metadata says monthly; the buyer switched to yearly on Stripe's page
+        done = json.loads(_completed(env))
+        done["data"]["object"]["metadata"]["cycle"] = "monthly"
+        yearly = "othor_growth_400_yearly_inr"
+        fake.item["price"] = {"id": "p", "lookup_key": yearly}
+        fake.item["current_period_end"] = 1829000000
+        assert _post(env, json.dumps(done).encode()).json() == {"result": "billing.subscribed"}
+        c = _company(env)
+        assert (c.plan, c.plan_numbers, c.plan_cycle) == ("growth", 400, "yearly")
+        assert c.billing_renews_at is not None
+
+
+def test_a_yearly_plan_charges_more_at_once_and_less_as_a_credit(
+    tmp_path: Path, fake: FakeStripe, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owner, 24 Dec 2026: a yearly plan's next invoice may be a year away, so an added user or a
+    bigger size is invoiced at once; a removed user stays a credit on the next invoice."""
+    from othor.billing import seats
+
+    with _env(tmp_path) as env:
+        signup(env)
+        _paying(env, seats=1)
+        _set(env, plan_cycle="yearly")
+        fake.item["quantity"] = 1
+        svc = env.app.state.services
+        cid = _company(env).id
+        ids = _add_people(env, 1)
+
+        def last() -> Any:
+            return [p for k, p in fake.calls if k == "update_subscription"][-1]
+
+        assert seats.changed(svc.sf, svc.settings, cid, "othor", svc.clock(), "joined") == "set"
+        assert last()[1]["proration_behavior"] == "always_invoice"
+        assert _events(env, "billing.seats")[-1].after["proration"] == "always_invoice"
+        with svc.sf() as s, system_scope("test"):
+            s.execute(sa.delete(Membership).where(Membership.user_id == ids[0]))
+            s.commit()
+        assert seats.changed(svc.sf, svc.settings, cid, "othor", svc.clock(), "removed") == "set"
+        assert last()[1]["proration_behavior"] == "create_prorations"
+        # the same step again the same day is a new change to Stripe, not a repeat it skips
+        _add_people_again(env, ids[0])
+        assert seats.changed(svc.sf, svc.settings, cid, "othor", svc.clock(), "joined") == "set"
+        assert fake.item["quantity"] == 2
+        monkeypatch.setattr(seats, "watched", lambda _s, _settings: 650)
+        assert seats.resize(svc.sf, svc.settings, cid, svc.clock()) == "resized"
+        assert last()[1]["proration_behavior"] == "always_invoice"
+
+
+def _add_people_again(env: Any, user_id: Any) -> None:
+    c = _company(env)
+    with env.app.state.services.sf() as s, system_scope("test"):
+        s.add(Membership(company_id=c.id, user_id=user_id, role="admin"))
+        s.commit()
+
+
 def test_the_portal_never_changes_the_quantity(tmp_path: Path, fake: FakeStripe) -> None:
     p = sb.portal_params([{"product": "othor_growth_400", "prices": ["price_a"]}])
     upd = p["features"]["subscription_update"]
@@ -965,7 +1102,8 @@ def test_the_sync_moves_the_keys_to_per_user_prices_and_archives_the_old() -> No
         sum("(replace;" in x for x in dry) == 1
         and sum(x.startswith("price") and "(create)" in x for x in dry) == 39
     )
-    assert "portal: plan and cycle changes only, no quantity changes (create)" in dry
+    assert "portal, monthly plans: plan and cycle changes only, no quantity changes (create)" in dry
+    assert "portal, yearly plans: plan and cycle changes only, no quantity changes (create)" in dry
     assert not f.archived and len(f.price_rows) == 1  # a dry run writes nothing
     done = sb.sync(f, apply=True)
     assert f.archived == ["price_flat"]
@@ -974,10 +1112,21 @@ def test_the_sync_moves_the_keys_to_per_user_prices_and_archives_the_old() -> No
     made = next(p for k, p in f.calls if k == "create_portal_config")
     assert made["features"]["subscription_update"]["default_allowed_updates"] == ["price"]
     assert len(made["features"]["subscription_update"]["products"]) == 10
-    assert "portal: plan and cycle changes only, no quantity changes: bpc_new (created)" in done
+    assert (
+        "portal, yearly plans: plan and cycle changes only, no quantity changes: bpc_new (created)"
+        in done
+    )
+    by_cycle = [
+        p["features"]["subscription_update"]["proration_behavior"]
+        for k, p in f.calls
+        if k == "create_portal_config"
+    ]
+    assert by_cycle == ["create_prorations", "always_invoice"]
     again = sb.sync(f, apply=False)
     assert sum("(kept)" in x for x in again if x.startswith("price")) == 40
-    assert "portal: plan and cycle changes only, no quantity changes (update)" in again
+    assert (
+        "portal, yearly plans: plan and cycle changes only, no quantity changes (update)" in again
+    )
 
 
 def test_self_hosted_never_touches_seats(tmp_path: Path, fake: FakeStripe) -> None:

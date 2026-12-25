@@ -525,3 +525,17 @@ def test_sheets_rows_say_tabs_read_and_the_tables_panel_explains_used() -> None:
     assert '" tab" ~ ("s" if c.tables_used != 1 else "") ~ " read"' in src
     panel = (t / "_panel_tables.html").read_text()
     assert "read each night" in panel and "Choose tabs →" in panel and "?panel=sheets&s=" in panel
+
+
+def test_a_changed_address_asks_for_its_password(env: Env):
+    """0.61.11: the saved password stays with the address it was entered for."""
+    _to_sources(env)
+    panel = "/setup/sources?panel=connect&kind=postgres"
+    form = {"host": "db.invalid", "port": "5432", "database": "sales_dw", "user": "othor_ro"}
+    form |= {"password": PW, "ssl": "disable", "setup": "1"}
+    r = _post(env, "/sources/sql/postgres/test", form, page=panel)
+    sid = re.search(r'name="sid" value="([0-9a-f-]{36})"', r.text).group(1)
+    moved = {**form, "sid": sid, "host": "elsewhere.invalid", "password": ""}
+    r = _post(env, "/sources/sql/postgres/test", moved, page=panel)
+    assert "The address changed, so enter the password for it." in r.text
+    assert _db(env, Source, Source.id == uuid.UUID(sid))[0].config["host"] == "db.invalid"

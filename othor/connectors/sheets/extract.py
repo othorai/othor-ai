@@ -22,13 +22,14 @@ from othor.connectors.sheets.detect import (
     UNIT_FACTOR,
     TabShape,
     _grid,
-    _year_hint,
     blankish,
     cell_format,
+    fiscal_date,
     order_years,
     parse_date,
     parse_number,
     row_years,
+    title_fiscal_year,
 )
 
 _UNIT_TEXT = re.compile(r"\s*\([^)]*\)\s*")
@@ -61,10 +62,12 @@ def extract(
     *,
     skip: set[str] | frozenset[str] = frozenset(),
     today: dt.date | None = None,
+    fy_start_month: int = 4,
 ) -> pd.DataFrame:
-    """The tab's table, typed. `skip`: headers never read (personal columns); `today`: the
-    run's date, for dates written without a year (never the wall clock in a run)."""
-    return extract_counted(sheet, s, skip=skip, today=today)[0]
+    """The tab's table, typed. `skip`: headers left out (personal columns); `today`: the
+    run's date, for dates written without a year (never the wall clock in a run);
+    `fy_start_month`: the company's, for those dates under a title like "FY27" (#295)."""
+    return extract_counted(sheet, s, skip=skip, today=today, fy_start_month=fy_start_month)[0]
 
 
 def extract_counted(
@@ -73,6 +76,7 @@ def extract_counted(
     *,
     skip: set[str] | frozenset[str] = frozenset(),
     today: dt.date | None = None,
+    fy_start_month: int = 4,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """`extract`, and per column header the cells that don't fit the column's kind (text in a
     date or number column, #203): each is read as empty, its row kept, and the count reported
@@ -80,11 +84,11 @@ def extract_counted(
     if s.kind != "table" or s.first_row is None or s.last_row is None:
         raise ValueError(f"tab {s.tab!r} has no table to read ({s.kind})")
     grid = _grid(sheet)
-    hint = _year_hint(grid, s.title_rows)
-    year = hint or (today or dt.date.today()).year
+    fy = title_fiscal_year(grid, s.title_rows)
+    year = (today or dt.date.today()).year
     rows = [r - 1 for r in range(s.first_row, s.last_row + 1) if r not in s.total_rows]
     fill = {(letter, row) for letter, row in s.filled_down}
-    row_year = _row_years(grid, s, rows, today, hint is not None)
+    row_year = _row_years(grid, s, rows, today, fy is not None)
     out: dict[str, list[Any]] = {}
     unread: dict[str, int] = {}
     used: set[str] = set()
@@ -106,7 +110,10 @@ def extract_counted(
                 v: Any = None
             elif c.kind == "date":
                 f = cell_format(raw, c.date_formats)
-                v = parse_date(raw, f, year=row_year.get(r, year)) if f else None
+                if f in _YEARLESS and fy is not None and r not in row_year:
+                    v = fiscal_date(raw, f, fy, fy_start_month)
+                else:
+                    v = parse_date(raw, f, year=row_year.get(r, year)) if f else None
                 if v is None:
                     unread[c.header] = unread.get(c.header, 0) + 1
             elif c.kind == "number":

@@ -1,0 +1,120 @@
+{
+ "night": "2026-11-01",
+ "template": {
+  "title": "Share of receivables over 60 days stepped up in the week of 10 Aug",
+  "line": "From 8.4% to 14%, held for 8 weeks."
+ },
+ "sent": {
+  "title": "Share of receivables over {n1} days stepped up in the week of {n2}",
+  "line": "From {n3} to {n4}, held for {n5} weeks."
+ },
+ "slots": {
+  "{n1}": "60",
+  "{n2}": "10 Aug",
+  "{n3}": "8.4%",
+  "{n4}": "14%",
+  "{n5}": "8"
+ },
+ "tries": [
+  {
+   "name": "Better words, same facts",
+   "said": "It went from {n3} to {n4} and has held there for {n5} weeks.",
+   "shown": "It went from 8.4% to 14% and has held there for 8 weeks.",
+   "kept": true,
+   "log": [
+    "passed"
+   ]
+  },
+  {
+   "name": "A figure of its own",
+   "said": "It went from {n3} to 15%.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "failed:slots"
+   ]
+  },
+  {
+   "name": "A number in words",
+   "said": "It has held there for eight weeks.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "failed:slots"
+   ]
+  },
+  {
+   "name": "A gap nobody gave it",
+   "said": "It went from {n3} to {n9}.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "failed:slots"
+   ]
+  },
+  {
+   "name": "The wrong unit",
+   "said": "It now stands at {n5} crore.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "failed:slots"
+   ]
+  },
+  {
+   "name": "The wrong direction",
+   "said": "Share of receivables over {n1} days fell in the week of {n2}.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "dropped:direction"
+   ]
+  },
+  {
+   "name": "A calm that isn’t there",
+   "said": "Share of receivables over {n1} days is unchanged.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "dropped:steady"
+   ]
+  },
+  {
+   "name": "Chat instead of an answer",
+   "said": "Sure! Here is a smoother version.",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "failed:not-json"
+   ]
+  },
+  {
+   "name": "No reply at all",
+   "said": "",
+   "shown": "From 8.4% to 14%, held for 8 weeks.",
+   "kept": false,
+   "log": [
+    "error"
+   ]
+  }
+ ],
+ "prompts": 46,
+ "prompt_versions": 70,
+ "most_versions": [
+  "ontology_change",
+  7
+ ],
+ "kinds": {
+  "Understanding your business": 22,
+  "Writing your reports": 15,
+  "Answering you": 8
+ },
+ "walls": [
+  "Engine, scheduler and charts never import the AI module or setup (non-negotiable 4)",
+  "The brief the run makes never imports the AI module (M8: prose rewrites run after seal)",
+  "Delivery never imports the AI module: emails repeat the stored issue (M9)",
+  "Connectors and the Ontology never import the AI module (the nightly run reads through them)",
+  "Data Spy's trace and checks never import the AI module: every figure is computed (0.45)",
+  "Core is the bottom layer"
+ ]
+}
