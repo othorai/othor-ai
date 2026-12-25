@@ -150,8 +150,13 @@ def test_likely_could_on_plan_and_limited_view() -> None:
     assert [x["label"] for x in w["outlook"]["weeks"]][3] == "Limited view"
     fog = w["outlook"]["weeks"][3]["items"][0]
     assert fog["verdict"] == "wide" and fog["why"].startswith(
-        "The likely range is ₹4.0–10.0 Cr wide"
+        "The likely range is ₹4–10 Cr wide"  # figure style 22 (#350): all-zero decimals dropped
     )
+    from othor.briefs.values import figure_style
+
+    with figure_style("21"):  # a run sealed before keeps its words
+        old = make()["outlook"]["weeks"][3]["items"][0]
+    assert old["why"].startswith("The likely range is ₹4.0–10.0 Cr wide")
     # the worst week, and the Ahead line with its band and the days to it
     assert w["outlook"]["worst"] == 1
     assert w["outlook"]["ahead_line"] == (
