@@ -76,7 +76,10 @@ def test_per_metre() -> None:
 
 def test_ranges_share_one_unit() -> None:
     with fmt.money_style("INR"):
-        assert values.band("inr", D("44000000"), D("50000000")) == "₹4.4–5.0 Cr"
+        # figure style 22 (#350): one group by the typed formatter, all-zero decimals dropped
+        assert values.band("inr", D("44000000"), D("50000000")) == "₹4.4–5 Cr"
+        with values.figure_style("21"):  # a run sealed before keeps its words
+            assert values.band("inr", D("44000000"), D("50000000")) == "₹4.4–5.0 Cr"
     with fmt.money_style("USD"):
         assert values.band("inr", D("54100000"), D("59200000")) == "$54.1–59.2M"
 

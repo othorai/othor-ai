@@ -143,7 +143,11 @@ from othor.engine.sweep_text import (
 # goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
 # between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
 # card's (i). A report made before keeps its scenario as its one figure (replay).
-FIGURE_STYLE = "21"
+# 22 (#350): a money range (`band`: the Outlook's likely ranges, a goal's band) is one group by
+# the typed formatter, in the unit its ends need, a goal's target in the group: '₹4.8–5.2 L',
+# '$48–52K', '−₹2.43 Cr to ₹2.38 Cr'. Before, always in crore or millions to one decimal:
+# '₹0.0–0.1 Cr' for ₹4.8 L to ₹5.2 L, and the minus inside the symbol ('₹−5.0–5.0 Cr').
+FIGURE_STYLE = "22"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -488,6 +492,9 @@ def _band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     if _paise(unit, like):
         return fmt.inr_plain_band(a, b, decimals=2)  # '₹3.05–3.41' for a ₹3.10 target (#157)
     if unit == "inr":
+        if _style(22):  # #350: in the unit its ends need, with a goal's target beside it
+            group = (a, b) if like is None else (a, b, Decimal(str(like)))
+            return join_range(*grouped(unit, group)[:2])
         return fmt.inr_cr_band(a, b)
     if unit == "inr_per_metre":
         return fmt.inr_plain_band(a, b)
