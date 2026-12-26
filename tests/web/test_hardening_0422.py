@@ -51,7 +51,13 @@ def test_csv_cells_never_start_a_formula() -> None:
     assert csvsafe.cell("+cmd") == "'+cmd"
     assert csvsafe.cell("@SUM(1)") == "'@SUM(1)"
     assert csvsafe.cell("\tx") == "'\tx"
+    assert csvsafe.cell("\n=1+1") == "'\n=1+1"  # a line feed is a formula trigger too
+    assert csvsafe.cell(" =1+1") == "' =1+1"  # leading spaces don't hide the trigger
+    assert csvsafe.cell("  +cmd") == "'  +cmd"
+    for full_width in ("＝1+1", "＋cmd", "－cmd", "＠SUM(1)"):  # full-width forms, some locales
+        assert csvsafe.cell(full_width) == "'" + full_width
     assert csvsafe.cell("-5.7") == "-5.7" and csvsafe.cell("+3") == "+3"  # numbers stay numbers
+    assert csvsafe.cell(" -5.7") == " -5.7" and csvsafe.cell(" +3") == " +3"
     assert csvsafe.cell("Surat") == "Surat" and csvsafe.cell(None) == ""
     text = csvsafe.rows(["a", "b"], [["=1+1", "x,y"]])
     assert text == 'a,b\n\'=1+1,"x,y"\n'
