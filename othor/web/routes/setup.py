@@ -196,6 +196,8 @@ def upload_continue(request: Request, o: Owner = Depends(signed_in)) -> Response
 
 
 EXAMPLE_BODY = EXAMPLE.split("\n", 2)[2].strip()  # the example without its title line
+# the box's placeholder leaves out where the data lives: it has its own field below (#323)
+PLACEHOLDER = EXAMPLE_BODY.rsplit("\n\nWhere the data lives:", 1)[0]
 
 
 def _kick_business_draft(s: Session, request: Request) -> None:
@@ -263,6 +265,7 @@ def _business_ctx(s: Session, request: Request, o: Owner) -> dict[str, Any]:
         "uploads": ups["files"],
         "drafted_from": read_names,
         "example": EXAMPLE_BODY,
+        "placeholder": PLACEHOLDER,
         "model": available,
         "files_read": business.files_read(s),
         "data_lives": ", ".join(chosen),
