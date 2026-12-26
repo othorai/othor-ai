@@ -259,7 +259,7 @@ def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
     assert current_versions() == {
         "changepoint": "10",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297; 10: #397
         "rising_variance": "4",  # 4: 0.44, the ×8 always
-        "forecast_breach": "2",
+        "forecast_breach": "3",
         "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44
         "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)
         "lead_lag": "2",  # week-to-week changes, its own pool (owner, 10 Dec 2026)
