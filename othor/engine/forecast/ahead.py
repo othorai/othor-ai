@@ -19,10 +19,37 @@ from typing import Any
 
 import numpy as np
 
-from othor.engine.detect import windows
+from othor.engine.detect import pattern_matches, windows
 from othor.engine.forecast.ets import masked, next_periods
 
 MIN_OCCURRENCES = 2
+# Which confirmed patterns mask a forecast (and appear in "what's known ahead"):
+# 1 (any pattern naming the metric, or naming no metrics — even if scoped to one entity or plant);
+# 2 (reuse detect.pattern_matches for metrics, entity, and plant scope, #344).
+# Sealed in a run's context, so older runs (even those carrying pattern_rule 2) replay identically.
+MASK_RULES = 2
+
+
+def sealed_mask_rules(context: dict[str, Any] | None) -> int:
+    """The forecast mask rules a run's context names; one stored before it named them ran 1."""
+    return int((context or {}).get("forecast_mask_rules") or 1)
+
+
+def pattern_in_forecast(
+    spec: dict[str, Any],
+    p: dict[str, Any],
+    metric: str,
+    *,
+    breakdown_value: str | None = None,
+    mask_rules: int = MASK_RULES,
+) -> bool:
+    """Does a confirmed known pattern apply to this forecast series?"""
+    if p.get("confirmed", True) is False:
+        return False
+    if mask_rules < 2:
+        ms = p.get("metrics") or []
+        return not ms or metric in ms
+    return pattern_matches(spec, p, metric, breakdown_value)
 
 
 def _touches(d: dt.date, grain: str, a: dt.date, b: dt.date) -> bool:
@@ -42,6 +69,8 @@ def known_ahead(
     periods: list[dt.date],
     values: list[float],
     future: list[dt.date],
+    *,
+    mask_rules: int = MASK_RULES,
 ) -> dict[str, list[dict[str, Any]]]:
     """period (iso) → the patterns touching it, each with its measured effect (or None)."""
     if not periods or not future:
@@ -50,10 +79,7 @@ def known_ahead(
     y = np.asarray(values, dtype=float)
     out: dict[str, list[dict[str, Any]]] = {}
     for p in spec.get("suppressions", []):
-        if p.get("confirmed", True) is False:
-            continue
-        ms = p.get("metrics") or []
-        if ms and metric not in ms:
+        if not pattern_in_forecast(spec, p, metric, mask_rules=mask_rules):
             continue
         spans = _spans(p, years)
         hits = [d for d in future if any(_touches(d, grain, a, b) for a, b in spans)]

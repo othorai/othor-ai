@@ -34,7 +34,7 @@ from othor.engine.detect import windows
 from othor.engine.detectors.base import SeriesIndex
 from othor.engine.forecast import abstain as abst
 from othor.engine.forecast import band as fband
-from othor.engine.forecast.ahead import known_ahead
+from othor.engine.forecast.ahead import MASK_RULES, known_ahead, pattern_in_forecast
 from othor.engine.forecast.changes import changes
 from othor.engine.forecast.confidence import track as track_of
 from othor.engine.forecast.ets import BAND_WEEKS, Fit, Forecast, _s, fit, masked, next_periods
@@ -66,17 +66,24 @@ def grains(m: dict[str, Any]) -> list[str]:
     return sorted(out)
 
 
-def _mask(spec: dict[str, Any], metric: str, periods: list[dt.date], grain: str) -> list[bool]:
-    """Periods touched by a known pattern on this metric (or on every metric), masked."""
+def _mask(
+    spec: dict[str, Any],
+    metric: str,
+    periods: list[dt.date],
+    grain: str,
+    *,
+    breakdown_value: str | None = None,
+    mask_rules: int = MASK_RULES,
+) -> list[bool]:
+    """Periods touched by a known pattern on this series, masked."""
     if not periods:
         return []
     years = range(periods[0].year - 1, periods[-1].year + 2)
     spans: list[tuple[dt.date, dt.date]] = []
     for p in spec.get("suppressions", []):
-        if p.get("confirmed", True) is False:
-            continue
-        ms = p.get("metrics") or []
-        if ms and metric not in ms:
+        if not pattern_in_forecast(
+            spec, p, metric, breakdown_value=breakdown_value, mask_rules=mask_rules
+        ):
             continue
         settle = dt.timedelta(days=int(p.get("settle_days") or 0))
         spans += [(a, b + settle) for a, b in windows(p, years)]
@@ -288,6 +295,7 @@ def tonight(
     also: tuple[str, ...] = (),
     reread: tuple[str, ...] = (),
     goal_rules: int = GOAL_RULES,
+    mask_rules: int = MASK_RULES,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Tonight's forecasts document and the weeks-ahead document (v0.12): each weekly series is
     fitted once, for `AHEAD_WEEKS` weeks; its first week is the row it always was.
@@ -332,11 +340,11 @@ def tonight(
                 values,
                 grain,
                 max(horizon, AHEAD_WEEKS) if grain == "week" else horizon,
-                mask=_mask(spec, metric, periods, grain),
+                mask=_mask(spec, metric, periods, grain, mask_rules=mask_rules),
                 band=band,
             )
             n_ahead = max(horizon, AHEAD_WEEKS) if grain == "week" else horizon
-            mask = _mask(spec, metric, periods, grain)
+            mask = _mask(spec, metric, periods, grain, mask_rules=mask_rules)
             # Forecasts 1.0: one fit, PAGE_AHEAD periods; its first n_ahead are what every other
             # reader uses (the same numbers: the method and band don't depend on the horizon)
             got2, sel = best_series(
@@ -357,7 +365,13 @@ def tonight(
                 # what's known ahead (M19.2): a confirmed pattern's measured effect on the periods
                 # it touches; named without an effect when it hasn't been seen twice yet
                 ka = known_ahead(
-                    spec, metric, grain, periods, values, [f.period for f in got2.points]
+                    spec,
+                    metric,
+                    grain,
+                    periods,
+                    values,
+                    [f.period for f in got2.points],
+                    mask_rules=mask_rules,
                 )
                 if ka:
                     known[series_key] = ka
@@ -383,7 +397,16 @@ def tonight(
                 # the total's typical level last period: its masked baseline when a known pattern
                 # (Diwali week) touched it, so the pattern ending isn't read as a driver
                 typical = masked(np.asarray(values, dtype=float), np.asarray(mask, dtype=bool))
-                d = _parts(spec, index, metric, grain, m["terms"], got2, float(typical[-1]))
+                d = _parts(
+                    spec,
+                    index,
+                    metric,
+                    grain,
+                    m["terms"],
+                    got2,
+                    float(typical[-1]),
+                    mask_rules=mask_rules,
+                )
                 if d:
                     parts[series_key] = d
             if got2 is not None and sel is not None:
@@ -423,9 +446,9 @@ def tonight(
                         for h, f in enumerate(got.points[:AHEAD_WEEKS], start=1)
                     ]
             if kind == "fixture":
-                rows += _reconstructed(spec, index, metric, grain, periods)
+                rows += _reconstructed(spec, index, metric, grain, periods, mask_rules=mask_rules)
             if first and grain == (m.get("grain") or "month"):
-                q = _backtest(spec, index, metric, grain, periods, values)
+                q = _backtest(spec, index, metric, grain, periods, values, mask_rules=mask_rules)
                 if q:
                     quality[f"{metric}|{grain}"] = q
     rows.sort(key=lambda r: (r["series"], r["period"], r["as_of"]))
@@ -464,7 +487,13 @@ def tonight(
 
 
 def _reconstructed(
-    spec: dict[str, Any], index: SeriesIndex, metric: str, grain: str, periods: list[dt.date]
+    spec: dict[str, Any],
+    index: SeriesIndex,
+    metric: str,
+    grain: str,
+    periods: list[dt.date],
+    *,
+    mask_rules: int = MASK_RULES,
 ) -> list[dict[str, Any]]:
     """Fixture runs only: as of each recent past period, the forecast an earlier run would
     have stored for it, fitted on the data before it."""
@@ -474,7 +503,18 @@ def _reconstructed(
     for target in targets:
         ps, vs = _series(index, metric, grain, before=target)
         band = len([p for p in _series(index, metric, "week", before=target)[0]]) >= BAND_WEEKS
-        got = fit(ps, vs, grain, 1, mask=_mask(spec, metric, ps, grain), band=band) if ps else None
+        got = (
+            fit(
+                ps,
+                vs,
+                grain,
+                1,
+                mask=_mask(spec, metric, ps, grain, mask_rules=mask_rules),
+                band=band,
+            )
+            if ps
+            else None
+        )
         if got is None or got.points[0].period != target:
             continue
         out.append(
@@ -499,13 +539,21 @@ def _backtest(
     grain: str,
     periods: list[dt.date],
     values: list[float],
+    *,
+    mask_rules: int = MASK_RULES,
 ) -> dict[str, Any] | None:
     """One-step forecasts on the last 12 periods, each fitted on the data before it: the mean
     absolute % error and how often the actual fell inside the band. A backtest, labelled."""
     errs, inside, n = [], 0, 0
     for i in range(max(len(periods) - BACKTEST, 0), len(periods)):
         got = (
-            fit(periods[:i], values[:i], grain, 1, mask=_mask(spec, metric, periods[:i], grain))
+            fit(
+                periods[:i],
+                values[:i],
+                grain,
+                1,
+                mask=_mask(spec, metric, periods[:i], grain, mask_rules=mask_rules),
+            )
             if i >= 6
             else None
         )
@@ -743,6 +791,8 @@ def _parts(
     terms: list[dict[str, Any]],
     total: Fit,
     total_last: float,
+    *,
+    mask_rules: int = MASK_RULES,
 ) -> dict[str, Any] | None:
     """Each signed part's v2 forecast for the next period, reconciled to the total (M19.2)."""
     rows = []
@@ -750,15 +800,11 @@ def _parts(
         ps, vs = _series(index, t["metric"], grain)
         if not ps:
             return None
-        got, _sel = forecast_series(
-            ps, vs, grain, 1, mask=_mask(spec, t["metric"], ps, grain), band=False
-        )
+        m = _mask(spec, t["metric"], ps, grain, mask_rules=mask_rules)
+        got, _sel = forecast_series(ps, vs, grain, 1, mask=m, band=False)
         if got is None:
             return None
-        typical = masked(
-            np.asarray(vs, dtype=float),
-            np.asarray(_mask(spec, t["metric"], ps, grain), dtype=bool),
-        )
+        typical = masked(np.asarray(vs, dtype=float), np.asarray(m, dtype=bool))
         rows.append((t["metric"], int(t["sign"]), float(got.points[0].point), float(typical[-1])))
     names = {r[0]: str((spec.get("metrics", {}).get(r[0]) or {}).get("name") or r[0]) for r in rows}
     first = total.points[0]
