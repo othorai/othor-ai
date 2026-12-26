@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -270,23 +270,41 @@ def _merges(sheet: dict[str, Any]) -> list[tuple[int, int, int, int]]:
     return out
 
 
-def row_years(grid: list[list[str]], rows: list[int], dated: list[int]) -> dict[int, int]:
-    """A row's own year, from a dated cell that carries one ("Oct 2026" in a Month column)."""
-    out: dict[int, int] = {}
+def row_dates(
+    grid: list[list[str]], rows: list[int], dated: dict[int, tuple[str, ...]]
+) -> dict[int, dt.date]:
+    """A row's own full date, from the first dated cell that carries a year ("28 Dec 2026", or
+    "Oct 2026" in a Month column). `dated`: each date column's index and formats."""
+    out: dict[int, dt.date] = {}
     for r in rows:
-        for i in dated:
+        for i, formats in dated.items():
             raw = grid[r][i] if i < len(grid[r]) else ""
-            f = date_format(raw) if raw.strip() else None
+            f = cell_format(raw, formats) if raw.strip() else None
             if f and f not in _YEARLESS:
                 d = parse_date(raw, f)
                 if d is not None:
-                    out[r] = d.year
+                    out[r] = d
                     break
     return out
 
 
+def nearest_date(v: str, fmt: str, near: dt.date) -> dt.date | None:
+    """A date written without a year, in the year that puts it closest to `near`: beside
+    "28 Dec 2026", "5 Jan" is 2027 (#312)."""
+    d = parse_date(v, fmt, year=2000)  # a leap year: 29 Feb parses
+    if d is None:
+        return None
+    # 29 Feb is compared as the 28th, so it is never moved to a further year that has one
+    day = 28 if (d.month, d.day) == (2, 29) else d.day
+    year = min(
+        (near.year, near.year - 1, near.year + 1),  # a tie keeps the row's own year
+        key=lambda y: abs((dt.date(y, d.month, day) - near).days),
+    )
+    return parse_date(v, fmt, year=year)
+
+
 def order_years(
-    grid: list[list[str]], rows: list[int], col: int, known: dict[int, int], today: dt.date
+    grid: list[list[str]], rows: list[int], col: int, known: Container[int], today: dt.date
 ) -> tuple[dict[int, int], tuple[dt.date, dt.date] | None]:
     """Years for yearless dates on rows without their own (decided 5 Nov 2026): dates run down
     the tab, a month earlier than the row before rolls the year (Dec → Jan), and the last date
@@ -472,10 +490,10 @@ def detect(
 
     yearless = None
     hint = title_fiscal_year(grid, title_rows)
-    dated = [i for i, c in enumerate(cols) if c.kind == "date"]
+    dated = {i: c.date_formats for i, c in enumerate(cols) if c.kind == "date"}
     for i, shape_col in enumerate(cols):
         if hint is None and shape_col.kind == "date" and set(shape_col.date_formats) & _YEARLESS:
-            known = row_years(grid, data_idx, dated)
+            known = row_dates(grid, data_idx, dated)
             _years, span = order_years(grid, data_idx, i, known, today)
             if span:
                 noun = "Weeks" if "week" in shape_col.header.lower() else "Dates"

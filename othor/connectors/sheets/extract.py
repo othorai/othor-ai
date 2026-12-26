@@ -25,10 +25,11 @@ from othor.connectors.sheets.detect import (
     blankish,
     cell_format,
     fiscal_date,
+    nearest_date,
     order_years,
     parse_date,
     parse_number,
-    row_years,
+    row_dates,
     title_fiscal_year,
 )
 
@@ -88,7 +89,9 @@ def extract_counted(
     year = (today or dt.date.today()).year
     rows = [r - 1 for r in range(s.first_row, s.last_row + 1) if r not in s.total_rows]
     fill = {(letter, row) for letter, row in s.filled_down}
-    row_year = _row_years(grid, s, rows, today, fy is not None)
+    dated = {i: c.date_formats for i, c in enumerate(s.columns) if c.kind == "date"}
+    row_date = row_dates(grid, rows, dated)
+    row_year = {} if fy is not None else _tab_years(grid, s, rows, row_date, today)
     out: dict[str, list[Any]] = {}
     unread: dict[str, int] = {}
     used: set[str] = set()
@@ -110,7 +113,9 @@ def extract_counted(
                 v: Any = None
             elif c.kind == "date":
                 f = cell_format(raw, c.date_formats)
-                if f in _YEARLESS and fy is not None and r not in row_year:
+                if f in _YEARLESS and r in row_date:
+                    v = nearest_date(raw, f, row_date[r])
+                elif f in _YEARLESS and fy is not None:
                     v = fiscal_date(raw, f, fy, fy_start_month)
                 else:
                     v = parse_date(raw, f, year=row_year.get(r, year)) if f else None
@@ -130,21 +135,19 @@ def extract_counted(
     return pd.DataFrame(out), unread
 
 
-def _row_years(
-    grid: list[list[str]], s: TabShape, rows: list[int], today: dt.date | None, hinted: bool
+def _tab_years(
+    grid: list[list[str]],
+    s: TabShape,
+    rows: list[int],
+    known: dict[int, dt.date],
+    today: dt.date | None,
 ) -> dict[int, int]:
-    """Each row's year for dates written without one: the row's own dated cell ("Oct 2026"),
-    else, with no year in the tab's title, the tab's order (`detect.order_years`)."""
-    dated = [i for i, c in enumerate(s.columns) if c.kind == "date"]
-    out = row_years(grid, rows, dated)
-    if hinted:
-        return out
+    """The year of each row with no full date of its own, from the tab's order
+    (`detect.order_years`)."""
     for i, c in enumerate(s.columns):
         if c.kind == "date" and set(c.date_formats) & _YEARLESS:
-            years, _ = order_years(grid, rows, i, out, today or dt.date.today())
-            out = {**years, **out}
-            break
-    return out
+            return order_years(grid, rows, i, known, today or dt.date.today())[0]
+    return {}
 
 
 def load_duckdb(path: Path, table: str, df: pd.DataFrame) -> int:
