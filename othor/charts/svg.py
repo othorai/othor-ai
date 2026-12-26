@@ -614,7 +614,7 @@ def _frame(
         left = 14
     top, bottom = 18, 20
     lo, hi = _bounds(spec)
-    ticks = [] if _own(spec) else _nice_ticks(lo, hi)
+    ticks = [] if _own(spec) else _nice_ticks(lo, hi, integer=spec.unit.type == "count")
     # 0.52: the ticks are one group, each with its unit ('₹4.5 Cr', '10%', '50,000 m'), the
     # fewest decimals that write each exactly (#294, #317 d)
     tick_text = _labels(ticks, spec.unit, sign=spec.y.zero_line, exact=True)
@@ -676,14 +676,17 @@ def _zero(svg: _Svg, y: float, x0: float, x1: float) -> None:
     svg.add(f'<line x1="{_f(x0)}" x2="{_f(x1)}" y1="{_f(y)}" y2="{_f(y)}" stroke="{TRACK}"/>')
 
 
-def _nice_ticks(lo: float, hi: float, most: int = 3) -> list[float]:
-    """Round tick values (1, 2, 2.5, 5 × 10^k) inside (lo, hi), at most `most` of them."""
+def _nice_ticks(lo: float, hi: float, most: int = 3, *, integer: bool = False) -> list[float]:
+    """Round ticks inside (lo, hi), at most `most`; counts use integer steps."""
     import math
 
     span = hi - lo
     raw = span / (most + 1)
+    if integer:
+        raw = max(1.0, raw)
     mag = 10 ** math.floor(math.log10(raw))
-    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    factors = (1, 2, 5, 10) if integer else (1, 2, 2.5, 5, 10)
+    step = next(m * mag for m in factors if m * mag >= raw)
     first = math.ceil(lo / step) * step
     ticks = []
     v = first
@@ -1208,7 +1211,7 @@ def _dumbbell(spec: ChartSpec, w: int, h: int) -> str:
     vals = [v for s in spec.series for _, v in s.points]
     vals += [x.value for x in spec.annotations if x.type == "threshold" and x.value is not None]
     hi = max(vals) * 1.04
-    ticks = [0.0, *_nice_ticks(0, hi, most=3 if stacked else 5)]
+    ticks = [0.0, *_nice_ticks(0, hi, most=3 if stacked else 5, integer=spec.unit.type == "count")]
     hi = max(hi, ticks[-1])
     xs = _Scale(0, hi, label_w, w - 64)
     row = (h - top - bottom) / len(rows)
@@ -1272,7 +1275,7 @@ def _scatter(spec: ChartSpec, w: int, h: int) -> str:
     vals = [v for _, v in pts]
     top, bottom, left, right = 22, 26, 64, 12
     hi = max(vals or [1.0]) * 1.08
-    ticks = sorted({0.0, *_nice_ticks(0, hi, most=4)})
+    ticks = sorted({0.0, *_nice_ticks(0, hi, most=4, integer=spec.unit.type == "count")})
     hi = max(hi, ticks[-1])
     ys = _Scale(0, hi, h - bottom, top)
     for t, tt in zip(ticks, _labels(ticks, spec.unit, exact=True), strict=True):
