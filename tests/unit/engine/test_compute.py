@@ -2,6 +2,7 @@
 """Inputs → outputs (othor.engine.compute): what replay re-executes. No containers."""
 
 import datetime as dt
+import json
 import random
 from decimal import Decimal
 
@@ -12,6 +13,7 @@ from othor.engine.compute import OTHER, Inputs, compute
 from othor.engine.store import Point
 from othor.ontology.compiler import compile_version
 from othor.ontology.compiler.api import canonical
+from tests.fixtures.sample_company import measures
 
 D = dt.date
 RUN = D(2026, 11, 2)
@@ -136,6 +138,64 @@ def spec(world):
         doc = compile_version(s, world.company(s)).compiled
         s.commit()
     return doc
+
+
+def test_net_revenue_is_capped_on_its_own_values(spec):
+    day = D(2026, 10, 1)
+    pts = [
+        Point(metric, "month", "customer", name, day, _v(value))
+        for metric, amounts in (
+            ("invoiced_value", {"A": 100, "B": 80, "C": 70, "E": 0}),
+            ("rebates", {"A": 90, "B": 5, "D": 70}),
+        )
+        for name, value in amounts.items()
+    ]
+
+    def net(cap):
+        spec["breakdowns"]["customer"]["cap"] = cap
+        out = compute(_inputs(json.loads(canonical(spec)), pts))
+        return {p.breakdown_value: p.value for p in out.points if p.metric == "net_revenue"}
+
+    # C wins the tie with D by name. D has only a rebate.
+    assert net(2) == {"B": 75, "C": 70, OTHER: -60}
+    all_values = {"A": 10, "B": 75, "C": 70, "D": -70, "E": 0}
+    assert net(5) == net(6) == all_values
+    del spec["cap_rule"]  # replay a spec that capped invoices and rebates separately
+    assert net(2) == {"A": 10, "B": 80, "D": -70, OTHER: 65}
+
+
+def test_capped_net_revenue_has_only_one_other(spec):
+    spec["breakdowns"]["customer"]["cap"] = 1
+    pts = [
+        Point("invoiced_value", "month", "customer", name, D(2026, 10, 1), _v(value))
+        for name, value in [(OTHER, 100), ("A", 20), ("B", 10)]
+    ]
+    out = compute(_inputs(spec, pts))
+    net = [(p.breakdown_value, p.value) for p in out.points if p.metric == "net_revenue"]
+    assert net == [("A", 20), (OTHER, 110)]
+
+
+def test_customer_net_revenue_matches_the_sample_books(spec, sample):
+    day = D(2026, 10, 1)
+    names = sample.erp["customers"].set_index("customer_id")["name"]
+    ledger = sample.erp["cost_ledger"]
+    pts = []
+    for metric, rows, date, amount in (
+        ("invoiced_value", sample.erp["invoices"], "invoice_date", "net_amount"),
+        ("credit_note_value", sample.erp["credit_notes"], "cn_date", "net_amount"),
+        ("rebates", ledger[ledger["account_code"] == 4410], "entry_date", "amount"),
+    ):
+        month = rows[(rows[date] >= day) & (rows[date] < D(2026, 11, 1))]
+        for customer, value in month.groupby("customer_id")[amount].sum().items():
+            pts.append(Point(metric, "month", "customer", names[customer], day, _v(str(value))))
+    out = compute(_inputs(spec, pts))
+    got = {p.breakdown_value: p.value for p in out.points if p.metric == "net_revenue"}
+    expected = measures.net_revenue_by_customer_month(sample)["2026-10"]
+    top = expected.abs().nlargest(spec["breakdowns"]["customer"]["cap"]).index
+    assert set(got) == {*top, OTHER}
+    for name in top:
+        assert got[name] == _v(str(expected[name]))
+    assert got[OTHER] == sum(_v(str(value)) for value in expected.drop(top))
 
 
 def test_derived_share_over_60_follows_backfilled_points(spec):

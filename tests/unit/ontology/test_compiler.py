@@ -33,6 +33,7 @@ from othor.ontology.compiler.render import CompileError
 from othor.ontology.models import Question, Spec
 from othor.ontology.questions import unmapped_plant_questions
 from tests.fixtures.sample_company.ontology import BOARD_NUMBERS, T, col, lit, op
+from tests.fixtures.sample_company.ontology import m as num
 from tests.unit.ontology.conftest import OWNER, build
 
 
@@ -759,3 +760,24 @@ def test_a_sheets_date_is_cast_before_the_window_is_compared(
                     assert not cast, (m.get("name"), left)
                     db += 1
     assert sheets and db  # both kinds were checked
+
+
+def test_only_a_number_that_adds_up_keeps_an_other(world):
+    """Past the cap, the rest is summed into "Other" only where the values add up to the total."""
+    records, cat, company = _records(world)
+    net = records["metric", "net_revenue"]
+
+    def adds_up(formula, **by):
+        records["metric", "probe"] = {**net, "formula": formula, "breakdown_formulas": by}
+        probe = compile_records(records, cat, company, 1)["metrics"]["probe"]
+        return "customer" in probe.get("additive_breakdowns", [])
+
+    signed = op("-", num("invoiced_value"), num("rebates"))
+    ratio = op("/", num("rebates"), num("invoiced_value"))
+    assert adds_up(signed) and adds_up(op("+", num("net_revenue"), num("rebates")))
+    assert adds_up(op("*", num("invoiced_value"), lit(12)))  # ARR = MRR × 12
+    assert adds_up(op("*", lit(12), num("invoiced_value")))
+    assert adds_up(op("/", signed, lit(1000)))
+    assert not adds_up(ratio) and not adds_up(signed, customer=ratio)
+    records["metric", "rebates"]["measure"]["agg"] = "avg"
+    assert not adds_up(signed)
