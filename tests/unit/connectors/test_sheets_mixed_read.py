@@ -127,7 +127,7 @@ def test_added_rows_and_mixed_cells_are_read_and_said(session_factory, world):
     # of many rows (more than a fifth, so the column alone would no longer look like dates)
     rows = _rows(78)
     for i in range(0, 78, 3):
-        rows[i][1] = "pending" if i % 2 else "29-Nov-2026"
+        rows[i][1] = "pending" if i % 2 else "TBC"
     rows[5][2], rows[6][2] = "TBD", "-"
     _write(folder, [HEAD, *rows])
 
