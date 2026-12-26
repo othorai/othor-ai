@@ -65,3 +65,53 @@ def test_masked_periods_are_left_out_of_the_fit():
         fit(p, spiked, "week", 1, mask=mask).points
         == fit(p, [*v[:-3], (v[-4] + v[-2]) / 2, *v[-2:]], "week", 1).points
     )
+
+
+def test_aicc_selection_is_stable_at_the_cross_architecture_tolerance_boundary(monkeypatch):
+    """A few ULPs around the old 1e-9 boundary must not change the selected model."""
+    from types import SimpleNamespace
+
+    import statsmodels.tsa.exponential_smoothing.ets as statsmodels_ets
+
+    periods, values = _weekly()
+    first = -496.08013018472286
+    # These score pairs differ by only a few ULPs between architectures, but straddle
+    # the old absolute 1e-9 selection threshold.
+    score_sets = (
+        {
+            (None, False): first,
+            ("add", False): -496.08013018572294,
+            ("add", True): -490.0,
+        },
+        {
+            (None, False): first,
+            ("add", False): -496.08013018572278,
+            ("add", True): -490.0,
+        },
+        {
+            # The last two candidates share the same rounded key: TRENDS order must win.
+            (None, False): -490.0,
+            ("add", False): -496.08013018572294,
+            ("add", True): -496.080130194,
+        },
+    )
+    assert score_sets[0][("add", False)] < first - 1e-9
+    assert not score_sets[1][("add", False)] < first - 1e-9
+
+    for score_set in score_sets:
+
+        class FakeETSModel:
+            def __init__(self, y, *, trend, damped_trend, **kwargs):
+                self.candidate = (trend, damped_trend)
+
+            def fit(self, *, disp, maxiter):
+                return SimpleNamespace(
+                    aicc=score_set[self.candidate],
+                    mse=1.0,
+                    forecast=lambda horizon: np.full(horizon, 100.0),
+                )
+
+        monkeypatch.setattr(statsmodels_ets, "ETSModel", FakeETSModel)
+        got = fit(periods, values, "week", 1)
+        assert got is not None and got.method == "ETS(A,A,N)"
+
