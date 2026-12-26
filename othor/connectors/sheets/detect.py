@@ -50,6 +50,12 @@ UNIT_FACTOR = {
     "inr": 1,
 }
 _MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
+_MONTH_NAMES = (
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    "|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
+# a time after a date, as in a Google Forms response sheet: "21/11/2026 10:30:00" (#326)
+_TIME = re.compile(r"\s+(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s?[ap]m)?$", re.I)
 _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("dd-mm-yyyy", re.compile(r"^\d{2}-\d{2}-\d{4}$"), "%d-%m-%Y"),
     ("yyyy-mm-dd", re.compile(r"^\d{4}-\d{2}-\d{2}$"), "%Y-%m-%d"),
@@ -57,6 +63,12 @@ _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     # en_US (#385): month first, "11/21/2026"; a column is one or the other (`column_formats`)
     ("mm/dd/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%m/%d/%Y"),
     ("d mmm yyyy", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w* \d{{4}}$", re.I), "%d %b %Y"),
+    # Tally and Excel exports (#326); the month's own name only: "12-Marble-2026" is an item code
+    (
+        "dd-mmm-yyyy",
+        re.compile(rf"^(?:0?[1-9]|[12]\d|3[01])-(?:{_MONTH_NAMES})-\d{{4}}$", re.I),
+        "%d-%b-%Y",
+    ),
     ("mmm yyyy", re.compile(rf"^({_MONTHS})\w* \d{{4}}$", re.I), "%b %Y"),
     ("ddd d mmm", re.compile(rf"^\w{{3}} \d{{1,2}} ({_MONTHS})\w*$", re.I), "%a %d %b"),
     ("d mmm", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w*$", re.I), "%d %b"),
@@ -108,10 +120,15 @@ SLASH = ("dd/mm/yyyy", "mm/dd/yyyy")
 MONTH_FIRST = "x_month_first"
 
 
+def _day_text(v: str) -> str:
+    """A date cell's text without its time: only the day is read."""
+    return _TIME.sub("", v.strip())
+
+
 def date_format(v: str) -> str | None:
     """A cell's own date format. A slash date is day-first unless it can only be month-first
     ("11/21/2026"); a column settles the ones that could be either (`column_formats`)."""
-    t = v.strip()
+    t = _day_text(v)
     for name, pat, spec in _DATE_FORMATS:
         if pat.match(t):
             if name in SLASH:
@@ -125,7 +142,7 @@ def date_format(v: str) -> str | None:
 
 def slash_orders(v: str) -> tuple[str, ...]:
     """The orders a slash date can be read in: both for "2/1/2026", one for "22/12/2026"."""
-    t = v.strip()
+    t = _day_text(v)
     out = []
     for name, pat, spec in _DATE_FORMATS:
         if name in SLASH and pat.match(t):
@@ -160,7 +177,7 @@ def cell_format(v: str, formats: Sequence[str]) -> str | None:
 
 def parse_date(v: str, fmt: str, *, year: int | None = None) -> dt.date | None:
     spec = next(s for n, _, s in _DATE_FORMATS if n == fmt)
-    t = v.strip()
+    t = _day_text(v)
     try:
         if fmt in _YEARLESS:
             if year is None:
@@ -175,6 +192,9 @@ def parse_date(v: str, fmt: str, *, year: int | None = None) -> dt.date | None:
             parts = t.split(" ")
             parts[-2] = parts[-2][:3]
             t = " ".join(parts)
+        if fmt == "dd-mmm-yyyy":
+            day, mon, yr = t.split("-")
+            t = f"{day}-{mon[:3]}-{yr}"
         return dt.datetime.strptime(t, spec).date()
     except ValueError:
         return None
