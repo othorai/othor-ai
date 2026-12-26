@@ -155,3 +155,28 @@ def test_the_tile_reads_a_goal_first():
     with rules.brief_rules("3"):
         t = _tile({"unit": "inr_per_metre", "good_when": "up"}, 51, goals)
     assert t["role"] == "negative"
+
+
+@pytest.mark.parametrize(
+    ("actual", "expected"),
+    [
+        (130, "bad: above its range"),
+        (70, "bad: below its range"),
+        (120, "inside its range"),
+        (80, "inside its range"),
+        (115, "inside its range"),
+    ],
+)
+def test_range_without_monetary_conversion(actual, expected):
+    metric = {
+        "unit": "count",
+        "kind": "snapshot",
+        "good_when": "range",
+        "good_low": "80",
+        "good_high": "120",
+    }
+
+    result = _level(_ctx(metric, actual))
+
+    assert result.money is None
+    assert result.params["at_risk_direction"] == expected
