@@ -181,6 +181,7 @@ def test_range_without_monetary_conversion(actual, expected):
     assert result.money is None
     assert result.params["at_risk_direction"] == expected
 
+
 def test_version_2_preserves_historical_range_read():
     metric = {
         "unit": "count",
@@ -190,9 +191,7 @@ def test_version_2_preserves_historical_range_read():
         "good_high": "120",
     }
 
-    result = _level(
-        _ctx(metric, 130, {"forecast_breach": "2"})
-    )
+    result = _level(_ctx(metric, 130, {"forecast_breach": "2"}))
 
     assert result.version == "2"
     assert result.money is None
