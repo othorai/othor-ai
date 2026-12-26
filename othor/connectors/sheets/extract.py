@@ -147,16 +147,64 @@ def _row_years(
     return out
 
 
+def _decimal_type(series: pd.Series[Any]) -> str | None:
+    """Return a DuckDB DECIMAL(width, scale) covering every Decimal in `series` (#365), or None."""
+    if series.dtype != object:
+        return None
+    max_int = 0
+    max_scale = 0
+    seen = False
+    for v in series:
+        if v is None or pd.isna(v):
+            continue
+        if not isinstance(v, Decimal) or not v.is_finite():
+            return None
+        seen = True
+        _, digits, exp = v.normalize().as_tuple()
+        assert isinstance(exp, int)
+        scale = max(0, -exp)
+        int_digits = max(1, len(digits) + exp)
+        if int_digits > max_int:
+            max_int = int_digits
+        if scale > max_scale:
+            max_scale = scale
+    if not seen:
+        return None
+    width = max_int + max_scale
+    return f"DECIMAL({width}, {max_scale})" if width <= 38 else None
+
+
 def load_duckdb(path: Path, table: str, df: pd.DataFrame) -> int:
     """Replace one tab's table in the company's analytics store. Returns rows written."""
     import duckdb
 
     path.parent.mkdir(parents=True, exist_ok=True)
     q = '"' + table.replace('"', '""') + '"'
+    # DuckDB's pandas scanner infers DECIMAL(p, s) from a sample (~1,000 rows), so a larger value
+    # outside the sample fails and extra decimals are rounded silently (#365). Pass Decimal columns
+    # as fixed-point text and CAST to a DECIMAL sized across every row instead.
+    dec_types = {col: t for col in df.columns if (t := _decimal_type(df[col])) is not None}
+    incoming = df
+    if dec_types:
+        incoming = df.copy()
+        for col in dec_types:
+            incoming[col] = incoming[col].map(
+                lambda v: None if v is None or pd.isna(v) else format(v, "f")
+            )
+    select_exprs = [
+        (
+            f'CAST("{str(col).replace(chr(34), chr(34) * 2)}" AS {dec_types[col]}) '
+            f'AS "{str(col).replace(chr(34), chr(34) * 2)}"'
+            if col in dec_types
+            else f'"{str(col).replace(chr(34), chr(34) * 2)}"'
+        )
+        for col in df.columns
+    ]
+    select_sql = ", ".join(select_exprs) if select_exprs else "*"
     con = duckdb.connect(str(path))
     try:
-        con.register("incoming", df)
-        con.execute(f"CREATE OR REPLACE TABLE {q} AS SELECT * FROM incoming")  # noqa: S608
+        con.register("incoming", incoming)
+        con.execute(f"CREATE OR REPLACE TABLE {q} AS SELECT {select_sql} FROM incoming")  # noqa: S608
         con.unregister("incoming")
         n = con.execute(f"SELECT count(*) FROM {q}").fetchone()  # noqa: S608
         return int(n[0]) if n else 0
