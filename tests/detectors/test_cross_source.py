@@ -83,3 +83,57 @@ def test_the_floor_applies_to_the_total_change_for_the_period():
     det = detect_run(context(spec(), [], probe(notes[:1])))
     (one,) = [r for r in det.results if r.detector == "cross_source"]
     assert not one.passed  # under the floor: the sources agree within tolerance
+
+
+# --- a period one source is missing isn't compared (version 2, #335) ----------------------------
+
+
+def _months(erp, mis):
+    """Monthly ERP and MIS totals by month number, as `probes.assemble` builds them."""
+    from othor.engine.probes import _period_rows
+
+    vals = {
+        "a": {f"2026-{m:02d}-01": str(v) for m, v in erp.items()},
+        "b": {f"2026-{m:02d}-01": str(v) for m, v in mis.items()},
+    }
+    return {
+        "reconcile": [
+            {
+                "key": "erp_mis",
+                "kind": "periods",
+                "a_label": "ERP",
+                "b_label": "MIS",
+                "rows": _period_rows(vals),
+                "a_periods": sorted(vals["a"]),
+                "b_periods": sorted(vals["b"]),
+            }
+        ]
+    }
+
+
+SAME = {8: 15_000_000, 9: 15_000_000}
+
+
+def test_a_month_one_source_lost_is_named_and_not_compared():
+    (r,), cov = run(context(spec(), [], _months({**SAME, 10: 15_000_000}, SAME)))
+    assert r.version == "2" and float(r.p_value) == 1 and cov.status == "ran"
+    assert [e["period"] for e in r.evidence] == ["2026-09-01"]  # never August in its place
+    assert r.slots["not_compared"] == [{"period": "2026-10-01", "missing": "MIS"}]
+    assert r.reason == "not compared: no MIS figure for 2026-10-01"
+    (r,), _ = run(context(spec(), [], _months(SAME, {**SAME, 10: 15_000_000})))
+    assert r.slots["not_compared"] == [{"period": "2026-10-01", "missing": "ERP"}]
+
+
+def test_a_mismatch_in_the_month_both_have_still_fires_beside_a_missing_one():
+    erp, mis = {**SAME, 10: 15_000_000}, {8: 15_000_000, 9: 14_200_000}
+    (r,), _ = run(context(spec(), [], _months(erp, mis)))
+    assert r.slots["period"] == "2026-09-01" and abs(float(r.money) - 800_000) < 0.01
+    assert r.slots["not_compared"] == [{"period": "2026-10-01", "missing": "MIS"}]
+
+
+def test_version_1_still_compares_the_last_two_months_both_report():
+    ctx = context(spec(), [], _months({**SAME, 10: 15_000_000}, SAME))
+    ctx.versions = {"cross_source": "1"}
+    (r,), _ = run(ctx)
+    assert r.version == "1" and [e["period"] for e in r.evidence] == ["2026-08-01", "2026-09-01"]
+    assert "not_compared" not in r.slots and r.reason == "the two sources agree within tolerance"
