@@ -91,3 +91,14 @@ def test_a_lost_month_stays_open_beside_another_month_firing():
     assert kept["slots"]["not_compared"] == {"period": "2026-10-01", "missing": "MIS"}
     (sept,) = [f for f in found if f["fingerprint"] != first["fingerprint"]]
     assert sept["status"] == "open" and sept["slots"]["period"] == "2026-09-01"
+
+
+def test_sweep_says_the_amount_is_the_last_comparison():
+    from othor.engine import sweep_text
+
+    (first,) = _night(2, ERP, MIS, [])
+    (kept,) = _night(3, ERP, SAME, [first])
+    line = sweep_text._cross(kept, SPEC)["line"]
+    assert line.startswith("Last compared: ")
+    assert line.endswith("No MIS figure tonight, so it isn't compared.")
+    assert not sweep_text._cross(first, SPEC)["line"].startswith("Last compared")

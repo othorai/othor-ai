@@ -69,8 +69,16 @@ def run(ctx: Context) -> tuple[list[Result], Coverage]:
         else:
             out.append(_periods(ctx, pr, tol, floor))
     eligible = sum(1 for r in out if r.eligible)
-    status = "ran" if eligible == len(out) else ("partly" if eligible else "could_not_run")
-    return out, Coverage(NAME, status, eligible, len(out), "checks")
+    # version 2: each period a source is missing, so the page says what wasn't compared
+    notes = tuple(
+        f"{r.metric} · {m['period']}: no {m['missing']} figure"
+        for r in out
+        for m in r.slots.get("not_compared", [])
+    )
+    status = (
+        "ran" if eligible == len(out) and not notes else "partly" if eligible else "could_not_run"
+    )
+    return out, Coverage(NAME, status, eligible, len(out), "checks", notes=notes)
 
 
 def _keys(ctx: Context, pr: dict[str, Any]) -> Result:

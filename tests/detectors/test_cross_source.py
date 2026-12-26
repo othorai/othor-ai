@@ -116,7 +116,7 @@ SAME = {8: 15_000_000, 9: 15_000_000}
 
 def test_a_month_one_source_lost_is_named_and_not_compared():
     (r,), cov = run(context(spec(), [], _months({**SAME, 10: 15_000_000}, SAME)))
-    assert r.version == "2" and float(r.p_value) == 1 and cov.status == "ran"
+    assert r.version == "2" and float(r.p_value) == 1 and cov.status == "partly"
     assert [e["period"] for e in r.evidence] == ["2026-09-01"]  # never August in its place
     assert r.slots["not_compared"] == [{"period": "2026-10-01", "missing": "MIS"}]
     assert r.reason == "not compared: no MIS figure for 2026-10-01"
@@ -144,3 +144,9 @@ def test_a_check_with_no_month_to_compare_is_not_counted():
     assert not r.eligible and r.p_value is None and r.evidence == []
     assert r.reason == "not compared: no MIS figure for 2026-09-01; no MIS figure for 2026-10-01"
     assert cov.status == "could_not_run" and (cov.checked, cov.eligible_total) == (0, 1)
+
+
+def test_coverage_names_each_month_that_wasnt_compared():
+    _, cov = run(context(spec(), [], _months({**SAME, 10: 15_000_000}, SAME)))
+    assert cov.status == "partly" and (cov.checked, cov.eligible_total) == (1, 1)
+    assert cov.notes == ("erp_mis · 2026-10-01: no MIS figure",)
