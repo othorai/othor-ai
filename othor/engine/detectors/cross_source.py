@@ -9,6 +9,8 @@ Two kinds of check, from the reconciliation probes:
   complete periods: a period still running is behind in one system by nature). It fires when
   they differ by more than the tolerance (spec, 0.5%) and the difference is at least the
   materiality floor. Money: the difference.
+
+Version 2 takes the latest two periods either side reports. A missing figure is not a match.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import Any
 from othor.engine.detectors.base import Context, Coverage, Result, Spec, dec, pval, register
 
 NAME = "cross_source"
-VERSION = "1"
+VERSION = "2"
 KEY_REASONS = (
     "late",
     "cancelled after the event, and the first system wasn't updated",
@@ -31,7 +33,7 @@ KEY_REASONS = (
 def _result(ctx: Context, pr: dict[str, Any], kind: str) -> Result:
     return Result(
         detector=NAME,
-        version=VERSION,
+        version=ctx.version(NAME, VERSION),
         series=[f"reconcile|{pr['key']}|{kind}"],
         metric=pr.get("metric") or pr["key"],
         breakdown="",
@@ -61,7 +63,20 @@ def run(ctx: Context) -> tuple[list[Result], Coverage]:
             out.append(_keys(ctx, pr))
         else:
             out.append(_periods(ctx, pr, tol, floor))
-    return out, Coverage(NAME, "ran", len(out), len(out), "checks")
+    if ctx.version(NAME, VERSION) == "1":
+        return out, Coverage(NAME, "ran", len(out), len(out), "checks")
+    notes = tuple(
+        f"{r.metric} · {note}"
+        for r in out
+        for note in r.slots.get("uncompared", {}).values()
+    )
+    checked = sum(r.eligible for r in out)
+    status = "ran"
+    if not checked:
+        status = "could_not_run"
+    elif notes or checked < len(out):
+        status = "partly"
+    return out, Coverage(NAME, status, checked, len(out), "checks", notes=notes)
 
 
 def _keys(ctx: Context, pr: dict[str, Any]) -> Result:
@@ -110,6 +125,17 @@ def _keys(ctx: Context, pr: dict[str, Any]) -> Result:
 def _periods(ctx: Context, pr: dict[str, Any], tol: float, floor: float) -> Result:
     r = _result(ctx, pr, "periods")
     rows = sorted(pr.get("rows", []))[-2:]  # the last two complete periods
+    missing: dict[str, str] = {}
+    if r.version != "1" and "periods" in pr:
+        a_periods = set(pr["periods"]["a"])
+        b_periods = set(pr["periods"]["b"])
+        latest = sorted(a_periods | b_periods)[-2:]
+        rows = [row for row in rows if row[0] in latest]
+        for period in latest:
+            for side, dates in (("a", a_periods), ("b", b_periods)):
+                if period not in dates:
+                    label = pr.get(f"{side}_label") or side
+                    missing[period] = f"{period}: no {label} figure"
     worst: tuple[float, Any] | None = None
     diffs = []
     for period, a, b in rows:
@@ -131,9 +157,17 @@ def _periods(ctx: Context, pr: dict[str, Any], tol: float, floor: float) -> Resu
         "tolerance": dec(tol),
         "grain": grain,
     }
+    if missing:
+        r.slots["uncompared"] = missing
     if worst is None:
-        r.p_value, r.statistic = pval(1.0), dec(0)
-        r.reason = "the two sources agree within tolerance"
+        if r.version != "1" and not diffs:
+            r.eligible = False
+            r.reason = "no complete periods to compare"
+        else:
+            r.p_value, r.statistic = pval(1.0), dec(0)
+            r.reason = "the two sources agree within tolerance"
+        if missing:
+            r.reason = "; ".join(missing.values())
         return r
     d, period = worst
     r.window = (dt.date.fromisoformat(period), ctx.run_date - dt.timedelta(days=1))
