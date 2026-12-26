@@ -154,7 +154,7 @@ def test_added_rows_and_mixed_cells_are_read_and_said(session_factory, world):
     text = " ".join(lines)
     assert "26 cells in Invoice date on the Invoices tab aren’t a date" in text
     assert "1 cell in Amount (₹) on the Invoices tab isn’t a number" in text
-    for value in ("29-Nov-2026", "pending", "TBD"):
+    for value in ("TBC", "pending", "TBD"):
         assert value not in text
     assert "Exception" not in text and "Error" not in text
 

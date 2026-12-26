@@ -48,7 +48,7 @@ def test_a_date_with_a_time_is_read_as_its_date(dates: list[str], formats: tuple
 
 
 def test_a_month_named_between_dashes_is_a_date() -> None:
-    got, days, unread = _read(_tab(["01-Nov-2026", "15-nov-2026", "2-DEC-2026"], "Date"))
+    got, days, unread = _read(_tab(["01-Nov-2026", "15-november-2026", "2-DEC-2026"], "Date"))
     assert got == ("dd-mmm-yyyy",) and unread == {}
     assert days == [dt.date(2026, 11, 1), dt.date(2026, 11, 15), dt.date(2026, 12, 2)]
     assert detect(_tab(["01-Nov-2026", "02-Dec-2026"], "Date"), today=TODAY).newest_date == (
@@ -61,6 +61,8 @@ def test_text_and_times_alone_are_not_dates() -> None:
     assert detect(sheet, today=TODAY).columns[0].kind == "text"
     times = _tab(["10:30", "11:05", "09:00"], "Time")
     assert detect(times, today=TODAY).columns[0].kind != "date"
+    for words in (["12-Marble-2026", "14-Decor-2026"], ["45-Nov-2026", "00-Dec-2026"]):
+        assert detect(_tab(words, "Code"), today=TODAY).columns[0].kind != "date"
 
 
 def test_google_settles_timestamps_that_could_be_either_way() -> None:

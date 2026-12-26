@@ -58,7 +58,7 @@ _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("mm/dd/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%m/%d/%Y"),
     ("d mmm yyyy", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w* \d{{4}}$", re.I), "%d %b %Y"),
     # Tally and Excel exports (#326): "21-Nov-2026"
-    ("dd-mmm-yyyy", re.compile(rf"^\d{{1,2}}-({_MONTHS})-\d{{4}}$", re.I), "%d-%b-%Y"),
+    ("dd-mmm-yyyy", re.compile(rf"^\d{{1,2}}-({_MONTHS})[a-z]*-\d{{4}}$", re.I), "%d-%b-%Y"),
     ("mmm yyyy", re.compile(rf"^({_MONTHS})\w* \d{{4}}$", re.I), "%b %Y"),
     ("ddd d mmm", re.compile(rf"^\w{{3}} \d{{1,2}} ({_MONTHS})\w*$", re.I), "%a %d %b"),
     ("d mmm", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w*$", re.I), "%d %b"),
@@ -121,13 +121,11 @@ def date_format(v: str) -> str | None:
     """A cell's own date format. A slash date is day-first unless it can only be month-first
     ("11/21/2026"); a column settles the ones that could be either (`column_formats`)."""
     t = _date_part(v)
-    for name, pat, spec in _DATE_FORMATS:
+    for name, pat, _ in _DATE_FORMATS:
         if pat.match(t):
-            if name in SLASH:
-                try:
-                    dt.datetime.strptime(t, spec)
-                except ValueError:
-                    continue
+            # a day that can't be, "31/02/2026" or "45-Nov-2026", or a word, "12-Marble-2026"
+            if (name in SLASH or name == "dd-mmm-yyyy") and parse_date(t, name) is None:
+                continue
             return name
     return None
 
@@ -180,6 +178,8 @@ def parse_date(v: str, fmt: str, *, year: int | None = None) -> dt.date | None:
             # %b wants a 3-letter month; cut "Sept" etc.
             day, mon = t.split(" ", 1)
             return dt.datetime.strptime(f"{day} {mon[:3]} {year}", "%d %b %Y").date()
+        if fmt == "dd-mmm-yyyy" and len(t.split("-")[1]) > 3:
+            spec = "%d-%B-%Y"  # "22-November-2026"
         if fmt in ("mmm yyyy", "d mmm yyyy"):
             parts = t.split(" ")
             parts[-2] = parts[-2][:3]
