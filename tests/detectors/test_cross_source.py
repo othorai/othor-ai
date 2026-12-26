@@ -137,3 +137,10 @@ def test_version_1_still_compares_the_last_two_months_both_report():
     (r,), _ = run(ctx)
     assert r.version == "1" and [e["period"] for e in r.evidence] == ["2026-08-01", "2026-09-01"]
     assert "not_compared" not in r.slots and r.reason == "the two sources agree within tolerance"
+
+
+def test_a_check_with_no_month_to_compare_is_not_counted():
+    (r,), cov = run(context(spec(), [], _months({**SAME, 10: 15_000_000}, {8: 15_000_000})))
+    assert not r.eligible and r.p_value is None and r.evidence == []
+    assert r.reason == "not compared: no MIS figure for 2026-09-01; no MIS figure for 2026-10-01"
+    assert cov.status == "could_not_run" and (cov.checked, cov.eligible_total) == (0, 1)

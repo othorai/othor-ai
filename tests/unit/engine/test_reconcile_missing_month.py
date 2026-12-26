@@ -80,3 +80,14 @@ def test_a_night_made_by_version_1_resolves_it_as_it_did():
     (first,) = _night(2, ERP, MIS, [], {"cross_source": "1"})
     (gone,) = _night(3, ERP, SAME, [first], {"cross_source": "1"})
     assert gone["status"] == "resolved"
+
+
+def test_a_lost_month_stays_open_beside_another_month_firing():
+    """The month before fires the other way while October is missing: both stay open."""
+    (first,) = _night(2, ERP, MIS, [])
+    found = _night(3, ERP, {8: 15_000_000, 9: 15_800_000}, [first])
+    kept = next(f for f in found if f["fingerprint"] == first["fingerprint"])
+    assert kept["status"] == "open"
+    assert kept["slots"]["not_compared"] == {"period": "2026-10-01", "missing": "MIS"}
+    (sept,) = [f for f in found if f["fingerprint"] != first["fingerprint"]]
+    assert sept["status"] == "open" and sept["slots"]["period"] == "2026-09-01"

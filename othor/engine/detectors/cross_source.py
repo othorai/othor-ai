@@ -13,7 +13,8 @@ Two kinds of check, from the reconciliation probes:
 Version 2 (#335): the last two complete periods either source reports, not the last two both
 report. A period one source is missing isn't compared: the result names it and the source
 (`not_compared`), and `findings.build` keeps an open finding for that period open, so a month
-one system lost never reads as the two agreeing again.
+one system lost never reads as the two agreeing again. A check with neither period to compare
+isn't eligible (no p-value), so it isn't counted as a test.
 """
 
 from __future__ import annotations
@@ -67,7 +68,9 @@ def run(ctx: Context) -> tuple[list[Result], Coverage]:
             out.append(_keys(ctx, pr))
         else:
             out.append(_periods(ctx, pr, tol, floor))
-    return out, Coverage(NAME, "ran", len(out), len(out), "checks")
+    eligible = sum(1 for r in out if r.eligible)
+    status = "ran" if eligible == len(out) else ("partly" if eligible else "could_not_run")
+    return out, Coverage(NAME, status, eligible, len(out), "checks")
 
 
 def _keys(ctx: Context, pr: dict[str, Any]) -> Result:
@@ -149,6 +152,8 @@ def _periods(ctx: Context, pr: dict[str, Any], tol: float, floor: float) -> Resu
         if missing:
             gaps = "; ".join(f"no {m['missing']} figure for {m['period']}" for m in missing)
             r.reason = f"{NOT_COMPARED}: {gaps}"
+        if not rows and r.version != "1":  # nothing compared: no test, not counted
+            r.eligible, r.p_value, r.statistic = False, None, None
         return r
     d, period = worst
     r.window = (dt.date.fromisoformat(period), ctx.run_date - dt.timedelta(days=1))

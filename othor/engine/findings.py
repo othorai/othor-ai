@@ -289,8 +289,9 @@ def _left(
 
 def _not_compared(f: dict[str, Any], r: Result | None) -> dict[str, str] | None:
     """Cross-source 2 (#335): the gap tonight's check names for the period this open finding is
-    for (a source missing it), else None. Nothing was compared, so the finding stays open."""
-    if f.get("status") != "open" or r is None or r.passed:
+    for (a source missing it), else None. Nothing was compared, so the finding stays open, also
+    when the check fires for another period."""
+    if f.get("status") != "open" or r is None:
         return None
     period = (f.get("slots") or {}).get("period")
     return next((g for g in r.slots.get("not_compared", []) if g["period"] == period), None)
