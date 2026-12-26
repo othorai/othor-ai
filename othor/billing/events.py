@@ -43,6 +43,8 @@ TOLERANCE_S = 300
 HANDLED = frozenset(
     {
         "checkout.session.completed",
+        "checkout.session.async_payment_succeeded",
+        "checkout.session.async_payment_failed",
         "customer.subscription.created",
         "customer.subscription.updated",
         "customer.subscription.deleted",
@@ -50,6 +52,11 @@ HANDLED = frozenset(
         "invoice.payment_failed",
     }
 )
+
+
+# the two Checkout events that can start a paid plan, and what Stripe must say about the money
+STARTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded")
+SETTLED = ("paid", "no_payment_required")
 
 
 class BadSignature(Exception):
@@ -251,7 +258,11 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
         s.flush()
     before = snapshot(c)
     action = ""
-    if kind == "checkout.session.completed":
+    if kind == "checkout.session.async_payment_failed":
+        return "ignored"  # nothing was given for it, so there is nothing to take back
+    if kind in STARTS:
+        if obj.get("payment_status") not in SETTLED:
+            return "waiting"  # a slow payment method: the plan starts when the money arrives
         meta = _meta(obj)
         key = (
             sb.parse_key(
@@ -281,8 +292,10 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
     elif kind in ("customer.subscription.created", "customer.subscription.updated"):
         sub_id = _id(obj.get("id"))
         status = obj.get("status")
-        if c.billing_subscription_id and sub_id != c.billing_subscription_id:
-            return "ignored"  # an old subscription of this company
+        if sub_id != c.billing_subscription_id:
+            # an old subscription, or a new one whose payment hasn't cleared (Stripe can call it
+            # active before the money arrives): only a paid checkout starts a plan
+            return "ignored"
         if status in ("canceled", "incomplete_expired"):
             _to_free(c)
             action = "billing.canceled"
@@ -303,7 +316,7 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
                 _card_from_stripe(settings, c, sub_id)
             action = "billing.changed"
     elif kind == "customer.subscription.deleted":
-        if c.billing_subscription_id and _id(obj.get("id")) != c.billing_subscription_id:
+        if _id(obj.get("id")) != c.billing_subscription_id:
             return "ignored"
         if c.plan in plans.PAID:
             _to_free(c)
@@ -313,6 +326,10 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
         c.billing_failed_at = None
         action = "billing.changed"
     elif kind == "invoice.payment_failed":
+        if c.billing_subscription_id is None or (_sub_of(obj) or c.billing_subscription_id) != (
+            c.billing_subscription_id
+        ):
+            return "ignored"  # a first payment that never cleared: no plan was given for it
         if c.billing_failed_at is None and c.plan in plans.PAID:
             c.billing_failed_at = now
             with tenant_scope(c.id):

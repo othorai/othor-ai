@@ -191,3 +191,42 @@ def test_the_code_sent_twice_still_lands_signed_in(env: Env) -> None:
     tok = env.csrf(f"{host}/login")
     stray = c.post(f"{host}/login/code", data={"csrf": tok, **digits}, follow_redirects=False)
     assert stray.headers["location"] == "/login"
+
+
+def _ask(client: object, host: str) -> str:
+    page = client.get(f"{host}/login").text  # type: ignore[attr-defined]
+    tok = re.search(r'name="csrf" value="([^"]+)"', page)
+    assert tok
+    client.post(  # type: ignore[attr-defined]
+        f"{host}/login", data={"csrf": tok[1], "email": "uk@indigothread.example"}
+    )
+    return tok[1]
+
+
+def test_a_stranger_cannot_lock_someone_out_of_their_browser(env: Env) -> None:
+    """0.61.13: someone who knows the email uses up their own tries, and only their own."""
+    from fastapi.testclient import TestClient
+
+    signup(env)
+    c, host = env.client, env.host("indigothread")
+    tok = env.csrf(f"{host}/setup/upload")
+    c.post(f"{host}/logout", data={"csrf": tok})
+    stranger = TestClient(env.app, base_url=host)
+    for _ in range(2):  # twice, from a fresh browser each time: the network's ten guesses
+        stranger.cookies.clear()
+        t = _ask(stranger, host)
+        code = env.last_code()
+        bad = "000000" if code != "000000" else "111111"
+        for _ in range(5):
+            r = stranger.post(f"{host}/login/code", data={"csrf": t, "code": bad})
+        assert r.status_code == 429 and "Too many attempts. Try again in 15 minutes." in r.text
+    stranger.cookies.clear()
+    _ask(stranger, host)
+    shut = stranger.get(f"{host}/login/code").text
+    assert "Too many attempts. Try again in 60 minutes." in shut
+    # the person's own browser, on the same network: a code, and in
+    t = _ask(c, host)
+    r = c.post(
+        f"{host}/login/code", data={"csrf": t, "code": env.last_code()}, follow_redirects=False
+    )
+    assert r.status_code == 303 and r.headers["location"] == "/setup/upload"

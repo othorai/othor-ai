@@ -8,7 +8,9 @@ The root host (othor.ai) asks for the company address and runs signup; the compa
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import logging
+import secrets
 import uuid
 from typing import Any
 
@@ -37,13 +39,17 @@ from othor.web.context import (
     root_url,
     services,
 )
-from othor.web.errors import rate_limit
+from othor.web.errors import client_ip, rate_limit
 from othor.web.security import check_csrf, clear_cookie, session_cookie_name, set_cookie
 from othor.web.templating import templates
 
 router = APIRouter(include_in_schema=False)
 
 LOGIN_COOKIE = "othor_login"  # company host: which email is signing in
+# company host: this browser's own token, and the emails that have signed in from it (0.61.13), so a
+# stranger's wrong guesses never lock a person out of the browser they use
+BROWSER_COOKIE = "othor_browser"
+BROWSER_TTL = 180 * 24 * 60 * 60
 SIGNUP_COOKIE = "othor_signup"  # root host: who is signing up, and whether the code passed
 RECENT_COOKIE = "othor_recent"  # root host: recent company addresses (1a chips)
 STEP_ORDER = ["company", "upload", "business", "sources", "metrics", "first-run"]
@@ -439,6 +445,62 @@ def _send_code(svc: Services, message: Any, company_id: uuid.UUID | None, kind: 
     return True
 
 
+def _browser(request: Request, svc: Services) -> dict[str, Any]:
+    """This browser's token and the people known in it: the signed cookie's, or a new token (one
+    per request, so every step of a request sees the same one)."""
+    if (got := getattr(request.state, "browser", None)) is not None:
+        return dict(got)
+    try:
+        d = svc.signer("browser").loads(
+            request.cookies.get(BROWSER_COOKIE), svc.clock(), BROWSER_TTL
+        )
+        data = {"b": str(d["b"]), "k": [str(k) for k in d["k"]]}
+    except (BadSignature, KeyError, TypeError, ValueError):
+        data = {"b": secrets.token_urlsafe(24), "k": []}
+    request.state.browser = data
+    return dict(data)
+
+
+def _known_as(company_id: uuid.UUID, email: str) -> str:
+    return hashlib.sha256(f"{company_id}|{email.strip().lower()}".encode()).hexdigest()[:16]
+
+
+def _set_browser(request: Request, resp: Response, svc: Services, data: dict[str, Any]) -> None:
+    set_cookie(
+        request,
+        resp,
+        BROWSER_COOKIE,
+        svc.signer("browser").dumps(data, svc.clock()),
+        max_age=BROWSER_TTL,
+    )
+
+
+def asker(request: Request, svc: Services, company_id: uuid.UUID, email: str) -> auth.Asker:
+    d = _browser(request, svc)
+    return auth.Asker(d["b"], client_ip(request), _known_as(company_id, email) in d["k"])
+
+
+def remember_browser(
+    request: Request, resp: Response, svc: Services, company_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    """Signed in: this browser is one of this person's from here on (nothing but a signed token
+    and a short hash; it signs nobody in)."""
+    with svc.sf() as s:
+        email = s.scalar(sa.select(AppUser.email).where(AppUser.id == user_id))
+    if not email:
+        return
+    d, me = _browser(request, svc), _known_as(company_id, email)
+    d["k"] = [*[k for k in d["k"] if k != me], me][-10:]
+    _set_browser(request, resp, svc, d)
+
+
+def _wait(svc: Services, until: Any) -> int:
+    """Whole minutes until a code can be entered or asked for again, for the locked page."""
+    if until is None:
+        return 15
+    return max(1, int(-(-(until - svc.clock()).total_seconds() // 60)))
+
+
 def send_signin_code(request: Request, site: Site, email: str) -> Response:
     assert site.company is not None
     svc = services(request)
@@ -469,8 +531,10 @@ def send_signin_code(request: Request, site: Site, email: str) -> Response:
         svc.signer("login").dumps({"email": email}, svc.clock()),
         max_age=60 * 30,
     )
+    who = asker(request, svc, site.company.id, email)
+    _set_browser(request, resp, svc, _browser(request, svc))
     try:
-        issued = svc.auth.issue_code(email, "signin", company_id=site.company.id)
+        issued = svc.auth.issue_code(email, "signin", company_id=site.company.id, who=who)
     except (auth.ResendTooSoon, auth.Locked, auth.TooManyCodes):
         return resp  # the code page shows the cooldown or the lock
     msg = sign_in_code(
@@ -511,6 +575,7 @@ def code_page(
     attempts_left: int = 0,
     digits: list[str] | None = None,
     resend_in: int = 0,
+    wait: int = 15,
     status: int = 200,
 ) -> HTMLResponse:
     return page(
@@ -526,6 +591,7 @@ def code_page(
             "attempts_left": attempts_left,
             "digits": digits or [""] * 6,
             "resend_in": resend_in,
+            "wait": wait,
         },
         status=status,
     )
@@ -542,6 +608,8 @@ def login_code_page(request: Request) -> Response:
     email = _login_email(request, svc)
     if not email:
         return RedirectResponse("/login", 303)
+    who = asker(request, svc, site.company.id, email)
+    shut = svc.auth.shut_until(email, "signin", site.company.id, who)
     return code_page(
         request,
         email=email,
@@ -549,7 +617,9 @@ def login_code_page(request: Request) -> Response:
         resend_action="/login/resend",
         back="/login",
         crumb=None,
-        resend_in=svc.auth.resend_in(email, "signin", site.company.id),
+        state="locked" if shut else "",
+        wait=_wait(svc, shut),
+        resend_in=svc.auth.resend_in(email, "signin", site.company.id, who),
     )
 
 
@@ -586,7 +656,13 @@ async def login_code_submit(request: Request) -> Response:
         "crumb": None,
     }
     try:
-        svc.auth.verify_code(email, "signin", code, company_id=site.company.id)
+        svc.auth.verify_code(
+            email,
+            "signin",
+            code,
+            company_id=site.company.id,
+            who=asker(request, svc, site.company.id, email),
+        )
     except auth.WrongCode as e:
         event(
             svc,
@@ -603,7 +679,7 @@ async def login_code_submit(request: Request) -> Response:
             digits=list(code.ljust(6))[:6],
             status=400,
         )
-    except auth.Locked:
+    except auth.Locked as e:
         event(
             svc,
             site.company.id,
@@ -611,7 +687,7 @@ async def login_code_submit(request: Request) -> Response:
             object_type="login",
             object_id=email.split("@")[-1],
         )
-        return code_page(request, **common, state="locked", status=429)
+        return code_page(request, **common, state="locked", wait=_wait(svc, e.until), status=429)
     except (auth.Expired, auth.NoCode):
         return code_page(request, **common, state="expired", status=400)
     user = _is_member(svc, site.company.id, email)
@@ -644,6 +720,7 @@ async def login_code_submit(request: Request) -> Response:
         max_age=int(auth.SESSION_TTL.total_seconds()),
     )
     clear_cookie(request, resp, LOGIN_COOKIE)
+    remember_browser(request, resp, svc, site.company.id, user.id)
     return resp
 
 
@@ -667,12 +744,13 @@ def login_resend(request: Request) -> Response:
         "back": "/login",
         "crumb": None,
     }
+    who = asker(request, svc, site.company.id, email)
     try:
-        issued = svc.auth.issue_code(email, "signin", company_id=site.company.id)
+        issued = svc.auth.issue_code(email, "signin", company_id=site.company.id, who=who)
     except auth.ResendTooSoon as e:
         return code_page(request, **common, state="cooldown", resend_in=e.seconds_left)
-    except (auth.Locked, auth.TooManyCodes):
-        return code_page(request, **common, state="locked", status=429)
+    except (auth.Locked, auth.TooManyCodes) as e:
+        return code_page(request, **common, state="locked", wait=_wait(svc, e.until), status=429)
     msg = sign_in_code(
         to=email,
         code=issued.code,
@@ -682,9 +760,11 @@ def login_resend(request: Request) -> Response:
     )
     if not _send_code(svc, msg, site.company.id, "signin_resend"):
         return code_page(request, **common, state="unsent", status=400)
-    return code_page(
+    resp = code_page(
         request, **common, state="cooldown", resend_in=int(auth.RESEND_AFTER.total_seconds())
     )
+    _set_browser(request, resp, svc, _browser(request, svc))
+    return resp
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1353,6 +1433,7 @@ def _redeem(request: Request, t: str, *, demo: bool) -> Response:
         token,
         max_age=int(auth.SESSION_TTL.total_seconds()),
     )
+    remember_browser(request, resp, svc, site.company.id, sess.user_id)
     return resp
 
 

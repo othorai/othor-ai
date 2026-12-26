@@ -34,6 +34,7 @@ from othor.web.routes.auth import (
     _digits,
     event,
     page,
+    remember_browser,
     resume_path,
     return_path,
 )
@@ -105,6 +106,9 @@ def _session(request: Request, svc: Services, uid: uuid.UUID, company: Company, 
 
 
 def _signed_in(request: Request, resp: Response, token: str) -> Response:
+    svc = services(request)
+    if (sess := svc.auth.session_for(token)) is not None:
+        remember_browser(request, resp, svc, sess.company_id, sess.user_id)
     set_cookie(
         request,
         resp,

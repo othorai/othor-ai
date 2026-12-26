@@ -328,6 +328,64 @@ def test_a_completed_checkout_sets_the_plan_once_even_when_replayed(
         assert "₹10,000 a year + GST" in page and "Change on Stripe" in page
 
 
+def _change(payload: bytes, eid: str, kind: str, **obj: Any) -> bytes:
+    got = json.loads(payload)
+    return _event(eid, kind, {**got["data"]["object"], **obj})
+
+
+def test_a_plan_starts_when_the_money_arrives_not_before(tmp_path: Path, fake: FakeStripe) -> None:
+    """0.61.13: a slow way to pay finishes Checkout unpaid. Nothing Stripe says until the payment
+    clears starts the plan, or ends the trial, and one that fails changes nothing."""
+    with _env(tmp_path) as env:
+        signup(env)
+        before = _company(env)
+        done = _completed(env)
+        key = sb.lookup_key("growth", 400, "yearly", "inr")
+        sub = {
+            "id": "sub_test1",
+            "customer": "cus_test1",
+            "metadata": {"company_id": str(before.id)},
+            "items": {"data": [{"quantity": 3, "price": {"lookup_key": key}}]},
+        }
+        invoice = {"id": "in_1", "customer": "cus_test1", "subscription": "sub_test1"}
+        waits = [
+            _change(done, "e1", "checkout.session.completed", payment_status="unpaid"),
+            _change(done, "e2", "checkout.session.completed", payment_status=None),
+            _event("e3", "customer.subscription.created", {**sub, "status": "incomplete"}),
+            _event("e4", "customer.subscription.updated", {**sub, "status": "active"}),
+        ]
+        fails = [
+            _event("e5", "invoice.payment_failed", invoice),
+            _change(done, "e6", "checkout.session.async_payment_failed", payment_status="unpaid"),
+            _event("e7", "customer.subscription.updated", {**sub, "status": "incomplete_expired"}),
+            _event("e8", "customer.subscription.deleted", {**sub, "status": "canceled"}),
+        ]
+        for payload in waits + fails:
+            assert _post(env, payload).json()["result"] in ("waiting", "ignored")
+            assert bev.snapshot(_company(env)) == bev.snapshot(before)
+        assert not [m for m in env.relay.outbox if "didn't go through" in m.subject]
+        # the same checkout, once the money is there
+        paid = _change(done, "e9", "checkout.session.async_payment_succeeded")
+        assert _post(env, paid).json() == {"result": "billing.subscribed"}
+        c = _company(env)
+        assert (c.plan, c.plan_numbers, c.billing_subscription_id) == ("growth", 400, "sub_test1")
+
+
+def test_the_return_page_says_so_when_a_payment_takes_days(
+    tmp_path: Path, fake: FakeStripe
+) -> None:
+    with _env(tmp_path) as env:
+        signup(env)
+        fake.sessions["cs_test_1"] = {
+            "metadata": {"company_id": str(_company(env).id)},
+            "payment_status": "unpaid",
+            "status": "complete",
+        }
+        page = env.client.get(H + "/billing/done?session=cs_test_1").text
+        assert "Your plan switches as soon as the payment clears" in _text(page)
+        assert "Payment received" not in _text(page) and "n=1" not in page
+
+
 def test_the_webhook_answers_on_the_root_host(tmp_path: Path, fake: FakeStripe) -> None:
     """Stripe posts to othor.ai/billing/stripe: the company comes from the event, not the host."""
     with _env(tmp_path, public_site=True) as env:

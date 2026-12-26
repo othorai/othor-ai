@@ -1,0 +1,150 @@
+{
+ "night": "2026-11-01",
+ "release": "0.61.13",
+ "tests": 363,
+ "checks": 10,
+ "cleared": 26,
+ "too_small": 8,
+ "same_finding": 5,
+ "known_event": 4,
+ "findings": 9,
+ "brief_items": 4,
+ "first_finding": "South fell ₹1.4 Cr; West’s rise hid it",
+ "accounts": [
+  {
+   "name": "Tessora EU",
+   "shown": -4742788.75,
+   "ledger": -4742788.75
+  },
+  {
+   "name": "Skarfab",
+   "shown": -3161489.15,
+   "ledger": -3161489.15
+  },
+  {
+   "name": "Ravira Exports",
+   "shown": -2168277.16,
+   "ledger": -2168277.16
+  },
+  {
+   "name": "Ponnavra Fabrics",
+   "shown": -785739.78,
+   "ledger": -785739.78
+  },
+  {
+   "name": "Perivra Knitwear",
+   "shown": -699366.82,
+   "ledger": -699366.82
+  },
+  {
+   "name": "Kempen Linnen",
+   "shown": -599269.87,
+   "ledger": -599269.87
+  },
+  {
+   "name": "Noyvra Weaves",
+   "shown": -583148.25,
+   "ledger": -583148.25
+  },
+  {
+   "name": "Gadivra Knits",
+   "shown": -548106.63,
+   "ledger": -548106.63
+  },
+  {
+   "name": "Thamivra Wear",
+   "shown": -473843.91,
+   "ledger": -473843.91
+  },
+  {
+   "name": "Varavra Garments",
+   "shown": -447669.24,
+   "ledger": -447669.24
+  },
+  {
+   "name": "Kanvira Creations",
+   "shown": -228235.27,
+   "ledger": -228235.27
+  },
+  {
+   "name": "Dalmara Moda",
+   "shown": -194276.7,
+   "ledger": -194276.7
+  },
+  {
+   "name": "Kabvra Clothing",
+   "shown": -189439.76,
+   "ledger": -189439.76
+  },
+  {
+   "name": "Moyvra Garments",
+   "shown": -154157.43,
+   "ledger": -154157.43
+  },
+  {
+   "name": "Palvra Garments",
+   "shown": -151435.25,
+   "ledger": -208035.35
+  },
+  {
+   "name": "Manivra Mills",
+   "shown": -45782.76,
+   "ledger": 171577.18
+  },
+  {
+   "name": "Kollivra Knits",
+   "shown": -30760.0,
+   "ledger": -30760.0
+  },
+  {
+   "name": "Kodavra Textiles",
+   "shown": -2248.3,
+   "ledger": 372468.54
+  },
+  {
+   "name": "Pamvra Fabrics",
+   "shown": -1255.85,
+   "ledger": 208052.06
+  },
+  {
+   "name": "Hemavra Mills",
+   "shown": -1003.46,
+   "ledger": 166240.56
+  },
+  {
+   "name": "Gomavi Apparels",
+   "shown": -878.91,
+   "ledger": 145605.64
+  },
+  {
+   "name": "Amaravira Apparels",
+   "shown": 818.6,
+   "ledger": -135615.6
+  },
+  {
+   "name": "Bhavira Fabrics",
+   "shown": 1022.48,
+   "ledger": -169390.93
+  },
+  {
+   "name": "Chitvra Apparels",
+   "shown": 1230.57,
+   "ledger": -203865.49
+  },
+  {
+   "name": "Suruvra Apparels",
+   "shown": 99801.93,
+   "ledger": 99801.93
+  },
+  {
+   "name": "Siruvra Textiles",
+   "shown": 103792.71,
+   "ledger": 103792.71
+  },
+  {
+   "name": "Agavra Weaves",
+   "shown": 221522.96,
+   "ledger": 221522.96
+  }
+ ]
+}

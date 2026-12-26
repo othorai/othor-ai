@@ -6,6 +6,17 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.13] - 2026-12-26
+
+Everyone running their own copy should update.
+
+### Security
+- Sign-in: someone who knew a person's email could keep it locked by entering wrong codes. A code now works only in the browser that asked for it, wrong codes lock only that browser, and a browser you have signed in from before keeps its own limits. Browsers new to an email share a limit on codes and wrong guesses, so new browsers don't mean more guesses.
+- Billing (Stripe, on othor.ai): a paid plan starts only when Stripe says the money has arrived, not when the payment page is finished.
+
+### Changed
+- The "Too many attempts" message on sign-in says how many minutes are left.
+
 ## [0.61.12] - 2026-12-25
 
 Everyone running their own copy should update.

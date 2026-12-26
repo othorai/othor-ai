@@ -329,19 +329,25 @@ def _done_view(svc: Any, o: Owner, session: str, n: int) -> dict[str, Any]:
             "done": True, "poll": "", "head": "Payment received",
             "title": f"You’re on {pl.name}", "sub": "Here is what changed:", "lines": lines,
         }  # fmt: skip
-    paid = False
+    paid = slow = False
     if session:
         try:
             got = sb.gateway(svc.settings).session(session)
             mine = str((got.get("metadata") or {}).get("company_id")) == str(o.company.id)
-            paid = mine and (got.get("payment_status") == "paid" or got.get("status") == "complete")
+            paid = mine and got.get("payment_status") in ("paid", "no_payment_required")
+            slow = mine and not paid and got.get("status") == "complete"
         except Exception:
-            paid = False
+            paid = slow = False
     poll = f"/billing/done?session={session}&n={n + 1}" if session and n < POLLS else ""
+    if slow:  # a payment method that takes days: nothing to wait for on this page
+        poll = ""
     if paid:
         title, sub = "Payment received; switching your plan…", "This takes a few seconds."
     elif poll:
         title, sub = "Waiting for Stripe to confirm your payment…", "This takes a few seconds."
+    elif slow:
+        title = "Your plan switches as soon as the payment clears"
+        sub = "Some ways to pay take a few days. Nothing changes until then."
     else:
         title = "Your plan switches as soon as Stripe confirms the payment"
         sub = "Open Billing & plans again in a minute to see it."

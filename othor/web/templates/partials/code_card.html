@@ -14,7 +14,7 @@
       {{ code_boxes(digits if state != "locked" else ["·"] * 6, state={"wrong": "error", "locked": "locked"}.get(state, ""), focus=None if state not in ("", None, "wrong") else 0, compact=compact) }}{% endcall %}
     {% if state == "wrong" %}{{ callout("Wrong code. " ~ attempts_left ~ (" attempt left." if attempts_left == 1 else " attempts left."), "err") }}
       {{ button("Try again", "primary", "lg", type="submit", block=True) }}
-    {% elif state == "locked" %}{{ callout("Too many attempts. Try again in 15 minutes.", "err") }}
+    {% elif state == "locked" %}{{ callout("Too many attempts. Try again in " ~ (wait or 15) ~ (" minute." if wait == 1 else " minutes."), "err") }}
     {% elif state == "unsent" %}{{ callout(UNSENT, "err") }}
     {% elif state == "expired" %}{{ callout("Code expired.", "warn") }}
     {% elif state == "cooldown" %}{% call el("div", "callout", attrs='role="status"') %}New code sent. Resend in {% call el('span', 'mono', attrs={'data-countdown': (resend_in)}) %}{{ "%d:%02d" % (resend_in // 60, resend_in % 60) }}{% endcall %}.{% endcall %}
