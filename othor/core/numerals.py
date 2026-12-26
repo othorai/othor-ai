@@ -127,11 +127,13 @@ _CANON = {
 }
 # A scale written right after a figure: a spaced word ("₹9.8 L", "₹60 Cr", "5 million"), a spaced
 # capital K, M or B, or glued to it: the USD form "$58K" / "$1.2M", and "₹2Cr" / "₹2L" as a model
-# may write them. Spaced lowercase "m" is metres ("12 m").
+# may write them. Spaced lowercase "m" is metres ("12 m"). A scale written as a word reads in any
+# case ("₹2 Crore", "₹2 Lakh", "5 Million", "₹2 LAKH"): only the one-letter forms keep their case.
+_WORDS = r"(?i:lakhs?|crores?|lacs?|millions?|billions?|thousand)"
 _SCALE = (
     r"(?:"
-    r"\s+(?P<word>lakhs?|crores?|lacs?|millions?|billions?|thousand|[Cc][Rr]|[Ll])\b"
-    r"|(?P<glued>[KMBkmb]|[Cc]r|L|lakhs?|crores?)\b"
+    rf"\s+(?P<word>{_WORDS}|[Cc][Rr]|[Ll])\b"
+    r"|(?P<glued>[KMBkmb]|[Cc]r|L|(?i:lakhs?|crores?))\b"
     r"|\s+(?P<big>[KMB])\b"
     r")"
 )
@@ -139,9 +141,7 @@ _DIGIT_UNIT = re.compile(
     r"(?<![\w{])(?P<coef>[+\-−]?\s?[₹$]?\s?[+\-−]?\d[\d,]*(?:\.\d+)?)" + _SCALE
 )
 _SCALE_AT = re.compile(_SCALE)
-_FOLLOWING_UNIT = re.compile(
-    r"\s+(lakhs?|crores?|lacs?|millions?|billions?|thousand|[Cc][Rr]|[Ll]|[KMB])\b"
-)
+_FOLLOWING_UNIT = re.compile(rf"\s+({_WORDS}|[Cc][Rr]|[Ll]|[KMB])\b")
 
 
 def _canon_unit(token: str) -> str | None:

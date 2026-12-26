@@ -42,3 +42,31 @@ def test_a_different_scale_is_not_the_same_number() -> None:
     assert not numbers_grounded("₹2 L crore at stake.", {"line": "₹2 L"})
     # "12 m" is metres, not millions, so the sentence stays a plain 12
     assert numbers_grounded("12 m of cloth.", {"line": "12 m"})
+
+
+@pytest.mark.parametrize(
+    "output",
+    ["₹2 Crore at stake.", "₹2 CRORE at stake.", "₹2 Crores at stake.", "₹2Crore at stake."],
+)
+def test_a_capitalised_scale_word_is_still_a_scale(output: str) -> None:
+    """#347: "₹2 Crore" is 2 crore, as "₹2 crore" is; a capital letter never lets a model change
+    a figure's scale."""
+    assert not numbers_grounded(output, {"line": "₹2 L"})
+    assert numbers_grounded(output, {"line": "₹2 Cr"})
+
+
+def test_capitalised_lakh_million_and_billion_are_scales() -> None:
+    assert not numbers_grounded("Sales hit 5 Million.", {"n": 5})
+    assert not numbers_grounded("Sales hit 5 Billion.", {"n": 5})
+    assert not numbers_grounded("₹2 Lakh at stake.", {"line": "₹2 Cr"})
+    assert numbers_grounded("₹2 Lakh at stake.", {"line": "₹2 L"})
+    assert numbers_grounded("₹2 Lakhs at stake.", {"line": "₹2 lakh"})
+    assert numbers_grounded("About 5 Thousand orders.", {"n": "5 thousand"})
+
+
+def test_one_letter_scales_keep_their_case() -> None:
+    from othor.core.numerals import scale_of
+
+    assert scale_of("₹2 Lakh") == "lakh" and scale_of("$1.2 Million") == "million"
+    assert scale_of("12 m") is None  # metres, as before
+    assert scale_of("₹2 L") == "lakh" and scale_of("$5 M") == "million"
