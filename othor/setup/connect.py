@@ -209,8 +209,6 @@ def _from_upload(
     """#116: the connected tab with the same name as the uploaded tab the metric was drafted
     from, and the same column (a Sheets column's name is its header as the read names it). A
     number column only; never a personal one."""
-    from othor.connectors.sheets.extract import column_name
-
     for r in _upload_cells(row, refs):
         if not r.data.get("number"):
             continue
@@ -218,7 +216,7 @@ def _from_upload(
         for t in sorted(sub.tables.values(), key=lambda x: (x.schema, x.name)):
             if t.name.strip().lower() != tab or t.use in ("excluded", "ignored"):
                 continue
-            c = t.column(column_name(r.text)) or t.column(r.text)
+            c = t.from_header(r.text)
             if c is not None and not c.personal and c.kind in _NUMBER_KINDS:
                 return t, c.name
     return None
