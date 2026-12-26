@@ -143,7 +143,10 @@ from othor.engine.sweep_text import (
 # goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
 # between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
 # card's (i). A report made before keeps its scenario as its one figure (replay).
-FIGURE_STYLE = "21"
+# 22 (#351): a range from a negative to a positive number keeps both ends ('−3–3%', the gap to
+# plan '₹−2.4–2.4 Cr'). Before, ends that read alike but for the sign were said once, as the
+# negative end alone ('−3%'), as if the whole range were below zero.
+FIGURE_STYLE = "22"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -476,9 +479,13 @@ _SAME_ENDS = re.compile(r"^(\D*?)([\d.,]+)–([\d.,]+)(\D*)$")
 
 def _once(text: str) -> str:
     """A range written with the same figure at both ends, as that figure: '₹5.8–5.8 L' → '₹5.8 L',
-    '100–100%' → '100%'; every other range as written."""
+    '100–100%' → '100%'; every other range as written. From figure style 22 (#351) a range whose
+    low end is negative is never one figure: its high end has no sign, so '−3–3%' is −3% to 3%,
+    not −3%."""
     m = _SAME_ENDS.match(text)
     if m and m.group(2) == m.group(3):
+        if _style(22) and any(c in m.group(1) for c in (fmt.MINUS, "-")):
+            return text
         return f"{m.group(1)}{m.group(2)}{m.group(4)}"
     return text
 
