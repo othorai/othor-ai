@@ -462,6 +462,9 @@ def _setup_list(request: Request, o: Owner, **panel: Any) -> Response:
         connected = _connected_rows(s, svc, q.get("added"))
         suggested = _suggestions(s)
         s.expunge_all()
+    # one Google Sheets connection reads every sheet, so a suggested sheet and the listed
+    # connector open the same page: it's listed once, as the suggestion (#323)
+    sheets = any(x["kind"] == "gsheets" for x in suggested)
     return page(
         request,
         "sources/setup_pick.html",
@@ -469,7 +472,7 @@ def _setup_list(request: Request, o: Owner, **panel: Any) -> Response:
             o,
             connected=connected,
             suggested=suggested,
-            connectors=sv.CONNECTORS,
+            connectors=[c for c in sv.CONNECTORS if not (sheets and c[0] == "gsheets")],
             has_sources=bool(connected),
             **panel,
         ),

@@ -104,6 +104,25 @@ def test_picker_and_forms_render(env: Env):
     assert "Choose data" not in sheets and "tile-kind conn gs" in sheets
 
 
+def test_onboarding_steps_3_and_4_say_each_thing_once(env: Env):
+    """#323: the message box's example leaves out where the data lives (its own field sits
+    below), and a suggested sheet isn't offered again under Other connectors."""
+    signup(env)
+    h = _host(env)
+    _post(env, "/setup/upload/continue", page="/setup/upload")
+    box = env.client.get(f"{h}/setup/business").text
+    placeholder = re.search(r'id="f-text"[^>]*placeholder="([^"]*)"', box)
+    assert placeholder and "Main customers" in placeholder.group(1)
+    assert "Where the data lives" not in placeholder.group(1)
+    assert "Where the data lives" in box  # still in the See an example popup
+    r = _post(env, "/setup/business/continue", {"data_lives": "Order tracker"}, "/setup/business")
+    assert r.headers["location"] == "/setup/sources"
+    step = env.client.get(f"{h}/setup/sources").text
+    assert "Suggested from your files · 1" in step and "Google Sheets · Order tracker" in step
+    assert "Other connectors · 8" in step
+    assert step.count('href="/setup/sources/sheets"') == 1
+
+
 @pytest.mark.skipif(not _pg_up(), reason="needs make dev (sample sales_dw)")
 def test_postgres_connect_scan_and_use_menu(env: Env):
     _to_sources(env)
