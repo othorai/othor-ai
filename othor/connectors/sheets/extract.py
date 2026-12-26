@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import re
+from collections.abc import Collection, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,33 @@ def column_name(header: str) -> str:
     base = _UNIT_TEXT.sub(" ", header).strip().lower()
     base = re.sub(r"[^a-z0-9]+", "_", base).strip("_")
     return base or "column"
+
+
+def column_names(headers: Sequence[str], personal: Collection[str] = ()) -> list[str]:
+    """Each header's column name, in order, no two the same (#366): "Sales (Qty)" → 'sales' and
+    "Sales (₹)" → 'sales_2'. The one place a tab's columns are named: the stored tab, the
+    catalogue, the scan and setup all use it, so a name means the same column in each.
+
+    The first column with a name keeps it, so a header that is already unique stays as it is; a
+    personal column (`personal`: its header) comes after the ones that are read."""
+    order = sorted(range(len(headers)), key=lambda i: (headers[i] in personal, i))
+    names: dict[int, str] = {}
+    used: set[str] = set()
+    repeats: list[int] = []
+    for i in order:
+        name = column_name(headers[i])
+        if name in used:
+            repeats.append(i)
+            continue
+        names[i] = name
+        used.add(name)
+    for i in repeats:
+        name = column_name(headers[i])
+        while name in used:
+            name += "_2"
+        names[i] = name
+        used.add(name)
+    return [names[i] for i in range(len(headers))]
 
 
 def header_fingerprint(s: TabShape) -> str:
@@ -91,14 +119,11 @@ def extract_counted(
     row_year = _row_years(grid, s, rows, today, fy is not None)
     out: dict[str, list[Any]] = {}
     unread: dict[str, int] = {}
-    used: set[str] = set()
+    named = column_names([c.header for c in s.data_columns], skip)
+    names = dict(zip((c.letter for c in s.data_columns), named, strict=True))
     for idx, c in enumerate(s.columns):
         if c.kind == "blank" or c.letter in s.notes_cols or c.header in skip:
             continue
-        name = column_name(c.header)
-        while name in used:
-            name += "_2"
-        used.add(name)
         values: list[Any] = []
         prev: Any = None
         for r in rows:
@@ -126,7 +151,7 @@ def extract_counted(
                 v = raw.strip()
             values.append(v)
             prev = v
-        out[name] = values
+        out[names[c.letter]] = values
     return pd.DataFrame(out), unread
 
 

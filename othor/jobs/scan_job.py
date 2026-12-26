@@ -682,12 +682,12 @@ def _read_shape(sheet: dict[str, Any], **how: Any) -> tuple[TabShape, Sorted, di
 def _column_totals(sheet: dict[str, Any], shape: Any, personal: Collection[str]) -> dict[str, str]:
     """Sum of each number column in rupees (or its own unit), for "₹1,512.4 L in total" on the
     10c check. Never a personal column's (a salary)."""
-    from othor.connectors.sheets.extract import column_name, extract
+    from othor.connectors.sheets.extract import column_names, extract
 
     df = extract(sheet, shape, skip=frozenset(personal))
     out: dict[str, str] = {}
-    for c in shape.data_columns:
-        name = column_name(c.header)
+    names = column_names([c.header for c in shape.data_columns], personal)
+    for c, name in zip(shape.data_columns, names, strict=True):
         if c.kind == "number" and c.header not in personal and name in df.columns:
             out[c.header] = str(sum(v for v in df[name] if v is not None))
     return out
