@@ -63,7 +63,7 @@ def test_version_1_puts_the_rise_at_risk_whatever_the_setting():
 
 def test_a_rise_the_good_way_is_good_news_with_no_money():
     r = _level(_ctx({**INR, "good_when": "up"}, 130))
-    assert r.version == "2" and r.money is None and r.slots["good_news"] is True
+    assert r.version == "3" and r.money is None and r.slots["good_news"] is True
     assert r.params["moved_money"] == "20.00"  # clears the floor; never shown
     assert r.params["at_risk_direction"] == "good: up, as its good-direction setting wants"
 
@@ -180,3 +180,20 @@ def test_range_without_monetary_conversion(actual, expected):
 
     assert result.money is None
     assert result.params["at_risk_direction"] == expected
+
+def test_version_2_preserves_historical_range_read():
+    metric = {
+        "unit": "count",
+        "kind": "snapshot",
+        "good_when": "range",
+        "good_low": "80",
+        "good_high": "120",
+    }
+
+    result = _level(
+        _ctx(metric, 130, {"forecast_breach": "2"})
+    )
+
+    assert result.version == "2"
+    assert result.money is None
+    assert result.params["at_risk_direction"] == "inside its range"
