@@ -405,6 +405,7 @@ def _suggestions(s: Session, keep: Source | None = None) -> list[dict[str, Any]]
                 "db": "" if getattr(x, "product", False) else name,  # a product isn't a database
                 "line": line,
                 "seen": seen,
+                "from_files": bool(x.files),
                 "href": href,
             }
         )
