@@ -72,6 +72,21 @@ def test_malformed_currency_is_not_a_number(cell: str) -> None:
     assert parse_number(cell) is None
 
 
+@pytest.mark.parametrize("cell", ["12,50", "10,25", "20,00", "(€12,50)", "1,23,45", "1,234,56,789"])
+def test_invalid_grouping_is_not_stripped(cell: str) -> None:
+    assert parse_number(cell) is None
+
+
+def test_decimal_comma_is_counted_as_unreadable_in_a_numeric_column() -> None:
+    sheet = {
+        "properties": {"title": "Sales"},
+        "values": [["Item", "Amount"]] + [[item, "10.00"] for item in "ABCD"] + [["E", "12,50"]],
+    }
+    df, unread = extract_counted(sheet, detect(sheet, today=TODAY), today=TODAY)
+    assert unread == {"Amount": 1}
+    assert df["amount"].tolist() == [Decimal("10.00")] * 4 + [None]
+
+
 @pytest.mark.parametrize(
     ("cell", "total"),
     [
