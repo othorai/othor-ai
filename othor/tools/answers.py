@@ -365,6 +365,17 @@ def share(part: Decimal, whole: Decimal) -> str:
     return N.show(N.percent(part / whole))
 
 
+def _asked_day(raw: str) -> tuple[dt.date, bool]:
+    """The date and whether the question named only its month."""
+    m = MONTH.match(raw.strip())
+    if not m:
+        raise Refused("a period is written as YYYY-MM")
+    try:
+        return dt.date(int(m[1]), int(m[2]), int(m[3] or 1)), not m[3]
+    except ValueError as e:
+        raise Refused("that isn't a real date") from e
+
+
 def pick_period(series: dict[dt.date, Decimal], raw: str) -> dt.date | None:
     """The period `raw` names (YYYY-MM-DD: the period containing it; YYYY-MM: the latest period
     starting in that month), else the latest complete one."""
@@ -373,14 +384,8 @@ def pick_period(series: dict[dt.date, Decimal], raw: str) -> dt.date | None:
     days = sorted(series)
     if not raw:
         return days[-1]
-    m = MONTH.match(raw.strip())
-    if not m:
-        raise Refused("a period is written as YYYY-MM")
-    try:
-        day = dt.date(int(m[1]), int(m[2]), int(m[3] or 1))
-    except ValueError as e:
-        raise Refused("that isn't a real date") from e
-    if not m[3]:  # #269 (0.45): a month means the latest stored period that starts in it
+    day, month_only = _asked_day(raw)
+    if month_only:  # #269 (0.45): a month means the latest stored period that starts in it
         # (a week or a day: stored periods are complete ones), never the week holding the 1st
         # (October's "2026-10" was the week of 28 Sep)
         mine = [d for d in days if (d.year, d.month) == (day.year, day.month)]
@@ -836,7 +841,15 @@ def _after_latest(g: str, latest: dt.date, asked: str) -> str:
     return f"The latest {g} stored is {said}; nothing after it is stored yet."
 
 
-def _range(tot: dict[dt.date, Decimal], a: str, b: str) -> list[dt.date]:
+def _range(
+    tot: dict[dt.date, Decimal], a: str, b: str, *, exact_month: bool = False
+) -> list[dt.date]:
+    if exact_month and tot:
+        # A missing month has no average. Don't pick up the preceding month's value.
+        first = _asked_day(a)[0].replace(day=1) if a else max(tot)
+        last = _asked_day(b)[0].replace(day=1) if b else first
+        lo, hi = sorted((first, last))
+        return [d for d in sorted(tot) if lo <= d <= hi]
     start = pick_period(tot, a)
     if start is None:
         return []
@@ -866,11 +879,44 @@ def breakdown_card(ctx: Ctx, rd: Any, rec: Any, by: str, a: str, b: str = "") ->
     pts = _points(rd, key)
     run_date = rd.run.run_date if rd.run is not None else None
     tot = series(pts, key, g, e, run_date=run_date)
-    days = _range(tot, a, b)
+    average = e.get("agg") == "avg"
+    flow_avg = average and kind == "flow"
+    days = _range(tot, a, b, exact_month=flow_avg and g == "month")
     if not days:
-        return Card("breakdown", name, provenance=_provenance(ctx, rd), empty=NO_RUN)
+        empty = "There's no average stored for that period." if flow_avg else NO_RUN
+        return Card("breakdown", name, provenance=_provenance(ctx, rd), empty=empty)
     byn = _bd_name(rd, by)
     parts = all_parts(pts, key, g, by, e, run_date)
+    label = span(g, days[0], days[-1])
+    card = Card(
+        "breakdown",
+        f"{name} by {byn.lower()} · {label}",
+        provenance=number_provenance(ctx, rd, key),
+        chips=[
+            chips.ask(f"Why did {name} move in {label}?", "why_changed"),
+            chips.ask(f"How is {name} worked out?", "definition"),
+        ],
+        focus={"metric": key, "period": days[-1].isoformat(), "by": by},
+        data={"metric": key, "by": by, "from": days[0].isoformat(), "to": days[-1].isoformat()},
+    )
+    if flow_avg and b:
+        # #369: the stored means have no observation counts. Keep each period independent.
+        # Even one stored month in a range shouldn't bring in a comparison from before it.
+        card.facts = [(f"{name} · {when(g, d)}", money(unit, tot[d])) for d in days]
+        lines = []
+        for v, ser in parts.items():
+            if not any(d in ser for d in days):
+                continue
+            cells = [money(unit, ser[d]) if d in ser else "—" for d in days]
+            lines.append([value_name(rd, by, v), *cells])
+            if len(lines) == MAX_PARTS:
+                break
+        card.table = {
+            "columns": [byn, *(when(g, d) for d in days)],
+            "lines": lines,
+            "total": ["Overall", *(x for _, x in card.facts)],
+        }
+        return card
     sums = []
     for v, ser in parts.items():
         x = _sum(ser, days, kind)
@@ -881,13 +927,24 @@ def breakdown_card(ctx: Ctx, rd: Any, rec: Any, by: str, a: str, b: str = "") ->
     whole = _sum(tot, days, kind) or Decimal(0)
     shown, rest = sums[:MAX_PARTS], sums[MAX_PARTS:] + kept
     rows = [(value_name(rd, by, v), x) for v, x in shown]
-    if rest:
+    if rest and not average:
         rows.append(
             (rest_label(rd, by, 0 if kept else len(rest)), sum((x for _, x in rest), Decimal(0)))
         )
     col = money_column(unit, [x for _, x in rows] + [whole])
-    lines = [[v, col[i], share(x, whole)] for i, (v, x) in enumerate(rows)]
-    label = span(g, days[0], days[-1])
+    if average:
+        card.table = {
+            "columns": [byn, name],
+            "lines": [[v, col[i]] for i, (v, _) in enumerate(rows)],
+            "total": ["Overall", col[-1]],
+        }
+    else:
+        card.table = {
+            "columns": [byn, name, "Share"],
+            "lines": [[v, col[i], share(x, whole)] for i, (v, x) in enumerate(rows)],
+            "total": ["Total", col[-1], ""],
+            **({"rest": rows[-1][0]} if rest else {}),
+        }
     prev_days = None
     if len(days) == 1:
         p = previous(sorted(tot), days[0])
@@ -904,24 +961,8 @@ def breakdown_card(ctx: Ctx, rd: Any, rec: Any, by: str, a: str, b: str = "") ->
         pw = _sum(tot, prev_days, kind)
         if pw is not None:
             facts.append((f"Change on {when(g, prev_days[0])}", moved(unit, whole - pw)))
-    return Card(
-        "breakdown",
-        f"{name} by {byn.lower()} · {label}",
-        facts=facts,
-        provenance=number_provenance(ctx, rd, key),
-        table={
-            "columns": [byn, name, "Share"],
-            "lines": lines,
-            "total": ["Total", col[-1], ""],
-            **({"rest": rows[-1][0]} if rest else {}),
-        },
-        chips=[
-            chips.ask(f"Why did {name} move in {label}?", "why_changed"),
-            chips.ask(f"How is {name} worked out?", "definition"),
-        ],
-        focus={"metric": key, "period": days[-1].isoformat(), "by": by},
-        data={"metric": key, "by": by, "from": days[0].isoformat(), "to": days[-1].isoformat()},
-    )
+    card.facts = facts
+    return card
 
 
 def _compiles(ctx: Ctx, changes: list[dict[str, Any]], key: str, by: str) -> tuple[bool, str]:
@@ -1102,8 +1143,9 @@ def not_yet(ctx: Ctx, rd: Any, rec: Any, want: str, by: str | None, a: str, b: s
     unit, g = e.get("unit"), _grain(e)
     run_date = rd.run.run_date if rd.run is not None else None
     tot = series(_points(rd, key), key, g, e, run_date=run_date)
+    flow_avg = e.get("agg") == "avg" and (e.get("kind") or "flow") == "flow"
     try:
-        days = _range(tot, a, b) if tot else []
+        days = _range(tot, a, b, exact_month=flow_avg and g == "month")
     except Refused:
         days = _range(tot, "", "") if tot else []
     now: dt.date | None = None
@@ -1127,7 +1169,17 @@ def not_yet(ctx: Ctx, rd: Any, rec: Any, want: str, by: str | None, a: str, b: s
     facts: list[tuple[str, str]] = []
     table = None
     title, shown = name, ""
-    if now is not None and prev is not None:
+    if flow_avg and b and days:
+        shown = span(g, days[0], days[-1])
+        title = f"{name} · {shown}"
+        facts = [(f"{name} · {when(g, d)}", money(unit, tot[d])) for d in days]
+        table = {
+            "columns": [name, *(when(g, d) for d in days)],
+            "lines": [[f"All {plural(nice)}", *(x for _, x in facts)]],
+            "total": None,
+        }
+        lead = f"Here are the averages for {name} by {g}. {limit}"
+    elif now is not None and prev is not None:
         d = tot[now] - tot[prev]
         col = money_column(unit, [tot[prev], tot[now]])
         delta = money_column(unit, [d], signed_=True)[0]
@@ -1255,9 +1307,10 @@ register(
     Tool(
         "breakdown",
         "One number by one of its breakdowns (region, customer, plant…) for a period or a range "
-        "of periods, each part with its share. A breakdown the night doesn't work out for that "
-        "number says so, shows what is stored, and drafts the change that adds it. `period` and "
-        "`until`: YYYY-MM (default: the latest period).",
+        "of periods, with shares except for averages. Flow averages are shown per period. "
+        "A breakdown the night doesn't work out for that number says so, shows what is stored, "
+        "and drafts the change that adds it. `period` and `until`: YYYY-MM (default: the latest "
+        "period).",
         {
             "type": "object",
             "properties": {
