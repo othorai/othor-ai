@@ -263,13 +263,15 @@ def _base_sql(
         for c in body.get("evidence", [])
     ]
     if ev_cols:
+        # render filters and date before FROM so joined tables add their JOIN to scope (#367)
+        conds = _where(scope, body)
+        ev_date = scope.date_column(_date_ref(body["date"]), where="date") if flow else None
         ev = _from(scope, exp.select(*ev_cols))
-        for c in _where(scope, body):
+        for c in conds:
             ev = ev.where(c)
-        if flow:
-            date = scope.date_column(_date_ref(body["date"]), where="date")
-            ev = ev.where(exp.GTE(this=date, expression=exp.cast(placeholder("from"), "DATE")))
-            ev = ev.order_by(exp.Ordered(this=date.copy(), desc=True))
+        if ev_date is not None:
+            ev = ev.where(exp.GTE(this=ev_date, expression=exp.cast(placeholder("from"), "DATE")))
+            ev = ev.order_by(exp.Ordered(this=ev_date.copy(), desc=True))
         sql = to_sql(ev.limit(EVIDENCE_LIMIT), dialect)
         recheck(m, sql, dialect, scope)
         out["evidence"] = sql
@@ -376,10 +378,12 @@ def _allocation_sql(
         exp.alias_(bv, "breakdown_value", quoted=True),
         exp.alias_(exp.Sum(this=exp.Mul(this=value, expression=share)), "value", quoted=True),
     )
+    # render filters before FROM so any joined-table filter adds its JOIN to scope (#367)
+    conds = _where(scope, body)
     sel = _from(scope, sel)
     sel = sel.join(exp.Table(this=ident(ALLOC_W)), on=on_w, join_type="left")
     sel = sel.join(exp.Table(this=ident(ALLOC_T)), on=on_t, join_type="left")
-    for c in _where(scope, body):
+    for c in conds:
         sel = sel.where(c)
     sel = sel.where(exp.GTE(this=date.copy(), expression=exp.cast(placeholder("from"), "DATE")))
     sel = sel.where(exp.LT(this=date.copy(), expression=exp.cast(placeholder("to"), "DATE")))
@@ -546,8 +550,10 @@ def _unmapped_sql(
         exp.alias_(pfx, "prefix", quoted=True),
         exp.alias_(aggregate(body["measure"]["agg"], value), "value", quoted=True),
     )
+    # render filters before FROM so any joined-table filter adds its JOIN to scope (#367)
+    conds = _where(scope, body)
     sel = _from(scope, sel)
-    for c in _where(scope, body):
+    for c in conds:
         sel = sel.where(c)
     for prefix in sorted(um["entries"]):
         sel = sel.where(
