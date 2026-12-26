@@ -41,9 +41,11 @@ from othor.ontology.compiler.render import (
 from othor.ontology.compiler.terms import terms as signed_terms
 from othor.ontology.types import CORE_BODIES, walk
 
-COMPILER_VERSION = "m29.3"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
+COMPILER_VERSION = "m29.5"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
 # 0.41.1: days_between on PostgreSQL in exact NUMERIC (a double's AVG hung on the row order)
 # m29.3: a derived number's week or month reads the engine's closing balance, not each value's last
+# m29.5: cap breakdowns after derivation (#307)
+ADDITIVE = ("sum", "count", "last")
 SPEC_FORMAT = 1
 GRAINS = ("day", "week", "month")
 EVIDENCE_LIMIT = 50
@@ -614,8 +616,25 @@ def _date_ref(date: str) -> dict[str, Any]:
 # --- derived metrics: DuckDB over the series table ------------------------------------------
 
 
+def additive(metric: dict[str, Any], breakdown: str) -> bool:
+    return metric.get("agg") in ADDITIVE or breakdown in metric.get("additive_breakdowns", [])
+
+
 def _refs(formula: dict[str, Any]) -> list[dict[str, Any]]:
     return [n for n in walk(formula) if "metric" in n]
+
+
+def _adds_up(f: dict[str, Any], breakdown: str, metrics: dict[str, Any]) -> bool:
+    """Whether a formula's values by `breakdown` add up to its total: numbers that add up, added
+    or subtracted, or one of them times or over a constant (ARR = MRR × 12)."""
+    if "metric" in f:
+        return additive(metrics[f["metric"]], breakdown)
+    op, args = f.get("op"), f.get("args", [])
+    if op == "*":
+        args = sorted(args, key=lambda a: not _refs(a))  # the constant may come first
+    if op in ("*", "/"):
+        return _adds_up(args[0], breakdown, metrics) and not any(_refs(a) for a in args[1:])
+    return op in ("+", "-") and all(_adds_up(a, breakdown, metrics) for a in args)
 
 
 def _top_share_sql(m: str, formula: dict[str, Any], grain: str, kinds: dict[str, str]) -> str:
@@ -1032,6 +1051,16 @@ def compile_records(
             }
         )
 
+        # the breakdowns whose values add up, so the cap can sum the rest into "Other"
+        formulas = body.get("breakdown_formulas", {})
+        additive_breakdowns = [
+            b
+            for b in entry["breakdowns"]
+            if _adds_up(formulas.get(b, body["formula"]), b, out_metrics)
+        ]
+        if additive_breakdowns:
+            entry["additive_breakdowns"] = additive_breakdowns
+
     for m, entry in out_metrics.items():
         body = metrics_in.get(m, {})
         for k in ("at_stake", "distribution", "area"):
@@ -1085,6 +1114,7 @@ def compile_records(
         # #250 (0.45): a known pattern covers only the numbers it names (detect.pattern_rule);
         # a spec without this is an older run's and replays with the old rule
         "pattern_rule": 2,
+        "cap_rule": 2,
         "forecast": {
             "headline": sorted(
                 {b["metric"] for _, b in goals}
