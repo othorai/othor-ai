@@ -174,8 +174,10 @@ def compile_probes(
                 exp.alias_(k, "key", quoted=True),
                 exp.alias_(aggregate(base["measure"]["agg"], value), "value", quoted=True),
             )
+            # render filters before FROM so any joined-table filter adds its JOIN to scope (#367)
+            conds = _where(scope, base)
             sel = _from(scope, sel)
-            for c in _where(scope, base):
+            for c in conds:
                 sel = sel.where(c)
             sel = sel.where(
                 exp.GTE(this=date.copy(), expression=exp.cast(placeholder("from"), "DATE"))

@@ -537,6 +537,38 @@ def test_unmapped_prefix_lands_in_unmapped_and_raises_one_question(world, sample
         assert s.scalar(sa.select(sa.func.count()).select_from(Question)) == 1
 
 
+def test_joined_table_filter_keeps_its_join_in_unmapped_evidence_and_allocation(world, sample):
+    """#367: filters on a joined table must add the JOIN before `_from()` builds the SQL."""
+    from copy import deepcopy
+
+    from tests.fixtures.sample_company.ontology import col, lit, op
+
+    records, cat, _ = _records(world)
+    con = _duck(sample, extra_item=True)
+    params = {"from": dt.date(2026, 10, 1), "to": dt.date(2026, 11, 1)}
+
+    item_filter = op("=", col("family", "items"), lit("Denim"))
+    recs_line = deepcopy(records)
+    line_body = recs_line[("metric", "line_revenue")]
+    line_body["filters"] = [*line_body.get("filters", []), item_filter]
+    line_body["evidence"] = ["invoice_id"]
+    line_sql = render_base(recs_line, cat, "line_revenue", "duckdb")
+    assert "items" in line_sql["unmapped"]["sql"]
+    assert "JOIN" in line_sql["unmapped"]["sql"].upper()
+    assert "items" in line_sql["evidence"]
+    assert "JOIN" in line_sql["evidence"].upper()
+    _run(con, line_sql["unmapped"]["sql"], **params)
+    _run(con, line_sql["evidence"], **{"from": dt.date(2026, 10, 1)})
+
+    cust_filter = op("=", col("region", "customers"), lit("Export"))
+    recs_cn = deepcopy(records)
+    cn_body = recs_cn[("metric", "credit_note_value")]
+    cn_body["filters"] = [*cn_body.get("filters", []), cust_filter]
+    cn_sql = render_base(recs_cn, cat, "credit_note_value", "duckdb")["queries"]["month:plant"]
+    assert "customers" in cn_sql and "JOIN" in cn_sql.upper()
+    _run(con, cn_sql, **params)
+
+
 def test_missing_side_is_not_determinable_never_zero(world):
     _, doc = _compile(world)
     sql = doc["metrics"]["gross_margin_per_metre"]["queries"]["month:plant"]
