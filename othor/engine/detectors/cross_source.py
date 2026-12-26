@@ -9,6 +9,12 @@ Two kinds of check, from the reconciliation probes:
   complete periods: a period still running is behind in one system by nature). It fires when
   they differ by more than the tolerance (spec, 0.5%) and the difference is at least the
   materiality floor. Money: the difference.
+
+Version 2 (#335): the last two complete periods either source reports, not the last two both
+report. A period one source is missing isn't compared: the result names it and the source
+(`not_compared`), and `findings.build` keeps an open finding for that period open, so a month
+one system lost never reads as the two agreeing again. A check with neither period to compare
+isn't eligible (no p-value), so it isn't counted as a test.
 """
 
 from __future__ import annotations
@@ -20,7 +26,8 @@ from typing import Any
 from othor.engine.detectors.base import Context, Coverage, Result, Spec, dec, pval, register
 
 NAME = "cross_source"
-VERSION = "1"
+VERSION = "2"
+NOT_COMPARED = "not compared"
 KEY_REASONS = (
     "late",
     "cancelled after the event, and the first system wasn't updated",
@@ -31,7 +38,7 @@ KEY_REASONS = (
 def _result(ctx: Context, pr: dict[str, Any], kind: str) -> Result:
     return Result(
         detector=NAME,
-        version=VERSION,
+        version=ctx.version(NAME, VERSION),
         series=[f"reconcile|{pr['key']}|{kind}"],
         metric=pr.get("metric") or pr["key"],
         breakdown="",
@@ -61,7 +68,17 @@ def run(ctx: Context) -> tuple[list[Result], Coverage]:
             out.append(_keys(ctx, pr))
         else:
             out.append(_periods(ctx, pr, tol, floor))
-    return out, Coverage(NAME, "ran", len(out), len(out), "checks")
+    eligible = sum(1 for r in out if r.eligible)
+    # version 2: each period a source is missing, so the page says what wasn't compared
+    notes = tuple(
+        f"{r.metric} · {m['period']}: no {m['missing']} figure"
+        for r in out
+        for m in r.slots.get("not_compared", [])
+    )
+    status = (
+        "ran" if eligible == len(out) and not notes else "partly" if eligible else "could_not_run"
+    )
+    return out, Coverage(NAME, status, eligible, len(out), "checks", notes=notes)
 
 
 def _keys(ctx: Context, pr: dict[str, Any]) -> Result:
@@ -109,7 +126,11 @@ def _keys(ctx: Context, pr: dict[str, Any]) -> Result:
 
 def _periods(ctx: Context, pr: dict[str, Any], tol: float, floor: float) -> Result:
     r = _result(ctx, pr, "periods")
-    rows = sorted(pr.get("rows", []))[-2:]  # the last two complete periods
+    missing: list[dict[str, str]] = []
+    if r.version == "1":
+        rows = sorted(pr.get("rows", []))[-2:]  # the last two both sources report
+    else:
+        rows, missing = _latest(pr)
     worst: tuple[float, Any] | None = None
     diffs = []
     for period, a, b in rows:
@@ -131,9 +152,16 @@ def _periods(ctx: Context, pr: dict[str, Any], tol: float, floor: float) -> Resu
         "tolerance": dec(tol),
         "grain": grain,
     }
+    if missing:
+        r.slots["not_compared"] = missing
     if worst is None:
         r.p_value, r.statistic = pval(1.0), dec(0)
         r.reason = "the two sources agree within tolerance"
+        if missing:
+            gaps = "; ".join(f"no {m['missing']} figure for {m['period']}" for m in missing)
+            r.reason = f"{NOT_COMPARED}: {gaps}"
+        if not rows and r.version != "1":  # nothing compared: no test, not counted
+            r.eligible, r.p_value, r.statistic = False, None, None
         return r
     d, period = worst
     r.window = (dt.date.fromisoformat(period), ctx.run_date - dt.timedelta(days=1))
@@ -166,6 +194,21 @@ def _periods(ctx: Context, pr: dict[str, Any], tol: float, floor: float) -> Resu
         },
     ]
     return r
+
+
+def _latest(pr: dict[str, Any]) -> tuple[list[Any], list[dict[str, str]]]:
+    """Version 2: the rows of the last two complete periods either source reports, and those
+    of them a source is missing (its label). A probe without each side's periods (a test's)
+    reads them from its rows."""
+    both = {row[0]: row for row in pr.get("rows", [])}
+    a, b = set(pr.get("a_periods", both)), set(pr.get("b_periods", both))
+    last = sorted(a | b)[-2:]
+    missing = [
+        {"period": p, "missing": pr.get("a_label", "a") if p not in a else pr.get("b_label", "b")}
+        for p in last
+        if p not in both
+    ]
+    return [both[p] for p in last if p in both], missing
 
 
 register(Spec(NAME, VERSION, "Cross-source contradiction", run, needs=("reconcile",)))
