@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from othor.chat import history, suggest
 from othor.chat import service as chat
 from othor.core import fmt
+from othor.core.paths import is_local
 from othor.web.othor_chat_view import ask_message
 
 FIRST_LINE = (
@@ -82,7 +83,7 @@ def _back(referer: str, host: str) -> str:
     if u.netloc and u.netloc != host:
         return "/home"
     path = u.path or ""
-    if not path.startswith("/") or path.startswith("//") or path.startswith("/ask"):
+    if not is_local(path) or path.startswith("/ask"):
         return "/home"
     return path + (f"?{u.query}" if u.query else "")
 

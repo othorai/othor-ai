@@ -341,7 +341,10 @@ def scan_table(
     pre = TableFacts(schema, table, tuple(Col(n, k) for n, k, _ in kinds), 0)
     personal = dict(personal_columns(pre))
     if personal:
-        log.personal = {**log.personal, table.lower(): {p.lower() for p in personal}}
+        log.personal = {
+            **log.personal,
+            (schema.lower(), table.lower()): {p.lower() for p in personal},
+        }
 
     # 1. row count: exact up to BIG_TABLE, else the catalog's estimate
     est = cat.estimates.get((schema, table), -1)

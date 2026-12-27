@@ -759,3 +759,37 @@ def test_a_sheets_date_is_cast_before_the_window_is_compared(
                     assert not cast, (m.get("name"), left)
                     db += 1
     assert sheets and db  # both kinds were checked
+
+
+@pytest.mark.parametrize("use", ["ignored", "excluded"])
+def test_the_nights_own_queries_never_read_a_table_set_aside(world, use):
+    """0.61.14: a number on a table set to Ignored or Excluded was left out, but the night's own
+    queries (an entity's names, a limit's counts, a spread, a check of two tables, a match) still
+    read it."""
+    from othor.connectors.models import SourceTable
+
+    def read(s):
+        v = service.current_number(s)
+        records = {(r.type, r.key): r.body for r in service.active_at(s, v)}
+        doc = compile_records(records, load_catalog(s), company_settings(world.company(s)), v)
+        probes = doc["probes"]
+        flat = [*probes["entities"].values(), *probes["thresholds"], *probes["distributions"]]
+        flat += [x for r in probes["reconcile"] if r["kind"] == "keys" for x in r.values()
+                 if isinstance(x, dict)]  # fmt: skip
+        flat += probes["matches"]
+        return [x["sql"] for x in flat]
+
+    with world.sf() as s, tenant_scope(world.cid):
+        assert read(s)
+        for t in s.scalars(sa.select(SourceTable)):
+            t.use, t.without_personal = use, False
+        s.commit()
+        if use == "ignored":
+            assert read(s) == []
+        else:
+            from othor.ontology.compiler.probes import _scanned
+
+            cat = load_catalog(s)
+            for source, schema, table in cat.tables:
+                ref = {"source": source, "schema": schema, "table": table}
+                assert not _scanned(cat, ref)

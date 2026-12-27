@@ -41,9 +41,10 @@ from othor.ontology.compiler.render import (
 from othor.ontology.compiler.terms import terms as signed_terms
 from othor.ontology.types import CORE_BODIES, walk
 
-COMPILER_VERSION = "m29.3"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
+COMPILER_VERSION = "m29.4"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
 # 0.41.1: days_between on PostgreSQL in exact NUMERIC (a double's AVG hung on the row order)
 # m29.3: a derived number's week or month reads the engine's closing balance, not each value's last
+# m29.4: the night's own queries (entities, thresholds, matches, spreads) skip a table set aside
 SPEC_FORMAT = 1
 GRAINS = ("day", "week", "month")
 EVIDENCE_LIMIT = 50

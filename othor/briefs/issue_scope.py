@@ -22,6 +22,7 @@ _KEY = "othor_member_issues"
 
 def criteria(s: Session) -> Any | None:
     """The loader option for this session's member, worked out once; None with no member view."""
+    from othor import figures
     from othor.briefs.models import BriefIssue, BriefVersion
     from othor.briefs.scope import fits_inside
 
@@ -33,11 +34,12 @@ def criteria(s: Session) -> Any | None:
         return got[1]
     s.info[_KEY] = (view, None)  # the read of the versions below passes through here too
     try:
+        spec = figures.latest_spec(s)
         ok: dict[Any, list[int]] = {}
         for bid, number, body in s.execute(
             sa.select(BriefVersion.brief_id, BriefVersion.number, BriefVersion.body)
         ):
-            if fits_inside(dict((body or {}).get("scope") or {}), view.scope):
+            if fits_inside(dict((body or {}).get("scope") or {}), view.scope, spec):
                 ok.setdefault(bid, []).append(number)
         mine = sa.or_(
             sa.false(),

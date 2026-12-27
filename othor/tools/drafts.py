@@ -22,7 +22,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlencode
 
+from othor import figures
+from othor.briefs.scope import viewer_keeps
 from othor.chat import tools_registry as reg
+from othor.core import viewing
 from othor.ontology import service
 from othor.tools import Card, Ctx, Refused
 
@@ -116,7 +119,13 @@ def _draft_goal(ctx: Ctx, args: dict[str, Any]) -> Card:
     gkey = goal_key(key, by, body.get("period"))
     names = {k: str(v.get("name") or k) for k, v in metrics.items()}
     after = gt.goal_text(body, m.get("unit"), names)
-    goals = {r.key: dict(r.body) for r in service.active(ctx.s, ["goal"])}
+    # a member's draft reads their own part's goals only: another's is as if it weren't there
+    whole = figures.latest_spec(ctx.s) if viewing.scope() is not None else None
+    goals = {
+        r.key: dict(r.body)
+        for r in service.active(ctx.s, ["goal"])
+        if viewer_keeps(whole, "goal", dict(r.body))
+    }
     replaces = str(args.get("replaces") or "") or None
     if replaces and replaces not in goals:
         raise Refused(f"there's no goal {replaces}")

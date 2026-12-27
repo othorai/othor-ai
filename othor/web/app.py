@@ -283,6 +283,8 @@ def create_app(
         "help_url": settings.help_url.rstrip("/"),
         "legal_url": settings.legal_url.rstrip("/"),
         "support_email": settings.support_email,
+        # Help on the sign-in pages: Contact us where there is a website (owner, 26 Dec 2026)
+        "contact_url": settings.instance_url(None, "/contact") if settings.public_site else "",
         "trial_days": settings.trial_days if settings.signup == "open" else 0,
     }
     tpl.use_plugins([d for p in loaded for d in p.templates])

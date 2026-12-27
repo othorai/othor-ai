@@ -25,6 +25,7 @@ from typing import Any
 import sqlalchemy as sa
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from othor.core.paths import is_local
 from othor.web import seo
 
 log = logging.getLogger("othor.web")
@@ -172,7 +173,7 @@ def _host_redirect(
         return None
     query = (scope.get("query_string") or b"").decode("latin-1")
     to = fn(scope.get("path", "") or "/", query)
-    if not to.startswith("/") or to.startswith("//"):
+    if not is_local(to):
         to = "/"
     raw = headers.get(b"host", b"").decode("latin-1")
     port = raw.rsplit(":", 1)[1] if ":" in raw else ""

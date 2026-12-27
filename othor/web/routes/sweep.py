@@ -23,6 +23,7 @@ from othor.core import features, memo
 from othor.core.events import record_event
 from othor.core.localtime import local_date
 from othor.core.numbers import N
+from othor.core.paths import is_local
 from othor.core.tenancy import tenant_scope
 from othor.engine import holds, watches
 from othor.engine.models import Run
@@ -240,7 +241,7 @@ def over_of(request: Request) -> str | None:
     Dec 2026: Home, the Action plan, a forecast's page), from the X-Othor-Over header the panel's
     script sends: a path on this site only, where closing the panel returns."""
     v = (request.headers.get("x-othor-over") or "").strip()
-    if not v.startswith("/") or v.startswith("//") or "\\" in v or len(v) > 600:
+    if not is_local(v) or "\\" in v or len(v) > 600:
         return None
     return v
 

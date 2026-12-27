@@ -161,6 +161,8 @@ def compile_probes(
                 raise CompileError(
                     f"{key}: its distribution reads {d['metric']}, which isn't a base metric"
                 )
+            if not _scanned(cat, base["table"]):
+                continue
             t = _table(cat, base["table"], key)
             scope = Scope(key, cat, t, rules, t.dialect)
             value = (
@@ -233,7 +235,7 @@ def _matches(
             if ref["source"] == et.source_name:
                 continue
             t = cat.table(ref["source"], ref["schema"], ref["table"])
-            if t is None or t.use == "excluded":
+            if t is None or t.use in ("excluded", "ignored"):
                 continue  # never a key from an excluded table (5 Nov 2026)
             hit = next(
                 ((by, c) for by, c in want if c in t.columns and not t.columns[c].personal), None
@@ -275,7 +277,14 @@ def _matches(
 
 
 def _scanned(cat: Catalog, ref: dict[str, Any]) -> bool:
-    return cat.table(ref["source"], ref["schema"], ref["table"]) is not None
+    """The table is scanned and may be read: never one that is Ignored or Excluded, as for a
+    number (`render.check_use`). The rule doesn't apply until the table is used again."""
+    t = cat.table(ref["source"], ref["schema"], ref["table"])
+    return (
+        t is not None
+        and t.use != "ignored"
+        and not (t.use == "excluded" and not t.without_personal)
+    )
 
 
 def _count_between(amount: exp.Expr, lo: exp.Expr, hi: exp.Expr) -> exp.Expr:

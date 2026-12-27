@@ -478,6 +478,8 @@ def progress_words(tool: str, args: dict[str, Any], pk: dict[str, Any]) -> tuple
         return "Checking where your goals are heading…", "Checked where your goals are heading"
     if tool == "findings":
         return "Reading what Sweep found…", "Read what Sweep found"
+    if tool == "data_spy_why":
+        return "Following the change to where it comes from…", "Followed the change"
     found = reg.lookup(tool)
     if found is not None and found.kind == "draft":
         return "Drafting the change…", "Drafted the change"

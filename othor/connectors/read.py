@@ -34,10 +34,10 @@ def run(
     from othor.connectors import credentials, kinds
     from othor.connectors.models import Source
     from othor.connectors.sql.engine import creds_from_source, friendly_error, make_engine
-    from othor.connectors.sql.query_log import QueryLog, guard_sql
+    from othor.connectors.sql.query_log import QueryLog, guard_sql, personal_map
 
     sid, kind = cat.sources[source_name]
-    personal = {t.name.lower(): set(t.personal) for t in cat.tables.values() if t.personal}
+    personal = personal_map(cat.tables.values(), sid)
     t0 = time.perf_counter()
     if kinds.is_local(kind):
         import duckdb
