@@ -6,6 +6,18 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.15] - 2026-12-27
+
+Everyone running their own copy should update.
+
+### Security
+- Personal columns under names the rules missed are now left out, like the others: contact numbers, cell phones, emergency contacts, PAN and Aadhaar card numbers, dates of birth named "birthdate", monthly or yearly salary and net pay, contact persons, IBANs, passport numbers, driving licences and voter IDs, payment card numbers, and passwords. Updating also flags the ones earlier scans kept and clears what was stored about them. A number built on one of these columns has to be changed to another column.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report of the names we missed.
+- ALAN S: the private report on what a member could open in a finding, fixed in 0.61.12.
+
 ## [0.61.14] - 2026-12-27
 
 Everyone running their own copy should update, above all if your company has members or reads Oracle, SQL Server, Snowflake, Redshift or ClickHouse. A login that can change data may now be refused: give Othor AI one that can only read.
