@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import os
 import stat
+import time
 import uuid
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 KEY_BYTES = 32
+KEY_TEXT_BYTES = 44  # 32 bytes in base64
 NONCE_BYTES = 12
 VERSION = b"v1"
 
@@ -30,6 +32,16 @@ class KeyFileError(RuntimeError):
 
 class DecryptError(RuntimeError):
     pass
+
+
+def _written(path: Path) -> bytes:
+    """The key file's text; waits up to 2 s for a process that is still writing it."""
+    for _ in range(40):
+        text = path.read_bytes().strip()
+        if len(text) >= KEY_TEXT_BYTES:
+            break
+        time.sleep(0.05)
+    return text
 
 
 class InstanceKey:
@@ -49,15 +61,19 @@ class InstanceKey:
                 raise KeyFileError(f"instance key file is missing: {path}")
             path.parent.mkdir(parents=True, exist_ok=True)
             raw = AESGCM.generate_key(bit_length=256)
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(base64.urlsafe_b64encode(raw))
-            return cls(raw)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                pass  # another process made it in between (web and worker start together, #332)
+            else:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(base64.urlsafe_b64encode(raw))
+                return cls(raw)
         mode = stat.S_IMODE(path.stat().st_mode)
         if mode & 0o077:
             raise KeyFileError(f"instance key file permissions are too open ({oct(mode)}): {path}")
         try:
-            raw = base64.urlsafe_b64decode(path.read_bytes().strip())
+            raw = base64.urlsafe_b64decode(_written(path))
         except ValueError as e:
             raise KeyFileError("instance key file is not valid base64") from e
         return cls(raw)

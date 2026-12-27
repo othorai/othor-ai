@@ -155,7 +155,7 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
     """A finding outside a member's part, in one answer for every such finding (the finding panel
     review, owner 7 Dec 2026, item 19): what it is about and what they cover. "This finding is
     about South. You cover Sales in North." """
-    from othor.briefs.scope import areas_of, only_of
+    from othor.briefs.scope import areas_of, covers_line, only_of
 
     sl = body.get("slots") or {}
     what = (
@@ -164,7 +164,8 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
         or (body.get("entities") or [None])[0]
         or (spec.get("metrics", {}).get(body.get("metric")) or {}).get("area")
     )
-    areas = areas_of(view) or []
+    mine = areas_of(view)
+    areas = mine or []
     places = [v for vs in only_of(view).values() for v in vs]
     # never the name of a part outside theirs (tests/guards/test_member_scope.py: a North member
     # is never shown "South"): the kind of part it is instead ("another region")
@@ -172,7 +173,10 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
     if what and places and what not in places:
         kind = (spec.get("breakdowns", {}).get(by) or {}).get("name") or by or "part"
         what = f"another {str(kind).lower()}"
-    cover = " and ".join(areas) or "every area"
+    cover = " and ".join(areas) or ("every area" if mine is None else "")
+    if not cover:  # single numbers only (Members 3.0)
+        cover = covers_line(view)
+        places = []
     you = f"You cover {cover}" + (f" in {' and '.join(places)}" if places else "") + "."
     head = f"This finding is about {what}." if what else "This finding is outside what you cover."
     return f"{head} {you}"

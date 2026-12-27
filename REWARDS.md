@@ -52,6 +52,8 @@ contributor of the month and the certificate.
    - **Someone else's issue.** A pull request for an issue assigned to someone else is reviewed
      only after they hand it over or it is released. Two people may work together if they agree
      a split of the reward on the issue before they start.
+   - **A new issue.** For the first 24 hours, the person who reported it has the first chance to
+     fix it. Please wait for a maintainer to assign it before you open a pull request.
 3. **Paid on merge.** When your pull request is merged, the reward is sent as an Amazon.in or
    Amazon.com e-gift card (the same amount, at the day's rate for Amazon.com) within 14 days.
    We send you a link to a short form for the details we need to send it.

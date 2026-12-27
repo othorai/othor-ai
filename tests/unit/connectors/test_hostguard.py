@@ -118,11 +118,11 @@ def _cparams(eng: sa.Engine) -> dict[str, Any]:
     """The parameters the driver would get, after the guard's listener ran (no server)."""
     got: dict[str, Any] = {}
 
-    @sa.event.listens_for(eng, "do_connect")
-    def _grab(_d: Any, _r: Any, _a: Any, cparams: dict[str, Any]) -> None:
+    def _grab(*_a: Any, **cparams: Any) -> None:
         got.update(cparams)
         raise _Caught
 
+    eng.dialect.connect = _grab  # type: ignore[method-assign]
     with pytest.raises(_Caught):
         eng.connect()
     return got
@@ -136,9 +136,45 @@ def test_every_connection_checks_again_and_pins_the_address(
     p = _cparams(make_engine(_creds("db.example.com")))
     assert p["host"] == "db.example.com" and p["hostaddr"] == PUBLIC  # TLS keeps the name
     m = _cparams(make_engine(_creds("db.example.com", "mysql")))
-    assert m["host"] == PUBLIC
-    v = _cparams(make_engine(_creds("db.example.com", "mysql", ssl="verify-ca")))
-    assert v["host"] == "db.example.com"  # verify-ca checks the name
+    assert m["host"] == "db.example.com"  # its look-ups are checked instead (below)
+
+
+@pytest.mark.parametrize("ssl", ["require", "verify-ca"])
+@pytest.mark.parametrize("dialect", ["mysql", "mssql", "oracle"])
+def test_a_name_that_moves_inside_after_the_check_is_never_connected_to(
+    monkeypatch: pytest.MonkeyPatch, dialect: str, ssl: str
+) -> None:
+    """The real driver looks the name up again: the first answer was public, the second is not."""
+    answers = [PUBLIC]
+    opened: list[Any] = []
+    real = socket.socket.connect
+
+    def lookup(host: str, port: Any, *_a: Any, **_k: Any) -> list[Any]:
+        addr = answers.pop(0) if answers else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (addr, int(port or 0)))]
+
+    def connect(self: socket.socket, to: Any) -> None:
+        opened.append(to)
+        real(self, to)
+
+    _on()
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    c = _creds("db.example.com", dialect, ssl=ssl)
+    with pytest.raises(hostguard.PrivateHost) as e:
+        make_engine(c).connect()
+    assert opened == []
+    assert friendly_error(e.value, c) == hostguard.MESSAGE
+
+
+def test_look_ups_outside_a_guarded_connection_are_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _on()
+    _resolves(monkeypatch, PUBLIC)
+    _cparams(make_engine(_creds("db.example.com", "mysql")))
+    _resolves(monkeypatch, "10.0.0.8")
+    assert socket.getaddrinfo("erp-db", 5432)[0][4][0] == "10.0.0.8"
 
 
 def test_a_dns_change_after_saving_is_refused_at_connect(monkeypatch: pytest.MonkeyPatch) -> None:

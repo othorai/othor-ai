@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -32,11 +32,31 @@ def identifiers(sql: str) -> set[str]:
     return out
 
 
-def guard_sql(sql: str, personal: Mapping[str, set[str]]) -> None:
-    """`personal` maps a table name to its personal column names (lower case)."""
+# a table's name, or (schema, name): two schemas may each have a "customers"
+Personal = Mapping[str | tuple[str, str], set[str]]
+
+
+def personal_map(tables: Iterable[Any], source_id: Any = None) -> dict[Any, set[str]]:
+    """The catalog tables' personal columns for `guard_sql`, one source's when it is named. The
+    same schema and name in two sources: both lists together, never the last one only."""
+    out: dict[Any, set[str]] = {}
+    for t in tables:
+        if t.personal and (source_id is None or str(t.source_id) == str(source_id)):
+            key = (t.schema.lower(), t.name.lower()) if t.schema else t.name.lower()
+            for k in (key, *([t.duck_table.lower()] if t.duck_table else [])):
+                out[k] = out.get(k, set()) | {c.lower() for c in t.personal}
+    return out
+
+
+def guard_sql(sql: str, personal: Personal) -> None:
+    """`personal` maps a table (its name, or its schema and name) to its personal column names
+    (lower case). A statement that names no schema we know for that table is checked against every
+    table of the name."""
     ids = identifiers(sql)
-    for table, cols in personal.items():
-        if table.lower() in ids:
+    named = {k[1] for k in personal if isinstance(k, tuple) and k[0] in ids and k[1] in ids}
+    for key, cols in personal.items():
+        schema, table = key if isinstance(key, tuple) else ("", key.lower())
+        if table in ids and (not schema or schema in ids or table not in named):
             hit = ids & {c.lower() for c in cols}
             if hit:
                 # name the table only: column names of personal data stay out of logs too
@@ -54,7 +74,7 @@ class LoggedQuery:
 
 @dataclass
 class QueryLog:
-    personal: Mapping[str, set[str]] = field(default_factory=dict)
+    personal: Personal = field(default_factory=dict)
     entries: list[LoggedQuery] = field(default_factory=list)
 
     def record(self, sql: str, params: dict[str, Any], *, rows: int, ms: int) -> None:

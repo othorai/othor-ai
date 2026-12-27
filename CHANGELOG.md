@@ -6,6 +6,54 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.16] - 2026-12-27
+
+### Fixed
+- With more than 50 customers, net revenue by customer was wrong for some of the customers it named, and some showed as negative. Numbers worked out from other numbers now use every customer's own figures, and only then keep the largest 50 and put the rest in "Other". The same goes for any other breakdown with more names than its limit. The company total and the totals by region were right. The next night's run has the corrected figures; earlier runs stay as they were made ([#307](https://github.com/othorai/othor-ai/issues/307)).
+
+### Thanks
+
+- [@christdh213-droid](https://github.com/christdh213-droid) (#384): finding #307 and writing the fix.
+
+## [0.61.15] - 2026-12-27
+
+Everyone running their own copy should update.
+
+### Security
+- Personal columns under names the rules missed are now left out, like the others: contact numbers, cell phones, emergency contacts, PAN and Aadhaar card numbers, dates of birth named "birthdate", monthly or yearly salary and net pay, contact persons, IBANs, passport numbers, driving licences and voter IDs, payment card numbers, and passwords. Updating also flags the ones earlier scans kept and clears what was stored about them. A number built on one of these columns has to be changed to another column.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report of the names we missed.
+- ALAN S: the private report on what a member could open in a finding, fixed in 0.61.12.
+
+## [0.61.14] - 2026-12-27
+
+Everyone running their own copy should update, above all if your company has members or reads Oracle, SQL Server, Snowflake, Redshift or ClickHouse. A login that can change data may now be refused: give Othor AI one that can only read.
+
+### Security
+- Members: a person given single numbers only, with no area, sees those numbers and nothing else. A brief that shows a shared number is closed to a person whose switch for shared numbers is off, and a goal drafted for a member reads only their part's goals.
+- A company's export no longer holds anyone's two-step sign-in details.
+- The check that a login can only read now refuses a right to change some columns (Oracle, SQL Server), a right given through a database role (Snowflake), a system right given to the login itself (Redshift), and any ClickHouse grant it can't read (#337).
+- With the check on private addresses switched on, every address MySQL, SQL Server and Oracle look up while connecting is checked, a redirect by the server included.
+- Personal columns are kept for each schema and table, so two tables with the same name in different schemas are never mixed up.
+- The night no longer reads a table you set aside as Ignored or Excluded, not even to count its rows.
+- Google Sheets file ids and "back to" addresses are checked more strictly.
+
+### Changed
+- The sign-in code email says the code works only in the browser where you asked for it.
+- Data Spy traces every open finding at night, so the first answer about one in the side panel comes sooner.
+
+### Fixed
+- Google Sheets: a customer whose name starts with "Total" is no longer taken for a total row and left out (#294, #300).
+- Two processes starting together on a new install no longer stop with an error over the key file (#332).
+
+### Thanks
+
+- [@borude-555](https://github.com/borude-555) (#337) and [@rajkeshav0012](https://github.com/rajkeshav0012) (#300): the fixes above.
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)) and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the private security reports.
+- [@subhodip012345-jpg](https://github.com/subhodip012345-jpg) and [@debojitsaha](https://github.com/debojitsaha): finding and reproducing #332.
+
 ## [0.61.13] - 2026-12-26
 
 Everyone running their own copy should update.

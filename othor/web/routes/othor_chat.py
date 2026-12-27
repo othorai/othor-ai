@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from othor.core import plugins
 from othor.core.localtime import local_date
+from othor.core.paths import is_local
 from othor.core.tenancy import tenant_scope
 from othor.web.context import local_path, services
 from othor.web.routes.pages import Owner, signed_in
@@ -55,7 +56,7 @@ def _page(page: str, back: str) -> str:
     from urllib.parse import urlsplit
 
     path = urlsplit(str(page or back or "")).path
-    if not path.startswith("/") or path.startswith("//") or path == "/ask":
+    if not is_local(path) or path == "/ask":
         return ""
     return path[:200]
 

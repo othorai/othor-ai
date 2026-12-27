@@ -14,10 +14,14 @@ login to the sample containers, stays refused. Never logs or stores the host or 
 
 from __future__ import annotations
 
+import contextvars
 import ipaddress
 import socket
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import sqlalchemy as sa
 
 MESSAGE = (
     "This address is on a private network. "
@@ -188,3 +192,52 @@ def check(host: str, port: int) -> str:
     if not addrs:
         raise Unresolved(host)
     return addrs[0]
+
+
+# --- drivers that look the name up themselves ---------------------------------------------------
+# PyMySQL, pytds and oracledb take no "connect here, but check the certificate for that name", and
+# a SQL Server or an Oracle listener may answer "go to that other host". So the name stays, and
+# while such a connection is being made every look-up in this thread goes through the check: the
+# driver only ever gets addresses that passed, with no second look-up in between.
+
+_watching: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
+    "othor_hostguard", default=None
+)
+_lookup = socket.getaddrinfo
+
+
+def _checked_getaddrinfo(host: Any, port: Any, *args: Any, **kw: Any) -> Any:
+    infos = _lookup(host, port, *args, **kw)
+    refused = _watching.get()
+    if refused is not None and not (infos and all(_public(str(i[4][0])) for i in infos)):
+        refused.append("private")
+        raise socket.gaierror(socket.EAI_NONAME, "refused")
+    return infos
+
+
+def watch(eng: sa.Engine, host: str, port: int) -> None:
+    """Every connection of this engine: the host checked, then made with its look-ups checked."""
+    import sqlalchemy as sa
+
+    @sa.event.listens_for(eng, "do_connect")
+    def _guard(dialect: Any, _rec: Any, cargs: Any, cparams: dict[str, Any]) -> Any:
+        check(host, port)
+        if socket.getaddrinfo is not _checked_getaddrinfo:
+            _install()
+        refused: list[str] = []
+        token = _watching.set(refused)
+        try:
+            return dialect.connect(*cargs, **cparams)
+        except Exception as e:
+            if refused:
+                raise PrivateHost(refused[0]) from e
+            raise
+        finally:
+            _watching.reset(token)
+
+
+def _install() -> None:
+    """Put the check in front of the look-up; it does nothing outside `watch`."""
+    global _lookup
+    _lookup = socket.getaddrinfo
+    socket.getaddrinfo = _checked_getaddrinfo

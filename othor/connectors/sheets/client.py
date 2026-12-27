@@ -154,7 +154,7 @@ class GoogleSheetsClient:
 
     def file_meta(self, file_id: str) -> FileMeta:
         d = self._get(
-            f"{DRIVE_API}/files/{quote(file_id)}",
+            f"{DRIVE_API}/files/{quote(file_id, safe='')}",
             {"fields": "id,name,mimeType,modifiedTime,lastModifyingUser(displayName)"},
         )
         if d.get("mimeType") != SHEETS_MIME:
@@ -175,7 +175,7 @@ class GoogleSheetsClient:
             return
         cols = [(tab, i, col_letter(i)) for tab, i in asked]
         got = self._get(
-            f"{SHEETS_API}/{quote(file_id)}/values:batchGet",
+            f"{SHEETS_API}/{quote(file_id, safe='')}/values:batchGet",
             [("ranges", f"{_a1(tab['properties']['title'])}!{c}:{c}") for tab, _, c in cols]
             + [
                 ("valueRenderOption", "UNFORMATTED_VALUE"),
@@ -191,13 +191,13 @@ class GoogleSheetsClient:
     def get(self, file_id: str) -> dict[str, Any]:
         """Same shape as the stand-in: properties, merges and formatted values per sheet."""
         doc = self._get(
-            f"{SHEETS_API}/{quote(file_id)}",
+            f"{SHEETS_API}/{quote(file_id, safe='')}",
             {"fields": "spreadsheetId,properties(title,locale,timeZone),sheets(properties,merges)"},
         )
         titles = [s["properties"]["title"] for s in doc.get("sheets", [])]
         if titles:
             vals = self._get(
-                f"{SHEETS_API}/{quote(file_id)}/values:batchGet",
+                f"{SHEETS_API}/{quote(file_id, safe='')}/values:batchGet",
                 [("ranges", _a1(t)) for t in titles]
                 + [("valueRenderOption", "FORMATTED_VALUE"), ("majorDimension", "ROWS")],
             )

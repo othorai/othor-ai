@@ -6,11 +6,13 @@ Settings › Licence takes a pasted key; the worker records each change of state
 from __future__ import annotations
 
 import datetime as dt
+import importlib.util
 from pathlib import Path
 
+import pytest
 import sqlalchemy as sa
 
-from othor.core import licence
+from othor.core import licence, plugins
 from othor.core.models import Event, PlatformEvent
 from othor.core.tenancy import system_scope
 from othor.jobs import licence_check
@@ -36,6 +38,14 @@ def _key(**over: object) -> str:
     return licence.sign(_TEST_SIGNER[0], payload)  # type: ignore[arg-type]
 
 
+@pytest.fixture
+def enterprise(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings › Licence shows only with the enterprise edition (0.61.9), but the page is the
+    core's: where `othor_ee` isn't installed, an empty plug-in with its name stands in."""
+    if importlib.util.find_spec("othor_ee") is None:
+        monkeypatch.setattr(plugins, "loaded", lambda: (plugins.Plugin("ee"),))
+
+
 def test_no_licence_no_new_company_but_existing_ones_work(tmp_path: Path) -> None:
     with make_env(tmp_path, licence=_key()) as env:
         signup(env)
@@ -54,6 +64,7 @@ def test_the_company_limit(tmp_path: Path) -> None:
         assert r.status_code == 403 and "company limit is reached" in r.text
 
 
+@pytest.mark.usefixtures("enterprise")
 def test_paste_a_key_in_settings(tmp_path: Path) -> None:
     lic = tmp_path / "lic.key"
     lic.write_text(_key() + "\n")
@@ -76,6 +87,7 @@ def test_paste_a_key_in_settings(tmp_path: Path) -> None:
             assert new not in str(ev[-1].after)
 
 
+@pytest.mark.usefixtures("enterprise")
 def test_a_server_set_key_cant_be_replaced_in_settings(tmp_path: Path) -> None:
     with make_env(tmp_path, licence=_key(), **ONE) as env:
         env.client.get(signup_single(env).headers["location"])
