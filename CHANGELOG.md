@@ -6,6 +6,15 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.16] - 2026-12-27
+
+### Fixed
+- With more than 50 customers, net revenue by customer was wrong for some of the customers it named, and some showed as negative. Numbers worked out from other numbers now use every customer's own figures, and only then keep the largest 50 and put the rest in "Other". The same goes for any other breakdown with more names than its limit. The company total and the totals by region were right. The next night's run has the corrected figures; earlier runs stay as they were made ([#307](https://github.com/othorai/othor-ai/issues/307)).
+
+### Thanks
+
+- [@christdh213-droid](https://github.com/christdh213-droid) (#384): finding #307 and writing the fix.
+
 ## [0.61.15] - 2026-12-27
 
 Everyone running their own copy should update.
