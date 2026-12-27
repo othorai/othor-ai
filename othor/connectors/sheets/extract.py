@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Read a tab with its confirmed shape into typed columns (docs/05 "Nightly", 10c).
 
-Totals and title rows are left out, merged cells filled down, blank and notes columns dropped,
-dates parsed from each cell's own format, and amounts in "(₹ L)" / "(₹ Cr)" headers converted to
-rupees with Decimal arithmetic (same inputs, same numbers).
+Totals, titles, blank columns and notes are left out. Merged numbers count once, while merged
+text and dates fill down. Each date uses its cell's format. Amounts under "(₹ L)" or "(₹ Cr)"
+headers are converted to rupees with Decimal arithmetic (same inputs, same numbers).
 """
 
 from __future__ import annotations
