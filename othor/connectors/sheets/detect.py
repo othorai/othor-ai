@@ -60,17 +60,20 @@ UNIT_FACTOR = {
     "million": 1_000_000,
     "inr": 1,
 }
-_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
+_MONTHS = (
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
 _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("dd-mm-yyyy", re.compile(r"^\d{2}-\d{2}-\d{4}$"), "%d-%m-%Y"),
     ("yyyy-mm-dd", re.compile(r"^\d{4}-\d{2}-\d{2}$"), "%Y-%m-%d"),
     ("dd/mm/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%d/%m/%Y"),
     # en_US (#385): month first, "11/21/2026"; a column is one or the other (`column_formats`)
     ("mm/dd/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%m/%d/%Y"),
-    ("d mmm yyyy", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w* \d{{4}}$", re.I), "%d %b %Y"),
-    ("mmm yyyy", re.compile(rf"^({_MONTHS})\w* \d{{4}}$", re.I), "%b %Y"),
-    ("ddd d mmm", re.compile(rf"^\w{{3}} \d{{1,2}} ({_MONTHS})\w*$", re.I), "%a %d %b"),
-    ("d mmm", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w*$", re.I), "%d %b"),
+    ("d mmm yyyy", re.compile(rf"^\d{{1,2}} (?:{_MONTHS}) \d{{4}}$", re.I), "%d %b %Y"),
+    ("mmm yyyy", re.compile(rf"^(?:{_MONTHS}) \d{{4}}$", re.I), "%b %Y"),
+    ("ddd d mmm", re.compile(rf"^\w{{3}} \d{{1,2}} (?:{_MONTHS})$", re.I), "%a %d %b"),
+    ("d mmm", re.compile(rf"^\d{{1,2}} (?:{_MONTHS})$", re.I), "%d %b"),
 ]
 _YEARLESS = {"ddd d mmm", "d mmm"}
 # "FY27", "FY26-27", "FY 2026-27": a year in two or four digits, and the one a range ends in;
