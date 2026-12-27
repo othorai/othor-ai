@@ -43,6 +43,13 @@ TODAY = dt.date(2026, 12, 15)
         ("−(1,250)", -1250),
         ("-(₹1,250)", -1250),
         ("-₹(500)", -500),
+        ("+12.5%", 12.5),
+        ("+1,250.50", 1250.5),
+        ("+₹500", 500),
+        ("₹+500", 500),
+        ("+100", 100),
+        ("+$1,000.25", 1000.25),
+        ("$ +250", 250),
     ],
 )
 def test_a_number_keeps_its_sign(cell: str, value: float) -> None:
@@ -65,6 +72,13 @@ def test_other_words_in_brackets_are_not_numbers(cell: str) -> None:
         "-(500",
         "-500)",
         "-(-500)",
+        "+-500",
+        "-+500",
+        "++500",
+        "--500",
+        "+(500)",
+        "(+500)",
+        "-(+500)",
         "€1250x",
     ],
 )
@@ -105,3 +119,22 @@ def test_a_refund_is_taken_off_the_total(refund: str) -> None:
     df, unread = extract_counted(sheet, detect(sheet, today=TODAY), today=TODAY)
     assert unread == {}
     assert sum(df["amount"]) == Decimal("4749.50")
+
+
+def test_explicit_plus_variance_column_stays_numeric_and_sums_accurately() -> None:
+    sheet = {
+        "properties": {"title": "Variance"},
+        "values": [
+            ["Metric", "YoY Delta (%)"],
+            ["Revenue", "+12.5%"],
+            ["Margin", "+5.0%"],
+            ["Churn", "-3.5%"],
+        ],
+    }
+    shape = detect(sheet, today=TODAY)
+    delta_col = next(c for c in shape.columns if c.header == "YoY Delta (%)")
+    assert delta_col.kind == "number"
+    df, unread = extract_counted(sheet, shape, today=TODAY)
+    assert unread == {}
+    assert df["yoy_delta"].count() == 3
+    assert sum(df["yoy_delta"]) == Decimal("14.0")
