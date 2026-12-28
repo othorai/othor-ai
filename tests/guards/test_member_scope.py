@@ -362,6 +362,16 @@ def test_member_tools_never_name_another_region(
                         problems.append(f"{name}({args}): shows SQL")
                     answered.add(name)
                     north |= {name} if "North" in str(card.as_json()) else set()
+            # 0.61.17: the names his chat is given: his numbers and goals, no table names
+            from othor import figures
+            from othor.chat.turn import pack
+
+            pk, spec = pack(ctx), figures.latest_spec(s)
+            theirs = {n["key"] for n in pk["numbers"]}
+            assert "net_revenue" in theirs and "receivables_over_60" not in theirs
+            assert theirs < {k for k in spec["metrics"]} and pk["tables"] == []
+            assert all(g["number"] in theirs for g in pk["goals"])
+            assert not _leaks(str(pk), names)
             # another area's number: by its key, refused before anything runs; by its name, not
             # one of theirs, so no figure comes back
             with pytest.raises(tools.Refused):

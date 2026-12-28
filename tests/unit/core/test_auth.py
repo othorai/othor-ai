@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 import sqlalchemy as sa
@@ -163,6 +164,65 @@ def test_session_slides_and_expires(
     assert svc.session_for(token) is None
     with session_factory() as s:
         assert token not in s.scalars(sa.select(AuthSession.token_hash)).one()
+
+
+def test_a_session_ends_90_days_after_the_sign_in(
+    svc: auth.AuthService, clock: Clock, two_companies: Ids, session_factory: sessionmaker[Session]
+) -> None:
+    """0.61.17: used every day, a session still ends; the devices list ends it at the same time."""
+    a, _ = two_companies
+    uid = _user(session_factory)
+    token = svc.create_session(uid, a, "pytest")
+    for _ in range(3):
+        clock.tick(days=29)
+        assert svc.session_for(token) is not None  # in use, so it goes on
+    clock.tick(days=2, hours=23)  # day 89, 23:00
+    assert svc.session_for(token) is not None
+    assert len(svc.live_sessions(uid, a)) == 1
+    clock.tick(hours=1)  # day 90
+    assert svc.session_for(token) is None
+    assert svc.live_sessions(uid, a) == []
+
+
+def test_a_session_from_before_the_limit_ends_at_its_next_use(
+    svc: auth.AuthService, clock: Clock, two_companies: Ids, session_factory: sessionmaker[Session]
+) -> None:
+    a, _ = two_companies
+    uid = _user(session_factory)
+    token = svc.create_session(uid, a, "pytest")
+    with session_factory() as s, system_scope("test"):  # renewed long ago under the old rule
+        row = s.scalars(sa.select(AuthSession)).one()
+        row.created_at = clock() - dt.timedelta(days=200)
+        s.commit()
+    assert svc.session_for(token) is None
+
+
+def test_the_one_time_reads_lock_their_row(
+    svc: auth.AuthService, session_factory: sessionmaker[Session], two_companies: Ids
+) -> None:
+    """0.61.17: of two requests at once with one hand-off or one invitation, the second waits for
+    the first and finds it used (SQLite writes one at a time; PostgreSQL needs the row's lock)."""
+    from sqlalchemy.dialects import postgresql
+
+    a, _ = two_companies
+    uid = _user(session_factory)
+    seen: list[str] = []
+
+    def watch(state: Any) -> None:
+        if state.is_select:
+            seen.append(str(state.statement.compile(dialect=postgresql.dialect())))
+
+    handoff = svc.create_handoff(uid, a)
+    _, code = svc.create_invitation("asha@indigothread.example")
+    sa.event.listen(session_factory, "do_orm_execute", watch)
+    try:
+        svc.redeem_handoff(handoff, a)
+        assert any("auth_session" in q and "FOR UPDATE" in q for q in seen)
+        with session_factory() as s, s.begin():
+            svc.use_invitation(s, code, "asha@indigothread.example", a)
+        assert any("FROM invitation" in q and "FOR UPDATE" in q for q in seen)
+    finally:
+        sa.event.remove(session_factory, "do_orm_execute", watch)
 
 
 def test_sign_out_and_sign_out_everywhere(

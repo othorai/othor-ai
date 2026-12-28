@@ -258,6 +258,40 @@ def test_excluded_table_needs_without_personal(world):
     assert names == {"plant"} and "*" not in sql.replace("COUNT(*)", "")
 
 
+@pytest.mark.parametrize(
+    ("select", "refused"),
+    [
+        ("*", True),
+        ("t.*", True),
+        ("t", True),  # the whole row, by the table's own name
+        ("row_to_json(t)", True),
+        ("COUNT(*)", False),
+        ("SUM(t.amount * 2)", False),
+        ("t.plant", False),
+    ],
+)
+def test_recheck_refuses_every_column_at_once(select, refused):
+    """0.61.17: a star or a whole row of a table with personal columns reads them unnamed."""
+    from types import SimpleNamespace
+
+    from othor.ontology.compiler.catalog import ColumnInfo, TableInfo
+    from othor.ontology.compiler.guard import recheck
+
+    cols = {
+        n: ColumnInfo(name=n, kind="text", personal=n == "pan") for n in ("plant", "amount", "pan")
+    }
+    fact = TableInfo("1", "dw", "postgres", "public", "staff", "k", None, True, cols)
+    scope = SimpleNamespace(fact=fact, joined={})
+    sql = f'SELECT {select} FROM "public"."staff" AS t'
+    if refused:
+        with pytest.raises(PersonalColumnRejected):
+            recheck("m", sql, "postgres", scope)
+    else:
+        recheck("m", sql, "postgres", scope)
+    fact.columns.pop("pan")
+    recheck("m", sql, "postgres", scope)  # nothing personal: as before
+
+
 def test_recheck_catches_a_corrupted_render(world, monkeypatch):
     from othor.connectors.models import SourceTable
     from othor.ontology.compiler import build as b

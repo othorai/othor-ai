@@ -17,7 +17,9 @@ from typing import Any
 import sqlalchemy as sa
 
 _STRING = re.compile(r"'(?:[^']|'')*'")
-_IDENT = re.compile(r'"((?:[^"]|"")+)"|`([^`]+)`|\b([A-Za-z_][A-Za-z0-9_$]*)\b')
+_IDENT = re.compile(r'"((?:[^"]|"")+)"|`((?:[^`]|``)+)`|\b([A-Za-z_][A-Za-z0-9_$]*)\b')
+# every column at once (a star after SELECT, a comma or a table's dot), never count(*) or a product
+_STAR = re.compile(r"(?:\bSELECT|\bDISTINCT|\bALL|,|\.)\s*\*", re.IGNORECASE)
 
 
 class PersonalColumnInQuery(RuntimeError):
@@ -28,8 +30,13 @@ def identifiers(sql: str) -> set[str]:
     body = _STRING.sub("''", sql)
     out = set()
     for m in _IDENT.finditer(body):
-        out.add((m.group(1) or m.group(2) or m.group(3)).lower())
+        quoted = (m.group(1) or "").replace('""', '"') or (m.group(2) or "").replace("``", "`")
+        out.add((quoted or m.group(3)).lower())
     return out
+
+
+def reads_every_column(sql: str) -> bool:
+    return _STAR.search(_IDENT.sub(lambda m: m.group(3) or "x", _STRING.sub("''", sql))) is not None
 
 
 # a table's name, or (schema, name): two schemas may each have a "customers"
@@ -53,12 +60,13 @@ def guard_sql(sql: str, personal: Personal) -> None:
     (lower case). A statement that names no schema we know for that table is checked against every
     table of the name."""
     ids = identifiers(sql)
+    star = reads_every_column(sql)
     named = {k[1] for k in personal if isinstance(k, tuple) and k[0] in ids and k[1] in ids}
     for key, cols in personal.items():
         schema, table = key if isinstance(key, tuple) else ("", key.lower())
         if table in ids and (not schema or schema in ids or table not in named):
             hit = ids & {c.lower() for c in cols}
-            if hit:
+            if hit or (star and cols):  # a star names none and reads them all (0.61.17)
                 # name the table only: column names of personal data stay out of logs too
                 raise PersonalColumnInQuery(f"query names a personal column of {table}")
 

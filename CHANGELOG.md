@@ -6,6 +6,29 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.17] - 2026-12-28
+
+Everyone running their own copy should update. Pages open while you update ask for one reload.
+
+### Security
+- A session ends 90 days after its sign-in, however often it is used, and still after 30 days without use. Anyone signed in for longer signs in again. Resetting a person's two-step sign-in now signs them out of the company.
+- Uploads: one request can send up to 2 MB, and the pages that take files allow more for people who are signed in (100 MB at once in setup, each file up to 25 MB). A company keeps up to 300 uploaded files, 2 GB in all, and can add as much in a day.
+- PostgreSQL: Test connection looks further into what a login could do before accepting it. A login that could change data may now be refused, with the reason in plain words. A source that is already connected keeps running.
+- What reaches a model is checked for personal column names on every call, earlier messages in a conversation included, and email addresses and phone numbers in text are masked first (PDFs and images are sent as they are). A member's chat gives the model only the names of numbers they can see.
+- The number check on a model's words also covers figures said without a number, such as "doubled" or "by a third".
+- One-time codes and links, forms and queries are checked more strictly.
+
+### Fixed
+- With the private-address check on (`OTHOR_SOURCE_HOST_GUARD`), two first connections to MySQL, SQL Server or Oracle at the same moment could break every address look-up until a restart. The check is now put in place once ([#400](https://github.com/othorai/othor-ai/issues/400)).
+
+### Changed
+- The README says more exactly what the read-only check covers: it refuses the write and admin rights it looks for, and is no replacement for giving Othor AI a login that can only read.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report behind this release.
+- [@borude-555](https://github.com/borude-555): finding #400.
+
 ## [0.61.16] - 2026-12-27
 
 ### Fixed

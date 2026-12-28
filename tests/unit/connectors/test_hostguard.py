@@ -6,6 +6,7 @@ connection goes to the address that was checked. Off by default; allowed compani
 from __future__ import annotations
 
 import socket
+import threading
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -250,3 +251,50 @@ def test_anything_else_from_a_sample_copy_is_still_refused(
     c = SqlCreds(**{**_creds(host).__dict__, "user": user, "company_id": cid})
     with pytest.raises(hostguard.PrivateHost):
         make_engine(c).connect()
+
+
+def test_first_connections_at_the_same_moment_install_the_check_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """othor-ai #400: a second thread must not take the check itself for the real look-up."""
+    real = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 3306))]
+
+    def lookup(*_: Any, **__: Any) -> Any:
+        return real
+
+    first_in, second_done = threading.Event(), threading.Event()
+    reads: list[str] = []
+
+    class Paused:
+        """The module's `socket`; it holds the first thread between its look and its change."""
+
+        def __getattr__(self, name: str) -> Any:
+            if name == "getaddrinfo" and threading.current_thread().name == "first":
+                reads.append(name)
+                if len(reads) == 2:  # it has looked, and is about to take the real look-up
+                    first_in.set()
+                    second_done.wait(0.3)
+            return getattr(socket, name)
+
+        def __setattr__(self, name: str, value: Any) -> None:
+            setattr(socket, name, value)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(hostguard, "_lookup", lookup)
+    monkeypatch.setattr(hostguard, "socket", Paused())
+
+    def second() -> None:
+        first_in.wait(2)
+        hostguard._install()
+        second_done.set()
+
+    threads = [
+        threading.Thread(target=hostguard._install, name="first"),
+        threading.Thread(target=second, name="second"),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert hostguard._lookup is lookup
+    assert socket.getaddrinfo("db.example.com", 3306) == real

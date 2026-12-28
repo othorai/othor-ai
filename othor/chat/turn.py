@@ -245,8 +245,9 @@ def whole(text: str, limit: int) -> str:
 
 
 def pack(ctx: Ctx) -> dict[str, Any]:
-    """The company in names only (plan section 2). Part 1's fuller pack (`othor.chat.context`)
-    is used when it is in the tree; this small one keeps the loop working without it."""
+    """The company in names only (plan section 2); a member's part of it, and no table
+    names. Part 1's fuller pack (`othor.chat.context`) is used when it is in the tree; this small
+    one keeps the loop working without it."""
     try:
         from othor.chat import context  # type: ignore[attr-defined]
 
@@ -255,9 +256,12 @@ def pack(ctx: Ctx) -> dict[str, Any]:
             return dict(full(ctx))
     except ImportError:
         pass
+    from othor.briefs.scope import viewer_keeps
+    from othor.core import viewing
     from othor.tools.read import _rd
 
     rd = _rd(ctx)
+    member = viewing.scope() is not None  # 0.61.17: a member's part, in names too
     bds = rd.spec.get("breakdowns", {})
     numbers = [
         {
@@ -270,12 +274,15 @@ def pack(ctx: Ctx) -> dict[str, Any]:
         }
         for k, m in sorted(rd.spec.get("metrics", {}).items())
         if m.get("status") in (None, "active", "needs_source")
+        and viewer_keeps(rd.spec, "metric", k)
     ][:60]
     goals = [
         {"key": g["key"], "number": g.get("metric"), "by": str(g.get("by"))}
         for g in rd.spec.get("forecast", {}).get("goals", [])
+        if viewer_keeps(rd.spec, "goal", g)
     ][:20]
-    tables = sorted({str(t.get("table")) for t in rd.spec.get("read", {}).values()})[:80]
+    read = {} if member else rd.spec.get("read", {})
+    tables = sorted({str(t.get("table")) for t in read.values()})[:80]
     return {
         "today": ctx.today.isoformat() if ctx.today else "",
         "fiscal_year_starts": int(getattr(ctx.company, "fiscal_year_start_month", 4) or 4),

@@ -56,6 +56,8 @@ NEW_GUESSES_NETWORK = 10  # one network alone never uses them up
 NEW_CODES = 20
 NEW_CODES_NETWORK = 5
 SESSION_TTL = timedelta(days=30)
+# 0.61.17: however often it is used, a session ends this long after the sign-in that made it
+SESSION_MAX = timedelta(days=90)
 HANDOFF_TTL = timedelta(seconds=60)
 # `make demo`'s one-time sign-in link (owner, 25 Nov 2026): a handoff that lives 15 minutes. Only
 # `othor demo` makes one (it refuses outside OTHOR_ENV=dev) and only /auth/demo takes one (404
@@ -421,7 +423,8 @@ class AuthService:
         return token
 
     def session_for(self, token: str | None) -> AuthSession | None:
-        """The live session for a cookie token, renewed for another 30 days; else None."""
+        """The live session for a cookie token, renewed for another 30 days, never past 90 days
+        from its sign-in; else None."""
         if not token:
             return None
         now = self.now()
@@ -433,7 +436,10 @@ class AuthService:
                 return None
             if _closed(s, row.company_id):  # a closed company signs no one in (M18.2)
                 return None
-            row.expires_at = now + SESSION_TTL
+            end = row.created_at + SESSION_MAX
+            if end <= now:
+                return None
+            row.expires_at = min(now + SESSION_TTL, end)
             row.last_seen_at = now
             s.flush()
             s.expunge(row)
@@ -546,8 +552,10 @@ class AuthService:
         otherwise only the 60-second signup handoff, so neither route takes the other's."""
         now = self.now()
         with self.sf() as s, s.begin():
-            row = s.scalars(
-                sa.select(AuthSession).where(AuthSession.handoff_hash == _sha(handoff))
+            row = s.scalars(  # locked: of two requests at once, the second finds it used
+                sa.select(AuthSession)
+                .where(AuthSession.handoff_hash == _sha(handoff))
+                .with_for_update()
             ).first()
             if (
                 row is None
@@ -630,8 +638,8 @@ class AuthService:
             return _info(row)
 
     def _usable(self, s: Session, code: str, now: datetime) -> Invitation:
-        row = s.scalars(
-            sa.select(Invitation).where(Invitation.code_hash == _sha(code or ""))
+        row = s.scalars(  # locked, as a hand-off is
+            sa.select(Invitation).where(Invitation.code_hash == _sha(code or "")).with_for_update()
         ).first()
         if row is None or row.used_at or row.revoked_at:
             raise BadInvitation()

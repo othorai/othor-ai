@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextvars
 import ipaddress
 import socket
+import threading
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -204,6 +205,7 @@ _watching: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
     "othor_hostguard", default=None
 )
 _lookup = socket.getaddrinfo
+_install_lock = threading.Lock()
 
 
 def _checked_getaddrinfo(host: Any, port: Any, *args: Any, **kw: Any) -> Any:
@@ -222,8 +224,7 @@ def watch(eng: sa.Engine, host: str, port: int) -> None:
     @sa.event.listens_for(eng, "do_connect")
     def _guard(dialect: Any, _rec: Any, cargs: Any, cparams: dict[str, Any]) -> Any:
         check(host, port)
-        if socket.getaddrinfo is not _checked_getaddrinfo:
-            _install()
+        _install()
         refused: list[str] = []
         token = _watching.set(refused)
         try:
@@ -237,7 +238,13 @@ def watch(eng: sa.Engine, host: str, port: int) -> None:
 
 
 def _install() -> None:
-    """Put the check in front of the look-up; it does nothing outside `watch`."""
+    """Put the check in front of the look-up, once; it does nothing outside `watch`.
+
+    Under a lock (othor-ai #400): two first connections at the same moment could otherwise take the
+    check itself for the real look-up, and every look-up after that would call itself.
+    """
     global _lookup
-    _lookup = socket.getaddrinfo
-    socket.getaddrinfo = _checked_getaddrinfo
+    with _install_lock:
+        if socket.getaddrinfo is not _checked_getaddrinfo:
+            _lookup = socket.getaddrinfo
+            socket.getaddrinfo = _checked_getaddrinfo

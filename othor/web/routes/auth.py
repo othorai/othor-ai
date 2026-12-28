@@ -779,9 +779,33 @@ def _signup(request: Request, svc: Services) -> dict[str, Any] | None:
 
 
 def _set_signup(request: Request, resp: Response, svc: Services, data: dict[str, Any]) -> None:
+    if data.get("verified") and not data.get("once"):  # one checked code, one company (0.61.17)
+        now = svc.clock().isoformat()
+        data = {**data, "once": secrets.token_urlsafe(16), "once_at": now}
     set_cookie(
         request, resp, SIGNUP_COOKIE, svc.signer("signup").dumps(data, svc.clock()), max_age=60 * 60
     )
+
+
+def _spend_signup(s: Any, svc: Services, data: dict[str, Any]) -> bool:
+    """This sign-up's one use, in the transaction that makes its company: False when it was used
+    (also by a request a moment ago: the row is unique), or its code was checked over a day ago
+    (the worker clears these rows a day after `once_at`)."""
+    from othor.core import ratelimit as rl
+
+    if not data.get("once"):  # a cookie signed before 0.61.17: it ends within the hour
+        return True
+    at, once = dt.datetime.fromisoformat(str(data["once_at"])), str(data["once"])
+    if svc.clock() - at > dt.timedelta(hours=23):
+        return False
+    key = rl.key_hash(svc.settings.secret_key.get_secret_value().encode(), once)
+    s.add(rl.RateLimit(bucket="signup_once", key_hash=key, window_start=at, count=1))
+    try:
+        s.flush()
+    except sa.exc.IntegrityError:
+        s.rollback()
+        return False
+    return True
 
 
 def _invite_only(request: Request, state: str, status: int = 200) -> HTMLResponse:
@@ -1273,6 +1297,10 @@ def signup_address_submit(
         return address_page(request, data, values, error=problem or "Check the fields.", status=400)
     now = svc.clock()
     with svc.sf() as s:
+        if not _spend_signup(s, svc, data):
+            again = RedirectResponse("/signup", 303)
+            clear_cookie(request, again, SIGNUP_COOKIE)
+            return again
         user = s.scalars(sa.select(AppUser).where(AppUser.email == data["email"])).first()
         company = Company(
             slug=slug,
