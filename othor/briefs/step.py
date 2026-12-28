@@ -34,6 +34,21 @@ def stale_as_of(spec: dict[str, Any], coverage: dict[str, Any]) -> dict[str, dt.
     return out
 
 
+def unread_sources(spec: dict[str, Any], coverage: dict[str, Any]) -> dict[str, list[str]]:
+    """Each stale metric's sources that couldn't be read tonight, in the spec's order (brief rules
+    20, #327): those whose status is stale, as `compute` marks a number stale and the weather line
+    names them, so a number made from two sources waits for the one that wasn't read, not both."""
+    sources = coverage.get("sources") or {}
+    return {
+        m: [
+            str(s)
+            for s in (spec.get("metrics", {}).get(m, {}).get("sources") or [])
+            if s in sources and sources[s].get("status") == "stale"
+        ]
+        for m in stale_as_of(spec, coverage)
+    }
+
+
 def make(
     spec: dict[str, Any],
     run_date: dt.date,
@@ -106,6 +121,7 @@ def _make(
         for w in watches
     ]
     stale = stale_as_of(spec, outputs_doc.get("coverage") or {})
+    unread = unread_sources(spec, outputs_doc.get("coverage") or {})
     issues = []
 
     def one(v: dict[str, Any]) -> dict[str, Any]:
@@ -133,6 +149,7 @@ def _make(
             sweep_counts=sweep.get("counts") or {},
             tests=figures.tests_run(sweep),
             stale_as_of=stale,
+            unread_sources=unread,
             forecast=forecast,
         )
 

@@ -114,6 +114,20 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   there ("New", then "Open · day N", from the last issue's cards, `previous_also`), and a
   two-systems card's grey line says what the gap is, never the title again. Rules 18 issues keep
   their cards as made.
+- **20** (public issue #327, a reader on a phone, 25 Dec 2026): a What's ahead row with no
+  forecast says, in plain words from code, what its reason means and what happens next
+  (`why_more`), behind an (i) of its own on the page and the read-only link; the email and the
+  PDF show the reason alone, so they stay short (owner, 29 Dec 2026). Only the reason really
+  behind the row says more: a goal's own (`period_over`, `no_band`) still reads as too little
+  history, alone, and so do a number the forecast step never had on its list (as in a
+  new brief's first issue, made from the last run's files) and a listed one with a method tested
+  on the series its forecast comes in, or with the periods a method is always tested from (10
+  weeks, or 16 months), which may have no forecast for another cause.
+  A number whose source wasn't read tonight says so, naming only the sources it waits for, each
+  in a sentence as a two-systems card's stored words name it and never by its key ("Waiting for
+  the ERP to update", `also.run_names`): every point of such a number is stale and the forecast
+  step reads none, so it read as too little history. A definition change says the number's own
+  periods ("in a few months" for a monthly number). Rules 1–19 keep their words.
 
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
@@ -129,7 +143,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "19"
+BRIEF_RULES = "20"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

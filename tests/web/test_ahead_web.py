@@ -5,6 +5,7 @@ the text part's sentences); the PDF after the findings' pages, its depth in the 
 
 from __future__ import annotations
 
+import html
 import re
 
 from othor.briefs.words import shown
@@ -17,6 +18,15 @@ from tests.web.test_sweep_web import night  # noqa: F401
 
 def _shown(body: dict) -> list[dict]:
     return [r for r in body["ahead"] if r.get("says")]
+
+
+def _unforecast(body: dict) -> list[dict]:
+    """The sample night's rows with no forecast; from brief rules 20 (#327) each says what its
+    reason means."""
+    rows = [r for r in body["ahead"] if not r.get("says")]
+    assert rows, "the sample night has a headline number with no forecast"
+    assert all(r.get("why_more") for r in rows), "and it says what its reason means"
+    return rows
 
 
 def test_the_brief_page_and_the_view_show_whats_ahead_after_the_findings(night):  # noqa: F811
@@ -46,6 +56,12 @@ def test_the_brief_page_and_the_view_show_whats_ahead_after_the_findings(night):
         )
         assert sec.count("How Othor AI forecasts →") == len(_shown(body))
         assert "ahead-record" not in sec
+        # #327 (brief rules 20): a number with no forecast has an (i) of its own, saying what its
+        # reason means and what happens next
+        whys = re.findall(r'id="ahead-why-(\w+)"', sec)
+        assert whys == [r["metric"] for r in _unforecast(body)]
+        for r in _unforecast(body):
+            assert r["why_more"]["means"] in html.unescape(sec)
 
 
 def _render(rows: list[dict], **kw: object) -> str:
@@ -86,6 +102,60 @@ def test_a_row_is_its_sentence_and_an_i_a_weak_one_says_so():
         assert 'aria-label="How sure, and how this forecast was made"' in part
     assert "Rough" not in page and "ahead-record" not in page
     assert "See its line and range" not in page and 'href="/forecasts' not in page
+
+
+NO_FORECAST = {
+    "metric": "receivables_over_60",
+    "name": "Receivables over 60 days",
+    "grain": "week",
+    "says": None,
+    "why": "No trusted forecast yet, as nothing tested did better than repeating its last value",
+}
+MORE = {
+    "means": "Nothing tested on its own past did better than repeating its last value.",
+    "next": "It's tested again every night.",
+}
+
+
+def test_a_number_with_no_forecast_has_an_i_saying_what_its_reason_means():
+    """#327 (brief rules 20): the reason stays the row's sentence; its (i) says what the reason
+    means and what happens next. Still no disclosure and nothing on how sure a forecast is; an
+    issue made before rules 20 shows the reason alone."""
+    page = _render([{**NO_FORECAST, "why_more": MORE}, {**NO_FORECAST, "metric": "old"}])
+    new, old = page.split('id="ahead-old"')
+    assert f'<span class="ahead-why">{NO_FORECAST["why"]}</span>' in new
+    assert 'id="ahead-why-receivables_over_60"' in new
+    assert 'aria-label="Why there is no forecast, and what happens next"' in new
+    pop = html.unescape(new.split('class="pop-body"', 1)[1])
+    assert f"<dt>What it means</dt><dd>{MORE['means']}</dd>" in pop
+    assert f"<dt>What happens next</dt><dd>{MORE['next']}</dd>" in pop
+    assert "pop-body" not in old and 'id="ahead-why-' not in old
+    assert "<details" not in page and "How sure" not in page
+    assert "How Othor AI forecasts" not in page and 'id="ahead-i-' not in page
+
+
+def test_the_email_shows_a_reason_alone():
+    """#327: what a reason means stays behind its (i) in the app; the email shows the reason
+    alone, so it stays short (owner, 29 Dec 2026). A row with `why_more` renders exactly as one
+    without, in every format and the text part."""
+    from tests.ui.mail.test_emails import _brief
+    from tests.unit.mail.world import issue_1nov, quiet_from
+
+    body, old_body = issue_1nov(), issue_1nov()
+    for b, more in ((body, MORE), (old_body, None)):
+        for r in b["ahead"]:
+            r.pop("why_more", None)
+            if more and not r.get("says"):
+                r["why_more"] = more
+    for new, old in (
+        (_brief(body, "simple"), _brief(old_body, "simple")),
+        (_brief(body, "full"), _brief(old_body, "full")),
+        (_brief(quiet_from(body)), _brief(quiet_from(old_body))),
+    ):
+        assert f"Receivables over 60 days: {NO_FORECAST['why']}\n" in new.text
+        for words in MORE.values():
+            assert words not in new.text and words not in html.unescape(new.html)
+        assert (new.text, new.html) == (old.text, old.html)
 
 
 def test_the_card_and_chart_open_the_numbers_forecast_in_place():
@@ -170,6 +240,12 @@ def test_the_email_has_a_png_per_row_and_the_text_lists_the_sentences(night):  #
         assert not word or f"· {word}," not in msg.text
         weak = (r.get("confidence") or {}).get("level") == "low"
         assert (f"{r['says']} · a rough estimate" in msg.text) == weak
+    # #327 (brief rules 20): a number with no forecast shows its reason alone, so the email stays
+    # short (owner, 29 Dec 2026); what it means stays behind its (i) in the app
+    for r in _unforecast(body):
+        assert f"{r['name']}: {r['why']}\n" in msg.text
+        for words in r["why_more"].values():
+            assert words not in msg.text and words not in html.unescape(msg.html)
 
 
 def test_the_pdf_has_whats_ahead_after_the_findings_and_its_appendix(night):  # noqa: F811
@@ -191,3 +267,8 @@ def test_the_pdf_has_whats_ahead_after_the_findings_and_its_appendix(night):  # 
     plain = re.sub(r"\s+", " ", text)
     for row in _shown(body):
         assert row["name"] in plain
+    # #327 (brief rules 20): a number with no forecast shows its reason alone, so the PDF stays
+    # short (owner, 29 Dec 2026); what it means stays behind its (i) in the app
+    for row in _unforecast(body):
+        assert row["name"] in plain
+        assert row["why_more"]["means"] not in plain and row["why_more"]["next"] not in plain
