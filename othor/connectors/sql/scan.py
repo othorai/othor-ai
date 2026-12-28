@@ -401,7 +401,11 @@ def scan_table(
         hi = stats.get(col.name, {}).get("max")
         if not hi or col.kind not in ("date", "timestamp"):
             continue
-        v = dt.datetime.fromisoformat(str(hi))
+        try:
+            v = dt.datetime.fromisoformat(str(hi))
+        except ValueError:
+            # #421: drivers may return sentinel strings (e.g. MySQL '0000-00-00', 'infinity')
+            continue
         if col.is_business_date:
             newest = max(newest, v.date()) if newest else v.date()
         elif col.is_audit:
