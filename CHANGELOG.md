@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+- othor.ai only: the home page's first fold reads "Head of Intelligence for Visionary Leaders" over a painting made with AI, one of three picked at random each time, with the repository's star count beside "Free & Open source". The test of two photos is over and its counting is removed.
+
 ## [0.61.17] - 2026-12-28
 
 Everyone running their own copy should update. Pages open while you update ask for one reload.
