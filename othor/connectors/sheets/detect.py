@@ -24,17 +24,30 @@ STALE_AFTER_DAYS = 365
 HEADER_SCAN_ROWS = 12  # look for the header in the first rows only
 
 _TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
+# what a total's label may add without being a name (#294): the words of a period ("Dec 2026",
+# "FY27", "for the 1st quarter") or a count ("12 orders"). Months are whole words, so "Total
+# Marketing" is still a name
+_PERIOD_OR_COUNT = re.compile(
+    r"jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|"
+    r"oct(ober)?|nov(ember)?|dec(ember)?|(day|date|week|month|quarter|year|period)s?|"
+    r"q|qtr|h|half|fy|ytd|mtd|financial|fiscal|this|current|last|previous|end|ending|ended|"
+    r"for|of|the|in|to|till|up|upto|as|on|\d+|st|nd|rd|th|"
+    r"orders?|invoices?|bills?|items?|entries|rows|nos|pcs|units"
+)
+_COUNT_NOTE = re.compile(r"\(\s*\d[^()]*\)")  # "(12 orders)", "(1,250 customers)"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 # A currency symbol can precede either plain digits or a comma-grouped amount.
 _NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
 # a negative in brackets (optional leading minus; currency inside or outside)
 _BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
+_INR = r"(?:₹|inr|rs\.?)"
+_INR_SCALE = rf"\(\s*{_INR}\s*(?:in\s+)?"
 _UNITS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\(\s*₹\s*/\s*m\s*\)", re.I), "inr_per_m"),
-    (re.compile(r"\(\s*₹\s*(l|lakh|lakhs|lac)\s*\)", re.I), "lakh"),
-    (re.compile(r"\(\s*₹\s*(cr|crore|crores)\s*\)", re.I), "crore"),
+    (re.compile(rf"{_INR_SCALE}(?:l|lakhs?|lacs?)\s*\)", re.I), "lakh"),
+    (re.compile(rf"{_INR_SCALE}(?:cr|crores?)\s*\)", re.I), "crore"),
     (re.compile(r"\(\s*₹\s*(k|thousand)\s*\)", re.I), "thousand"),
-    (re.compile(r"\(\s*(₹|inr|rs\.?)\s*\)", re.I), "inr"),
+    (re.compile(rf"\(\s*{_INR}\s*\)", re.I), "inr"),
     # en_US sheets (#385): "Sales ($K)", "($M)", "($ thousands)"
     (re.compile(r"\(\s*\$\s*(k|thousands?)\s*\)", re.I), "thousand"),
     (re.compile(r"\(\s*\$\s*(m|mm|millions?)\s*\)", re.I), "million"),
@@ -52,7 +65,7 @@ _DATE_FORMATS: list[tuple[str, re.Pattern[str], str]] = [
     ("dd-mm-yyyy", re.compile(r"^\d{2}-\d{2}-\d{4}$"), "%d-%m-%Y"),
     ("yyyy-mm-dd", re.compile(r"^\d{4}-\d{2}-\d{2}$"), "%Y-%m-%d"),
     ("dd/mm/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%d/%m/%Y"),
-    # en_US (#385): month first, "11/21/2026"; a column is one or the other (`slash_order`)
+    # en_US (#385): month first, "11/21/2026"; a column is one or the other (`column_formats`)
     ("mm/dd/yyyy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "%m/%d/%Y"),
     ("d mmm yyyy", re.compile(rf"^\d{{1,2}} ({_MONTHS})\w* \d{{4}}$", re.I), "%d %b %Y"),
     ("mmm yyyy", re.compile(rf"^({_MONTHS})\w* \d{{4}}$", re.I), "%b %Y"),
@@ -102,6 +115,8 @@ def parse_number(v: str) -> float | None:
 
 
 SLASH = ("dd/mm/yyyy", "mm/dd/yyyy")
+# on a tab as the client returns it: the 0-based columns Google itself holds month-first (#310)
+MONTH_FIRST = "x_month_first"
 
 
 def date_format(v: str) -> str | None:
@@ -119,12 +134,30 @@ def date_format(v: str) -> str | None:
     return None
 
 
-def column_formats(found: Sequence[str | None]) -> tuple[str, ...]:
-    """A column's date formats: when any slash date can only be month-first and none can only be
-    day-first, every slash date in it is month-first (a column keeps one order)."""
-    got = {f for f in found if f}
-    if "mm/dd/yyyy" in got and "dd/mm/yyyy" in got:
-        got.discard("dd/mm/yyyy")
+def slash_orders(v: str) -> tuple[str, ...]:
+    """The orders a slash date can be read in: both for "2/1/2026", one for "22/12/2026"."""
+    t = v.strip()
+    out = []
+    for name, pat, spec in _DATE_FORMATS:
+        if name in SLASH and pat.match(t):
+            try:
+                dt.datetime.strptime(t, spec)
+            except ValueError:
+                continue
+            out.append(name)
+    return tuple(out)
+
+
+def column_formats(values: Sequence[str], *, month_first: bool = False) -> tuple[str, ...]:
+    """A column's date formats. The slash dates that can be read only one way settle the ones
+    that could be either; a column holding both kinds keeps both, for the owner to check (#308).
+    With none to settle it, `month_first` does (Google's own dates, #310), else day-first."""
+    got = {f for v in values if (f := date_format(v))}
+    if got & set(SLASH):
+        orders = [o for v in values if (o := slash_orders(v))]
+        sure = {o[0] for o in orders if len(o) == 1}
+        got -= set(SLASH)
+        got |= sure or {"mm/dd/yyyy" if month_first else "dd/mm/yyyy"}
     return tuple(sorted(got))
 
 
@@ -222,6 +255,24 @@ def _grid(sheet: dict[str, Any]) -> list[list[str]]:
 
 def _nonblank(row: Sequence[str]) -> list[str]:
     return [v for v in row if v.strip()]
+
+
+def _only_period_or_count(text: str) -> bool:
+    """Whether the words after "Total" say no more than which period or how many: "", "Dec 2026",
+    "FY27", "Q3", "for December", "(12 orders)"."""
+    words = re.findall(r"\d+|[^\W\d_]+", _COUNT_NOTE.sub(" ", text).lower())
+    return all(_PERIOD_OR_COUNT.fullmatch(w) for w in words)
+
+
+def _is_total(row: Sequence[str]) -> bool:
+    """A total row, by its first filled cell: "Total", alone or with only a period or a count. Any
+    other label is a name when the row has its own date ("Total Environment Pvt Ltd"), so the row
+    is data (#294)."""
+    first = next((v for v in row if v.strip()), "")
+    total = _TOTAL.match(first)
+    if not total:
+        return False
+    return _only_period_or_count(first[total.end() :]) or not any(date_format(v) for v in row)
 
 
 def _find_header(grid: list[list[str]]) -> int | None:
@@ -343,6 +394,7 @@ def detect(
     number on the source; the cells that don't fit are read as empty and counted)."""
     title = str(sheet.get("properties", {}).get("title", ""))
     grid = _grid(sheet)
+    month_first = set(sheet.get(MONTH_FIRST, ()))
     filled = [i for i, r in enumerate(grid) if _nonblank(r)]
     if not filled:
         return TabShape(title, "empty", grid_rows=len(grid))
@@ -361,8 +413,7 @@ def detect(
     totals: list[int] = []
     i = end
     while i > h:
-        first = next((v for v in grid[i] if v.strip()), "")
-        if _TOTAL.match(first):
+        if _is_total(grid[i]):
             totals.append(i + 1)
             i -= 1
             continue
@@ -373,8 +424,7 @@ def detect(
     data_end = i
     # subtotal rows inside the data are left out too
     for r in range(h + 1, data_end + 1):
-        first = next((v for v in grid[r] if v.strip()), "")
-        if _TOTAL.match(first):
+        if _is_total(grid[r]):
             totals.append(r + 1)
     totals.sort()
     if last_row and last_row - 1 < max(filled):
@@ -419,7 +469,7 @@ def detect(
             found = [date_format(v) for v in present]
             if sum(1 for f in found if f) >= 0.8 * len(present):
                 kind = "date"
-                fmts = column_formats(found)
+                fmts = column_formats(present, month_first=c in month_first)
                 for v in present:
                     if (f := cell_format(v, fmts)) and f not in _YEARLESS:
                         d = parse_date(v, f)
@@ -430,7 +480,7 @@ def detect(
         kept = (kinds or {}).get(head)
         if kept in ("date", "number", "text") and kept != kind:
             kind = kept
-            fmts = column_formats([date_format(v) for v in present]) if kept == "date" else ()
+            fmts = column_formats(present, month_first=c in month_first) if kept == "date" else ()
         # merged cells count as present after fill-down
         merged_blanks = sum(1 for (L, r) in filled_down if letter == L)
         cols.append(

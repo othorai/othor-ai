@@ -162,6 +162,149 @@ def test_a_member_sees_only_their_part(tmp_path, tmp_path_factory, sample, need_
         assert not problems, "\n".join(problems)
 
 
+def test_no_panel_opens_a_number_outside_their_part(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.10 (a private report, 25 Dec 2026): a page's side panels are chosen by the query, not
+    the path. Every page a member may open, with every panel the app knows and every number of the
+    Business Model: no other region, no SQL, and never a number that isn't theirs."""
+    from othor import figures
+    from othor.briefs.scope import in_view
+
+    panels = [*sorted(member.PANELS - {""}), "metric", "watch", "weather", "lights", "history"]
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        names = forbidden_names(sample)
+        mine = member_brief(svc, cid, uid)
+        with svc.sf() as s, tenant_scope(cid):
+            metrics = figures.latest_spec(s)["metrics"]
+        spec = {"metrics": metrics}
+        out = {k for k in metrics if not in_view(_world.NORTH, "metric", k, spec)}
+        assert {"cash_balance", "receivables_over_60"} <= out
+        problems = []
+        brief = f"/brief/{mine}"
+        for page in ("/home", "/action-plan", "/sweep", "/forecasts", "/ontology", brief):
+            for panel in panels:
+                # every number where the panel was, one of another area's elsewhere
+                keys = sorted(metrics) if page == brief and panel == "metric" else ["cash_balance"]
+                for key in keys:
+                    url = f"{page}?panel={panel}&metric={key}"
+                    got = mc.get(h + url, follow_redirects=False)
+                    text = _visible(got.text)
+                    if got.status_code >= 500:
+                        problems.append(f"{url}: {got.status_code}")
+                    if leaked := _leaks(text, names):
+                        problems.append(f"{url}: shows {leaked[:6]}")
+                    if re.search(r"\bSELECT\b", text):
+                        problems.append(f"{url}: shows SQL")
+                    if key in out and got.status_code == 200:
+                        name = str(metrics[key].get("name") or key)
+                        if _leaks(text, {name}):
+                            problems.append(f"{url}: shows {name}")
+                    if panel == "metric" and got.status_code != 404:
+                        problems.append(f"{url}: {got.status_code}, not the calm state")
+        assert "panel=metric" not in mc.get(h + brief).text  # their tiles aren't links
+        assert env.client.get(f"{h}{brief}?panel=metric&metric=net_revenue").status_code == 200
+        assert not problems, "\n".join(problems)
+
+
+def test_a_findings_query_and_run_are_an_admins(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.12 (a private report, 25 Dec 2026): a finding in a member's part, on each address it
+    opens at, with every tab the app knows: no SQL, no database's name, and no link to them. An
+    admin still reads both."""
+    from othor.briefs.scope import in_view
+    from othor.web import sweep_view
+
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):
+        # a member of every Sales place: this night's findings are outside North
+        wide = {**_world.NORTH, "only": {}, "others": {}, "company_totals": True}
+        with svc.sf() as s, tenant_scope(cid):
+            from othor import figures
+            from othor.core.models import Membership
+
+            m = s.scalars(sa.select(Membership).where(Membership.user_id == uid)).one()
+            m.scope = wide
+            s.commit()
+            spec = figures.latest_spec(s)
+            fps = [
+                f.fingerprint
+                for f in s.scalars(sa.select(Finding).where(Finding.run_id == rid))
+                if in_view(wide, "finding", dict(f.body or {}), spec)
+            ]
+        mine = member_brief(svc, cid, uid, wide)
+        tabs = [*sweep_view.PANEL_TABS, "other"]
+        problems, opened = [], 0
+        for fp in fps[:4]:
+            for base in (f"/sweep/finding/{fp}", f"/brief/{mine}/finding/{fp}"):
+                for tab in tabs:
+                    url = f"{base}?tab={tab}"
+                    got = mc.get(h + url, headers={**HX, "X-Othor-Panel": "overlay"})
+                    if got.status_code != 200:
+                        continue
+                    opened += 1
+                    text = _visible(got.text)
+                    if re.search(r"\bSELECT\b|Run id|Input hash", text):
+                        problems.append(f"{url}: shows the query or the run")
+                    if "tab=sql" in text or "tab=run" in text:
+                        problems.append(f"{url}: links to the query or the run")
+        assert opened >= len(tabs), (opened, len(fps))
+        page = mc.get(f"{h}/brief/{mine}?view=full")
+        assert page.status_code == 200 and "tab=run" not in page.text
+        assert not problems, "\n".join(problems)
+        admin = env.client.get(f"{h}/sweep/finding/{fps[0]}?tab=sql")
+        assert "SELECT" in admin.text and "tab=run" in admin.text
+
+
+def test_a_narrowed_brief_keeps_its_wider_issues_from_a_member(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.10 (a private report, 25 Dec 2026): the Leadership brief is narrowed to Sales in North
+    after its issue was made. He may open the brief now, never the wider issue: not by page, date,
+    issue, finding or PDF, nor on Home, the Action plan, the briefs' list or the Sweep report. The
+    super admin still reads it."""
+    from othor.briefs import service
+    from othor.briefs.models import Brief, BriefIssue
+    from othor.core import viewing
+
+    NORTH = _world.NORTH
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        names = forbidden_names(sample)
+        with svc.sf() as s, tenant_scope(cid):
+            b = s.scalars(sa.select(Brief).where(Brief.is_default.is_(True))).one()
+            iss = s.scalars(sa.select(BriefIssue).where(BriefIssue.brief_id == b.id)).one()
+            scope = {k: NORTH[k] for k in ("areas", "metrics", "only", "exclude")}
+            now = service.current(s, b)
+            assert now is not None
+            service.save_version(s, b, {**now.body, "scope": scope}, actor="t", reason="narrowed")
+            s.commit()
+            base, day, fp = f"/brief/{b.id}", iss.date, iss.body["items"][0]["fingerprint"]
+            gone = [f"{base}?date={day}", f"{base}?issue={iss.id}", f"{base}/pdf?date={day}"]
+            gone += [f"{base}/pdf", f"{base}/finding/{fp}?date={day}"]
+        with svc.sf() as s, tenant_scope(cid), viewing.as_view(viewing.View(NORTH, uid, "R")):
+            assert s.scalars(sa.select(BriefIssue)).all() == []
+        problems = []
+        for url in [base, *gone, "/home", "/action-plan", "/brief", "/sweep/report"]:
+            for headers in ({}, HX):
+                got = mc.get(h + url, headers=headers, follow_redirects=False)
+                if leaked := _leaks(_visible(got.text), names):
+                    problems.append(f"{url}: shows {leaked[:6]}")
+                if got.status_code >= 500 or (url in gone and got.status_code != 404):
+                    problems.append(f"{url}: {got.status_code}")
+        assert mc.get(h + base).status_code == 200  # the brief itself is theirs to open now
+        assert env.client.get(f"{h}{base}?date={day}").status_code == 200
+        assert not problems, "\n".join(problems)
+
+
 def test_member_tools_never_name_another_region(
     tmp_path,
     tmp_path_factory,
@@ -215,8 +358,20 @@ def test_member_tools_never_name_another_region(
                         raise
                     if leaked := _leaks(str(card.as_json()), names):
                         problems.append(f"{name}({args}): {leaked[:6]}")
+                    if re.search(r"\bSELECT\b", str(card.as_json())):  # 0.61.12: an admin's
+                        problems.append(f"{name}({args}): shows SQL")
                     answered.add(name)
                     north |= {name} if "North" in str(card.as_json()) else set()
+            # 0.61.17: the names his chat is given: his numbers and goals, no table names
+            from othor import figures
+            from othor.chat.turn import pack
+
+            pk, spec = pack(ctx), figures.latest_spec(s)
+            theirs = {n["key"] for n in pk["numbers"]}
+            assert "net_revenue" in theirs and "receivables_over_60" not in theirs
+            assert theirs < {k for k in spec["metrics"]} and pk["tables"] == []
+            assert all(g["number"] in theirs for g in pk["goals"])
+            assert not _leaks(str(pk), names)
             # another area's number: by its key, refused before anything runs; by its name, not
             # one of theirs, so no figure comes back
             with pytest.raises(tools.Refused):
@@ -236,6 +391,44 @@ def test_member_tools_never_name_another_region(
         assert not problems, "\n".join(problems)
         assert answered <= tools.MEMBER_TOOLS, answered - tools.MEMBER_TOOLS
         assert north, "no tool showed North at all"
+
+
+def test_a_members_goal_draft_never_shows_another_parts_goal(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """A member drafts a goal on their own number and names another area's goal as the one it
+    replaces: the answer is as if there were no such goal, never its number, target or date."""
+    from othor import tools
+    from othor.core import viewing
+    from othor.core.models import Company
+    from othor.ontology import service
+
+    # Sales, every region; DSO is worked out from it, but numbers shared with others are off
+    part = {**_world.NORTH, "only": {}, "others": {}, "shared_numbers": False}
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        tools._load()
+        with svc.sf() as s, tenant_scope(cid):
+            theirs = next(r for r in service.active(s, ["goal"]) if r.body["metric"] == "dso")
+            company = s.scalars(sa.select(Company).where(Company.id == cid)).one()
+            ctx = tools.Ctx(s, svc.settings, company, env.clock.t.date())
+            args = {
+                "metric": "net_revenue",
+                "target": "70 crore",
+                "by": "2027-03-30",
+                "said": "make it 70 crore by 30 March 2027",
+            }
+            named = {**args, "replaces": theirs.key}
+            name = "DSO"  # its number, in "I'd change DSO … to …"
+            assert name in str(tools.call(ctx, "draft_goal", named, actor="t").as_json())
+            with viewing.as_view(viewing.View(part, uid, "Rohit Mehra")):
+                card = tools.call(ctx, "draft_goal", args, actor=str(uid), role="member")
+                assert name not in str(card.as_json())
+                with pytest.raises(tools.Refused) as e:
+                    tools.call(ctx, "draft_goal", named, actor=str(uid), role="member")
+                assert "there's no goal" in str(e.value)
 
 
 def test_member_holds_are_their_own(tmp_path, tmp_path_factory, sample, need_sources):  # noqa: F811

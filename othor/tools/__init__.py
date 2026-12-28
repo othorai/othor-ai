@@ -200,6 +200,8 @@ def call(
         name, clean = _member_args(ctx, name, clean)
         tool = REGISTRY[name]
     card = tool.run(ctx, clean)
+    if role == "member":  # the query and its source are an admin's to read (0.61.12)
+        card.provenance = {k: v for k, v in card.provenance.items() if k not in ("sql", "reads")}
     record_event(
         ctx.s,
         actor=_who(actor, via, extra),

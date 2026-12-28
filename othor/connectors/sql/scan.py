@@ -23,7 +23,8 @@ import sqlalchemy as sa
 from othor.connectors.classify import Col, Sorted, TableFacts, classify, personal_columns
 from othor.connectors.sql import databases
 from othor.connectors.sql.engine import SqlCreds, friendly_error, make_engine, ping_sql
-from othor.connectors.sql.grants import REFUSED, mysql_check, postgres_check
+from othor.connectors.sql.grants import REFUSED as REFUSED
+from othor.connectors.sql.grants import mysql_check, postgres_check, refusal
 from othor.connectors.sql.query_log import QueryLog
 
 BIG_TABLE = 1_000_000  # above this, counts are estimates and statistics come from a sample
@@ -238,7 +239,7 @@ def check_connection(c: SqlCreds) -> ConnectionCheck:
             else:
                 bad = mysql_check(conn, c.database)
             if bad:
-                why = UNREAD if bad == [databases.RIGHTS_UNREAD] else REFUSED
+                why = UNREAD if bad == [databases.RIGHTS_UNREAD] else refusal(bad)
                 return ConnectionCheck(False, why, latency, None, tuple(bad))
             if db is not None:
                 n = db.table_count(conn, c, schemas)
@@ -341,7 +342,10 @@ def scan_table(
     pre = TableFacts(schema, table, tuple(Col(n, k) for n, k, _ in kinds), 0)
     personal = dict(personal_columns(pre))
     if personal:
-        log.personal = {**log.personal, table.lower(): {p.lower() for p in personal}}
+        log.personal = {
+            **log.personal,
+            (schema.lower(), table.lower()): {p.lower() for p in personal},
+        }
 
     # 1. row count: exact up to BIG_TABLE, else the catalog's estimate
     est = cat.estimates.get((schema, table), -1)

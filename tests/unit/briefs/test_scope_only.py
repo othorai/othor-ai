@@ -166,3 +166,43 @@ def test_a_number_pinned_to_another_region_is_out():
     assert metric_in(spec, sc, "invoiced")
     assert metric_in(spec, sc, "cash") and in_view(sc, "total", "cash", spec)
     assert metric_in(spec, {**sc, "others": {}}, "export_share")  # nothing to tell it by
+
+
+def test_shared_numbers_off_keeps_out_a_brief_that_shows_one() -> None:
+    """A brief on Sales shows a number of Finance's worked out from Sales; someone whose switch for
+    shared numbers is off doesn't open it. A brief that has none of them stays theirs."""
+    spec = {
+        "metrics": {
+            "revenue": {"area": "Sales"},
+            "margin": {"area": "Finance", "components": ["revenue"]},
+        }
+    }
+    off = {"areas": ["Sales"], "metrics": None, "only": {}, "shared_numbers": False}
+    assert not scope.fits_inside({"areas": ["Sales"]}, off, spec)
+    assert not scope.fits_inside({"areas": ["Sales"]}, off)  # nothing to tell it from: left out
+    assert scope.fits_inside({"areas": ["Sales"], "shared_numbers": False}, off, spec)
+    assert scope.fits_inside({"areas": ["Sales"]}, {**off, "shared_numbers": True}, spec)
+    alone = {"metrics": {"revenue": {"area": "Sales"}, "cash": {"area": "Finance"}}}
+    assert scope.fits_inside({"areas": ["Sales"]}, off, alone)
+
+
+def test_a_person_with_single_numbers_only_never_gets_the_whole_company() -> None:
+    """Coverage saved with no area ticked and one number added: that number, nothing else."""
+    spec = {"metrics": {"revenue": {"area": "Sales"}, "cash": {"area": "Finance"}}}
+    part = {
+        "areas": [],
+        "metrics": None,
+        "only": {},
+        "adds": [{"metric": "cash", "label": "Cash balance"}],
+        "company_totals": False,
+        "shared_numbers": True,
+        "can_suggest": True,
+    }
+    assert scope.in_view(part, "total", "cash", spec)
+    for kind in ("metric", "total"):
+        assert not scope.in_view(part, kind, "revenue", spec)
+    assert not scope.in_view(part, "finding", {"metric": "revenue"}, spec)
+    assert not scope.in_view(part, "brief", {"areas": ["Finance"]}, spec)
+    assert not scope.in_view(part, "brief", {}, spec)
+    assert scope.covers_line(part) == "Cash balance"
+    assert scope.areas_of({"areas": []}) is None  # a brief's empty list is still every area

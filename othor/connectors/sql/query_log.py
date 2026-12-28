@@ -10,14 +10,16 @@ from __future__ import annotations
 import hashlib
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 import sqlalchemy as sa
 
 _STRING = re.compile(r"'(?:[^']|'')*'")
-_IDENT = re.compile(r'"((?:[^"]|"")+)"|`([^`]+)`|\b([A-Za-z_][A-Za-z0-9_$]*)\b')
+_IDENT = re.compile(r'"((?:[^"]|"")+)"|`((?:[^`]|``)+)`|\b([A-Za-z_][A-Za-z0-9_$]*)\b')
+# every column at once (a star after SELECT, a comma or a table's dot), never count(*) or a product
+_STAR = re.compile(r"(?:\bSELECT|\bDISTINCT|\bALL|,|\.)\s*\*", re.IGNORECASE)
 
 
 class PersonalColumnInQuery(RuntimeError):
@@ -28,17 +30,43 @@ def identifiers(sql: str) -> set[str]:
     body = _STRING.sub("''", sql)
     out = set()
     for m in _IDENT.finditer(body):
-        out.add((m.group(1) or m.group(2) or m.group(3)).lower())
+        quoted = (m.group(1) or "").replace('""', '"') or (m.group(2) or "").replace("``", "`")
+        out.add((quoted or m.group(3)).lower())
     return out
 
 
-def guard_sql(sql: str, personal: Mapping[str, set[str]]) -> None:
-    """`personal` maps a table name to its personal column names (lower case)."""
+def reads_every_column(sql: str) -> bool:
+    return _STAR.search(_IDENT.sub(lambda m: m.group(3) or "x", _STRING.sub("''", sql))) is not None
+
+
+# a table's name, or (schema, name): two schemas may each have a "customers"
+Personal = Mapping[str | tuple[str, str], set[str]]
+
+
+def personal_map(tables: Iterable[Any], source_id: Any = None) -> dict[Any, set[str]]:
+    """The catalog tables' personal columns for `guard_sql`, one source's when it is named. The
+    same schema and name in two sources: both lists together, never the last one only."""
+    out: dict[Any, set[str]] = {}
+    for t in tables:
+        if t.personal and (source_id is None or str(t.source_id) == str(source_id)):
+            key = (t.schema.lower(), t.name.lower()) if t.schema else t.name.lower()
+            for k in (key, *([t.duck_table.lower()] if t.duck_table else [])):
+                out[k] = out.get(k, set()) | {c.lower() for c in t.personal}
+    return out
+
+
+def guard_sql(sql: str, personal: Personal) -> None:
+    """`personal` maps a table (its name, or its schema and name) to its personal column names
+    (lower case). A statement that names no schema we know for that table is checked against every
+    table of the name."""
     ids = identifiers(sql)
-    for table, cols in personal.items():
-        if table.lower() in ids:
+    star = reads_every_column(sql)
+    named = {k[1] for k in personal if isinstance(k, tuple) and k[0] in ids and k[1] in ids}
+    for key, cols in personal.items():
+        schema, table = key if isinstance(key, tuple) else ("", key.lower())
+        if table in ids and (not schema or schema in ids or table not in named):
             hit = ids & {c.lower() for c in cols}
-            if hit:
+            if hit or (star and cols):  # a star names none and reads them all (0.61.17)
                 # name the table only: column names of personal data stay out of logs too
                 raise PersonalColumnInQuery(f"query names a personal column of {table}")
 
@@ -54,7 +82,7 @@ class LoggedQuery:
 
 @dataclass
 class QueryLog:
-    personal: Mapping[str, set[str]] = field(default_factory=dict)
+    personal: Personal = field(default_factory=dict)
     entries: list[LoggedQuery] = field(default_factory=list)
 
     def record(self, sql: str, params: dict[str, Any], *, rows: int, ms: int) -> None:

@@ -87,9 +87,12 @@ def run(ctx: WorkerContext, job: Job) -> None:
 
 def _test(ctx: WorkerContext, src: Source, secret: dict[str, Any]) -> None:
     r = check_connection(sql_creds(src, secret))
+    said = r.message
+    if r.refused and src.status == "connected":  # its nights go on: never locked out by a check
+        said += " Until then this source keeps being read every night, as before."
     result = {
         "ok": r.ok,
-        "message": r.message,
+        "message": said,
         "latency_ms": r.latency_ms,
         "tables": r.tables,
         "refused": list(r.refused),

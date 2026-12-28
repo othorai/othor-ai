@@ -1,0 +1,256 @@
+{
+ "pricing": {
+  "people": 40,
+  "message": 0.201,
+  "minute": 0.05,
+  "snow_question": 0.251,
+  "look_tokens_in": 27000,
+  "look_question": 0.091,
+  "look_free_questions": 2222,
+  "look_free_each": 56,
+  "even_questions": 56,
+  "even_a_day": 2.7,
+  "seats": 560,
+  "agent_question": {
+   "claude-haiku-5-5": 0.0038,
+   "claude-sonnet-5-5": 0.0767,
+   "openai-gpt-6.2-astra": 0.3068
+  },
+  "rows": [
+   {
+    "q": 200,
+    "snow": 50,
+    "look": 0,
+    "seat": 560
+   },
+   {
+    "q": 1000,
+    "snow": 251,
+    "look": 0,
+    "seat": 560
+   },
+   {
+    "q": 4000,
+    "snow": 1004,
+    "look": 160,
+    "seat": 560
+   },
+   {
+    "q": 12000,
+    "snow": 3012,
+    "look": 888,
+    "seat": 560
+   }
+  ],
+  "board_credits": 6720,
+  "board_cost": 672,
+  "othor_user": 10.0,
+  "othor_month": 400.0,
+  "othor_first": 5.0
+ },
+ "mcp": {
+  "statuses": {
+   "active": 140,
+   "inactive": 3
+  },
+  "all": 143,
+  "marked": 140,
+  "last_365": 140,
+  "last_90": 126,
+  "last_30": 115,
+  "marked_and_90": 126,
+  "marked_not_90": 14,
+  "invoices": 8793,
+  "tools_read": 19,
+  "tools_draft": 3
+ },
+ "stock": {
+  "open": 230.0,
+  "close": 280.0,
+  "cost_year": 1560.0,
+  "cost_quarter": 432.0,
+  "next": 386.0,
+  "sales": 2080,
+  "ways": [
+   {
+    "name": "Closing stock, sales instead of cost",
+    "days": 49
+   },
+   {
+    "name": "Closing stock, the year’s cost",
+    "days": 66
+   },
+   {
+    "name": "Average of first and last day",
+    "days": 60
+   },
+   {
+    "name": "Closing stock, the last quarter’s cost",
+    "days": 58
+   },
+   {
+    "name": "The last month’s average day, last quarter’s cost",
+    "days": 62
+   },
+   {
+    "name": "Closing stock, next quarter’s orders",
+    "days": 65
+   }
+  ],
+  "avg_day": 300,
+  "peak_day": 319,
+  "items": [
+   {
+    "name": "White poplin",
+    "close": 46.0,
+    "back": 40,
+    "ahead": 37,
+    "idle": 1
+   },
+   {
+    "name": "Grey shirting",
+    "close": 38.0,
+    "back": 39,
+    "ahead": 37,
+    "idle": 2
+   },
+   {
+    "name": "Navy twill",
+    "close": 30.0,
+    "back": 46,
+    "ahead": 45,
+    "idle": 3
+   },
+   {
+    "name": "Denim, 10 oz",
+    "close": 34.0,
+    "back": 69,
+    "ahead": 73,
+    "idle": 5
+   },
+   {
+    "name": "Linen blend",
+    "close": 36.0,
+    "back": 110,
+    "ahead": 162,
+    "idle": 9
+   },
+   {
+    "name": "Dyed cambric",
+    "close": 10.0,
+    "back": 38,
+    "ahead": 27,
+    "idle": 2
+   },
+   {
+    "name": "Stretch poplin",
+    "close": 8.0,
+    "back": 41,
+    "ahead": 30,
+    "idle": 4
+   },
+   {
+    "name": "Festive print",
+    "close": 26.0,
+    "back": 158,
+    "ahead": 780,
+    "idle": 38
+   },
+   {
+    "name": "Last year’s check",
+    "close": 24.0,
+    "back": 730,
+    "ahead": null,
+    "idle": 214
+   },
+   {
+    "name": "A cancelled export lot",
+    "close": 28.0,
+    "back": null,
+    "ahead": null,
+    "idle": 401
+   }
+  ],
+  "still": 52.0,
+  "still_share": 19,
+  "without_still": 54,
+  "money_cost": 5.2,
+  "with_festive": 78.0,
+  "with_festive_share": 28,
+  "first3_days": 41,
+  "year": [
+   {
+    "month": 1,
+    "total": 65.9,
+    "still": 4.0,
+    "moving": 62.0
+   },
+   {
+    "month": 2,
+    "total": 64.9,
+    "still": 4.6,
+    "moving": 60.3
+   },
+   {
+    "month": 3,
+    "total": 66.2,
+    "still": 5.5,
+    "moving": 60.7
+   },
+   {
+    "month": 4,
+    "total": 65.2,
+    "still": 6.1,
+    "moving": 59.1
+   },
+   {
+    "month": 5,
+    "total": 66.0,
+    "still": 7.0,
+    "moving": 59.0
+   },
+   {
+    "month": 6,
+    "total": 64.7,
+    "still": 7.6,
+    "moving": 57.1
+   },
+   {
+    "month": 7,
+    "total": 65.7,
+    "still": 8.4,
+    "moving": 57.3
+   },
+   {
+    "month": 8,
+    "total": 66.1,
+    "still": 9.3,
+    "moving": 56.9
+   },
+   {
+    "month": 9,
+    "total": 65.0,
+    "still": 9.8,
+    "moving": 55.2
+   },
+   {
+    "month": 10,
+    "total": 65.8,
+    "still": 10.7,
+    "moving": 55.1
+   },
+   {
+    "month": 11,
+    "total": 65.3,
+    "still": 11.4,
+    "moving": 53.9
+   },
+   {
+    "month": 12,
+    "total": 65.5,
+    "still": 12.2,
+    "moving": 53.3
+   }
+  ]
+ }
+}

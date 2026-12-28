@@ -260,6 +260,7 @@
   --shadow-panel: -16px 0 40px rgba(16, 32, 44, 0.18);
   --shadow-chat: -12px 0 32px rgba(16, 32, 44, 0.10);
   --shadow-pop: 0 16px 32px rgba(16, 32, 44, 0.14);
+  --shadow-join: 0 1px 2px rgba(16, 42, 67, 0.06), 0 18px 48px rgba(16, 42, 67, 0.12);  /* the sign-up steps' card */
   --shadow-menu: 0 8px 24px rgba(16, 32, 44, 0.15);
   --shadow-dropdown: 0 8px 24px rgba(0, 0, 0, 0.08);
   --shadow-lift: 0 4px 12px rgba(16, 32, 44, 0.10);

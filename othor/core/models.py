@@ -265,6 +265,11 @@ class LoginCode(IdMixin, Base):
     purpose: Mapped[str] = mapped_column(sa.String(16))  # signin | signup | close
     code_hash: Mapped[str] = mapped_column(sa.String(64))
     payload: Mapped[dict[str, Any] | None] = mapped_column()
+    # who asked for it (0.61.13): HMACs of the browser's token and its network, and whether this
+    # person has signed in from that browser before. A code works only in the browser that asked
+    browser: Mapped[str | None] = mapped_column(sa.String(64))
+    network: Mapped[str | None] = mapped_column(sa.String(64))
+    known: Mapped[bool] = mapped_column(default=False)
     expires_at: Mapped[datetime] = mapped_column()
     attempts: Mapped[int] = mapped_column(default=0)
     resend_after: Mapped[datetime] = mapped_column()

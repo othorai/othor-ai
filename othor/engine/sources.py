@@ -29,7 +29,7 @@ from othor.connectors import credentials, kinds
 from othor.connectors.models import RunQuery, Source
 from othor.connectors.sheets.read import read_tabs, record_read
 from othor.connectors.sql.engine import creds_from_source, friendly_error, make_engine, ping
-from othor.connectors.sql.query_log import QueryLog, guard_sql
+from othor.connectors.sql.query_log import QueryLog, guard_sql, personal_map
 from othor.engine import periods
 from othor.engine.context import EngineContext
 from othor.engine.store import (
@@ -95,7 +95,7 @@ class Executor:
         self.source_id = uuid.UUID(meta["id"])
         with ctx.sf() as s:
             cat = load_catalog(s)
-            personal = {t.name.lower(): set(t.personal) for t in cat.tables.values() if t.personal}
+            personal = personal_map(cat.tables.values(), self.source_id)
             src = s.scalars(sa.select(Source).where(Source.id == self.source_id)).one()
             secret = credentials.load(s, ctx.key, src.company_id, src.id)
             s.expunge(src)

@@ -202,6 +202,19 @@ document.addEventListener("click", (e) => {
   input.value = parts.join(", ");
   chip.remove();
 });
+// 0.61.17: a file too large is said before anything is sent (data-max-mb: each file; data-max-all:
+// together). The server refuses it too; this saves the wait. First, so the form isn't submitted.
+document.addEventListener("change", (e) => {
+  const input = e.target;
+  if (!input.matches('input[type="file"][data-max-mb]') || !input.files) return;
+  const files = [...input.files], each = +input.dataset.maxMb, all = +(input.dataset.maxAll || each);
+  const big = files.find((f) => f.size > each * 1048576);
+  if (!big && files.reduce((n, f) => n + f.size, 0) <= all * 1048576) return;
+  e.stopImmediatePropagation();
+  input.value = "";
+  sayToast(big ? `“${big.name}” is too large. Files up to ${each} MB.`
+    : `Too large to send at once. Add the files in smaller groups, up to ${all} MB together.`);
+});
 // 2b: choosing or dropping files submits the upload form.
 document.addEventListener("change", (e) => {
   if (!e.target.matches("[data-autosubmit]")) return;
@@ -277,6 +290,17 @@ function toastDock() {
     document.body.appendChild(dock);
   }
   return dock;
+}
+function sayToast(text) {
+  const t = document.createElement("div");
+  t.className = "toast err";
+  t.setAttribute("role", "status");
+  const dot = document.createElement("span");
+  dot.className = "dot neg";
+  const msg = document.createElement("span");
+  msg.textContent = text;
+  t.append(dot, msg);
+  toastDock().replaceChildren(t);
 }
 document.addEventListener("htmx:beforeSwap", (e) => {
   const xhr = e.detail.xhr;

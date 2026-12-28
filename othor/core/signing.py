@@ -18,6 +18,12 @@ class BadSignature(ValueError):
     pass
 
 
+def same_text(a: str, b: str) -> bool:
+    """Compared in constant time, as bytes: `hmac.compare_digest` raises on text with a letter
+    outside ASCII, which anyone can put in a form or a cookie (othor-ai #333)."""
+    return hmac.compare_digest(a.encode(errors="replace"), b.encode(errors="replace"))
+
+
 def _b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
@@ -42,7 +48,7 @@ class Signer:
             raise BadSignature("missing")
         body, sig = token.rsplit(".", 1)
         good = _b64(hmac.new(self.key, body.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(sig, good):
+        if not same_text(sig, good):
             raise BadSignature("signature")
         payload = json.loads(_unb64(body))
         if now.timestamp() - payload["t"] > max_age_s:
