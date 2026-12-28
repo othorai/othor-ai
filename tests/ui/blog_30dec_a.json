@@ -1,0 +1,723 @@
+{
+ "order": {
+  "mean": 1000.0,
+  "sd": 250.0,
+  "cases": [
+   {
+    "name": "A piece short hurts more",
+    "short": 300,
+    "over": 100,
+    "ratio": 0.75,
+    "best": 1169,
+    "cost_best": 31778,
+    "cost_average": 39894,
+    "enough_pct": 75
+   },
+   {
+    "name": "Both hurt the same",
+    "short": 200,
+    "over": 200,
+    "ratio": 0.5,
+    "best": 1000,
+    "cost_best": 39894,
+    "cost_average": 39894,
+    "enough_pct": 50
+   },
+   {
+    "name": "A piece left over hurts more",
+    "short": 100,
+    "over": 300,
+    "ratio": 0.25,
+    "best": 831,
+    "cost_best": 31778,
+    "cost_average": 39894,
+    "enough_pct": 25
+   }
+  ],
+  "curve": [
+   {
+    "q": 600,
+    "a": 122324,
+    "b": 42324
+   },
+   {
+    "q": 620,
+    "a": 116800,
+    "b": 40800
+   },
+   {
+    "q": 640,
+    "a": 111356,
+    "b": 39356
+   },
+   {
+    "q": 660,
+    "a": 106002,
+    "b": 38002
+   },
+   {
+    "q": 680,
+    "a": 100750,
+    "b": 36750
+   },
+   {
+    "q": 700,
+    "a": 95610,
+    "b": 35610
+   },
+   {
+    "q": 720,
+    "a": 90595,
+    "b": 34595
+   },
+   {
+    "q": 740,
+    "a": 85716,
+    "b": 33716
+   },
+   {
+    "q": 760,
+    "a": 80986,
+    "b": 32986
+   },
+   {
+    "q": 780,
+    "a": 76417,
+    "b": 32417
+   },
+   {
+    "q": 800,
+    "a": 72021,
+    "b": 32021
+   },
+   {
+    "q": 820,
+    "a": 67810,
+    "b": 31810
+   },
+   {
+    "q": 840,
+    "a": 63797,
+    "b": 31797
+   },
+   {
+    "q": 860,
+    "a": 59991,
+    "b": 31991
+   },
+   {
+    "q": 880,
+    "a": 56404,
+    "b": 32404
+   },
+   {
+    "q": 900,
+    "a": 53044,
+    "b": 33044
+   },
+   {
+    "q": 920,
+    "a": 49920,
+    "b": 33920
+   },
+   {
+    "q": 940,
+    "a": 47038,
+    "b": 35038
+   },
+   {
+    "q": 960,
+    "a": 44404,
+    "b": 36404
+   },
+   {
+    "q": 980,
+    "a": 42022,
+    "b": 38022
+   },
+   {
+    "q": 1000,
+    "a": 39894,
+    "b": 39894
+   },
+   {
+    "q": 1020,
+    "a": 38022,
+    "b": 42022
+   },
+   {
+    "q": 1040,
+    "a": 36404,
+    "b": 44404
+   },
+   {
+    "q": 1060,
+    "a": 35038,
+    "b": 47038
+   },
+   {
+    "q": 1080,
+    "a": 33920,
+    "b": 49920
+   },
+   {
+    "q": 1100,
+    "a": 33044,
+    "b": 53044
+   },
+   {
+    "q": 1120,
+    "a": 32404,
+    "b": 56404
+   },
+   {
+    "q": 1140,
+    "a": 31991,
+    "b": 59991
+   },
+   {
+    "q": 1160,
+    "a": 31797,
+    "b": 63797
+   },
+   {
+    "q": 1180,
+    "a": 31810,
+    "b": 67810
+   },
+   {
+    "q": 1200,
+    "a": 32021,
+    "b": 72021
+   },
+   {
+    "q": 1220,
+    "a": 32417,
+    "b": 76417
+   },
+   {
+    "q": 1240,
+    "a": 32986,
+    "b": 80986
+   },
+   {
+    "q": 1260,
+    "a": 33716,
+    "b": 85716
+   },
+   {
+    "q": 1280,
+    "a": 34595,
+    "b": 90595
+   },
+   {
+    "q": 1300,
+    "a": 35610,
+    "b": 95610
+   },
+   {
+    "q": 1320,
+    "a": 36750,
+    "b": 100750
+   },
+   {
+    "q": 1340,
+    "a": 38002,
+    "b": 106002
+   },
+   {
+    "q": 1360,
+    "a": 39356,
+    "b": 111356
+   },
+   {
+    "q": 1380,
+    "a": 40800,
+    "b": 116800
+   },
+   {
+    "q": 1400,
+    "a": 42324,
+    "b": 122324
+   }
+  ],
+  "weeks": [
+   {
+    "week": 1,
+    "average": 8700,
+    "best": 14000
+   },
+   {
+    "week": 2,
+    "average": 13100,
+    "best": 35300
+   },
+   {
+    "week": 3,
+    "average": 27200,
+    "best": 47500
+   },
+   {
+    "week": 4,
+    "average": 127700,
+    "best": 97300
+   },
+   {
+    "week": 5,
+    "average": 128900,
+    "best": 115400
+   },
+   {
+    "week": 6,
+    "average": 136800,
+    "best": 140200
+   },
+   {
+    "week": 7,
+    "average": 181400,
+    "best": 201700
+   },
+   {
+    "week": 8,
+    "average": 191000,
+    "best": 228200
+   },
+   {
+    "week": 9,
+    "average": 211700,
+    "best": 238200
+   },
+   {
+    "week": 10,
+    "average": 229100,
+    "best": 249300
+   },
+   {
+    "week": 11,
+    "average": 285000,
+    "best": 322100
+   },
+   {
+    "week": 12,
+    "average": 288500,
+    "best": 342500
+   },
+   {
+    "week": 13,
+    "average": 370100,
+    "best": 373400
+   },
+   {
+    "week": 14,
+    "average": 402500,
+    "best": 379500
+   },
+   {
+    "week": 15,
+    "average": 407300,
+    "best": 401200
+   },
+   {
+    "week": 16,
+    "average": 415500,
+    "best": 426300
+   },
+   {
+    "week": 17,
+    "average": 643800,
+    "best": 603900
+   },
+   {
+    "week": 18,
+    "average": 649200,
+    "best": 626200
+   },
+   {
+    "week": 19,
+    "average": 689100,
+    "best": 629800
+   },
+   {
+    "week": 20,
+    "average": 702300,
+    "best": 642300
+   },
+   {
+    "week": 21,
+    "average": 843300,
+    "best": 732600
+   },
+   {
+    "week": 22,
+    "average": 1025100,
+    "best": 863700
+   },
+   {
+    "week": 23,
+    "average": 1071900,
+    "best": 865000
+   },
+   {
+    "week": 24,
+    "average": 1077900,
+    "best": 887900
+   },
+   {
+    "week": 25,
+    "average": 1078800,
+    "best": 904500
+   },
+   {
+    "week": 26,
+    "average": 1112300,
+    "best": 954900
+   },
+   {
+    "week": 27,
+    "average": 1128000,
+    "best": 987500
+   },
+   {
+    "week": 28,
+    "average": 1144600,
+    "best": 1021000
+   },
+   {
+    "week": 29,
+    "average": 1185900,
+    "best": 1079200
+   },
+   {
+    "week": 30,
+    "average": 1212400,
+    "best": 1122600
+   },
+   {
+    "week": 31,
+    "average": 1246900,
+    "best": 1128000
+   },
+   {
+    "week": 32,
+    "average": 1340200,
+    "best": 1170600
+   },
+   {
+    "week": 33,
+    "average": 1383100,
+    "best": 1173200
+   },
+   {
+    "week": 34,
+    "average": 1396700,
+    "best": 1203700
+   },
+   {
+    "week": 35,
+    "average": 1398600,
+    "best": 1222500
+   },
+   {
+    "week": 36,
+    "average": 1404300,
+    "best": 1237500
+   },
+   {
+    "week": 37,
+    "average": 1433500,
+    "best": 1283600
+   },
+   {
+    "week": 38,
+    "average": 1436100,
+    "best": 1303100
+   },
+   {
+    "week": 39,
+    "average": 1453800,
+    "best": 1337700
+   },
+   {
+    "week": 40,
+    "average": 1463800,
+    "best": 1364600
+   },
+   {
+    "week": 41,
+    "average": 1480200,
+    "best": 1397900
+   },
+   {
+    "week": 42,
+    "average": 1500300,
+    "best": 1434900
+   },
+   {
+    "week": 43,
+    "average": 1507300,
+    "best": 1458800
+   },
+   {
+    "week": 44,
+    "average": 1511200,
+    "best": 1474400
+   },
+   {
+    "week": 45,
+    "average": 1522300,
+    "best": 1502400
+   },
+   {
+    "week": 46,
+    "average": 1525000,
+    "best": 1522000
+   },
+   {
+    "week": 47,
+    "average": 1615300,
+    "best": 1561600
+   },
+   {
+    "week": 48,
+    "average": 1669600,
+    "best": 1632800
+   },
+   {
+    "week": 49,
+    "average": 1694500,
+    "best": 1641400
+   },
+   {
+    "week": 50,
+    "average": 1717500,
+    "best": 1681300
+   },
+   {
+    "week": 51,
+    "average": 1865100,
+    "best": 1778200
+   },
+   {
+    "week": 52,
+    "average": 1906800,
+    "best": 1781200
+   }
+  ],
+  "weeks_better": 19,
+  "year_saved": 125600
+ },
+ "msme": {
+  "bank_rate": 6.25,
+  "rate": 18.75,
+  "bills": [
+   {
+    "name": "Sizing mill",
+    "size": "Small",
+    "lakh": 24.0,
+    "accepted": "2027-02-05",
+    "written": 60,
+    "ledger_due": "2027-04-06",
+    "ledger_late": false,
+    "covered": true,
+    "limit": "2027-03-22",
+    "late_days": 9,
+    "interest": 13093
+   },
+   {
+    "name": "Carton maker",
+    "size": "Micro",
+    "lakh": 6.5,
+    "accepted": "2027-03-01",
+    "written": null,
+    "ledger_due": "2027-03-31",
+    "ledger_late": false,
+    "covered": true,
+    "limit": "2027-03-16",
+    "late_days": 15,
+    "interest": 5910
+   },
+   {
+    "name": "Machine repairs",
+    "size": "Micro",
+    "lakh": 3.2,
+    "accepted": "2027-02-20",
+    "written": 30,
+    "ledger_due": "2027-03-22",
+    "ledger_late": true,
+    "covered": true,
+    "limit": "2027-03-22",
+    "late_days": 9,
+    "interest": 1746
+   },
+   {
+    "name": "Transporter",
+    "size": "Small",
+    "lakh": 12.0,
+    "accepted": "2027-01-10",
+    "written": 45,
+    "ledger_due": "2027-02-24",
+    "ledger_late": true,
+    "covered": true,
+    "limit": "2027-02-24",
+    "late_days": 35,
+    "interest": 25819
+   },
+   {
+    "name": "Dye supplier",
+    "size": "Small",
+    "lakh": 31.0,
+    "accepted": "2027-03-01",
+    "written": 45,
+    "ledger_due": "2027-04-15",
+    "ledger_late": false,
+    "covered": true,
+    "limit": "2027-04-15",
+    "late_days": 0,
+    "interest": 0
+   },
+   {
+    "name": "Yarn mill",
+    "size": "Medium",
+    "lakh": 58.0,
+    "accepted": "2027-01-10",
+    "written": 60,
+    "ledger_due": "2027-03-11",
+    "ledger_late": true,
+    "covered": false,
+    "limit": null,
+    "late_days": 0,
+    "interest": 0
+   },
+   {
+    "name": "Packing trader",
+    "size": "Trader",
+    "lakh": 4.0,
+    "accepted": "2027-02-01",
+    "written": 30,
+    "ledger_due": "2027-03-03",
+    "ledger_late": true,
+    "covered": false,
+    "limit": null,
+    "late_days": 0,
+    "interest": 0
+   }
+  ],
+  "late_lakh": 45.7,
+  "seen_lakh": 15.2,
+  "hidden_lakh": 30.500000000000004,
+  "all_lakh": 138.7,
+  "tax_lakh": 11.425,
+  "interest": 46568,
+  "last_45": "2027-02-14",
+  "last_15": "2027-03-16",
+  "ten": [
+   {
+    "days": 15,
+    "supplier": 7705,
+    "loan": 4110,
+    "loan_after_tax": 3082
+   },
+   {
+    "days": 45,
+    "supplier": 23451,
+    "loan": 12329,
+    "loan_after_tax": 9247
+   },
+   {
+    "days": 90,
+    "supplier": 47611,
+    "loan": 24658,
+    "loan_after_tax": 18493
+   }
+  ]
+ },
+ "ga": {
+  "sites": 200,
+  "train": 32,
+  "flagged": {
+   "95": {
+    "ordinary": 4.5,
+    "usual": 100.0,
+    "bad": 100.0,
+    "usual_known": 0.0,
+    "bad_known": 92.5
+   },
+   "99": {
+    "ordinary": 0.0,
+    "usual": 100.0,
+    "bad": 100.0,
+    "usual_known": 0.0,
+    "bad_known": 75.0
+   }
+  },
+  "shown": {
+   "weeks": [
+    101.4,
+    101.1,
+    97.2,
+    99.1,
+    93.6,
+    103.9,
+    98.7,
+    92.7,
+    103.8,
+    94.8,
+    102.4,
+    93.8,
+    102.3,
+    89.0,
+    85.0,
+    98.6,
+    99.5,
+    95.9,
+    100.3,
+    90.0,
+    93.4,
+    108.5,
+    98.4,
+    96.6,
+    99.7,
+    95.1,
+    95.7,
+    103.7,
+    93.4,
+    100.8,
+    101.3,
+    91.7
+   ],
+   "expected": 97.5,
+   "se": 5.13,
+   "past": -0.321,
+   "usual": 66.8,
+   "bad": 44.3
+  },
+  "leak": {
+   "total_pct": 18.2,
+   "any": {
+    "95": 77.0,
+    "99": 29.0
+   },
+   "any_steady": {
+    "95": 49.5,
+    "99": 16.5
+   },
+   "weeks_each": {
+    "95": 1.34,
+    "99": 0.36
+   }
+  },
+  "checks": {
+   "insights": 50,
+   "days": 30,
+   "all": 1500,
+   "by_cut": {
+    "5": 75,
+    "1": 15
+   },
+   "ten_a_week": {
+    "5": 26,
+    "1": 5
+   }
+  }
+ }
+}

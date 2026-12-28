@@ -4343,3 +4343,36 @@ tr.off .dt-short { color: var(--color-muted); }
   .join-proof .marks img.is-tall { height: 70px; }
   .join-proof .marks img.is-mid { height: 24px; }
 }
+
+/* A picture beside the sign-up's steps (owner, 28 Dec 2026; slot auth.art: othor.ai's painting).
+   Wide screens: the form on the plain page at the right; the picture fills the left half where
+   words stand beside the form (they sit on its dark foot), else a narrower strip. Below 960 px:
+   a short strip on top, the card over its edge. The picture keeps its colours in both themes. */
+.auth:has(> .auth-art) { position: relative; isolation: isolate; background: var(--color-page); }
+.auth-art { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 30%; overflow: hidden; background: var(--color-site-ink-0); }
+.auth-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 84% 50%; }
+.auth-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--color-site-ink-0) 50%, transparent) 0, transparent 18%); }
+.auth:has(> .auth-art) .brand { color: var(--color-on-strong); }
+.auth:has(> .auth-art) .brand svg * { stroke: var(--color-on-strong); }
+@media (min-width: 960px) {
+  .auth:has(> .auth-art) .auth-main, .auth:has(> .auth-art) .footer { margin-left: 30%; }
+  .auth:has(> .auth-art) .footer { text-align: center; }
+  .auth:has(> .auth-art) .auth-card { border: 0; box-shadow: none; background: transparent; }
+  .auth:has(> .auth-art):has(.join-proof) .auth-main, .auth:has(> .auth-art):has(.join-proof) .footer { margin-left: 54%; }
+  .auth:has(> .auth-art):has(.join-proof) .auth-card { width: min(416px, 100%); padding: 0; }
+  .auth:has(.join-proof) > .auth-art { width: 54%; }
+  .auth:has(.join-proof) > .auth-art img { height: 66%; object-position: 82% 50%; }
+  .auth:has(.join-proof) > .auth-art::after { background: linear-gradient(180deg, color-mix(in srgb, var(--color-site-ink-0) 50%, transparent) 0, transparent 18%, transparent 46%, var(--color-site-ink-0) 65.5%); }
+  .auth:has(> .auth-art) .join-proof { position: absolute; left: 56px; bottom: 44px; width: calc(54% - 112px); max-width: 560px; }
+  .auth:has(> .auth-art) .join-proof blockquote { color: var(--color-on-strong); }
+  .auth:has(> .auth-art) .join-proof .known { color: var(--color-site-on-dark); }
+  .auth:has(> .auth-art) .join-proof :is(.by img, .marks img:not(.is-tall)) { filter: brightness(0) invert(1); }
+}
+@media (max-width: 959px) {
+  .auth-art { inset: 0 0 auto 0; width: auto; height: 190px; }
+  .auth-art img { object-position: 72% 0; }
+  .auth:has(> .auth-art) .topbar .help { color: var(--color-on-strong); }
+  .auth:has(> .auth-art) .auth-main { padding-top: 104px; align-items: flex-start; }
+  .auth:has(> .auth-art) .auth-main:has(> .join-proof) { align-items: center; }
+  .auth:has(> .auth-art) .auth-card { border: 0; box-shadow: var(--shadow-join); }
+}
