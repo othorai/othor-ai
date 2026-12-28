@@ -75,12 +75,12 @@ def wants_json(request: Request) -> bool:
     )
 
 
-def toast(request: Request, text: str, status: int) -> HTMLResponse:
+def toast(request: Request, text: str, status: int, *, retry: bool = True) -> HTMLResponse:
     """9a's error toast for an HTMX request; othor.js swaps it into the toast dock."""
     resp = templates.TemplateResponse(
         request,
         "partials/toast_error.html",
-        {"text": text, "reference": request_id(request)},
+        {"text": text, "reference": request_id(request) if retry else None, "retry": retry},
         status_code=status,
     )
     resp.headers["HX-Retarget"] = "#toast-dock"
@@ -352,6 +352,20 @@ def limited(request: Request, text: str | None = None) -> Response:
     from othor.web.routes.auth import page
 
     return page(request, "pages/limited.html", {"text": text}, status=429)
+
+
+def too_large(request: Request, text: str) -> Response:
+    """A request over its page's limit (`othor.web.body_limit`). Nothing of it was kept."""
+    if is_htmx(request):
+        return toast(request, text, 413, retry=False)
+    if wants_json(request):
+        return JSONResponse(
+            {"error": "too large", "reference": request_id(request)}, status_code=413
+        )
+    from othor.web.routes.auth import page
+
+    request.state.csrf = request.state._state.get("csrf", "")
+    return page(request, "pages/too_large.html", {"text": text}, status=413)
 
 
 def install(app: Any) -> None:

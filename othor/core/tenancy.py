@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -108,6 +108,16 @@ def _append_only_name(classes: Any) -> str:
     return ", ".join(names) or "event"
 
 
+# what else a member's reads leave out, by the module that owns the table (0.61.10: a brief's
+# issues, `othor.briefs.issue_scope`); each answers None when no member is looking
+_member_criteria: list[Callable[[Session], Any]] = []
+
+
+def member_criteria(fn: Callable[[Session], Any]) -> None:
+    if fn not in _member_criteria:
+        _member_criteria.append(fn)
+
+
 def _on_execute(state: ORMExecuteState) -> None:
     from othor.core.models import Company, TenantMixin
 
@@ -131,6 +141,10 @@ def _on_execute(state: ORMExecuteState) -> None:
         with_loader_criteria(TenantMixin, lambda cls: cls.company_id == cid, include_aliases=True),
         with_loader_criteria(Company, lambda cls: cls.id == cid, include_aliases=True),
     )
+    if state.is_select:
+        for more in _member_criteria:
+            if (opt := more(state.session)) is not None:
+                state.statement = state.statement.options(opt)
 
 
 def _before_flush(session: Session, _ctx: Any, _instances: Any) -> None:

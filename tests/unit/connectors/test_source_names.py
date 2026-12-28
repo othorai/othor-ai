@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
-from othor.connectors import service
+import pytest
+
+from othor.connectors import credentials, service
 from othor.connectors.models import Source
 from othor.core.crypto import InstanceKey
 from othor.core.tenancy import tenant_scope
@@ -44,3 +46,24 @@ def test_saving_the_details_again_keeps_the_unique_name(session_factory, two_com
         )
         assert first.name == "erp_db 2"
         assert len({x.name for x in s.query(Source)}) == 2
+
+
+@pytest.mark.parametrize(
+    "change", [{"host": "elsewhere.example"}, {"port": 6000}, {"account": "x"}]
+)
+def test_a_saved_password_never_goes_to_another_address(
+    session_factory, two_companies, tmp_path, change
+):
+    """0.61.11: a new address needs its own password, and the old one isn't kept beside it."""
+    cid, _ = two_companies
+    key = InstanceKey.load_or_create(tmp_path / "k", allow_create=True)
+    with session_factory() as s, tenant_scope(cid):
+        src = _sql(s, key, cid)
+        moved = {**CONFIG, **change}
+        with pytest.raises(service.SecretNeeded):
+            service.update_sql_source(s, key, src, config=moved, password=None, actor="t")
+        assert src.config == CONFIG
+        service.update_sql_source(
+            s, key, src, config=moved, password=None, actor="t", secret_key="its own"
+        )
+        assert credentials.load(s, key, cid, src.id) == {"password": "", "key": "its own"}

@@ -3,10 +3,17 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from othor.connectors.sql.grants import REFUSED, mysql_write_privileges
-from othor.connectors.sql.query_log import PersonalColumnInQuery, QueryLog, guard_sql
+from othor.connectors.sql.query_log import (
+    PersonalColumnInQuery,
+    QueryLog,
+    guard_sql,
+    personal_map,
+)
 from othor.connectors.sql.scan import stats_sql
 
 RO = [
@@ -93,6 +100,52 @@ def test_guard_blocks_a_personal_column():
         guard_sql('SELECT count("pan") FROM "public"."employee"', PERSONAL)
     with pytest.raises(PersonalColumnInQuery):
         guard_sql("SELECT contact_email FROM erp_db.customers", PERSONAL)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM public.employee",
+        'SELECT e.* FROM "public"."employee" e',
+        'SELECT DISTINCT * FROM "public"."employee"',
+        "SELECT plant, employee.* FROM public.employee",
+        "SELECT count(*) FROM (SELECT * FROM public.employee) s",
+        "SELECT `e`.* FROM `erp_db`.`customers` `e`",
+    ],
+)
+def test_guard_blocks_every_column_at_once(sql):
+    """0.61.17: a star reads the personal columns too, though it names none of them."""
+    with pytest.raises(PersonalColumnInQuery):
+        guard_sql(sql, PERSONAL)
+
+
+def test_guard_allows_a_count_a_product_and_a_star_elsewhere():
+    guard_sql('SELECT count(*), sum("rate" * "hours") FROM "public"."employee"', PERSONAL)
+    guard_sql('SELECT sum("e"."rate"*2), count( * ) FROM "public"."employee" "e"', PERSONAL)
+    guard_sql("SELECT plant FROM public.employee WHERE plant <> 'a, * b.*'", PERSONAL)
+    guard_sql("SELECT * FROM public.plants", PERSONAL)  # no personal column in it
+
+
+def test_two_schemas_with_a_table_of_one_name_keep_their_own_lists():
+    def t(schema, cols, source="s1"):
+        return SimpleNamespace(
+            schema=schema, name="Customers", personal=cols, source_id=source, duck_table=None
+        )
+
+    crm, sales = t("crm", {"email", "name", "phone"}), t("sales", {"contact_email"})
+    for tables in ([crm, sales], [sales, crm]):  # whichever comes last
+        got = personal_map(tables)
+        guard_sql('SELECT "name" FROM "sales"."customers"', got)
+        for sql in (
+            'SELECT "phone" FROM "crm"."customers"',
+            'SELECT "contact_email" FROM "sales"."customers"',
+            "SELECT phone FROM customers",  # no schema named: every table of the name
+        ):
+            with pytest.raises(PersonalColumnInQuery):
+                guard_sql(sql, got)
+    other = t("crm", {"pan"}, "s2")  # the same schema and name in another source
+    assert personal_map([crm, other]) == {("crm", "customers"): {"email", "name", "phone", "pan"}}
+    assert personal_map([crm, other], "s2") == {("crm", "customers"): {"pan"}}
 
 
 def test_guard_allows_non_personal_columns_and_literals():

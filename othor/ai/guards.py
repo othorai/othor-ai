@@ -18,6 +18,7 @@ from typing import Any
 from othor.core.numerals import _NUM as _NUM
 from othor.core.numerals import _WORD as _WORD
 from othor.core.numerals import _word_numbers as _word_numbers
+from othor.core.numerals import multiples as multiples
 from othor.core.numerals import numerals as numerals
 from othor.core.numerals import units_grounded as units_grounded
 
@@ -78,9 +79,61 @@ def numbers_grounded(output: str, inputs: Any) -> bool:
     not allow "2 crore", and a bare 5 does not allow "5 million". The coefficient itself must be
     in the input too: a model does not turn 200000 into "2 lakh" (code formats every figure)."""
     text = json.dumps(without_tokens(inputs), ensure_ascii=False, default=str)
-    if not units_grounded(output, text):
+    if not units_grounded(output, text) or multiples(output) - multiples(text):
         return False
     return numerals(output) <= numerals(text) | _date_numerals(text)
+
+
+# --- 1b. Contacts in words people typed or uploaded (0.61.17) ------------------------------------
+#
+# A document or a message may carry somebody's email address or phone number; no prompt needs one.
+# Only what reads as a contact is masked: a plain run of digits that could be a figure stays,
+# unless it stands after a word like "phone". Names of people are not looked for.
+
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE = re.compile(
+    # +91 98450 12345: a country code, then 8 to 12 digits in groups
+    r"(?<![\w+])\+\d{1,3}[ .-]?(?:\(\d{2,4}\)[ .-]?\d(?:[ -]?\d){5,9}|\d(?:[ -]?\d){7,11})"
+    r"(?![\w%]|[.,]\d)"
+    # (415) 555-0132, 415-555-0132
+    r"|(?<![\w-])\(\d{3}\) ?\d{3}-\d{4}(?![\w-])|(?<![\w-])\d{3}-\d{3}-\d{4}(?![\w-])"
+    # 9845012345: an Indian mobile in one run, never after a currency
+    r"|(?<![\w.,₹$€£+-])(?<![₹$€£] )(?<!Rs )(?<!Rs\. )(?<!INR )[6-9]\d{9}(?![\w%-]|[.,]\d)"
+)
+_AFTER_A_WORD = re.compile(
+    r"(\b(?:phone|ph|mobile|mob|tel|telephone|cell|call|fax|whatsapp)\b(?: ?no)?[.:]? ?)"
+    r"(\(?\d(?:[ ()-]{0,2}\d){6,13})(?![\w%]|[.,]\d)",
+    re.IGNORECASE,
+)
+
+
+def mask_contacts(text: str) -> str:
+    text = _EMAIL.sub("[email]", text)
+    text = _PHONE.sub("[phone]", text)
+    return _AFTER_A_WORD.sub(r"\1[phone]", text)
+
+
+def masked(x: Any) -> Any:
+    """The same input with the contacts in its words masked (never its keys or numbers)."""
+    if isinstance(x, dict):
+        return {k: masked(v) for k, v in x.items()}
+    if isinstance(x, list | tuple):
+        return [masked(v) for v in x]
+    return mask_contacts(x) if isinstance(x, str) else x
+
+
+def names_personal(x: Any, personal: Iterable[str]) -> bool:
+    """Whether a value (never a field's own name) is a personal column's name."""
+    names = {p.lower() for p in personal}
+
+    def walk(v: Any) -> bool:
+        if isinstance(v, dict):
+            return any(walk(y) for y in v.values())
+        if isinstance(v, list | tuple):
+            return any(walk(y) for y in v)
+        return isinstance(v, str) and v.strip().lower() in names
+
+    return bool(names) and walk(x)
 
 
 def check_input(inputs: Any, personal_names: Iterable[str] = ()) -> None:

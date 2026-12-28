@@ -253,6 +253,26 @@ def test_an_empty_key_keeps_the_saved_one_and_a_key_is_required(
         assert live.model_id == "gpt-5-mini" and live.key_ciphertext
 
 
+def test_a_saved_key_never_goes_to_another_address(session_factory, two_companies, ikey) -> None:
+    """0.61.11: an admin who changes the address enters the key for it; the saved one stays put."""
+    a, _ = two_companies
+    _, key = ikey
+    at = {"provider": "azure", "model_id": "gpt-5-prod"}
+    home, away = "https://acme.openai.azure.com", "https://elsewhere.example"
+    _choose(session_factory, a, key, kind="all", base_url=home, api_key=SECRET, **at)
+    for kind in ("all", "reports"):  # its own row, or the company's behind a kind of work
+        with session_factory() as s, tenant_scope(a), pytest.raises(choice.ChoiceError) as e:
+            choice.save(s, key, a, kind=kind, base_url=away, actor="o", now=NOW, **at)
+        assert e.value.field == "api_key" and "address changed" in e.value.text
+    # the same address, a slash apart, keeps it; another address with its own key is fine
+    _choose(session_factory, a, key, kind="all", base_url=home + "/", **at)
+    _choose(session_factory, a, key, kind="reports", base_url=away, api_key="other-key", **at)
+    with session_factory() as s, tenant_scope(a):
+        live = routing.rows(s)
+        assert routing.decrypt_key(key, a, "azure", live["all"].key_ciphertext) == SECRET
+        assert routing.decrypt_key(key, a, "azure", live["reports"].key_ciphertext) == "other-key"
+
+
 def test_each_kind_goes_to_its_own_model_and_never_to_another_company(
     session_factory, two_companies, ikey
 ) -> None:

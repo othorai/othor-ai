@@ -18,6 +18,7 @@ from othor.core.auth import AuthService
 from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.models import AppUser, Company, utcnow
+from othor.core.paths import is_local
 from othor.core.signing import Signer
 from othor.core.two_step import TwoStep
 from othor.mail.relay import Relay
@@ -234,6 +235,6 @@ def local_path(raw: str | None, default: str, host: str | None = None) -> str:
     if (parts.scheme or parts.netloc) and off_site:
         return default
     path = parts.path or "/"
-    if not path.startswith("/") or path.startswith("//"):
+    if not is_local(path):
         return default
     return path + (f"?{parts.query}" if parts.query else "")

@@ -21,7 +21,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -40,13 +40,24 @@ from othor.core.models import (
     RecoveryCode,
     utcnow,
 )
+from othor.core.signing import same_text
 
 CODE_TTL = timedelta(minutes=10)
 MAX_ATTEMPTS = 5
 RESEND_AFTER = timedelta(seconds=45)
 LOCK_FOR = timedelta(minutes=15)
 MAX_CODES_PER_HOUR = 10
+# Sign-in codes belong to the browser that asked (0.61.13), so a stranger's wrong guesses lock the
+# stranger's browser and nobody else's. Browsers this person has never signed in from share these
+# limits per email and hour, or new browsers would mean new guesses; a known browser has its own.
+HOUR = timedelta(hours=1)
+NEW_GUESSES = 20  # as many wrong guesses an hour as the old lock allowed
+NEW_GUESSES_NETWORK = 10  # one network alone never uses them up
+NEW_CODES = 20
+NEW_CODES_NETWORK = 5
 SESSION_TTL = timedelta(days=30)
+# 0.61.17: however often it is used, a session ends this long after the sign-in that made it
+SESSION_MAX = timedelta(days=90)
 HANDOFF_TTL = timedelta(seconds=60)
 # `make demo`'s one-time sign-in link (owner, 25 Nov 2026): a handoff that lives 15 minutes. Only
 # `othor demo` makes one (it refuses outside OTHOR_ENV=dev) and only /auth/demo takes one (404
@@ -102,8 +113,19 @@ class ResendTooSoon(AuthError):
     seconds_left: int
 
 
+@dataclass
 class TooManyCodes(AuthError):
-    pass
+    until: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Asker:
+    """The browser asking for or entering a sign-in code: its own random token (a signed cookie),
+    its network address, and whether this person has signed in from it before."""
+
+    browser: str
+    network: str
+    known: bool = False
 
 
 class BadHandoff(AuthError):
@@ -164,7 +186,7 @@ def new_csrf_token() -> str:
 
 
 def csrf_ok(cookie: str | None, submitted: str | None) -> bool:
-    return bool(cookie and submitted) and hmac.compare_digest(str(cookie), str(submitted))
+    return bool(cookie and submitted) and same_text(str(cookie), str(submitted))
 
 
 class AuthService:
@@ -196,6 +218,71 @@ class AuthService:
         )
         return where
 
+    def _tag(self, kind: str, value: str) -> str:
+        k = self.key.subkey(NO_COMPANY, "login-asker")
+        return hmac.new(k, f"{kind}|{value}".encode(), hashlib.sha256).hexdigest()
+
+    def _mine(self, rows: Sequence[LoginCode], who: Asker | None) -> list[LoginCode]:
+        """The codes this browser asked for (every code of the email where no browser is named:
+        sign-up, closing a company, an invitation)."""
+        if who is None:
+            return list(rows)
+        tag = self._tag("browser", who.browser)
+        return [r for r in rows if r.browser == tag]
+
+    def _guesses_shut(
+        self, rows: Sequence[LoginCode], who: Asker | None, now: datetime
+    ) -> datetime | None:
+        """Until when this browser may not guess: its own lock, or, for a browser this person
+        hasn't signed in from, the limit such browsers share."""
+        own = [r.locked_until for r in self._mine(rows, who) if r.locked_until]
+        shut = [t for t in own if t > now]
+        if who is not None and not who.known:
+            new = [r for r in rows if not r.known and r.attempts and r.created_at > now - HOUR]
+            net = self._tag("network", who.network)
+            for of, most in (
+                (new, NEW_GUESSES),
+                ([r for r in new if r.network == net], NEW_GUESSES_NETWORK),
+            ):
+                if sum(r.attempts for r in of) >= most:
+                    shut.append(min(r.created_at for r in of) + HOUR)
+        return max(shut) if shut else None
+
+    def _codes_shut(
+        self, rows: Sequence[LoginCode], who: Asker | None, now: datetime
+    ) -> datetime | None:
+        """Until when no more codes are sent: ten an hour for a browser, and for browsers this
+        person hasn't signed in from, the limits they share."""
+        hour = [r for r in rows if r.created_at > now - HOUR]
+        limits = [(self._mine(hour, who), MAX_CODES_PER_HOUR)]
+        if who is not None and not who.known:
+            new = [r for r in hour if not r.known]
+            net = self._tag("network", who.network)
+            limits += [
+                (new, NEW_CODES),
+                ([r for r in new if r.network == net], NEW_CODES_NETWORK),
+            ]
+        shut = [min(r.created_at for r in of) + HOUR for of, most in limits if len(of) >= most]
+        return max(shut) if shut else None
+
+    def shut_until(
+        self, email: str, purpose: str, company_id: uuid.UUID | None, who: Asker | None
+    ) -> datetime | None:
+        """For the code page: until when this browser can neither enter nor ask for a code."""
+        now = self.now()
+        with self.sf() as s:
+            rows = s.scalars(
+                sa.select(LoginCode)
+                .where(*self._same(email.strip().lower(), purpose, company_id))
+                .where(LoginCode.created_at > now - HOUR)
+            ).all()
+            guesses = self._guesses_shut(rows, who, now)
+            if guesses is not None:
+                return guesses
+            if any(r.used_at is None and r.expires_at > now for r in self._mine(rows, who)):
+                return None  # a code is waiting to be entered
+            return self._codes_shut(rows, who, now)
+
     def issue_code(
         self,
         email: str,
@@ -203,6 +290,7 @@ class AuthService:
         *,
         company_id: uuid.UUID | None = None,
         payload: dict[str, Any] | None = None,
+        who: Asker | None = None,
     ) -> IssuedCode:
         email = email.strip().lower()
         now = self.now()
@@ -212,15 +300,16 @@ class AuthService:
                 .where(*self._same(email, purpose, company_id))
                 .where(LoginCode.created_at > now - timedelta(hours=1))
             ).all()
-            locked = [r.locked_until for r in rows if r.locked_until and r.locked_until > now]
-            if locked:
-                raise Locked(max(locked))
-            live = [r for r in rows if r.used_at is None and r.expires_at > now]
+            shut = self._guesses_shut(rows, who, now)
+            if shut is not None:
+                raise Locked(shut)
+            live = [r for r in self._mine(rows, who) if r.used_at is None and r.expires_at > now]
             for r in live:
                 if r.resend_after > now:
                     raise ResendTooSoon(int((r.resend_after - now).total_seconds() + 0.999))
-            if len(rows) >= MAX_CODES_PER_HOUR:
-                raise TooManyCodes()
+            full = self._codes_shut(rows, who, now)
+            if full is not None:
+                raise TooManyCodes(full)
             for r in live:
                 r.used_at = now  # a new code replaces the old one
             code = f"{secrets.randbelow(1_000_000):06d}"
@@ -232,6 +321,9 @@ class AuthService:
                     purpose=purpose,
                     code_hash=self._hash(email, purpose, company_id, code),
                     payload=payload,
+                    browser=self._tag("browser", who.browser) if who else None,
+                    network=self._tag("network", who.network) if who else None,
+                    known=bool(who and who.known),
                     expires_at=now + CODE_TTL,
                     attempts=0,
                     resend_after=now + RESEND_AFTER,
@@ -240,22 +332,35 @@ class AuthService:
             )
         return IssuedCode(code, now + RESEND_AFTER, now + CODE_TTL)
 
-    def resend_in(self, email: str, purpose: str, company_id: uuid.UUID | None = None) -> int:
+    def resend_in(
+        self,
+        email: str,
+        purpose: str,
+        company_id: uuid.UUID | None = None,
+        who: Asker | None = None,
+    ) -> int:
         """Seconds until a new code may be sent (0 = now). For the 'Resend code (0:42)' link."""
         now = self.now()
         with self.sf() as s:
-            r = s.scalars(
+            rows = s.scalars(
                 sa.select(LoginCode)
                 .where(*self._same(email.strip().lower(), purpose, company_id))
                 .where(LoginCode.used_at.is_(None))
                 .order_by(LoginCode.created_at.desc())
-            ).first()
+            ).all()
+            r = next(iter(self._mine(rows, who)), None)
         if r is None or r.resend_after <= now:
             return 0
         return int((r.resend_after - now).total_seconds() + 0.999)
 
     def verify_code(
-        self, email: str, purpose: str, code: str, *, company_id: uuid.UUID | None = None
+        self,
+        email: str,
+        purpose: str,
+        code: str,
+        *,
+        company_id: uuid.UUID | None = None,
+        who: Asker | None = None,
     ) -> LoginCode:
         email = email.strip().lower()
         code = "".join(ch for ch in code if ch.isdigit())
@@ -266,11 +371,12 @@ class AuthService:
                 sa.select(LoginCode)
                 .where(*self._same(email, purpose, company_id))
                 .order_by(LoginCode.created_at.desc())
+                .with_for_update()  # guesses sent together wait here, so each one is counted
             ).all()
-            locked = [r.locked_until for r in rows if r.locked_until and r.locked_until > now]
-            row = next((r for r in rows if r.used_at is None), None)
-            if locked:
-                failure = Locked(max(locked))
+            shut = self._guesses_shut(rows, who, now)
+            row = next((r for r in self._mine(rows, who) if r.used_at is None), None)
+            if shut is not None:
+                failure = Locked(shut)
             elif row is None:
                 failure = NoCode()
             elif row.expires_at <= now:
@@ -317,7 +423,8 @@ class AuthService:
         return token
 
     def session_for(self, token: str | None) -> AuthSession | None:
-        """The live session for a cookie token, renewed for another 30 days; else None."""
+        """The live session for a cookie token, renewed for another 30 days, never past 90 days
+        from its sign-in; else None."""
         if not token:
             return None
         now = self.now()
@@ -329,7 +436,10 @@ class AuthService:
                 return None
             if _closed(s, row.company_id):  # a closed company signs no one in (M18.2)
                 return None
-            row.expires_at = now + SESSION_TTL
+            end = row.created_at + SESSION_MAX
+            if end <= now:
+                return None
+            row.expires_at = min(now + SESSION_TTL, end)
             row.last_seen_at = now
             s.flush()
             s.expunge(row)
@@ -442,8 +552,10 @@ class AuthService:
         otherwise only the 60-second signup handoff, so neither route takes the other's."""
         now = self.now()
         with self.sf() as s, s.begin():
-            row = s.scalars(
-                sa.select(AuthSession).where(AuthSession.handoff_hash == _sha(handoff))
+            row = s.scalars(  # locked: of two requests at once, the second finds it used
+                sa.select(AuthSession)
+                .where(AuthSession.handoff_hash == _sha(handoff))
+                .with_for_update()
             ).first()
             if (
                 row is None
@@ -526,8 +638,8 @@ class AuthService:
             return _info(row)
 
     def _usable(self, s: Session, code: str, now: datetime) -> Invitation:
-        row = s.scalars(
-            sa.select(Invitation).where(Invitation.code_hash == _sha(code or ""))
+        row = s.scalars(  # locked, as a hand-off is
+            sa.select(Invitation).where(Invitation.code_hash == _sha(code or "")).with_for_update()
         ).first()
         if row is None or row.used_at or row.revoked_at:
             raise BadInvitation()

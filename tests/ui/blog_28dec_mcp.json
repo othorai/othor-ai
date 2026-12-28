@@ -1,0 +1,62 @@
+{
+ "how": "othor.tools.call(..., via='mcp') and othor_ee.mcp.server.as_text on tests/web/test_sweep_web.py's `night` (the sample company, 1 Nov 2026), run 26 Dec 2026",
+ "replies": [
+  {
+   "tool": "definition",
+   "args": {
+    "metric": "net_revenue"
+   },
+   "text": "How Net revenue is worked out\n- Counts: Invoice value net of credit notes, rebates and GST, by invoice date\n- Reads: erp_db (MySQL) · derived\n- Worked out from: Credit notes, Invoiced value, Invoiced line value, Rebates\n- Broken down by: region, segment, customer, plant\n- Set by: sample ontology (boards 6a, 6a1)\n- Business Model: version 2\nRules it follows:\nThe MIS and erp_db agree week by week · Your Business Model\nProvenance: night run #2 of 2026-11-01 · spec 862f8a3e5ee9 · Business Model version 2",
+   "refused": "",
+   "characters": 505,
+   "json_characters": 2723,
+   "provenance_has": [
+    "definition",
+    "metric",
+    "name",
+    "params",
+    "reads",
+    "run",
+    "run_date",
+    "spec",
+    "sql",
+    "tests",
+    "version"
+   ]
+  },
+  {
+   "tool": "goal_status",
+   "args": {
+    "goal": "net revenue"
+   },
+   "text": "Net revenue at least ₹60 Cr for the year to 31 Mar 2027\n- Goal: Net revenue at least ₹60 Cr for the year to 31 Mar 2027\n- Where it's heading: Off track · 5% likely · at today’s pace ₹56.7 Cr against the ₹60 Cr goal\n- In briefs: Leadership\n- Set by: Board-review-Q2-FY27.pdf\nProvenance: night run #2 of 2026-11-01 · spec 862f8a3e5ee9 · Business Model version 2",
+   "refused": "",
+   "characters": 359,
+   "json_characters": 2603,
+   "provenance_has": [
+    "definition",
+    "metric",
+    "name",
+    "params",
+    "reads",
+    "run",
+    "run_date",
+    "spec",
+    "sql",
+    "tests",
+    "version"
+   ]
+  },
+  {
+   "tool": "metric",
+   "args": {
+    "metric": "margin on toys"
+   },
+   "text": "",
+   "refused": "Refused(\"there's no number called margin on toys\")",
+   "characters": 0,
+   "json_characters": 2,
+   "provenance_has": []
+  }
+ ]
+}

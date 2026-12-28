@@ -25,7 +25,7 @@ from othor import figures
 from othor.briefs import values
 from othor.charts.spec import Annotation, ChartSpec, Period, Series, Unit
 from othor.connectors.models import RunQuery, Source
-from othor.core import features, fmt, lead_icons
+from othor.core import features, fmt, lead_icons, viewing
 from othor.core.config import Settings
 from othor.core.fmt import lower_first
 from othor.core.models import Event
@@ -1149,8 +1149,9 @@ def panel(
     extra = {t.key: t for t in plugins.finding_tabs() if t.shows(f.get("detector"))}
     latest = latest_number(s) if s is not None else rv.run.number
     old = latest is not None and rv.run.number < latest
-    # read-only (owner, 7 Dec 2026): a recipient sees no Query and no Run (SQL, database names)
-    details = DETAIL_TABS[:2] if readonly else DETAIL_TABS
+    # read-only (owner, 7 Dec 2026): a recipient sees no Query and no Run (SQL, database names);
+    # a member neither (owner, 25 Dec 2026), whatever address they type
+    details = DETAIL_TABS[:2] if readonly or viewing.scope() is not None else DETAIL_TABS
     own = ("finding", *(k for k, _ in details))
     base = {
         "fp": f["fingerprint"],

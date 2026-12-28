@@ -144,6 +144,32 @@ def test_units_in_headers(books):
     assert {c.header: c.unit for c in prod.columns}["Rate (₹/m)"] == "inr_per_m"
 
 
+@pytest.mark.parametrize(
+    ("label", "rupees"),
+    [
+        ("₹ lakhs", 150_000),
+        ("₹ in lakhs", 150_000),
+        ("₹ Lacs", 150_000),
+        ("Rs. in Lakhs", 150_000),
+        ("INR Cr", 15_000_000),
+        ("₹ in crores", 15_000_000),
+        ("Rs", 1.5),
+    ],
+)
+def test_sales_header_scales_values_to_rupees(label, rupees):
+    sheet = {
+        "properties": {"title": "Sales"},
+        "values": [
+            ["Region", f"Sales ({label})"],
+            ["South", "1.5"],
+            ["North", "2"],
+            ["East", "3"],
+        ],
+    }
+    shape = detect(sheet, today=TODAY)
+    assert extract(sheet, shape)["sales"].iloc[0] == Decimal(rupees)
+
+
 def test_personal_columns_are_never_extracted(books):
     """A tab used without its personal columns: they don't reach the analytics store."""
     sheet = tab(books, "Order tracker FY27", "Contacts")

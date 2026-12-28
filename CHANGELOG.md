@@ -6,6 +6,144 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+- othor.ai only: the home page's first fold reads "Head of Intelligence for Visionary Leaders" over a painting made with AI, one of three picked at random each time, with the repository's star count beside "Free & Open source". The test of two photos is over and its counting is removed.
+
+## [0.61.17] - 2026-12-28
+
+Everyone running their own copy should update. Pages open while you update ask for one reload.
+
+### Security
+- A session ends 90 days after its sign-in, however often it is used, and still after 30 days without use. Anyone signed in for longer signs in again. Resetting a person's two-step sign-in now signs them out of the company.
+- Uploads: one request can send up to 2 MB, and the pages that take files allow more for people who are signed in (100 MB at once in setup, each file up to 25 MB). A company keeps up to 300 uploaded files, 2 GB in all, and can add as much in a day.
+- PostgreSQL: Test connection looks further into what a login could do before accepting it. A login that could change data may now be refused, with the reason in plain words. A source that is already connected keeps running.
+- What reaches a model is checked for personal column names on every call, earlier messages in a conversation included, and email addresses and phone numbers in text are masked first (PDFs and images are sent as they are). A member's chat gives the model only the names of numbers they can see.
+- The number check on a model's words also covers figures said without a number, such as "doubled" or "by a third".
+- One-time codes and links, forms and queries are checked more strictly.
+
+### Fixed
+- With the private-address check on (`OTHOR_SOURCE_HOST_GUARD`), two first connections to MySQL, SQL Server or Oracle at the same moment could break every address look-up until a restart. The check is now put in place once ([#400](https://github.com/othorai/othor-ai/issues/400)).
+
+### Changed
+- The README says more exactly what the read-only check covers: it refuses the write and admin rights it looks for, and is no replacement for giving Othor AI a login that can only read.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report behind this release.
+- [@borude-555](https://github.com/borude-555): finding #400.
+
+## [0.61.16] - 2026-12-27
+
+### Fixed
+- With more than 50 customers, net revenue by customer was wrong for some of the customers it named, and some showed as negative. Numbers worked out from other numbers now use every customer's own figures, and only then keep the largest 50 and put the rest in "Other". The same goes for any other breakdown with more names than its limit. The company total and the totals by region were right. The next night's run has the corrected figures; earlier runs stay as they were made ([#307](https://github.com/othorai/othor-ai/issues/307)).
+
+### Thanks
+
+- [@christdh213-droid](https://github.com/christdh213-droid) (#384): finding #307 and writing the fix.
+
+## [0.61.15] - 2026-12-27
+
+Everyone running their own copy should update.
+
+### Security
+- Personal columns under names the rules missed are now left out, like the others: contact numbers, cell phones, emergency contacts, PAN and Aadhaar card numbers, dates of birth named "birthdate", monthly or yearly salary and net pay, contact persons, IBANs, passport numbers, driving licences and voter IDs, payment card numbers, and passwords. Updating also flags the ones earlier scans kept and clears what was stored about them. A number built on one of these columns has to be changed to another column.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report of the names we missed.
+- ALAN S: the private report on what a member could open in a finding, fixed in 0.61.12.
+
+## [0.61.14] - 2026-12-27
+
+Everyone running their own copy should update, above all if your company has members or reads Oracle, SQL Server, Snowflake, Redshift or ClickHouse. A login that can change data may now be refused: give Othor AI one that can only read.
+
+### Security
+- Members: a person given single numbers only, with no area, sees those numbers and nothing else. A brief that shows a shared number is closed to a person whose switch for shared numbers is off, and a goal drafted for a member reads only their part's goals.
+- A company's export no longer holds anyone's two-step sign-in details.
+- The check that a login can only read now refuses a right to change some columns (Oracle, SQL Server), a right given through a database role (Snowflake), a system right given to the login itself (Redshift), and any ClickHouse grant it can't read (#337).
+- With the check on private addresses switched on, every address MySQL, SQL Server and Oracle look up while connecting is checked, a redirect by the server included.
+- Personal columns are kept for each schema and table, so two tables with the same name in different schemas are never mixed up.
+- The night no longer reads a table you set aside as Ignored or Excluded, not even to count its rows.
+- Google Sheets file ids and "back to" addresses are checked more strictly.
+
+### Changed
+- The sign-in code email says the code works only in the browser where you asked for it.
+- Data Spy traces every open finding at night, so the first answer about one in the side panel comes sooner.
+
+### Fixed
+- Google Sheets: a customer whose name starts with "Total" is no longer taken for a total row and left out (#294, #300).
+- Two processes starting together on a new install no longer stop with an error over the key file (#332).
+
+### Thanks
+
+- [@borude-555](https://github.com/borude-555) (#337) and [@rajkeshav0012](https://github.com/rajkeshav0012) (#300): the fixes above.
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)) and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the private security reports.
+- [@subhodip012345-jpg](https://github.com/subhodip012345-jpg) and [@debojitsaha](https://github.com/debojitsaha): finding and reproducing #332.
+
+## [0.61.13] - 2026-12-26
+
+Everyone running their own copy should update.
+
+### Security
+- Sign-in: someone who knew a person's email could keep it locked by entering wrong codes. A code now works only in the browser that asked for it, wrong codes lock only that browser, and a browser you have signed in from before keeps its own limits. Browsers new to an email share a limit on codes and wrong guesses, so new browsers don't mean more guesses.
+- Billing (Stripe, on othor.ai): a paid plan starts only when Stripe says the money has arrived, not when the payment page is finished.
+
+### Changed
+- The "Too many attempts" message on sign-in says how many minutes are left.
+
+## [0.61.12] - 2026-12-25
+
+Everyone running their own copy should update.
+
+### Security
+- Sign-in: wrong codes sent at the same moment were not all counted, so more than five guesses could be made before the 15-minute lock. Each one is now counted, for the email code, the authenticator code and recovery codes (#333).
+- A form or cookie holding a letter outside plain English in its security token gave an error page; it is refused like any other wrong token (#333).
+- A member no longer sees a finding's Query and Run tabs, or the SQL behind an answer. Admins still do.
+
+### Fixed
+- A goal for a year that hasn't started added this year's remaining months to its projection. Only the goal's own months count now (#314, #315).
+- A balance paid off part-way through a week or month kept the customer's old amount at the period's close, so the customers added up to more than the total. It closes at 0 (#318, #319).
+- A region, product or customer with no sales in a month was left out of the check for a loss hidden inside a steady total. It counts as a fall to 0 (#316, #317).
+- Google Sheets: a header such as "Sales (₹ in lakhs)", "(Rs. in Lakhs)" or "(INR Cr)" is read in lakh or crore, not in single rupees (#321).
+- A version written with dots, such as 1.0.2, no longer loses its zero in text (#322).
+
+Nights already made replay as they were.
+
+### Thanks
+
+- [@half-Blood-Prince-2005](https://github.com/half-Blood-Prince-2005) (#315, #317, #319), [@joyantaghosh](https://github.com/joyantaghosh) (#321) and [@swayamshoubinsahoo](https://github.com/swayamshoubinsahoo) (#322): the fixes above.
+- [@subhodip012345-jpg](https://github.com/subhodip012345-jpg): the sign-in report (#333).
+- [@skaqibit](https://github.com/skaqibit): checking #315.
+
+## [0.61.11] - 2026-12-25
+
+Everyone running their own copy should update, above all if more than one admin signs in.
+
+### Security
+- An admin could change the address of a saved Azure OpenAI model, or of a connected database, and leave the key or password empty: the saved one was then sent to the new address. A changed address now needs its own key or password.
+
+### Fixed
+- `othor replay` of a night made before 0.61.9 said it differed when the night had tested how much a few customers carry. The numbers were the same: only the check's version was recorded wrongly. Such nights replay byte for byte again.
+- Google Sheets: in a US sheet, a column of dates that could each be read two ways (1/1/2026, 2/1/2026 … 12/1/2026) was read day first, so twelve months became twelve days in January. Othor AI now asks Google which day the sheet holds. A connected sheet is read right from its next night (#310).
+- Google Sheets: a column holding both 11/21/2026 and 22/12/2026 lost the second date. Both are read, and the tab is marked for you to check (#308).
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): security report sent privately (the model key).
+- [@ArrebolWind](https://github.com/ArrebolWind) (#308) and [@prrix999](https://github.com/prrix999) (#310): the Google Sheets date reports; [@forsakenhug](https://github.com/forsakenhug): reproduced #310.
+
+## [0.61.10] - 2026-12-25
+
+Anyone running the Enterprise Edition with members should update.
+
+### Security
+- Enterprise Edition with members: a member who may open a brief could open any number's panel over it, with its chart and query, by changing the address. The number panel is for the super admin and admins only, and a member's brief tiles are no longer links.
+- Enterprise Edition with members: when a brief that covered more was narrowed to a member's part, they could also read its older, wider issues, on the page, in the PDF and on Home, the Action plan and the briefs' list. A member now sees only the issues made for their part.
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): two security reports sent privately.
+
 ## [0.61.9] - 2026-12-25
 
 Everyone running their own copy should update.

@@ -151,13 +151,16 @@ backtest; goals are projected against their targets.
   version, token counts and an input hash (cached).
 - **Numeric guard:** any numeral in model output that isn't in the computed input JSON fails the
   guard; the sentence is dropped or replaced from the computed value.
-- Inputs are schema and computed summaries only: no raw rows, no personal columns. The engine
-  can't import the AI layer at all (an `import-linter` contract in CI).
+- Inputs are schema and computed summaries, and the words of the documents you upload and the
+  messages you type, with email addresses and phone numbers masked: no raw rows, no personal
+  columns. PDFs and images you upload are sent as they are. The engine can't import the AI layer at all (an `import-linter` contract in CI).
 
 ## Security model
 
-- **Read-only, enforced:** the connection test inspects the login (PostgreSQL role attributes and
-  object privileges, MySQL `SHOW GRANTS`) and refuses any role that can write or administer.
+- **Read-only:** the connection test inspects the login (PostgreSQL role attributes, memberships
+  and object privileges, MySQL `SHOW GRANTS`) and refuses one with write or admin rights on what
+  it reads. No check sees every way a database can be set up, so give Othor AI a login made for
+  reading only.
 - **Personal columns:** found by name and left out: never stored, never shown, never used in a
   number and never sent to an AI model. For a database, a query guard also rejects SQL that
   names one.
