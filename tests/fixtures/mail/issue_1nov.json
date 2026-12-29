@@ -232,7 +232,11 @@
    "metric": "receivables_over_60",
    "name": "Receivables over 60 days",
    "says": null,
-   "why": "No trusted forecast yet, as nothing tested did better than repeating its last value"
+   "why": "No trusted forecast yet, as nothing tested did better than repeating its last value",
+   "why_more": {
+    "means": "A forecast here would only repeat its last figure, so Othor AI shows none. That happens when a number wanders with no pattern, or stays the same for weeks at a time.",
+    "next": "Othor AI tests it again every night and shows a forecast once one does clearly better."
+   }
   }
  ],
  "ahead_note": "Known ahead for the whole business: Skarfab paused orders until 1 Dec (EU audit) (its effect not yet measured).",

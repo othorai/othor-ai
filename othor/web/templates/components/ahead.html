@@ -11,6 +11,10 @@
    card and chart were one link to the number on Forecasts (to 6 Dec 2026). The read-only link has the (i) too
    (owner, 27 Nov 2026); only the PDF and email, which can't open one, put a weak forecast's test
    record in a small line under the sentence. -#}
+{#- #327 (brief rules 20): a number with no forecast keeps its reason as its sentence and has an (i)
+   of its own: what the reason means and what happens next (othor.briefs.ahead.about_why). The
+   PDF and email show the reason alone, so they stay short (owner, 29 Dec 2026), as does an
+   issue made before rules 20. -#}
 {#- owner, 6 Dec 2026: `panel` (the signed-in brief page's address, ending in "?" or "&"): the card
    and chart open that number's own forecast in the side panel, in place
    (?panel=forecast&metric=…); "All forecasts →" (`fc`) still goes to the Forecasts page. -#}
@@ -26,7 +30,8 @@
     <div class="ahead-row" id="ahead-{{ r.metric }}">
       <div class="ahead-text">
         <div class="ahead-says"><b>{{ r.name }}</b>{% if r.says %}: {{ r.says }}{% if warn %} · {{ warn }}{% endif %}{% else %}: <span class="ahead-why">{{ r.why }}</span>{% endif %}
-          {%- if r.says %} {{ info_list(ahead_about(r), id="ahead-i-" ~ r.metric, label="How sure, and how this forecast was made", more=("How Othor AI forecasts →", install.help_url ~ "/learn/forecasts")) }}{% endif %}</div>
+          {%- if r.says %} {{ info_list(ahead_about(r), id="ahead-i-" ~ r.metric, label="How sure, and how this forecast was made", more=("How Othor AI forecasts →", install.help_url ~ "/learn/forecasts")) }}
+          {%- elif r.why_more %} {{ info_list(ahead_about_why(r), id="ahead-why-" ~ r.metric, label="Why there is no forecast, and what happens next") }}{% endif %}</div>
       </div>
       {% if r.card or r.chart %}{% set go = panel and r.says and r.metric %}
       {% if go %}<a class="ahead-visual is-link" href="{{ panel }}panel=forecast&amp;metric={{ r.metric | urlencode }}" data-panel aria-label="{{ r.name }}: see its forecast">{% else %}<div class="ahead-visual">{% endif %}

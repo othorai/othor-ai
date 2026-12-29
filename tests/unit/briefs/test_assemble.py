@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 
-from othor.briefs import rules
+from othor.briefs import rules, shown_issue
 from othor.briefs.assemble import assemble
 from othor.engine.store import Point
 from othor.ontology.compiler.api import canonical
@@ -100,9 +100,58 @@ def test_a_quiet_day_says_nothing_needs_you_and_asks_nothing():
 
 
 def test_a_stale_source_marks_its_tiles():
-    got = _issue([], stale_as_of={"dso": dt.date(2026, 10, 30)})
+    stale = {"stale_as_of": {"dso": dt.date(2026, 10, 30)}, "unread_sources": {"dso": ["MIS"]}}
+    got = _issue([], **stale)
     (t,) = got["tiles"]
     assert t["stale"] == "as of Fri" and got["stale"] == ["dso"]
+    # brief rules 20 (#327): What's ahead says why it has no forecast, never too little history
+    (a,) = got["ahead"]
+    assert a["metric"] == "dso" and a["why"] == "Waiting for MIS to update" and a["why_more"]
+    with rules.brief_rules("19"):
+        before = _issue([], **stale)
+    (old,) = before["ahead"]
+    assert old["why"] == "Not enough history yet to forecast it" and "why_more" not in old
+    # shown today, that older issue reads today's reason and gains no words: `shown_issue.merge`
+    # swaps a stored text its own rules made and keeps the stored row's keys
+    (shown,) = shown_issue.merge(before, before, got)["ahead"]
+    assert shown["why"] == "Waiting for MIS to update" and "why_more" not in shown
+
+
+def test_a_stale_number_waits_for_the_sources_that_werent_read():
+    """#327: a number made from several sources, one not read tonight, waits for that one only,
+    as the weather line names only the stale sources: one merely carried over (a manual
+    run scoped to another source) isn't waited for. The brief step hands that list on to the
+    issue it makes."""
+    from othor.briefs.step import make, stale_as_of, unread_sources
+
+    spec = {
+        "metrics": {
+            "gm": {"sources": ["crm", "erp_db", "sales_dw"]},
+            "dso": {"sources": ["erp_db"]},
+        }
+    }
+    coverage = {
+        "sources": {
+            "crm": {"status": "carried", "last_good": "2026-10-31"},
+            "erp_db": {"status": "read", "last_good": "2026-10-31"},
+            "sales_dw": {"status": "stale", "last_good": "2026-10-30"},
+        },
+        "stale_metrics": ["gm"],
+    }
+    assert stale_as_of(spec, coverage) == {"gm": dt.date(2026, 10, 30)}
+    assert unread_sources(spec, coverage) == {"gm": ["sales_dw"]}
+    assert unread_sources(spec, {}) == {}
+    # the brief step hands that list on to the issue it makes: its row waits for that source only
+    made = {
+        **SPEC,
+        "metrics": {"dso": {**SPEC["metrics"]["dso"], "sources": ["crm", "erp_db", "sales_dw"]}},
+        "sources": {k: {"kind": "postgres"} for k in ("crm", "erp_db", "sales_dw")},
+    }
+    night = {"coverage": {**coverage, "stale_metrics": ["dso"]}}
+    briefs = {"briefs": [{**_version(), "id": "b1", "number": 1}]}
+    doc = make(made, RUN, briefs, [], [], {}, _points("dso", [50] * 11 + [50.1]), night)
+    (row,) = doc["issues"][0]["issue"]["ahead"]
+    assert row["why"] == "Waiting for the sales database to update"
 
 
 def _no_headline(scope_metrics, order=None):

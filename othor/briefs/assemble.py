@@ -572,6 +572,7 @@ def assemble(
     sweep_counts: dict[str, int],
     tests: int,
     stale_as_of: dict[str, dt.date] | None = None,
+    unread_sources: dict[str, list[str]] | None = None,
     forecast: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     sc = version.get("scope") or {}
@@ -755,7 +756,9 @@ def assemble(
     # What's ahead follows the tiles the brief shows: its chosen headline numbers, or the first
     # confirmed numbers when none are chosen (v0.19 fix, 15 Nov 2026)
     on_tiles = {**version, "headline": [x["metric"] for x in shown_tiles if x.get("metric")]}
-    ahead_rows = ahead.rows(spec, on_tiles, forecast or {}, points, today=run_date)
+    # a stale number waits for the sources that weren't read tonight (`step.unread_sources`)
+    waits = {m: (unread_sources or {}).get(m, []) for m in sorted(stale)}
+    ahead_rows = ahead.rows(spec, on_tiles, forecast or {}, points, today=run_date, stale=waits)
     issue = {
         "format": FORMAT,
         "brief": {"name": version.get("name", ""), "version": version.get("number", 1)},

@@ -178,8 +178,16 @@ def ahead_about(row: dict[str, Any]) -> list[tuple[str, str]]:
     return about(row)
 
 
+def ahead_about_why(row: dict[str, Any]) -> list[tuple[str, str]]:
+    """What's ahead (brief rules 20, #327): what a number with no forecast holds behind its (i)."""
+    from othor.briefs.ahead import about_why
+
+    return about_why(row)
+
+
 templates.env.globals["ahead_weak"] = ahead_weak
 templates.env.globals["ahead_about"] = ahead_about
+templates.env.globals["ahead_about_why"] = ahead_about_why
 
 # --- plug-ins (M20.1, v0.20) ----------------------------------------------------------------------
 

@@ -10,12 +10,15 @@ range's ends, the calibration, the scores) sit behind the sentence's (i), in `co
 
 - A number with a goal looks to its goal (a fiscal-year total: "FY27"); otherwise its own
   grain's next period (owner, 15 Nov 2026: next month for a monthly number).
+- A number with no forecast says why instead (`ABSTAIN`); from brief rules 20 (#327) also what
+  that means and what happens next (`WHY_MORE`), behind its own (i).
 - Every figure in a sentence is a computed value, formatted by `values` (the one formatter).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -41,15 +44,25 @@ METHOD_WORDS = {
     "seasonal-naive": "repeats the same period last year",
 }
 
-# no colon inside: the brief prints "<number>: <reason>" (rules 8, 100-night test, 30 Nov 2026)
+# no colon inside: the brief prints "<number>: <reason>" (rules 8, 100-night test, 30 Nov 2026).
+# Rules 20 (#327): a definition change holds a number back for a few of its own periods
+# (`DEFINITION_PERIODS`), months for a monthly number, so its reason says which.
 ABSTAIN = {
+    "short_history": "Not enough history yet to forecast it",
+    "source_stale": "Waiting for {sources} to update",
+    "too_wide": "Too uncertain to call right now, as its range is too wide",
+    "definition_changed": "Its definition changed recently, so forecasts return in a few {periods}",
+    "no_monthly_forecast": "Forecast weekly only, as no forecast reaches its goal date yet",
+    # rules 11 (0.47.2, the ABG demo run #0329): the chosen method only repeats the last value,
+    # so its "forecast" was the last actual to the digit and read as if nothing was forecast
+    "naive": "No trusted forecast yet, as nothing tested did better than repeating its last value",
+}
+ABSTAIN_19 = {  # as rules 8–19 wrote them (replay)
     "short_history": "Not enough history yet to forecast it",
     "source_stale": "Waiting for {sources} to update",
     "too_wide": "Too uncertain to call right now, as its range is too wide",
     "definition_changed": "Its definition changed recently, so forecasts return in a few weeks",
     "no_monthly_forecast": "Forecast weekly only, as no forecast reaches its goal date yet",
-    # rules 11 (0.47.2, the ABG demo run #0329): the chosen method only repeats the last value,
-    # so its "forecast" was the last actual to the digit and read as if nothing was forecast
     "naive": "No trusted forecast yet, as nothing tested did better than repeating its last value",
 }
 ABSTAIN_7 = {  # as rules 1–7 wrote them (replay)
@@ -59,6 +72,76 @@ ABSTAIN_7 = {  # as rules 1–7 wrote them (replay)
     "definition_changed": "Its definition changed recently: forecasts return in a few weeks",
     "no_monthly_forecast": "Forecast weekly only: no forecast reaches its goal date yet",
 }
+
+# brief rules 20 (public issue #327, 25 Dec 2026): a reason alone ("No trusted forecast yet, …")
+# told a reader on a phone neither why nor what happens next. What a reason means and what
+# happens next, in plain words, are kept with the row (`why_more`), behind its (i) on the page
+# and the read-only link. The email and the PDF show the reason alone, so they stay short
+# (owner, 29 Dec 2026). Only for the reason really behind the row.
+# Three rows read as short history but may not be, so they get none: a goal's own reason
+# (`period_over`, `no_band`: its period or date may have passed), a number the forecast step
+# never had on its list (`_listed`), and a listed one with a method tested on the series its
+# forecast comes in, or with the periods a method is always tested from (`_young`), which may
+# have no forecast for another cause. A weekly-only goal's (`no_monthly_forecast`) never reaches
+# a row, as its goal is set aside. No figures, and no source's key: a stale number names its
+# sources in a sentence (`_sources`), and what happens next names the page they are managed on.
+WHY_MORE = {
+    "short_history": (
+        "Othor AI tests a forecast on the number’s own past before showing it, and this number "
+        "doesn’t have enough past yet.",
+        "Forecasts start on their own as more {periods} of data come in.",
+    ),
+    "source_stale": (
+        "Othor AI couldn’t read this number’s data last night, so a forecast would start from "
+        "old figures.",
+        "The forecast is worked out again on the first night the data is read. If it stays this "
+        "way, ask whoever manages Data sources in Othor AI.",
+    ),
+    "too_wide": (
+        "The range it would most likely fall in is too wide to tell you much, as happens when a "
+        "number swings a lot or sits close to zero.",
+        "The forecast is worked out again every night and shows once that range narrows.",
+    ),
+    "definition_changed": (
+        "How this number is worked out changed recently, so Othor AI holds back its forecast for "
+        "a few {periods} after the change.",
+        "Forecasts return on their own after that.",
+    ),
+    "naive": (
+        "A forecast here would only repeat its last figure, so Othor AI shows none. That happens "
+        "when a number wanders with no pattern, or stays the same for {periods} at a time.",
+        "Othor AI tests it again every night and shows a forecast once one does clearly better.",
+    ),
+}
+PERIODS = {"week": "weeks", "month": "months"}
+
+
+def _own_grain(m: dict[str, Any], grain: str) -> str:
+    """The grain a number's forecast comes in: the row's own, unless the number isn't forecast at
+    that grain. A monthly snapshot is forecast monthly only: it shows its weekly row while it has
+    no monthly rows yet, but its forecast returns in months."""
+    from othor.engine.forecast.store import grains
+
+    own = grains(m)
+    return grain if grain in own else own[0]
+
+
+def _periods(m: dict[str, Any], grain: str) -> str:
+    """The periods a number's forecast comes in, in words (`_own_grain`)."""
+    return PERIODS.get(_own_grain(m, grain), "weeks")
+
+
+def _why_more(why: str, slots: dict[str, str]) -> dict[str, str]:
+    means, then = WHY_MORE[why]
+    return {"means": means.format(**slots), "next": then.format(**slots)}
+
+
+def about_why(row: dict[str, Any]) -> list[tuple[str, str]]:
+    """What a number with no forecast holds behind its (i) (rules 20, #327): what its reason means
+    and what happens next. Read from the stored row; an issue made before has none."""
+    more = row.get("why_more") or {}
+    labels = (("means", "What it means"), ("next", "What happens next"))
+    return [(label, str(more[k])) for k, label in labels if more.get(k)]
 
 
 def _name(spec: dict[str, Any], metric: str) -> str:
@@ -125,9 +208,60 @@ def _rows_v2(doc: dict[str, Any], series: str) -> list[dict[str, Any]]:
     )
 
 
-def _sources(spec: dict[str, Any], metric: str) -> str:
-    names = (spec.get("metrics", {}).get(metric) or {}).get("sources") or []
-    return " and ".join(str(n) for n in names) or "its source"
+def _listed(doc: dict[str, Any], metric: str) -> bool:
+    """Whether the forecast step had this number on its list: it keeps the definition of each
+    one (`definitions`), forecast or not. The list is the Ontology's headline and goal numbers and
+    the headline numbers of the briefs the run knew (their first confirmed numbers when none is
+    chosen), and a new brief's first issue is made on Create from the last run's files
+    (`first_issue.at_creation`). A headline number of its own that wasn't on the list has no
+    forecast and no reason there, whatever its history."""
+    return metric in (doc.get("definitions") or {})
+
+
+def _young(
+    doc: dict[str, Any], points: list[Point], m: dict[str, Any], metric: str, grain: str
+) -> bool:
+    """Whether a number with no forecast and no reason is taken as short of history: the forecast
+    step tested no method on it, kept no other reason for it, and it has fewer periods of its own
+    than the count from which a method is always tested when nothing else is in the way. That is
+    the periods the plain baseline starts from (`MIN_POINTS`, or a year once a monthly number is
+    tested against the same month last year), then `MIN_ORIGINS` scored ones (`select`): 10
+    weeks, or 16 months (a monthly number is also tested at 10 to 12 months, and not at 13 to
+    15). With more, it may have another cause, as when a known pattern covers most of its last
+    12 periods, so its row says no more than before. All read at the grain the forecast comes in,
+    which isn't always the row's: a monthly snapshot at zero every month has no monthly rows, so
+    its row is a weekly one, while a method may have been tested on its months."""
+    from othor.briefs.outlook import _complete
+    from othor.engine.forecast.ets import MIN_POINTS, SEASON
+    from othor.engine.forecast.select import MIN_ORIGINS
+
+    g = _own_grain(m, grain)
+    own = f"{metric}|{g}"
+    if own in (doc.get("selection") or {}):  # a method was tested on it
+        return False
+    if (doc.get("abstain") or {}).get(own) not in (None, "short_history"):  # another reason kept
+        return False
+    return len(_complete(points, metric, g)) < max(MIN_POINTS, SEASON.get(g, 0)) + MIN_ORIGINS
+
+
+def _sources(
+    spec: dict[str, Any], metric: str, unread: Sequence[str] = (), *, spoken: bool = False
+) -> str:
+    """The number's sources, or only `unread`, those it waits for (rules 20, #327): a number
+    made from two sources waits for the one that wasn't read, not both. `spoken` (rules 20):
+    each in a sentence, as a two-systems card's stored words name it ("the ERP", "the sales
+    database", `also.run_names`), never by its key (no database key in plain copy), and said
+    once when two read alike ("the spreadsheet"); a source the spec doesn't list keeps its name.
+    The row is shown as stored: no page gives it the owner's own name for a source. Before rules
+    20 the slot held each name as the spec has it."""
+    listed = list(unread) or (spec.get("metrics", {}).get(metric) or {}).get("sources") or []
+    names = [str(n) for n in listed]
+    if spoken:
+        from othor.briefs import also
+
+        said = also.run_names(spec)
+        names = list(dict.fromkeys(said.get(n, n) for n in names))
+    return " and ".join(names) or "its source"
 
 
 def _goal_for(doc: dict[str, Any], metric: str, keys: list[str] | None) -> dict[str, Any] | None:
@@ -457,8 +591,12 @@ def rows(
     doc: dict[str, Any],
     points: list[Point],
     today: dt.date | None = None,
+    stale: Mapping[str, Sequence[str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """One row per headline number (the brief's own, max 6), in the brief's order."""
+    """One row per headline number (the brief's own, max 6), in the brief's order. `stale`: the
+    numbers whose source wasn't read tonight, each with the sources it waits for
+    (`step.unread_sources`)."""
+    waits = stale or {}
     out = []
     for metric in (version.get("headline") or [])[:6]:
         m = spec.get("metrics", {}).get(metric) or {}
@@ -482,13 +620,28 @@ def rows(
         called = goal is not None and goal.get("probability") is not None
         if not why and not called and rules.at_least(11) and repeats_last(doc, series):
             why = "naive"
+        # rules 20 (#327): when a source wasn't read tonight, every point of its numbers is stale
+        # (`compute._finish`) and the forecast step reads none of them (`SeriesIndex`): no
+        # forecast and no reason of its own, so the number read as too little history
+        if not why and metric in waits and rules.at_least(20):
+            why = "source_stale"
         row: dict[str, Any] = {"metric": metric, "name": name, "grain": grain}
         if why or not mine or not (mine[0].get("v2") or {}).get("p50"):
             row["says"] = None
-            said = ABSTAIN if rules.at_least(8) else ABSTAIN_7
-            row["why"] = said.get(why or "short_history", said["short_history"]).format(
-                sources=_sources(spec, metric)
-            )
+            said = ABSTAIN if rules.at_least(20) else ABSTAIN_19 if rules.at_least(8) else ABSTAIN_7
+            shown = why if why in said else "short_history"  # an unknown reason reads as short
+            unread = waits.get(metric, ()) if rules.at_least(20) else ()
+            named = _sources(spec, metric, unread, spoken=rules.at_least(20))
+            slots = {"sources": named, "periods": _periods(m, grain)}
+            row["why"] = said[shown].format(**slots)
+            # #327: what it means and what happens next, for the reason really behind the row.
+            # With no reason stored, too little history is taken as the reason only for a number
+            # the forecast step had on its list, tested no method on, and that has fewer periods
+            # than a method is always tested from (`_young`)
+            if rules.at_least(20) and shown in WHY_MORE:
+                young = not why and _listed(doc, metric) and _young(doc, points, m, metric, grain)
+                if why == shown or young:
+                    row["why_more"] = _why_more(shown, slots)
             out.append(row)
             continue
         if goal is not None and goal.get("probability") is not None:
