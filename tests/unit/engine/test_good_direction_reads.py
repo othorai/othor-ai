@@ -63,7 +63,7 @@ def test_version_1_puts_the_rise_at_risk_whatever_the_setting():
 
 def test_a_rise_the_good_way_is_good_news_with_no_money():
     r = _level(_ctx({**INR, "good_when": "up"}, 130))
-    assert r.version == "2" and r.money is None and r.slots["good_news"] is True
+    assert r.version == "3" and r.money is None and r.slots["good_news"] is True
     assert r.params["moved_money"] == "20.00"  # clears the floor; never shown
     assert r.params["at_risk_direction"] == "good: up, as its good-direction setting wants"
 
@@ -84,6 +84,34 @@ def test_a_range_puts_at_risk_only_the_part_outside_it():
     assert r.money == "10.00" and r.slots["outside_range"] == "above"  # 130 − 120, not 130 − 110
     inside = _level(_ctx(m, 115))  # outside its band, inside the owner's range
     assert inside.money is None and inside.reason == "inside its range"
+
+
+DAYS = {"unit": "days", "kind": "snapshot"}  # no ₹ per unit: money can't be worked out
+RANGE = {"good_when": "range", "good_low": "80", "good_high": "120"}
+
+
+@pytest.mark.parametrize("m", [INR, DAYS])
+@pytest.mark.parametrize(
+    ("actual", "side"),
+    [(130, "above"), (70, "below"), (120, None), (80, None), (115, None)],
+)
+def test_a_range_is_left_with_or_without_money(m, actual, side):
+    """#387: where the level is against its range doesn't depend on its money."""
+    r = _level(_ctx({**m, **RANGE}, actual))
+    assert r.slots.get("outside_range") == side
+    if side is None:
+        assert r.money is None and r.reason == "inside its range"
+        assert r.params["at_risk_direction"] == "inside its range"
+    else:
+        assert r.money == ("10.00" if m is INR else None) and r.reason != "inside its range"
+        assert r.params["at_risk_direction"] == f"bad: {side} its range"
+        assert bool(r.money_basis) == (m is INR)
+
+
+def test_version_2_replays_a_range_left_without_money_as_it_was():
+    r = _level(_ctx({**DAYS, **RANGE}, 130, {"forecast_breach": "2"}))
+    assert r.version == "2" and "outside_range" not in r.slots
+    assert r.params["at_risk_direction"] == "inside its range"
 
 
 def test_a_goal_wins_over_the_setting():
