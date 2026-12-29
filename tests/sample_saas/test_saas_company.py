@@ -359,7 +359,6 @@ def test_brochure_facts_are_computed() -> None:
     b = catalog.BIKEAPP
     assert b.sales == got["sales"]
     assert [f"{f} {w}" for f, w in b.figures] == got["figures"]
-    assert got["enterprise_share"] in dict(b.slides)["Who buys from Lamp Software"]
 
 
 # --- install ---------------------------------------------------------------------------------

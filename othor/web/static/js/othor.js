@@ -416,23 +416,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }, 10000);
 });
 
-// Slides that turn by themselves (data-turns="<seconds>", the sample's wait, 22 Dec 2026): one
-// child shown at a time (.on), the next every few seconds. They turn under reduced motion too:
-// the CSS drops the slide-in there, and a still first slide taught nothing (owner, 23 Dec 2026,
-// on a Mac with Reduce motion on).
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll("[data-turns]").forEach((box) => {
-    const all = Array.from(box.children);
-    if (all.length < 2) return;
-    let i = 0;
-    setInterval(() => {
-      all[i].classList.remove("on");
-      i = (i + 1) % all.length;
-      all[i].classList.add("on");
-    }, (Number(box.dataset.turns) || 7) * 1000);
-  });
-});
-
 // Stale page (9a): a page drawn from a run (data-run="<number>") checks once a minute whether
 // a newer run has finished, and offers Reload.
 document.addEventListener("DOMContentLoaded", () => {
