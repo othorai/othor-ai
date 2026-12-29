@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from othor.ai.guards import _word_numbers, numbers_grounded
+from othor.ai.guards import _word_numbers, multiples, numbers_grounded
 from othor.core import meaning
 from othor.core.numerals import scale_at, scale_of
 
@@ -132,11 +132,22 @@ class Slots:
 
         def one(m: re.Match[str]) -> str:
             if m.group(0) in self.values:
-                return self.values[m.group(0)]
+                v = self.values[m.group(0)]
+                # #473: a verb already says the direction: "rose 6.7%", never "rose +6.7%"
+                if v[:1] in "+-−" and len(v) > 1 and _MOVED.search(text[: m.start()]):
+                    return v[1:]
+                return v
             unknown.append(m.group(0))
             return m.group(0)
 
         return SLOT.sub(one, text), unknown
+
+
+_MOVED = re.compile(
+    r"\b(rose|risen|rising|fell|fallen|falling|grew|grown|growing|dropped|climbed|declined|"
+    r"increased|decreased|jumped|slipped|gained|lost|shrank|up|down)(\s+by)?\s+$",
+    re.I,
+)
 
 
 def used(text: str) -> set[str]:
@@ -176,7 +187,7 @@ def problems(sentence: str, slots: Slots, allowed: str = "", *, meanings: bool =
         if m.group(0).rstrip(".,") not in {t.rstrip(".,") for t in typed}:
             out.append("digit")
             break
-    if _word_numbers(bare) - _word_numbers(allowed):
+    if _word_numbers(bare) - _word_numbers(allowed) or multiples(bare) - multiples(allowed):
         out.append("number-word")
     if scale_problem(sentence, slots):
         out.append("unit")

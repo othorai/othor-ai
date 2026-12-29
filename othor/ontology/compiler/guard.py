@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Defence in depth for the personal-column guard: parse every rendered statement back with
-sqlglot and refuse it if it names a personal column of a table it reads, or isn't a SELECT."""
+sqlglot and refuse it if it names a personal column of a table it reads, reads a whole row of a
+table that has one, or isn't a SELECT."""
 
 from __future__ import annotations
 
@@ -24,7 +25,11 @@ def recheck(metric: str, sql: str, dialect: str, scope: Scope) -> None:
             raise CompileError(f"{metric}: rendered SQL is not read-only")
     tables = {"t": scope.fact, **scope.joined}
     names = {c.name.lower() for c in tree.find_all(exp.Column)}
-    for t in tables.values():
-        hit = names & t.personal
-        if hit:
+    # 0.61.17: every column at once names none of them: a star (never COUNT(*)), or a table's own
+    # name where a column would be (the whole row)
+    star = any(not isinstance(x.parent, exp.Count) for x in tree.find_all(exp.Star))
+    bare = {c.name.lower() for c in tree.find_all(exp.Column) if not c.table}
+    for alias, t in tables.items():
+        row = {alias.lower(), t.name.lower()} & bare - set(t.columns)
+        if names & t.personal or (t.personal and (star or row)):
             raise PersonalColumnRejected(metric, f"{t.schema}.{t.name}", "the rendered SQL")

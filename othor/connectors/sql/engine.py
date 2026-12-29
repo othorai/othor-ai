@@ -79,6 +79,7 @@ def _connect_args(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> dict[str
             ],
             "connect_timeout": CONNECT_TIMEOUT_S,
             "application_name": "othor_ai",
+            "client_encoding": "utf8",  # a SQL_ASCII database gives bytes otherwise (#260)
             "options": f"-c statement_timeout={timeout_s * 1000} "
             "-c default_transaction_read_only=on",
         }
@@ -112,17 +113,19 @@ def make_engine(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> sa.Engine:
     eng = sa.create_engine(
         url, connect_args=_connect_args(c, timeout_s), poolclass=sa.pool.NullPool
     )
-    if hostguard.applies(c.company_id):
+    if hostguard.applies(c.company_id) and not hostguard.sample_copy(
+        c.host, c.user, company_id=c.company_id
+    ):
         # othor.ai (owner, 16 Nov 2026): every connection checks the host again and goes to the
-        # address it checked; Postgres keeps the name for TLS (hostaddr), MySQL connects by the
-        # address unless verify-ca needs the name
-        @sa.event.listens_for(eng, "do_connect")
-        def _guard(_d: Any, _rec: Any, _cargs: Any, cparams: dict[str, Any]) -> None:
-            addr = hostguard.check(c.host, c.port)
-            if c.dialect == "postgresql":
-                cparams["hostaddr"] = addr
-            elif c.ssl != "verify-ca":
-                cparams["host"] = addr
+        # address it checked; both keep the name for TLS (Postgres by hostaddr, MySQL by
+        # checking each address as the driver looks the name up)
+        if c.dialect == "mysql":
+            hostguard.watch(eng, c.host, c.port)
+        else:
+
+            @sa.event.listens_for(eng, "do_connect")
+            def _guard(_d: Any, _rec: Any, _cargs: Any, cparams: dict[str, Any]) -> None:
+                cparams["hostaddr"] = hostguard.check(c.host, c.port)
 
     if c.dialect == "mysql":
 

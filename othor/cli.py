@@ -52,8 +52,8 @@ def migrate(
     if create_key and not s.instance_key_path.exists():
         # a fresh install (M20.4): the key is new because nothing was ever encrypted with it. A
         # database with companies but no key means the data volume was lost: restore it instead.
-        upgrade(s.db_url)
-        engine = make_engine(s.db_url)
+        upgrade(s.db_url.get_secret_value())
+        engine = make_engine(s.db_url.get_secret_value())
         with engine.connect() as c:
             n = c.execute(sa.select(sa.func.count()).select_from(Company.__table__)).scalar_one()
         engine.dispose()
@@ -66,7 +66,7 @@ def migrate(
             raise typer.Exit(1)
         allow = True
     InstanceKey.load_or_create(s.instance_key_path, allow_create=allow)
-    upgrade(s.db_url)
+    upgrade(s.db_url.get_secret_value())
     typer.echo("metadata DB at head")
 
 
@@ -163,7 +163,7 @@ def worker(once: bool = False) -> None:
 
     configure_logging()
     s = get_settings()
-    sf = make_session_factory(make_engine(s.db_url, pool_pre_ping=True))
+    sf = make_session_factory(make_engine(s.db_url.get_secret_value(), pool_pre_ping=True))
     key = InstanceKey.load_or_create(s.instance_key_path, allow_create=s.env != "prod")
     ctx = WorkerContext(
         s, sf, key, gateway=ModelGateway(sf, provider_for(s), monthly_tokens=s.ai_monthly_tokens)
@@ -207,6 +207,13 @@ def run(
         status = orchestrator.execute(ctx, run_id)
     _print_run(ctx, c.id, run_id, status)
     _after_run(ctx, c.id, run_id, status)
+    if status in ("done", "partial"):
+        delivery = (
+            "Scheduled delivery is paused for this company."
+            if c.paused
+            else "The worker handles scheduled delivery when email is enabled."
+        )
+        typer.echo(f"No brief email was sent by this run. {delivery}")
 
 
 def _after_run(ctx, company_id, run_id, status) -> None:  # type: ignore[no-untyped-def]
@@ -240,7 +247,9 @@ def demo(
     sample databases connected read-only and its Business Model confirmed, its own nightly runs
     paused (#212: the sample's data ends 4 Nov); then one night run, a one-time sign-in link (15
     minutes) and that night's brief link. Needs `make dev && make seed` and OTHOR_ENV=dev. An
-    existing indigothread is left as it is."""
+    existing indigothread is left as it is. Outside Docker, a new install takes the sample
+    databases' host and port from OTHOR_SAMPLE_MYSQL_URL and OTHOR_SAMPLE_PG_URL, as `othor seed`
+    does (#259). Exit code 1, with the reason, when the night couldn't read them."""
     import os
 
     if get_settings().env != "dev":
@@ -261,7 +270,11 @@ def demo(
     from othor.ontology import service as ontology_service
 
     ctx, _ = _engine_ctx(None)
-    got = app_demo.install(ctx, currency=currency)
+    try:
+        got = app_demo.install(ctx, currency=currency)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from None
     with ctx.sf() as s, tenant_scope(got.company_id):
         if not ontology_service.confirmed(s) or got.user_id is None:
             typer.echo(
@@ -291,10 +304,21 @@ def demo(
         f"Link expired? Sign in at {login} as {app_demo.EMAIL}; "
         "the six-digit code arrives in Mailpit: "
         f"http://localhost:{os.environ.get('OTHOR_MAILPIT_PORT') or 8026}\n"
-        f"\nThe {fmt.day_month(night)} brief: {brief}\n"
+        f"\nOpen the {fmt.day_month(night)} brief in the app: {brief}\n"
         f"(nightly runs are paused for the sample company: its data ends on "
         f"{fmt.day_month(app_demo.AS_OF)})"
     )
+    if missed := app_demo.unread(ctx, got.company_id, night):  # last, so the links don't hide it
+        typer.echo(
+            "\nThis brief is missing numbers. The night couldn't read:\n"
+            + "".join(f"  {m}\n" for m in missed)
+            + "In Docker, check that the sample databases are up and seeded (make dev && make "
+            "seed).\nWithout Docker, set OTHOR_SAMPLE_MYSQL_URL and OTHOR_SAMPLE_PG_URL in the "
+            "shell, as for `othor seed`.\nThen run the demo again on an empty app database: a "
+            "demo already set up keeps its addresses and this brief.",
+            err=True,
+        )
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -384,7 +408,9 @@ _AdminJson = Annotated[bool, typer.Option("--json", help="Print JSON instead of 
 def _admin_session() -> Session:
     from othor.core.db import make_engine, make_session_factory
 
-    return make_session_factory(make_engine(get_settings().db_url, pool_pre_ping=True))()
+    return make_session_factory(
+        make_engine(get_settings().db_url.get_secret_value(), pool_pre_ping=True)
+    )()
 
 
 def _admin_now() -> dt.datetime:
@@ -711,7 +737,7 @@ def _engine_ctx(slug: str | None):  # type: ignore[no-untyped-def]
     from othor.engine.context import EngineContext
 
     settings = get_settings()
-    sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+    sf = make_session_factory(make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True))
     key = InstanceKey.load_or_create(
         settings.instance_key_path, allow_create=settings.env != "prod"
     )
@@ -790,7 +816,7 @@ def _compiled(slug: str, version: int | None) -> Spec:
     from othor.core.tenancy import system_scope, tenant_scope
     from othor.ontology.compiler import compile_version
 
-    sf = make_session_factory(make_engine(get_settings().db_url))
+    sf = make_session_factory(make_engine(get_settings().db_url.get_secret_value()))
     with sf() as s, system_scope("cli: compile a spec"):
         c = s.scalars(sa.select(Company).where(Company.slug == slug)).first()
     if c is None:
@@ -812,7 +838,7 @@ def _admin_auth() -> AuthService:
     from othor.core.db import make_engine, make_session_factory
 
     settings = get_settings()
-    sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+    sf = make_session_factory(make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True))
     key = InstanceKey.load_or_create(
         settings.instance_key_path, allow_create=settings.env != "prod"
     )
@@ -974,6 +1000,8 @@ def admin_trial(
             else:
                 base = max(c.trial_ends_at or now, now)
                 c.trial_ends_at = base + dt.timedelta(days=extend)
+                if c.plan_until is not None and c.plan == "scale":  # the plan's trial follows
+                    c.plan_until = c.trial_ends_at
             c.trial_reminded_at = None
             record_event(
                 s,
@@ -993,6 +1021,138 @@ def admin_trial(
     )
 
 
+@admin.command("plan")
+def admin_plan(
+    slug: Annotated[str, typer.Argument(help="The company's slug")],
+    plan: Annotated[str, typer.Argument(help="free, growth, scale or enterprise")],
+    numbers: Annotated[int, typer.Option("--numbers", help="The group bought: 100, 400 …")] = 100,
+    until: Annotated[
+        str | None, typer.Option("--until", help="A grant's end (YYYY-MM-DD), else none")
+    ] = None,
+    cycle: Annotated[str, typer.Option("--cycle", help="monthly or yearly")] = "monthly",
+) -> None:
+    """Put a company on a plan by hand (othor.plans, 16 Dec 2026): a customer who paid outside
+    the app, a grant, a demo company on Enterprise. Writes an event row."""
+    import datetime as dt
+
+    import sqlalchemy as sa
+
+    from othor import plans as P
+    from othor.core.events import record_event
+    from othor.core.models import Company
+    from othor.core.tenancy import system_scope, tenant_scope
+
+    if plan not in P.PLANS or cycle not in ("monthly", "yearly"):
+        typer.echo("Plan: free, growth, scale or enterprise; cycle: monthly or yearly.", err=True)
+        raise typer.Exit(2)
+    now = _admin_now()
+    with _admin_session() as s:
+        with system_scope("cli: find the company for a plan"):
+            c = s.scalars(sa.select(Company).where(Company.slug == slug)).first()
+        if c is None:
+            typer.echo(f"No company {slug!r}.", err=True)
+            raise typer.Exit(1)
+        before = P.snapshot(c)
+        c.plan = plan
+        c.plan_numbers = P.group(numbers) if plan in P.PAID else None
+        c.plan_cycle = cycle if plan in P.PAID else None
+        c.plan_until = (
+            dt.datetime.fromisoformat(until).replace(hour=23, minute=59, tzinfo=dt.UTC)
+            if until
+            else None
+        )
+        if c.trial_ends_at is not None:  # a plan by hand ends a trial
+            c.trial_ends_at = None
+        with tenant_scope(c.id):
+            record_event(
+                s, actor="operator", action="plan.changed", object_type="company",
+                object_id=c.id, before=before, after=P.snapshot(c), at=now,
+            )  # fmt: skip
+            s.commit()
+    typer.echo(f"{slug}: {P.name(plan, numbers)}" + (f" until {until}" if until else "") + ".")
+
+
+@admin.command("plans-start")
+def admin_plans_start(
+    keep: Annotated[
+        str, typer.Option("--enterprise", help="Slugs to put on Enterprise (demo companies), a,b")
+    ] = "",
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Only list what would change")] = False,
+) -> None:
+    """Once, when plans go live on othor.ai (owner, 16 Dec 2026): every company without a plan
+    gets one. On a trial: Scale 100 until its trial's end. Others: Growth 400 until 31 Jan 2027.
+    Visitors' sample copies and the slugs named: Enterprise. Writes an event row each."""
+    import sqlalchemy as sa
+
+    from othor import plans as P
+    from othor.core.events import record_event
+    from othor.core.models import Company
+    from othor.core.tenancy import system_scope, tenant_scope
+
+    named = {x.strip() for x in keep.split(",") if x.strip()}
+    now = _admin_now()
+    done: list[str] = []
+    with _admin_session() as s:
+        with system_scope("cli: companies without a plan"):
+            rows = list(
+                s.scalars(
+                    sa.select(Company).where(Company.plan.is_(None), Company.deleted_at.is_(None))
+                )
+            )
+        for c in sorted(rows, key=lambda c: c.slug):
+            before = P.snapshot(c)
+            if c.slug in named or c.origin == "sample":
+                c.plan, c.plan_numbers, c.plan_until = P.ENTERPRISE, None, None
+            elif c.trial_ends_at is not None:
+                c.plan, c.plan_numbers = P.TRIAL_PLAN, P.TRIAL_NUMBERS
+                c.plan_until = c.trial_ends_at
+            else:
+                c.plan, c.plan_numbers, c.plan_until = P.GRANT_PLAN, P.GRANT_NUMBERS, P.GRANT_UNTIL
+            done.append(f"{c.slug}: {P.name(c.plan, c.plan_numbers or 0)}")
+            if not dry_run:
+                with tenant_scope(c.id):
+                    record_event(
+                        s, actor="operator", action="plan.started", object_type="company",
+                        object_id=c.id, before=before, after=P.snapshot(c), at=now,
+                    )  # fmt: skip
+        if dry_run:
+            s.rollback()
+        else:
+            s.commit()
+    typer.echo("\n".join(done) or "Every company has a plan.")
+
+
+stripe_cli = typer.Typer(
+    help="Stripe billing (OTHOR_BILLING=stripe, othor.ai)", no_args_is_help=True
+)
+admin.add_typer(stripe_cli, name="stripe")
+
+
+@stripe_cli.command("sync")
+def admin_stripe_sync(
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Write to Stripe (else a dry run)")
+    ] = False,
+) -> None:
+    """0.60: make Stripe's catalogue from the plans table: a product per plan and group, a price
+    per cycle and currency (lookup key othor_<plan>_<group>_<cycle>_<cur>), and the GST and
+    export tax rates. A dry run unless --apply. Prints names, amounts and tax rate ids only."""
+    from othor.billing import stripe as sb
+
+    settings = get_settings()
+    gw = sb.gateway(settings) if settings.stripe_secret.get_secret_value() else None
+    if gw is None:
+        typer.echo("No Stripe key set (OTHOR_STRIPE_SECRET): the catalogue from the plans table.")
+    try:
+        lines = sb.sync(gw, apply=apply)
+    except Exception as e:
+        typer.echo(f"Stripe refused the sync ({type(e).__name__}).", err=True)
+        raise typer.Exit(1) from None
+    typer.echo("\n".join(lines))
+    if not apply:
+        typer.echo("Dry run: nothing written. Add --apply to write.")
+
+
 @admin.command("nurture")
 def admin_nurture(
     due: Annotated[
@@ -1001,6 +1161,9 @@ def admin_nurture(
     stop: Annotated[str | None, typer.Option("--stop", help="Stop the emails to EMAIL")] = None,
     hold: Annotated[
         str | None, typer.Option("--hold", help="Hold the emails to EMAIL (with --until)")
+    ] = None,
+    unhold: Annotated[
+        str | None, typer.Option("--unhold", help="Lift the hold on EMAIL's emails")
     ] = None,
     until: Annotated[
         str | None, typer.Option("--until", help="With --hold: the last day held (YYYY-MM-DD)")
@@ -1019,9 +1182,9 @@ def admin_nurture(
     from othor.core.models import AppUser, Company, Membership
     from othor.core.tenancy import system_scope
 
-    if sum(x is not None for x in (due, stop, hold, dnc)) != 1 or (until and not hold):
-        typer.echo("Give one of --due DATE, --stop EMAIL, --hold EMAIL --until DATE, --dnc FILE.",
-                   err=True)  # fmt: skip
+    if sum(x is not None for x in (due, stop, hold, unhold, dnc)) != 1 or (until and not hold):
+        typer.echo("Give one of --due DATE, --stop EMAIL, --hold EMAIL --until DATE, "
+                   "--unhold EMAIL, --dnc FILE.", err=True)  # fmt: skip
         raise typer.Exit(2)
 
     def day(v: str) -> dt.date:
@@ -1037,7 +1200,9 @@ def admin_nurture(
         if due is not None:
             from othor.core.db import make_engine, make_session_factory
 
-            sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+            sf = make_session_factory(
+                make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True)
+            )
             rows = nurture.due(sf, settings, now, day(due))
             record_platform_event(
                 s, actor="operator", action="nurture.due_listed", object_type="nurture_block",
@@ -1057,6 +1222,12 @@ def admin_nurture(
             n = nurture.replace_dnc(s, dnc.read_text().splitlines(), now)
             s.commit()
             typer.echo(f"Do-not-contact list: {n} addresses.")
+            return
+        if unhold is not None:
+            n = nurture.unhold(s, unhold, now)
+            s.commit()
+            e = unhold.strip().lower()
+            typer.echo(f"{e}: {n} holds lifted." if n else f"No hold on {e}.")
             return
         email = (stop or hold or "").strip().lower()
         if "@" not in email:
@@ -1132,8 +1303,15 @@ def admin_invite(
         str | None, typer.Option("--company-name", help="Fills in the company name")
     ] = None,
     revoke: Annotated[str | None, typer.Option(help="Revoke this invitation id instead")] = None,
+    nurture: Annotated[
+        bool,
+        typer.Option(
+            "--nurture", help="Send the trial emails to the company it sets up (off: founder-led)"
+        ),
+    ] = False,
 ) -> None:
-    """Create a sign-up invitation and print its link (shown once), or revoke one."""
+    """Create a sign-up invitation and print its link (shown once), or revoke one. The company
+    it sets up is founder-led (no trial emails) unless --nurture is given (13 Dec 2026)."""
     import uuid
 
     service = _admin_auth()
@@ -1148,7 +1326,9 @@ def admin_invite(
         typer.echo("Give --email, or --revoke <id>.", err=True)
         raise typer.Exit(2)
     try:
-        info, code = service.create_invitation(email, days=days, company_name=company_name)
+        info, code = service.create_invitation(
+            email, days=days, company_name=company_name, nurture=nurture
+        )
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
@@ -1211,7 +1391,9 @@ def admin_suggest_directions(
         if model:
             from othor.core.db import make_engine, make_session_factory
 
-            sf = make_session_factory(make_engine(settings.db_url, pool_pre_ping=True))
+            sf = make_session_factory(
+                make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True)
+            )
             gw = ModelGateway(sf, provider_for(settings), monthly_tokens=settings.ai_monthly_tokens)
         with tenant_scope(co.id):
             made = for_company(s, gw, co.id, settings, _admin_now().date())

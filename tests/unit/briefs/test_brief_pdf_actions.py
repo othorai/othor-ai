@@ -53,3 +53,10 @@ def test_every_shown_action_comes_through_the_one_words_step() -> None:
     # 0.53.2 (Home speed): Home reads the stored actions alone, through the same step
     assert "words.actions(" in (root / "web" / "todo_view.py").read_text()
     assert '"actions": m.actions' in (root / "web" / "brief_pdf.py").read_text()
+
+
+def test_also_worth_a_look_heading_keeps_with_its_first_card() -> None:
+    """#454 (100 nights, 20 Dec 2026): the caps heading sat alone at page 1's foot, its cards on
+    page 2; each card avoids a split, so the heading must avoid a break after it."""
+    assert "break-after: avoid" in _rule(".also-h")
+    assert '<p class="caps also-h">Also worth a look' in SRC

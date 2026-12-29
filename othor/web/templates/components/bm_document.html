@@ -11,7 +11,7 @@
 <div class="upload">
 <form class="drop" method="post" action="/ontology/document" enctype="multipart/form-data" data-inplace data-busy-say="Reading…">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <input class="drop-input" id="bm-file" type="file" name="file" data-autosubmit aria-label="Choose a file" accept="{{ accept }}">
+  <input class="drop-input" id="bm-file" type="file" name="file" data-autosubmit data-max-mb="5" aria-label="Choose a file" accept="{{ accept }}">
   <div class="drop-body">
     {{ icon("upload") }}
     <p class="drop-t">Drop your document here</p>

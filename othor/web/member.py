@@ -35,6 +35,8 @@ PAGES = tuple(
         rf"/brief/{_UUID}/finding/{_FP}",
         rf"/brief/{_UUID}/pdf",
         r"/sweep",
+        # 0.61.0: the Detailed Sweep report, counted over their part (the run view holds it)
+        r"/sweep/report",
         rf"/sweep/finding/{_FP}",
         rf"/sweep/watch/{_FP}",
         r"/forecasts",
@@ -45,6 +47,7 @@ PAGES = tuple(
         r"/ask",
         rf"/othor/turn/{_FP}",
         r"/account",
+        r"/account/two-step(/off)?",  # 0.61: their own two-step sign-in
         r"/logo/[^/]+\.png",
         r"/tab-icon/[^/]+\.png",
     )
@@ -60,6 +63,7 @@ ACTIONS = tuple(
         r"/othor/turn/apply",
         r"/ask/[^/]+/(delete|restore)",
         r"/account/name",
+        r"/account/two-step/(start|cancel|confirm|off)",
         r"/forecasts/view",
         # 0.50 (Members 3.0): a goal for their part, sent to the admins' To review
         r"/forecasts/suggest-goal",
@@ -70,10 +74,9 @@ ACTIONS = tuple(
         r"/dashboards/[a-z0-9_-]+/mine",
     )
 )
-# Home's and the pages' side panels a member may open (the rest are admins')
-PANELS = frozenset(
-    {"", "othor", "finding", "forecast", "metric", "question", "questions", "add", "share"}
-)
+# Home's and the pages' side panels a member may open (the rest are admins'). Never "metric": the
+# Business Model's number panel is the whole company's figure, chart, SQL and findings (0.61.10)
+PANELS = frozenset({"", "othor", "finding", "forecast", "question", "questions", "add", "share"})
 # while an admin previews a member, nothing may change; only leaving the preview
 PREVIEW_ACTIONS = (re.compile(r"/people/view-as/exit"),)
 
@@ -152,7 +155,7 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
     """A finding outside a member's part, in one answer for every such finding (the finding panel
     review, owner 7 Dec 2026, item 19): what it is about and what they cover. "This finding is
     about South. You cover Sales in North." """
-    from othor.briefs.scope import areas_of, only_of
+    from othor.briefs.scope import areas_of, covers_line, only_of
 
     sl = body.get("slots") or {}
     what = (
@@ -161,7 +164,8 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
         or (body.get("entities") or [None])[0]
         or (spec.get("metrics", {}).get(body.get("metric")) or {}).get("area")
     )
-    areas = areas_of(view) or []
+    mine = areas_of(view)
+    areas = mine or []
     places = [v for vs in only_of(view).values() for v in vs]
     # never the name of a part outside theirs (tests/guards/test_member_scope.py: a North member
     # is never shown "South"): the kind of part it is instead ("another region")
@@ -169,7 +173,10 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
     if what and places and what not in places:
         kind = (spec.get("breakdowns", {}).get(by) or {}).get("name") or by or "part"
         what = f"another {str(kind).lower()}"
-    cover = " and ".join(areas) or "every area"
+    cover = " and ".join(areas) or ("every area" if mine is None else "")
+    if not cover:  # single numbers only (Members 3.0)
+        cover = covers_line(view)
+        places = []
     you = f"You cover {cover}" + (f" in {' and '.join(places)}" if places else "") + "."
     head = f"This finding is about {what}." if what else "This finding is outside what you cover."
     return f"{head} {you}"

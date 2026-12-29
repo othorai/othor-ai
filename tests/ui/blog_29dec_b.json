@@ -1,0 +1,511 @@
+{
+ "seed": 20261229,
+ "little": {
+  "ten": [
+   {
+    "in": 1,
+    "out": 4,
+    "days": 3
+   },
+   {
+    "in": 1,
+    "out": 7,
+    "days": 6
+   },
+   {
+    "in": 2,
+    "out": 5,
+    "days": 3
+   },
+   {
+    "in": 4,
+    "out": 6,
+    "days": 2
+   },
+   {
+    "in": 5,
+    "out": 12,
+    "days": 7
+   },
+   {
+    "in": 6,
+    "out": 9,
+    "days": 3
+   },
+   {
+    "in": 8,
+    "out": 13,
+    "days": 5
+   },
+   {
+    "in": 9,
+    "out": 14,
+    "days": 5
+   },
+   {
+    "in": 11,
+    "out": 15,
+    "days": 4
+   },
+   {
+    "in": 13,
+    "out": 17,
+    "days": 4
+   }
+  ],
+  "open_each": [
+   2,
+   3,
+   3,
+   3,
+   3,
+   3,
+   2,
+   3,
+   3,
+   3,
+   4,
+   3,
+   3,
+   2,
+   1,
+   1,
+   0,
+   0,
+   0,
+   0
+  ],
+  "days": 20,
+  "order_days": 42,
+  "mean_open": 2.1,
+  "rate": 0.5,
+  "wait": 4.2,
+  "depts": [
+   {
+    "what": "Order book",
+    "in": "520 orders open",
+    "rate": "40 leave a day",
+    "days": 13.0
+   },
+   {
+    "what": "Receivables",
+    "in": "₹54 Cr unpaid",
+    "rate": "₹1.2 Cr billed a day",
+    "days": 45.0
+   },
+   {
+    "what": "Complaints",
+    "in": "90 open",
+    "rate": "15 closed a day",
+    "days": 6.0
+   },
+   {
+    "what": "Purchase approvals",
+    "in": "66 waiting",
+    "rate": "12 signed a day",
+    "days": 5.5
+   },
+   {
+    "what": "Hiring",
+    "in": "24 open posts",
+    "rate": "8 filled a month",
+    "days": 3.0
+   }
+  ],
+  "factory": {
+   "weeks": [
+    {
+     "day": 0,
+     "open": 400,
+     "ahead": 10.0,
+     "shipped": 10.0
+    },
+    {
+     "day": 5,
+     "open": 400,
+     "ahead": 10.0,
+     "shipped": 10.0
+    },
+    {
+     "day": 10,
+     "open": 400,
+     "ahead": 10.0,
+     "shipped": 10.0
+    },
+    {
+     "day": 15,
+     "open": 400,
+     "ahead": 10.0,
+     "shipped": 10.0
+    },
+    {
+     "day": 20,
+     "open": 400,
+     "ahead": 10.0,
+     "shipped": 10.0
+    },
+    {
+     "day": 25,
+     "open": 415,
+     "ahead": 10.4,
+     "shipped": 10.0
+    },
+    {
+     "day": 30,
+     "open": 430,
+     "ahead": 10.8,
+     "shipped": 10.0
+    },
+    {
+     "day": 35,
+     "open": 445,
+     "ahead": 11.1,
+     "shipped": 10.3
+    },
+    {
+     "day": 40,
+     "open": 460,
+     "ahead": 11.5,
+     "shipped": 10.7
+    },
+    {
+     "day": 45,
+     "open": 475,
+     "ahead": 11.9,
+     "shipped": 11.0
+    },
+    {
+     "day": 50,
+     "open": 490,
+     "ahead": 12.2,
+     "shipped": 11.4
+    },
+    {
+     "day": 55,
+     "open": 505,
+     "ahead": 12.6,
+     "shipped": 11.7
+    },
+    {
+     "day": 60,
+     "open": 520,
+     "ahead": 13.0,
+     "shipped": 12.1
+    },
+    {
+     "day": 65,
+     "open": 535,
+     "ahead": 13.4,
+     "shipped": 12.4
+    },
+    {
+     "day": 70,
+     "open": 550,
+     "ahead": 13.8,
+     "shipped": 12.8
+    },
+    {
+     "day": 75,
+     "open": 565,
+     "ahead": 14.1,
+     "shipped": 13.1
+    },
+    {
+     "day": 80,
+     "open": 580,
+     "ahead": 14.5,
+     "shipped": 13.5
+    }
+   ],
+   "start": 10.0,
+   "end": {
+    "day": 80,
+    "open": 580,
+    "ahead": 14.5,
+    "shipped": 13.5
+   },
+   "extra": 0.07499999999999996,
+   "gap": 1.0,
+   "ahead_10": 52.0
+  },
+  "dead": {
+   "open": 520,
+   "dead": 80,
+   "days": 11.0
+  },
+  "hiring_after_12_more": 4.5,
+  "target": {
+   "days": 8,
+   "open": 320,
+   "ship": 65.0
+  }
+ },
+ "together": {
+  "worth": [
+   {
+    "n": 25,
+    "0.0": 25,
+    "0.02": 17,
+    "0.05": 11,
+    "0.1": 7
+   },
+   {
+    "n": 100,
+    "0.0": 100,
+    "0.02": 34,
+    "0.05": 17,
+    "0.1": 9
+   },
+   {
+    "n": 400,
+    "0.0": 400,
+    "0.02": 45,
+    "0.05": 19,
+    "0.1": 10
+   },
+   {
+    "n": 1600,
+    "0.0": 1600,
+    "0.02": 49,
+    "0.05": 20,
+    "0.1": 10
+   }
+  ],
+  "cap": {
+   "0.02": 50,
+   "0.05": 20,
+   "0.1": 10
+  },
+  "calm": {
+   "y": [
+    99.2,
+    104.2,
+    100.0,
+    98.3,
+    103.3,
+    101.3,
+    97.9,
+    102.5,
+    100.2,
+    97.1,
+    96.1,
+    102.0,
+    99.4,
+    104.8,
+    97.4,
+    100.8,
+    105.3,
+    98.6,
+    98.5,
+    101.8,
+    97.7,
+    98.2,
+    100.0,
+    99.5,
+    100.7,
+    101.8,
+    102.3,
+    99.0,
+    99.2,
+    99.4,
+    101.9,
+    102.9,
+    98.9,
+    98.8,
+    103.2,
+    98.7
+   ]
+  },
+  "tied": {
+   "y": [
+    91.7,
+    102.4,
+    81.9,
+    121.1,
+    81.7,
+    103.1,
+    88.8,
+    99.2,
+    108.0,
+    112.2,
+    84.5,
+    100.4,
+    111.5,
+    100.8,
+    89.8,
+    89.0,
+    102.1,
+    106.0,
+    87.2,
+    116.9,
+    111.5,
+    115.1,
+    84.1,
+    89.2,
+    89.0,
+    122.3,
+    104.7,
+    147.4,
+    89.8,
+    96.4,
+    115.3,
+    107.2,
+    73.3,
+    110.0,
+    106.0,
+    86.0
+   ]
+  },
+  "months": 36,
+  "calm_low": 96,
+  "calm_high": 105,
+  "tied_low": 73,
+  "tied_high": 147,
+  "tied_off_5": 28,
+  "calm_off_5": 1,
+  "pairs": {
+   "0.0": {
+    "hist": [
+     0.0,
+     0.1,
+     0.5,
+     2.0,
+     5.1,
+     9.7,
+     14.8,
+     18.0,
+     17.7,
+     15.0,
+     9.8,
+     4.7,
+     1.8,
+     0.6,
+     0.1,
+     0.0
+    ],
+    "above_0": 50
+   },
+   "0.05": {
+    "hist": [
+     0.0,
+     0.1,
+     0.3,
+     1.3,
+     3.5,
+     7.2,
+     12.3,
+     16.6,
+     18.0,
+     16.6,
+     12.6,
+     7.1,
+     3.2,
+     1.0,
+     0.2,
+     0.0
+    ],
+    "above_0": 59
+   }
+  },
+  "pair_count": 79800,
+  "line": {
+   "0.0": {
+    "median": 1.0,
+    "over": 0,
+    "expected": 1.0
+   },
+   "0.01": {
+    "median": 2.2,
+    "over": 99,
+    "expected": 2.2
+   },
+   "0.05": {
+    "median": 4.5,
+    "over": 100,
+    "expected": 4.6
+   }
+  },
+  "five_over": 0.0,
+  "five_over_1_2": 5.5,
+  "regions": {
+   "wobbles": [
+    30,
+    40,
+    20,
+    25,
+    10
+   ],
+   "squares": [
+    900,
+    1600,
+    400,
+    625,
+    100
+   ],
+   "sum": 3625,
+   "apart": 60,
+   "together": 125,
+   "actual": 105,
+   "ratio": 1.7
+  }
+ },
+ "bluf": {
+  "notes": [
+   {
+    "name": "The variance memo",
+    "before": "Please find attached the November review. Sales for the month were ₹84.0 Cr against a plan of ₹82.5 Cr. Volumes were steady across most plants. The team has analysed the main cost lines in detail, including freight, power and wages, and has held discussions with each plant head. Certain adverse movements were noted in freight and in discounts. As a result, gross margin came in at 31.2% against a plan of 33.0%.",
+    "before_point": "gross margin came in",
+    "after": "November’s margin was 31.2%, against a plan of 33.0%. On ₹84.0 Cr of sales, that is ₹1.5 Cr of gross profit we didn’t make. Freight took ₹0.9 Cr and discounts ₹0.6 Cr. Freight will repeat in December unless we act. I need your yes by Thursday to move the Hosur loads back to the contract carrier.",
+    "after_point": "November’s margin was",
+    "before_words": 72,
+    "after_words": 56,
+    "waited": 61
+   },
+   {
+    "name": "The escalation",
+    "before": "I wanted to give you some background on our second-largest customer. As you know, we have worked with them since 2019 and the relationship has generally been good. Over the last few weeks their team has raised some concerns about delivery, and our service team has been in regular touch. There was a call on Monday and another yesterday. They have now said they may move the January order to another supplier.",
+    "before_point": "They have now said",
+    "after": "Our second-largest customer may give its January order, ₹2.4 Cr, to someone else. They told our service head so yesterday. The reason they gave is three late deliveries since October, and our records agree. Please call their managing director before Friday. I will send you one page tonight: the three dates, and what we have already changed.",
+    "after_point": "Our second-largest customer may give",
+    "before_words": 72,
+    "after_words": 57,
+    "waited": 59
+   },
+   {
+    "name": "The request for money",
+    "before": "The compressor at the Pune plant was installed in 2014. It has been serviced on schedule. In the last year it has stopped eleven times, and the maintenance team has done well to keep it running. We obtained three quotations and compared them on price, delivery and service. Considering all of the above, we request approval of ₹38 lakh for a new compressor.",
+    "before_point": "we request approval",
+    "after": "Please approve ₹38 lakh for a new compressor at Pune, by 9 January. The old one stopped eleven times this year. Each stop costs us about ₹2 lakh in lost output, so ₹22 lakh in the year. At that rate the new one pays for itself in about 21 months. If we wait, we lose the January delivery slot, and the next one is in April.",
+    "after_point": "Please approve",
+    "before_words": 63,
+    "after_words": 66,
+    "waited": 53
+   },
+   {
+    "name": "The line in the board pack",
+    "before": "Receivables continue to be closely monitored. Collections during the quarter were satisfactory in most regions, and the team remains focused on follow-up. Some slippage was seen in a few accounts, where payments are expected shortly. Overall, receivables over 90 days stood at ₹6.3 Cr against ₹4.1 Cr in the previous quarter.",
+    "before_point": "receivables over 90 days stood",
+    "after": "Money owed to us for more than 90 days rose from ₹4.1 Cr to ₹6.3 Cr this quarter. Two customers are ₹1.8 Cr of the ₹2.2 Cr rise. One has given us dates in writing. The other hasn’t, and we have stopped shipping to it. Nothing is needed from the board. We will report both names again in March.",
+    "after_point": "Money owed to us",
+    "before_words": 51,
+    "after_words": 59,
+    "waited": 36
+   },
+   {
+    "name": "The one where you don’t know",
+    "before": "We have seen some unusual movement in returns this month. There could be several reasons for this, such as packaging, the new courier or a problem in one batch. The quality team is looking into the matter and data is being collected from the warehouses. We will share a detailed report in due course. Returns are currently at 4.6%, compared with 2.9% normally.",
+    "before_point": "Returns are currently",
+    "after": "Returns went from 2.9% to 4.6% this month, and we don’t know why yet. It isn’t one batch: we checked, and the returns come from nine. The new courier is the likeliest reason, but we haven’t proved it. We will know by Tuesday, once 200 returned boxes have been opened. You don’t need to do anything before then.",
+    "after_point": "Returns went from",
+    "before_words": 63,
+    "after_words": 58,
+    "waited": 54
+   }
+  ],
+  "margin_gap_cr": 1.5,
+  "compressor_months": 21,
+  "waited_avg": 53,
+  "before_avg": 64,
+  "after_avg": 59
+ }
+}

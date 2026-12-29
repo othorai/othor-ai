@@ -2,7 +2,7 @@
 """Short plain replies, by code (0.43.2, from the 1 Dec live check): a question that one or two
 sentences and a link answer better than a card.
 
-- Contact details (phone numbers, emails, addresses): Othor AI never sees them, so it says so
+- Contact details (phone numbers, emails, addresses): Othor AI leaves them out, so it says so
   plainly, says where they are kept, and links the Sweep finding that lists the customers the
   conversation is about (names only). No rule is stated as copy.
 - How-to questions the app answers with a place: "How do I add someone to a brief?" → open

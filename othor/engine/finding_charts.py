@@ -148,6 +148,51 @@ def load(text: str) -> ChartSpec:
     return ChartSpec.from_dict(d)
 
 
+def legend(spec: ChartSpec) -> list[dict[str, str]]:
+    """Brief rules 18's Outside pair chart: a line chart of two or more lines names them (and a
+    named shaded stretch) in a legend above it, on the page and in the email alike; [] for any
+    other chart (drawn as before, its lines labelled on the chart)."""
+    if spec.kind != "line" or len(spec.series) < 2:
+        return []
+    items = [{"name": s.name, "role": s.role, "mark": "line"} for s in spec.series]
+    items += [
+        {"name": a.label, "role": "muted", "mark": "area"}
+        for a in spec.annotations
+        if a.type == "region" and a.label
+    ]
+    return items
+
+
+def named(text: str, names: dict[str, str]) -> str:
+    """A stored chart's words with each source "in <key>" said as the page says it ("no match
+    in the ERP", never "in erp_db"; #444, `naming.shown_all`); the stored text is unchanged."""
+    import json
+
+    from othor.connectors import naming
+
+    if not text or not names:
+        return text
+    return json.dumps(
+        naming.shown_all(json.loads(text), names),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+
+def without_region_labels(spec: ChartSpec) -> ChartSpec:
+    """The chart drawn under its legend: a shaded stretch is named in the legend, not on it."""
+    import dataclasses
+
+    return dataclasses.replace(
+        spec,
+        annotations=tuple(
+            dataclasses.replace(a, label=None) if a.type == "region" else a
+            for a in spec.annotations
+        ),
+    )
+
+
 def shown(text: str) -> ChartSpec:
     """A stored chart as a page, the email or the PDF shows it today: `load`, with a label stored
     before text version 7 in today's plain words (#295, below); the stored text is unchanged."""
@@ -332,10 +377,15 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
     base_r, base_b = ratio[days[0]], vb[days[0]]
     na, nb = _name(spec, a), _name(spec, b)
     up = N.show(N.percent(sl["ratio_change"]), sign=True)
+    from othor.briefs import values as vals
+
+    # figure style 21 (#472): "per metre", as the finding's words say it, never "per unit"
+    per = sweep_text._per(spec, b, nb) if vals.style_at_least(21) else "per unit"
+    of = per if vals.style_at_least(21) else f"per unit of {nb.lower()}"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="line",
-        title=f"{na} per unit and {nb} · index",
+        title=f"{na} {per} and {nb} · index",
         unit=Unit("ratio", decimals=0),
         period=Period("week", _iso(days[0]), _iso(days[-1])),
         series=(
@@ -347,7 +397,7 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
             ),
             Series(
                 "ratio",
-                f"{na.lower()} per unit {up}",
+                f"{na.lower()} {per} {up}",
                 "negative",
                 tuple((_iso(d), round(ratio[d] / base_r * 100, 1)) for d in days if d in ratio),
             ),
@@ -362,7 +412,7 @@ def _pair(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Chart
         ),
         provenance={"finding": f["fingerprint"], "metric_id": a},
         alt_text=(
-            f"{na} per unit of {nb.lower()} rose {up} from {fmt.day_month(brk)}; "
+            f"{na} {of} rose {up} from {fmt.day_month(brk)}; "
             + (
                 f"the two {sweep_text.together_less(sl['r_before'], sl['r_after'])}."
                 if sweep_text.v7()
@@ -423,16 +473,20 @@ def _pair_v2(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Ch
     )
     last_before = max(d for d in days if d < brk)
     role: Role = "negative" if float(sl["ratio_change"] or 0) > 0 else "neutral"
+    from othor.briefs import values as vals
+
+    style21 = vals.style_at_least(21)  # #472: the finding's own "per metre"
+    per = sweep_text._per(spec, b, nb) if style21 else f"per unit of {nb.lower()}"
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="line",
-        title=f"{na} per unit of {nb.lower()} · weekly",
+        title=f"{na} {per} · weekly",
         unit=unit,
         period=Period("week", _iso(days[0]), _iso(days[-1])),
         series=(
             Series(
                 "ratio",
-                "per unit, each week",
+                f"{per}, each week" if style21 else "per unit, each week",
                 "muted",
                 tuple((_iso(d), round(va[d] / vb[d], 4)) for d in days),
             ),
@@ -463,7 +517,7 @@ def _pair_v2(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Ch
         ),
         provenance={"finding": f["fingerprint"], "metric_id": a},
         alt_text=(
-            f"{na} per unit of {nb.lower()}: {say(before)} before {fmt.day_month(brk)}, "
+            f"{na} {per}: {say(before)} before {fmt.day_month(brk)}, "
             f"{say(after)} since ({up}, total over total); "
             + (
                 f"the two {sweep_text.together_less(sl['r_before'], sl['r_after'])}."
@@ -521,23 +575,91 @@ def fold_below(spec: dict[str, Any]) -> Decimal:
     return Decimal(str(spec.get("detectors", {}).get("materiality_inr", "500000"))) / 5
 
 
+PARTS_SHOWN = 3  # figure style 19, option C: the largest moves drawn when no pair is named
+
+
+def _others(spec: dict[str, Any], f: dict[str, Any], n: int) -> str:
+    """The folded bar's name: "6 other channels", "1 other channel", in the Business Model's own
+    words for the breakdown when it has them ("6 other branches"), else "N others"."""
+    bd = str(f.get("breakdown") or "")
+    words = (spec.get("probes", {}).get("entities", {}).get(bd, {}) or {}).get("words") or {}
+    one = str(words.get("noun") or f.get("family_breakdown") or bd.replace("_", " ")).strip()
+    many = str(words.get("plural") or (fmt.plural(one) if one else "")).strip()
+    if not one:
+        return f"{N.count(n)} other{'s' if n != 1 else ''}"
+    return f"{N.count(n)} other {one if n == 1 else many}"
+
+
+def _by(spec: dict[str, Any], f: dict[str, Any]) -> str:
+    """The chart title's breakdown: "by region" from figure style 19 (the Business Model's own
+    noun when it has one), "by breakdown" before."""
+    from othor.briefs import values as vals
+
+    if not vals.style_at_least(19):
+        return str(f.get("family_breakdown") or "breakdown")
+    bd = str(f.get("breakdown") or "")
+    words = (spec.get("probes", {}).get("entities", {}).get(bd, {}) or {}).get("words") or {}
+    return str(words.get("noun") or f.get("family_breakdown") or bd.replace("_", " ") or "part")
+
+
+def _folded(
+    f: dict[str, Any], spec: dict[str, Any], contrib: dict[str, Decimal]
+) -> tuple[list[str], str | None, Decimal]:
+    """Figure style 19 (owner, 14 Dec 2026; previews parts-chart-1214): the parts drawn, the
+    folded bar's name and its amount. A pair named by the finding (option B): exactly those two,
+    the fall first. No pair (option C): the three largest moves by size, then 'N others'."""
+    sl = f["slots"]
+    fall = (sl.get("fall") or {}).get("name")
+    rise = (sl.get("rise") or {}).get("name")
+    paired = fall in contrib and rise in contrib and fall != rise
+    shown: list[str]
+    if paired:
+        shown = [str(fall), str(rise)]
+    else:
+        shown = sorted(contrib, key=lambda k: (-abs(contrib[k]), k))[:PARTS_SHOWN]
+    rest = [k for k in contrib if k not in shown]
+    if not rest:
+        return shown, None, Decimal(0)
+    n = len(rest)
+    rest_name = _others(spec, f, n) if paired else f"{N.count(n)} other{'s' if n != 1 else ''}"
+    return shown, rest_name, Decimal(sl["net"]) - sum((contrib[k] for k in shown), Decimal(0))
+
+
 def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartSpec | None:
     sl = f["slots"]
     contrib = {k: Decimal(v) for k, v in sl["contributions"].items()}
-    fold = fold_below(spec)
-    big = sorted((k for k, v in contrib.items() if abs(v) >= fold), key=lambda k: contrib[k])
-    unit, div = money_unit()
-    bars = [
-        Category(k, round(float(contrib[k]) / div, 2), "negative" if contrib[k] < 0 else "positive")
-        for k in big
-    ]
-    total = Category("Total", round(float(Decimal(sl["net"])) / div, 2), "neutral", total=True)
-    cats = (*bars, total)
     import dataclasses
 
     from othor.briefs import values as vals
 
-    if vals.style_at_least(14):
+    unit, div = money_unit()
+    folded_name: str | None = None
+    if vals.style_at_least(19):
+        big, folded_name, folded = _folded(f, spec, contrib)
+    else:
+        fold = fold_below(spec)
+        big = sorted((k for k, v in contrib.items() if abs(v) >= fold), key=lambda k: contrib[k])
+    bars = [
+        Category(k, round(float(contrib[k]) / div, 2), "negative" if contrib[k] < 0 else "positive")
+        for k in big
+    ]
+    if folded_name is not None:
+        # a rest under a thousandth of the largest part is nothing beside it: said as ₹0, not
+        # ₹2.76 beside crores (a rounding remainder of the parts)
+        if abs(folded) * 1000 < max(abs(contrib[k]) for k in big):
+            folded = Decimal(0)
+        bars.append(Category(folded_name, round(float(folded) / div, 2), "muted"))
+        contrib = {**contrib, folded_name: folded}
+    total = Category("Total", round(float(Decimal(sl["net"])) / div, 2), "neutral", total=True)
+    cats = (*bars, total)
+
+    if vals.style_at_least(20):
+        # figure style 20 (#440, owner 19 Dec 2026): the parts and their total are one group,
+        # as the finding's words say them ('South −₹1.40 Cr', 'West +₹1.21 Cr', 'Total −₹0.19 Cr')
+        exact = {**contrib, "Total": Decimal(sl["net"])}
+        shown = N.group([N.money(exact[c.key]) for c in cats], sign=True)
+        cats = tuple(dataclasses.replace(c, label=t) for c, t in zip(cats, shown, strict=True))
+    elif vals.style_at_least(14):
         # figure style 14 (the finding panel review, owner 7 Dec 2026): each bar says its figure
         # as the finding's words do ('−₹19 L' total, 'South −₹1.4 Cr'), not '−₹0.19 Cr'
         exact = {**contrib, "Total": Decimal(sl["net"])}
@@ -556,7 +678,7 @@ def _nhg(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> ChartS
     return ChartSpec(
         id=f"finding:{f['fingerprint']}",
         kind="bars_contribution",
-        title=f"{name} change by {f.get('family_breakdown') or 'breakdown'} · {now} vs {prev}",
+        title=f"{name} change by {_by(spec, f)} · {now} vs {prev}",
         unit=unit,
         x=Axis("category"),
         categories=cats,
@@ -605,7 +727,13 @@ def _cross(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Char
     from othor.engine.sweep_text import money
 
     n, noun = int(sl["count"]), sl.get("noun") or "records"
-    matched = max(int(sl.get("checked", n)) - n, 0)
+    if "checked" not in sl or int(sl["checked"]) < n:
+        return None  # #444: how many were checked is unknown, so no "Matched" bar, never a 0
+    matched = int(sl["checked"]) - n
+    from othor.briefs import values as vals
+
+    if matched == 0 and vals.style_at_least(20):
+        return None  # #452: every record checked is unmatched; a 0 bar says nothing
     total = n + matched
     rsrc = sl.get("right_source") or str(sl.get("right", "")).partition(" in ")[2]
     return ChartSpec(
@@ -626,7 +754,7 @@ def _cross(f: dict[str, Any], series: SeriesIndex, spec: dict[str, Any]) -> Char
                 "Matched",
                 matched / total if total else 0.0,
                 "negative",
-                label=N.show(N.count(matched)),
+                label=f"{N.count(matched)} {noun}",
             ),
         ),
         provenance={"finding": f["fingerprint"]},

@@ -49,7 +49,11 @@ def ensure_default(s: Session, spec: dict[str, Any]) -> Brief | None:
     if owner:
         s.add(
             Recipient(
-                brief_id=b.id, email=owner[0], name=owner[1], role="Owner", added_by=SYSTEM_ACTOR
+                brief_id=b.id,
+                email=owner[0],
+                name=owner[1],
+                role="Super admin",
+                added_by=SYSTEM_ACTOR,
             )
         )
     record_event(
@@ -101,7 +105,11 @@ def create(s: Session, body: dict[str, Any], *, actor: str, reason: str = "") ->
     s.add(BriefVersion(brief_id=b.id, number=1, body=body, created_by=actor, reason=reason))
     owner = _owner(s)
     if owner:
-        s.add(Recipient(brief_id=b.id, email=owner[0], name=owner[1], role="Owner", added_by=actor))
+        s.add(
+            Recipient(
+                brief_id=b.id, email=owner[0], name=owner[1], role="Super admin", added_by=actor
+            )
+        )
     record_event(
         s,
         actor=actor,
@@ -198,6 +206,16 @@ def version_row(
         for i in ((last.body.get("items") or []) if last else [])
     ]
     row = {"id": str(b.id), "number": v.number, "name": b.name, **v.body, "previous": previous}
+    # 0.61.1 (#455, brief rules 19): the last issue's "Also worth a look" cards with no money and
+    # the day each was first shown, so a card that comes back says how long it has been there;
+    # only when there are some, so a context without them keeps its bytes
+    seen = [
+        {"fingerprint": i["fingerprint"], "since": i["since"]}
+        for i in ((last.body.get("also_items") or []) if last else [])
+        if i.get("kind") == "nomoney" and i.get("since")
+    ]
+    if seen:
+        row["previous_also"] = seen
     if b.is_default:  # it keeps the whole company even with picked numbers (scope.focus)
         row["default"] = True
     if day is not None and (p := sch.period(v.body, day, last.date if last else None)):
@@ -238,16 +256,18 @@ def in_view(s: Session, briefs: list[Brief]) -> list[Brief]:
     admin and admins; for a member, the briefs whose scope fits inside theirs (their own, and any
     company brief about only their part). A brief that lists them as a recipient but covers more
     is not one of them (`othor.briefs.scope.fits_inside`)."""
+    from othor import figures
     from othor.briefs.scope import fits_inside
     from othor.core import viewing
 
     view = viewing.scope()
     if view is None:
         return list(briefs)
+    spec = figures.latest_spec(s)
     out = []
     for b in briefs:
         v = current(s, b)
-        if v is not None and fits_inside(dict((v.body or {}).get("scope") or {}), view):
+        if v is not None and fits_inside(dict((v.body or {}).get("scope") or {}), view, spec):
             out.append(b)
     return out
 

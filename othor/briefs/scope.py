@@ -27,12 +27,18 @@ from typing import Any
 from othor.briefs import rules
 from othor.ontology.areas import OTHER
 
+# a person's switches (Members 2.0): only a person's part has them, a brief's scope never does
+SWITCHES = ("company_totals", "shared_numbers", "can_suggest")
+
 
 def areas_of(scope: dict[str, Any]) -> list[str] | None:
     """The areas a brief covers; None: every area. From rules 8 an empty list is every area too
     (#207: the brief editor saved [] for a company with no areas, and its brief then left out every
-    watch, goal and item)."""
+    watch, goal and item). A person's part (it has the switches) with no area ticked is no area:
+    someone given single numbers only (`adds`) sees those, never the whole company."""
     a = scope.get("areas")
+    if a == [] and any(k in scope for k in SWITCHES):
+        return []
     return None if a == [] and rules.at_least(8) else a
 
 
@@ -346,15 +352,27 @@ def _subset(inner: list[str] | None, outer: list[str] | None) -> bool:
     return inner is not None and set(inner) <= set(outer)
 
 
-def fits_inside(inner: dict[str, Any], outer: dict[str, Any]) -> bool:
+def fits_inside(
+    inner: dict[str, Any], outer: dict[str, Any], spec: dict[str, Any] | None = None
+) -> bool:
     """Whether a brief's scope (`inner`) shows nothing outside a person's (`outer`): its areas and
-    numbers within theirs, and for each of their `only` breakdowns, only values they cover."""
+    numbers within theirs, for each of their `only` breakdowns only values they cover, and, when
+    their switch for numbers shared with other areas is off, no such number (told from `spec`;
+    without it the brief is left out)."""
     if outer.get("nothing"):
         return False
     if not _subset(areas_of(inner), areas_of(outer)):
         return False
     if not _subset(inner.get("metrics"), outer.get("metrics")):
         return False
+    if outer.get("shared_numbers") is False and inner.get("shared_numbers") is not False:
+        known = (spec or {}).get("metrics") or {}
+        if not known or any(
+            metric_in(spec or {}, inner, k)
+            and not (_ok(spec or {}, k, outer) or _add(outer, k) is not None)
+            for k in known
+        ):
+            return False
     mine = only_of(inner)
     return all(k in mine and set(mine[k]) <= set(v) for k, v in only_of(outer).items())
 
@@ -401,7 +419,7 @@ def in_view(viewer: Any, kind: str, thing: Any, spec: dict[str, Any] | None) -> 
         b, v = thing
         return value_in(sc, b, v)
     if kind == "brief":
-        return fits_inside(dict(thing or {}), sc)
+        return fits_inside(dict(thing or {}), sc, spec)
     return False
 
 
@@ -416,13 +434,16 @@ def covers_line(scope: dict[str, Any] | None) -> str:
     if what:
         parts.append(what)
     where = [v for vals in only_of(scope).values() for v in vals]
-    parts.append(" and ".join(where) if where else "whole company")
+    if where or areas != []:
+        parts.append(" and ".join(where) if where else "whole company")
     added = [
         str(a.get("label") or a.get("metric"))
         for a in scope.get("adds") or []
         if isinstance(a, dict)
     ]
     line = ", ".join(parts)
+    if added and not line:
+        return " and ".join(added)
     return f"{line}, and {' and '.join(added)}" if added else line
 
 

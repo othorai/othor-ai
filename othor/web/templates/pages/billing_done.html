@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# 0.60: back from Stripe Checkout, in the app's shell; the part waits for Stripe in place. #}
+{% extends "shells/app.html" %}
+{% from "components/blocks.html" import page_title %}
+{% from "components/billing.html" import done_part %}
+{% block title %}Billing & plans · {{ company.name }}{% endblock %}
+{% block crumb %}Billing & plans{% endblock %}
+{% block main %}
+{{ page_title("Billing & plans", lede="Your plan, what you use, and how you pay.") }}
+{{ done_part(d) }}
+{% endblock %}

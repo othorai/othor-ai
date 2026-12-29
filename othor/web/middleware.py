@@ -25,6 +25,7 @@ from typing import Any
 import sqlalchemy as sa
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from othor.core.paths import is_local
 from othor.web import seo
 
 log = logging.getLogger("othor.web")
@@ -172,12 +173,27 @@ def _host_redirect(
         return None
     query = (scope.get("query_string") or b"").decode("latin-1")
     to = fn(scope.get("path", "") or "/", query)
-    if not to.startswith("/") or to.startswith("//"):
+    if not is_local(to):
         to = "/"
     raw = headers.get(b"host", b"").decode("latin-1")
     port = raw.rsplit(":", 1)[1] if ":" in raw else ""
     netloc = base + (f":{port}" if port.isdigit() and port not in ("80", "443") else "")
     return f"{scope.get('scheme', 'https')}://{netloc}{to}"
+
+
+# HEAD answers as GET does, without the body (0.60: HEAD /signup was a 404, as was every page).
+# Not for a GET that does something once (a sign-in hand-off, a stop or unsubscribe link, a
+# shared link's view, making a sample copy): a mail scanner's HEAD must never use them up.
+HEAD_KEEPS_OUT = ("/auth/", "/emails/", "/u/", "/l/", "/signup/sample/meet", "/billing/")
+
+
+def head_as_get(scope: Scope) -> bool:
+    """Turn a HEAD into a GET for the app (the body is dropped on the way out)."""
+    if scope.get("method") != "HEAD" or str(scope.get("path", "")).startswith(HEAD_KEEPS_OUT):
+        return False
+    scope["method"] = "GET"
+    scope["othor.head"] = True  # for counters: a HEAD is never a visit
+    return True
 
 
 class Edge:
@@ -214,9 +230,12 @@ class Edge:
         t0 = time.perf_counter()
         started = False
         status = 500
+        head = head_as_get(scope)
 
         async def send_wrapped(message: Message) -> None:
             nonlocal started, status
+            if head and message["type"] == "http.response.body":
+                message = {**message, "body": b"", "more_body": message.get("more_body", False)}
             if message["type"] == "http.response.start":
                 started = True
                 status = message["status"]

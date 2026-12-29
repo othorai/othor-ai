@@ -36,7 +36,8 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlalchemy.orm import Session, sessionmaker
 
-from othor.ai.guards import check_input, without_tokens
+from othor import plans
+from othor.ai.guards import check_input, masked, names_personal, without_tokens
 from othor.ai.kinds import kind_of
 from othor.ai.models import ModelCall
 from othor.ai.usage import over_cap
@@ -371,7 +372,11 @@ def model_status(
         row is None
         and company is not None
         and over_cap(
-            s, company.ai_cap_tokens, settings.ai_monthly_tokens, ZoneInfo(company.timezone), now
+            s,
+            plans.ai_cap(company, settings),
+            settings.ai_monthly_tokens,
+            ZoneInfo(company.timezone),
+            now,
         )
     ):
         return False, "capped"
@@ -384,6 +389,20 @@ def model_status(
         if age < DOWN_FOR:
             return False, "down"
     return True, "ok"
+
+
+def personal_columns(s: Session) -> set[str]:
+    """The company's personal columns by name, for every call (0.61.17), inside its tenant scope.
+    A name that is an everyday column in another table (a product's "name") is left to the
+    callers, which leave personal columns out table by table."""
+    from othor.connectors.models import SourceColumn
+
+    kinds: dict[str, set[bool]] = {}
+    for name, personal in s.execute(
+        sa.select(SourceColumn.name, SourceColumn.is_personal).distinct()
+    ):
+        kinds.setdefault(str(name).lower(), set()).add(bool(personal))
+    return {n for n, k in kinds.items() if k == {True}}
 
 
 class ModelGateway:
@@ -435,18 +454,22 @@ class ModelGateway:
         is the company's own for the prompt's kind of work, if it chose one (0.37); `kind`
         overrides the prompt's kind ("Check this model"), `fresh` skips the cache."""
         system, schema = load_prompt(prompt_id, version)
-        inputs = without_tokens(inputs)  # 0.48 F3: stored words' figure tokens are code's
+        inputs = masked(without_tokens(inputs))  # 0.48 F3: stored words' figure tokens are code's
+        history = tuple(masked(list(history)))
         try:
             check_input(inputs, personal_names)
+            check_input(list(history), personal_names)
         except ValueError:
             return Result(None, None, "refused-input")
-        files = [{"name": a.name, "sha256": a.sha256, "kind": a.kind} for a in attachments]
+        files = [{"name": masked(a.name), "sha256": a.sha256, "kind": a.kind} for a in attachments]
         h = input_hash(prompt_id, version, inputs, [files, list(history)])
         provider = self.provider_for(company_id, kind or kind_of(prompt_id))
         own = bool(getattr(provider, "own", False))
         if not getattr(provider, "configured", False):
             return Result(None, None, "template" if provider.name == "template" else "unavailable")
         with self.sf() as s, tenant_scope(company_id):
+            if names_personal([inputs, list(history), files], personal_columns(s)):
+                return Result(None, None, "refused-input")
             hit = (
                 None
                 if fresh
@@ -473,7 +496,7 @@ class ModelGateway:
                 and company is not None
                 and over_cap(
                     s,
-                    company.ai_cap_tokens,
+                    plans.ai_cap(company),
                     self.monthly_tokens,
                     ZoneInfo(company.timezone),
                     self._now(),

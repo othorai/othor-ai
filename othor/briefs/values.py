@@ -112,7 +112,38 @@ from othor.engine.sweep_text import (
 # Model words ("Spread the load beyond your biggest branches: four branches now hold …"); a
 # breakdown without words keeps "Win orders beyond your biggest customers". Before, always the
 # customers' line.
-FIGURE_STYLE = "17"
+# 18 (#390, 14 Dec 2026): a broken link names its two numbers in the pair's own order (the rule's
+# "Freight moves with cases shipped"): the title, the "per" line and the question are about the
+# first number, the one whose ratio to the other moved ("What changed in freight …?"). Before,
+# the stored finding's entities in name order: "Cases shipped tracked freight …", "What changed
+# in cases shipped …?" beside a freight-per-case figure.
+# 19 (owner, 14 Dec 2026, option B of the parts-chart previews): a finding where one part hid
+# another charts exactly those two parts, every other part folded into one grey bar named by the
+# breakdown ("6 other channels"), then the total; a finding naming no pair charts the three largest
+# moves, then "N others" (option C). A bar's figure goes inside it, in white, when there is no room
+# beside it. Before, one bar per part that moved a fifth of the floor.
+# 20 (0.61.1, owner 19 Dec 2026, #440 #452 #453): a move and its parts are one group again, in
+# its words and on its chart's bars ("moved −₹0.19 Cr: South −₹1.40 Cr, West +₹1.21 Cr", one
+# scale, one number of decimals; style 14 wrote each by the one money rule, "−₹19 L" beside
+# "+₹1.21 Cr"); a pile-up under a limit says the limit and the band under it as one group ("₹5 L
+# limit … the ₹0.5 L under it", never "₹50,000" beside "₹5 L"), its chart's bands and limit too;
+# a two-sources chart with every record checked unmatched draws no chart (never "Matched · 0").
+# 21 (the demo review, owner 21 Dec 2026): a time's widening spread says its middle 80% now and
+# before ("The middle 80% now take 3.2 days to 4.9 days, against 3.7 days to 4.5 days before")
+# and its verb ("doubled", "tripled") follows that range's width, never the hidden spread measure
+# (1 Nov: "tripled" stood beside "the slowest tenth now take 4.9 days, up from 4.6 days"); a
+# headline tile's change against last week names the known pattern either week falls in
+# ("+378% vs week of 12 Oct · Diwali week"). Before, the slowest tenth alone, the verb from the
+# spread measure, and the change with no pattern named. Also in 21 (#467) a part that is a range
+# reads after its number ("Receivables over 90 days", never "in Over 90 days"); (#470) a chart in
+# words never reads as a total ("Net revenue each month, 12 months to Oct; Oct: ₹4.62 Cr", never
+# "last 12 months to Oct: ₹4.62 Cr"; a daily number read on some days says its readings); (#472)
+# a pair finding's chart says "per metre" as its words do, never "per unit"; (#465) a Look back
+# report made from 21 that looks a year ahead on a number with a goal states that year as the
+# goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
+# between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
+# card's (i). A report made before keeps its scenario as its one figure (replay).
+FIGURE_STYLE = "21"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -213,6 +244,7 @@ _SCALE = {
     "lakh": Decimal("1e5"),
     "lakhs": Decimal("1e5"),
     "lac": Decimal("1e5"),
+    "lacs": Decimal("1e5"),
     "k": Decimal("1e3"),
     "m": Decimal("1e6"),
     "mn": Decimal("1e6"),
@@ -221,14 +253,16 @@ _SCALE = {
     "bn": Decimal("1e9"),
     "billion": Decimal("1e9"),
 }
-_HOURS = ("hours", "hrs", "hr", "h")  # '6 h', '6 hours', '6hrs' (#146)
+_HOURS = ("hours", "hour", "hrs", "hr", "h")  # '6 h', '6 hours', '6hrs' (#146)
+_TAILS = ("days", "day", "d", " m", " metres", "percent", "%")
 _NUMBER = re.compile(r"^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$")
 
 
 def parse(unit: str | None, text: str) -> Decimal:
     """Raises ValueError when `text` isn't a number in this unit."""
-    t = text.strip().lower().replace("₹", "").replace("$", "").replace("rs.", "").strip()
-    tails = _HOURS if unit == "hours" else (" d", "d", " days", " m", " metres", "%")
+    t = text.strip().lower().replace(fmt.MINUS, "-").replace("₹", "").replace("$", "")
+    t = re.sub(r"\brs\b\.?", "", t).strip()
+    tails = _HOURS if unit == "hours" else _TAILS
     for tail in tails:
         if unit in ("days", "hours", "metres", "percent", "ratio") and t.endswith(tail):
             t = t[: -len(tail)].strip()
@@ -927,6 +961,9 @@ figtrace.WORDS.update(
         "usual.within": "within its usual range",
         "usual.below": "below its usual range",
         "usual.above": "above its usual range",
+        # the short side for a second number in one sentence (brief rules 19)
+        "usual.below.short": "below",
+        "usual.above.short": "above",
         "goal.off": "Off track",
         "goal.risk": "At risk",
         "goal.ok": "On track",  # #319: the word every page shows (was "On course" here)
@@ -940,6 +977,14 @@ figtrace.WORDS.update(
 @figtrace.recorded("word")
 def word(key: str) -> str:
     """A meaning word by its key, as every page says it today."""
+    return figtrace.WORDS[key]
+
+
+def bare_word(key: str) -> str:
+    """A meaning word from the same table, not kept as a token: for a word that is a plain
+    English word on its own ("above", "below", the short side, brief rules 19), which stored
+    words would otherwise mark wherever it is written ("alert above 8", "72% above its
+    forecast"); its sentence keeps it as text."""
     return figtrace.WORDS[key]
 
 

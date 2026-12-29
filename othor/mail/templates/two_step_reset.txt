@@ -1,0 +1,8 @@
+{{ by }} reset your two-step sign-in for {{ company_name }}.
+
+{% if required %}You’ll set it up again the next time you sign in: {% else %}You sign in with the email code alone until you turn it on again in Account. {% endif %}Your old recovery codes no longer work.
+
+Didn’t expect this? Tell {{ by }} or another admin.
+
+—
+Sent by your Othor AI instance at {{ instance }} · Delivery preferences: {{ preferences }}

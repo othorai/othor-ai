@@ -87,6 +87,23 @@ def latest_run(s: Session) -> Run | None:
 # --- banners --------------------------------------------------------------------------------
 
 
+def billing_banners(company: Any, settings: Any) -> list[dict[str, Any]]:
+    """0.60, Stripe: a payment that didn't go through, for admins (members get no banners)."""
+    from othor.web.billing_view import failed_line
+
+    text = failed_line(company, settings)
+    if not text:
+        return []
+    return [
+        {
+            "lead": "Your last payment didn’t go through",
+            "text": text,
+            "action": "Update card",
+            "href": "/billing#payment",
+        }
+    ]
+
+
 def stale_banners(s: Session, run: Run | None, spec: dict[str, Any]) -> list[dict[str, Any]]:
     """10k: each source the last run couldn't read, what it affects and since when."""
     from othor.connectors import naming
@@ -307,7 +324,9 @@ def _sent(s: Session, issue_ids: list[Any]) -> dict[Any, int]:
 def _card_meta(head: str, rest: str) -> str:
     """ "4 findings · goes out at 6:00 AM IST …"; a quiet card's line starts with its time, its
     picture already says "Quiet day" (Home review #9)."""
-    return f"{head} · {rest}" if head else rest[:1].upper() + rest[1:]
+    if head and rest:
+        return f"{head} · {rest}"
+    return head or rest[:1].upper() + rest[1:]
 
 
 def issue_lead(body: dict[str, Any]) -> str | None:
@@ -325,6 +344,15 @@ def issue_lead(body: dict[str, Any]) -> str | None:
     top = next((i for i in pool if str(i.get("change") or "").startswith(CHANGED)), items[0])
     fp = top.get("fingerprint")
     return str(fp) if fp else None
+
+
+def _first_day(company: Company, now: dt.datetime | None) -> bool:
+    """A visitor's sample copy on the day it was made: its brief emails start the next morning
+    (owner, 13 Dec 2026), so that day's card doesn't say one goes out."""
+    from othor.core.models import utcnow
+
+    today = local_now(company, now or utcnow()).date()
+    return local_now(company, company.created_at).date() >= today
 
 
 def brief_cards(
@@ -377,6 +405,8 @@ def brief_cards(
             k = sent or n
             to = f"to {N.count(k)} recipient{'s' if k != 1 else ''}"
             rest = f"{'sent' if sent else 'goes out at'} {fmt.clock(time)} {to}"
+            if company.origin == "sample" and not sent and _first_day(company, now):
+                rest = ""  # a sample's first day: its brief emails start the next morning
             # a Weekly or Monthly brief's last (a same-day issue after a rerun keeps "sent")
             if run is not None and issue.run_id != run.id and issue.date != run.run_date:
                 rest = next_line(body, run)
@@ -958,7 +988,7 @@ def page(
         "run": run,
         "counts": " · ".join(counts),
         "updated": updated,
-        "banners": stale_banners(s, run, spec),
+        "banners": [*billing_banners(company, settings), *stale_banners(s, run, spec)],
         "notices": recipient_notices(s, now),
         "cards": cards,
         "briefs": brief_row(cards),
@@ -1317,13 +1347,17 @@ def trial(company: Any, now: Any, settings: Any) -> dict[str, Any] | None:
     if ends is None:
         return None
     left = max(0, -(-int((ends - now).total_seconds()) // 86400))
+    from othor import plans
     from othor.core import contact
 
+    # plans (16 Dec 2026): "Scale 100 · Free trial · 9 days left · See all plans", to the plans
+    name = plans.of(company, settings).name if plans.billing_on(settings) else None
     return {
         "left": left,
         "urgent": left <= 3,
         "support": settings.support_email,
         "form": contact.available(settings),  # Contact us in the side panel (17 Nov 2026)
+        "plan": name,
     }
 
 

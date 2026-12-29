@@ -16,7 +16,18 @@ import datetime as dt
 from decimal import Decimal
 from typing import Any
 
+from othor.engine.periods import year_to
+
 WIDTH_SD = 2.563  # the 80% band (P10 to P90) is 2 × 1.2816 standard deviations wide
+
+# how a yearly total adds up its forecast months: 1 (every month after the last actual), 2 (only
+# the months of the goal's own year, #314). Sealed in a run's context, so replay adds them the same
+GOAL_RULES = 2
+
+
+def sealed_goal_rules(context: dict[str, Any] | None) -> int:
+    """The goal rules a run's context names; one stored before it named them ran rules 1."""
+    return int((context or {}).get("goal_rules") or 1)
 
 
 def _month_after(d: dt.date) -> dt.date:
@@ -72,6 +83,7 @@ def goals(
     actuals: dict[str, list[tuple[dt.date, float]]],
     v2: dict[str, list[dict[str, Any]]],
     abstain: dict[str, str],
+    rules: int = GOAL_RULES,
 ) -> list[dict[str, Any]]:
     """One entry per goal: its probability and projection, or why there is none. `actuals` and
     `v2` are by metric, at the month grain (v2 entries: period, p10, p50, p90)."""
@@ -114,14 +126,16 @@ def goals(
             sd = sum((float(r["p90"]) - float(r["p10"])) / WIDTH_SD for r in ahead)
             p10, p90 = mean - 1.2816 * sd, mean + 1.2816 * sd
         elif g.get("aggregate") == "fiscal_year_total":
-            start = by.replace(year=by.year - 1) + dt.timedelta(days=1)
+            start = year_to(by)
             done = [(p, v) for p, v in actuals.get(metric, []) if start <= p <= by]
             to_date = sum(v for _, v in done)
             last = max((p for p, _ in done), default=None)
             ahead = [
                 r
                 for k, r in sorted(rows.items())
-                if (last is None or k > last.isoformat()) and k <= by.isoformat()
+                if (rules < 2 or start.isoformat() <= k)
+                and k <= by.isoformat()
+                and (last is None or k > last.isoformat())
             ]
             if not ahead or any(r["p10"] is None for r in ahead):
                 out.append({**base, "probability": None, "why": "no_band"})

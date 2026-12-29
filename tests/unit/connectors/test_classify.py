@@ -101,14 +101,90 @@ def test_customers_stays_a_dimension_with_two_personal_columns(all_tables):
         ("dob", False, "dob"),
         ("date_of_birth", False, "dob"),
         ("salary", False, "salary"),
+        ("ssn", False, "ssn"),
+        ("ssn_last4", False, "ssn"),
+        ("social_security_number", False, "ssn"),
+        ("buyer_contact_name", False, "name"),
+        ("sales_rep_name", False, "name"),
+        ("buyer_name", False, "name"),
         ("full_name", False, "name"),
         ("name", True, "name"),
         ("name", False, None),  # a customer's or item's name is not personal data
         ("customer_name", False, None),
+        # camelCase and PascalCase (0.61.9)
+        ("customerEmail", False, "email"),
+        ("contactEmail", False, "email"),
+        ("userEmail", False, "email"),
+        ("EmailID", False, "email"),
+        ("eMail", False, "email"),
+        ("phoneNumber", False, "phone"),
+        ("mobileNumber", False, "phone"),
+        ("ContactMobileNo", False, "phone"),
+        ("dateOfBirth", False, "dob"),
+        ("birthDate", False, "dob"),
+        ("homeAddress", False, "address"),
+        ("addressLine1", False, "address"),
+        ("salaryAmount", False, "salary"),
+        ("salary_amount", False, "salary"),
+        ("grossPay", False, "salary"),
+        ("bankAccountNumber", False, "bank_account"),
+        ("panNumber", False, "pan"),
+        ("PANNo", False, "pan"),
+        ("aadhaarNumber", False, "aadhaar"),
+        ("ssnLast4", False, "ssn"),
+        ("EmployeeName", False, "name"),
+        ("firstName", False, "name"),
+        ("customerName", False, None),
+        ("companyName", False, None),
+        ("productName", False, None),
+        ("panelCount", False, None),
+        ("orderValue", False, None),
+        ("iPhone units", False, None),
+        ("GSTIN", False, None),
         ("company", False, None),
         ("gstin", False, None),
         ("panel_count", False, None),
         ("expand", False, None),
+        # names people really use, and identity papers, cards and passwords (0.61.15)
+        ("Mobile No.", False, "phone"),
+        ("contact_number", False, "phone"),
+        ("Contact No", False, "phone"),
+        ("cellphone", False, "phone"),
+        ("cellPhone", False, "phone"),
+        ("emergency_contact", False, "phone"),
+        ("pan_card_number", False, "pan"),
+        ("aadhaar_card_no", False, "aadhaar"),
+        ("birthdate", False, "dob"),
+        ("salary_monthly", False, "salary"),
+        ("ctc_per_annum", False, "salary"),
+        ("net_pay", False, "salary"),
+        ("passport_no", False, "passport"),
+        ("passportNumber", False, "passport"),
+        ("driving_licence_no", False, "id_card"),
+        ("driver_license_number", False, "id_card"),
+        ("voter_id", False, "id_card"),
+        ("credit_card_number", False, "payment_card"),
+        ("card_number", False, "payment_card"),
+        ("cvv", False, "payment_card"),
+        ("password", False, "password"),
+        ("password_hash", False, "password"),
+        ("acc_no", False, "bank_account"),
+        ("iban", False, "bank_account"),
+        ("contact_person", False, "name"),
+        ("Contact Person Name", False, "name"),
+        # business columns that look a little like them
+        ("job_card_no", False, None),
+        ("rate_card", False, None),
+        ("credit_card", False, None),
+        ("credit_card_sales", False, None),
+        ("contact_count", False, None),
+        ("contact_type", False, None),
+        ("salary_expense", False, None),
+        ("cell_no", False, None),
+        ("licence_no", False, None),
+        ("pin_code", False, None),
+        ("passport_applications", False, None),
+        ("voter_turnout", False, None),
     ],
 )
 def test_personal_kind(column, people, kind):
@@ -128,9 +204,44 @@ def test_people_table_with_personal_columns_is_excluded():
     assert {c for c, _ in got.personal} == {"name", "phone"}
 
 
-def test_three_personal_kinds_exclude_any_table():
+@pytest.mark.parametrize("table", ["EmployeeDetails", "tblStaff", "hrPayroll", "UserMaster"])
+def test_a_people_table_named_in_camel_case_is_excluded(table):
+    cols = (Col("Id", "int"), Col("Name", "text"), Col("phoneNumber", "text"))
+    got = classify(TableFacts("dbo", table, cols, 120, None), TODAY)
+    assert got.use == "excluded" and {c for c, _ in got.personal} == {"Name", "phoneNumber"}
+
+
+def test_a_bare_name_beside_a_camel_case_contact_is_a_persons():
+    cols = (Col("id", "int"), Col("name", "text"), Col("emailId", "text"), Col("city", "text"))
+    got = classify(TableFacts("crm", "leads", cols, 120, None), TODAY)
+    assert {c for c, _ in got.personal} == {"name", "emailId"}
+
+
+def test_a_table_of_three_personal_kinds_and_little_else_is_excluded():
     cols = (Col("id", "int"), Col("email", "text"), Col("phone", "text"), Col("pan", "text"))
     assert classify(TableFacts("x", "leads", cols, 10, None), TODAY).use == "excluded"
+
+
+def test_a_customer_list_with_three_personal_kinds_keeps_its_other_columns():
+    """#393 (Sunny Oak): a customer list with the buyer's name, email and phone was excluded
+    whole, losing region and channel. Only its personal columns are left out."""
+    cols = (
+        Col("customer_id", "text"),
+        Col("customer_name", "text"),
+        Col("channel", "text"),
+        Col("region", "text"),
+        Col("ship_state", "text"),
+        Col("status", "text"),
+        Col("payment_terms", "text"),
+        Col("credit_limit", "decimal"),
+        Col("buyer_contact_name", "text"),
+        Col("buyer_email", "text"),
+        Col("buyer_phone", "text"),
+    )
+    got = classify(TableFacts("erp", "customers", cols, 240, None), TODAY)
+    assert got.use == "dimension"
+    assert {c for c, _ in got.personal} == {"buyer_contact_name", "buyer_email", "buyer_phone"}
+    assert len({k for _, k in got.personal}) == 3
 
 
 def test_looks_like_rules(all_tables):
@@ -156,3 +267,19 @@ def test_mostly_personal_table_is_excluded():
     got = classify(TableFacts("scan_stress", "t0042_vendor_personal_0042", cols, 120, None), TODAY)
     assert got.use == "excluded"
     assert {c for c, _ in got.personal} == {"name", "phone"}
+
+
+@pytest.mark.parametrize(
+    ("header", "kind"),
+    [
+        ("Salary (₹ L)", "salary"),
+        ("CTC (₹)", "salary"),
+        ("Phone (10 digits)", "phone"),
+        ("PAN (as on the card", "pan"),
+        ("Value (₹ L)", None),
+        ("(₹)", None),
+        ("Value (per phone)", None),
+    ],
+)
+def test_a_headers_unit_or_note_does_not_hide_a_personal_column(header, kind):
+    assert personal_kind(header, people_table=False) == kind

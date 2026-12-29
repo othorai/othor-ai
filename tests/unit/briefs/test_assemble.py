@@ -262,6 +262,21 @@ def test_a_quiet_day_with_items_still_open_says_so_the_largest_first():
     assert _issue([])["title"] == "DSO is unchanged; nothing significant came up."
 
 
+def test_the_quiet_headline_counts_what_the_still_open_list_counts():
+    """#398 (Sunny Oak nights 16–21): "3 items from last week are still open" over a list of 2;
+    the third was good news (warehouse club order value stepped up), which the list leaves out.
+    Rules 17: one rule for both (`figures.is_open_problem`)."""
+    good = {**_dso("good", "800000"), "slots": {"good_news": True}}
+    got = _issue([_dso("a", "500000"), _dso("b", "900000", days=12), good])
+    assert got["quiet"] and [s["fingerprint"] for s in got["still_open"]] == ["b", "a"]
+    assert got["title"] == (
+        "Nothing new came up; 2 items from last week are still open, the largest for 12 days."
+    )
+    with rules.brief_rules("16"):  # an issue made before keeps its words
+        was = _issue([_dso("a", "500000"), _dso("b", "900000", days=12), good])
+    assert was["title"].startswith("Nothing new came up; 3 items")
+
+
 def test_whom_to_ask_without_a_team():
     """0.28.4 (owner): a plain role from the number's area and where it happened."""
     from othor.briefs import title

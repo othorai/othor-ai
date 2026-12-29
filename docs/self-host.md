@@ -238,7 +238,8 @@ GitHub releases page.
 `ghcr.io/othorai/othor-ee` is the open image plus the enterprise features (several companies on
 one install, and more). It needs a licence key: set `OTHOR_IMAGE=ghcr.io/othorai/othor-ee`, log
 in to the registry with the read token that came with your licence
-(`docker login ghcr.io`), and paste the key in **Settings › Licence** (or set `OTHOR_LICENCE`).
+(`docker login ghcr.io`), and set `OTHOR_LICENCE` to the key. On an install with one company you can paste it in
+**Settings › Licence** instead; with several companies it is only the operator's to set.
 Without a valid key it runs exactly like the open image. Nothing is ever locked or deleted when
 a licence ends.
 

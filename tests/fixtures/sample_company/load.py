@@ -73,7 +73,7 @@ def _sql_type(kind: str, s: pd.Series, dialect: str) -> str:
 
 
 def _cell(v: Any, kind: str) -> Any:
-    if v is None or (isinstance(v, float) and math.isnan(v)) or v is pd.NaT:
+    if v is None or v is pd.NA or (isinstance(v, float) and math.isnan(v)) or v is pd.NaT:
         return None
     if isinstance(v, np.generic):
         v = v.item()

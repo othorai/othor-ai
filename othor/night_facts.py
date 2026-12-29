@@ -149,6 +149,15 @@ def _folded_before(history: Mapping[str, Any] | None) -> dict[str, str]:
     }
 
 
+def _tells_its_story(m: Mapping[str, Any], home_first: str) -> bool:
+    """#388 (brief rules 17): a finding takes the age of one folded into it only when it began
+    the night that one was folded in (a total that tells what a breakdown told, #296). Folded
+    into a finding already open on its own (New on 1 Dec, another folded in on 2 Dec), or carried
+    over from a fold before the finding began, it keeps its own age: "day 2", not "day 7"."""
+    folded_on = str((m.get("merged") or {}).get("date") or "")
+    return not folded_on or folded_on == home_first
+
+
 def finding_facts(
     findings: list[dict[str, Any]],
     previous: list[dict[str, Any]],
@@ -158,6 +167,8 @@ def finding_facts(
     """Each finding's facts tonight, by fingerprint (see the module's words). `previous`: the
     findings the night compared with (the context's `previous_findings`); `history`: the stored
     nights (the context's `history`), for a finding folded into another before last night."""
+    from othor.briefs import rules
+
     day = run_date.isoformat()
     prev = {str(p["fingerprint"]): p for p in previous}
     folded_before = _folded_before(history)
@@ -177,6 +188,7 @@ def finding_facts(
         if tag is None:
             continue
         first = _first(f) or day
+        own_first = first
         before = prev.get(fp)
         was = before if before is not None and before.get("status") in LIVE else None
         money_before: Any = was.get("money") if was is not None else None
@@ -189,6 +201,8 @@ def finding_facts(
                 tag, first = BACK, folded_before[fp] or first
             for m in sorted(folded.get(fp, []), key=lambda x: str(x["fingerprint"])):
                 span = (m.get("merged") or {}).get("open_from") or _first(m)
+                if rules.at_least(17) and not _tells_its_story(m, own_first):
+                    span = None  # #388: folded into a finding already open on its own
                 if span and str(span) < first:
                     first = str(span)
                 mb = prev.get(str(m["fingerprint"]))
@@ -340,6 +354,9 @@ def record(
         still = [str(r["fingerprint"]) for r in body.get("still_open") or []]
         for n, fp in enumerate(items, 1):
             place.setdefault(fp, {})[bid] = {"item": n}
+        for n, i in enumerate(body.get("items") or [], 1):  # rules 16: riding with item n
+            for a in i.get("also") or []:
+                place.setdefault(str(a["fingerprint"]), {})[bid] = {"item": n}
         for fp in still:
             place.setdefault(fp, {})[bid] = {"still_open": True}
         lead = body.get("lead") or (items[0] if items else None)
@@ -503,6 +520,24 @@ def _remade(s: Any, settings: Any, run: Any, files: Any) -> dict[str, Any]:
 
 def by_fingerprint(rec: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return {str(r["fingerprint"]): dict(r) for r in rec.get("findings") or []}
+
+
+def brief_parts(
+    facts: Mapping[str, Mapping[str, Any]], fps: list[str]
+) -> tuple[list[str], list[str]]:
+    """Of the findings `fps` that reached a brief, those that are an item of one (needing you)
+    and those only under its "Also still open" (the demo review, owner 21 Dec 2026: the Sweep
+    report's "In a brief · 2 needing you, 6 still open", read from the night's facts)."""
+    needing, still = [], []
+    for fp in fps:
+        places = (facts.get(fp) or {}).get("briefs") or {}
+        if not places:
+            continue
+        if any("item" in (x or {}) for x in places.values()):
+            needing.append(fp)
+        else:
+            still.append(fp)
+    return needing, still
 
 
 def fact(rec: Mapping[str, Any], fp: Any) -> dict[str, Any] | None:

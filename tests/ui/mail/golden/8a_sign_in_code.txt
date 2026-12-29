@@ -4,7 +4,7 @@ Here is your sign-in code for Indigo Thread Co.:
 
     482 913
 
-Expires in 10 minutes.
+Expires in 10 minutes. It works only in the browser where you asked for it.
 
 Didn’t request it? Ignore this email.
 

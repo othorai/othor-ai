@@ -52,7 +52,7 @@ direct SQL check would.
 - **Boards are illustrative.** Where a board's figure differs from this data, the data wins and
   the UI review records it as a sample-data difference (CLAUDE.md).
 - **Personal data** in `customers.contact_*`, `public.employee`, `crm_contacts`,
-  `invoice_contacts` and the Contacts tab. It's never read by Othor AI.
+  `invoice_contacts` and the Contacts tab. Othor AI leaves it out.
 - **Board 5a says "metres are flat" (P6).** In this data metres rise about 20% after 8 Sep. The planted
   fact is that freight decoupled from metres (r 0.88 → 0.31) and freight per metre is up 19%.
   Finding text is built from computed values, never copied from a board.

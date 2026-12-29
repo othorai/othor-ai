@@ -66,13 +66,6 @@ class LocalOnlyFetcher(_fetcher_base()):  # type: ignore[misc]
         return super().fetch(url, headers)
 
 
-STATES = {
-    "measured": "Measured",
-    "assessed": "Assessed",
-    "not_determinable": "Not determinable",
-    "needs_confirmation": "Needs confirmation",
-}
-
 env = Environment(
     loader=FileSystemLoader(str(HERE)),
     autoescape=select_autoescape(["html"]),
@@ -87,8 +80,9 @@ def _svg(spec: Any, size: tuple[int, int]) -> str | None:
 
 
 def _state(state: str, confidence: str | None) -> str:
-    out = STATES.get(state, state)
-    return out + (f" · {confidence.capitalize()}" if state == "assessed" and confidence else "")
+    """A finding's state in the words the page and the email show ("Fact", "Very likely",
+    "Check this"; #455: the PDF said "Needs confirmation" beside the page's "Check this")."""
+    return fmt.state_word(state, confidence) or state
 
 
 def file_name(company: Company, brief_name: str, date: Any) -> str:
@@ -131,6 +125,7 @@ def context(
                 "state": _state(f["state"], f.get("confidence")),
                 "change": f.get("change") or "",
                 "consequence": (i.get("consequence") or {}).get("text"),
+                "also": i.get("also") or [],  # rules 16: the same story on another number
                 "story": story,
                 "chart": _svg(chart, (560, 200)),
                 "test": sv.test_tab(rv, s, f) if appendix else None,
@@ -179,6 +174,11 @@ def context(
         # fixes 0.42.1: Needs attention, then Good news in its own group
         "items": bvw.groups(bvw.items(bv))[0],
         "good_news": bvw.groups(bvw.items(bv))[1],
+        # brief rules 18 (0.61.0): "Also worth a look", each card with its chart when charts are on
+        "also": [
+            {**i, "chart_svg": _svg(i["chart_spec"], (560, 160)) if charts else None}
+            for i in bvw.also_items(bv)
+        ],
         # What to do (Morning Brief 2.5, #110): the issue's next steps, as the page and email
         "actions": m.actions,
         "since": bvw.since_line(bv),

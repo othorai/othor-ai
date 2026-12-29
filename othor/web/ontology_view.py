@@ -906,8 +906,7 @@ def panel_chart(rd: RunData, key: str) -> Any:
             ),
         ),  # type: ignore[arg-type]
         band=band,
-        alt_text=f"{tiles.last_n(name, g, pts)}: "
-        f"{values.text(unit, pts[-1][1])}"
+        alt_text=tiles.chart_said(name, g, pts, values.text(unit, pts[-1][1]))
         + (f" against its {values.LIKELY_RANGE}." if band else "."),
         provenance={"metric_id": key},
     )

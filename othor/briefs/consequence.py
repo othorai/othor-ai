@@ -7,6 +7,8 @@
 - Concentration: the next 60 days of revenue.
 - A changepoint on a goal's metric, or on a metric the goal's metric is built from (receivables
   for DSO): the goal's date ("DSO under 45 days by 31 Mar").
+- From brief rules 16 (owner, 14 Dec 2026): a step change the bad way with no goal, which still
+  holds, is due at the close of the month now running too: each month it holds costs the month.
 - Otherwise the detector's own words, with no date (ranked as beyond 90 days).
 """
 
@@ -44,21 +46,28 @@ def _goal(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _close(run_date: dt.date) -> dict[str, Any]:
+    d = month_close(run_date)
+    days = (d - run_date).days
+    # 0.33.1 (the 100-night run): "September close in 1 days"
+    when = "today" if days == 0 else f"in {days} day" + ("" if days == 1 else "s")
+    return {"text": f"{d:%B} close {when}", "date": d.isoformat()}
+
+
 def of(
     f: dict[str, Any], spec: dict[str, Any], run_date: dt.date, named: bool | None = None
 ) -> dict[str, Any]:
     """`named`: whether a part's step names its part (rules 6); None: by the issue's rules."""
     det = f["detector"]
     if det in MONTH_CLOSE and (f.get("slots") or {}).get("kind") != "goal":
-        d = month_close(run_date)
-        days = (d - run_date).days
-        # 0.33.1 (the 100-night run): "September close in 1 days"
-        when = "today" if days == 0 else f"in {days} day" + ("" if days == 1 else "s")
-        return {"text": f"{d:%B} close {when}", "date": d.isoformat()}
+        return _close(run_date)
     if det in HORIZON:
         n, text = HORIZON[det]
         return {"text": text, "date": (run_date + dt.timedelta(days=n)).isoformat()}
     g = _goal(f, spec) if det in GOAL_LINKED else None
+    holds = not (f.get("slots") or {}).get("good_news")  # good news costs nothing at the close
+    if g is None and det in GOAL_LINKED and holds and rules.at_least(16):
+        return _close(run_date)
     if g is not None:
         name = str(g.get("name") or g["key"])
         if f.get("breakdown_value") and (rules.at_least(6) if named is None else named):

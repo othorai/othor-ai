@@ -51,8 +51,9 @@ def test_a_small_rupee_chart_says_rupees():
     said = _labels(
         _chart(Unit("currency", "INR", "none", 2), [4.1, 12.5, 2.46, 7.06], "per unit, each week")
     )
-    assert "per unit, each week · ₹7.06" in said
-    assert "₹12.5" in said and "₹2.46" in said
+    # #458 (0.61.1): the values on the line are one group, three figures of the largest
+    assert "per unit, each week · ₹7.1" in said
+    assert "₹12.5" in said and "₹2.5" in said
 
 
 def test_a_metres_chart_says_metres():

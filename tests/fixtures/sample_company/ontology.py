@@ -1068,3 +1068,52 @@ BOARD_NUMBERS = [
     "average_order_value",
     "win_rate",
 ]
+
+
+def watches() -> list[dict[str, Any]]:
+    """The sample's four watches of board 5e (P7, P5, P6, P2), Business Model level 3 (owner,
+    14 Dec 2026): a number the owner cares about, checked every night against their limit.
+    Started by the install, copied with a visitor's sample (they are app rows, not Business
+    Model records); the e2e nights start each on its own date (`run_world.WATCHES`)."""
+    return [
+        {
+            "label": "Dispatch time spread, Coimbatore · 7 days",
+            "indicator": {
+                "kind": "value",
+                "metric": "dispatch_time_spread",
+                "grain": "day",
+                "breakdown": "plant",
+                "breakdown_value": "Coimbatore",
+                "window_days": 7,
+            },
+            "threshold": "1.6",
+            "direction": "above",
+            "owner_name": "Aditya Naik",
+        },
+        {
+            "label": "Active customers silent 90+ days",
+            "indicator": {"kind": "finding_slot", "detector": "missing_records", "slot": "count"},
+            "threshold": "8",
+            "direction": "above",
+            "owner_name": "Priya Menon",
+        },
+        {
+            "label": "Freight per metre vs 6-month average",
+            "indicator": {
+                "kind": "vs_average",
+                "metric": "freight_per_metre",
+                "grain": "month",
+                "periods": 6,
+            },
+            "threshold": "0.10",
+            "direction": "above",
+            "owner_name": "Leela Tandon",
+        },
+        {
+            "label": "Receivables over 60 days, share",
+            "indicator": {"kind": "value", "metric": "receivables_share_over_60", "grain": "day"},
+            "threshold": "0.12",
+            "direction": "above",
+            "owner_name": "Leela Tandon",
+        },
+    ]

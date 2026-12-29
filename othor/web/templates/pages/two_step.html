@@ -1,0 +1,7 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- 0.61 · the step after the email code (docs/plans/two-factor.md) -#}
+{% extends "shells/auth.html" %}
+{% from "components/two_step.html" import sign_in_card %}
+{% block title %}Two-step sign-in · Othor AI{% endblock %}
+{% block auth_class %} roomy signin{% endblock %}
+{% block card %}{{ sign_in_card(c, csrf_token) }}{% endblock %}

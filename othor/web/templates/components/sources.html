@@ -23,11 +23,11 @@
   <div class="use-menu" role="menu">
   {%- if m.kind == "excluded" %}
     <p class="grp">Personal columns found</p>
-    <p class="opt dim">{{ r.never | join(", ") }}<span class="sub">never read</span></p>
+    <p class="opt dim">{{ r.never | join(", ") }}<span class="sub">left out</span></p>
     <div class="sep"></div>
     <a class="opt" role="menuitem" href="?tab=excluded&expand={{ t.id }}">Use without personal columns…</a>
     <button class="opt is-on" role="menuitem" type="button" disabled>Keep excluded<span class="q">✓</span></button>
-    <p class="note">Excluded is set only by the scan. Personal columns are never read, even when the table is used.</p>
+    <p class="note">Excluded is set only by the scan. Personal columns are left out, even when the table is used.</p>
   {%- else %}
     {%- if m.kind == "scan_ignored" %}
     <p class="grp">Ignored by the scan</p>
@@ -104,8 +104,8 @@
     <tr class="expand"><td colspan="4"><div class="inner">
       <p class="section-title">Use without personal columns</p>
       <div class="flex items-center gap-12"><span class="hint expand-label">Read</span><span class="flex items-center flex-wrap gap-6">{% for c in r.read %}{{ chip(c, dot="ok") }}{% endfor %}</span></div>
-      <div class="flex items-center gap-12"><span class="hint expand-label">Never read</span><span class="flex items-center flex-wrap gap-6">{% for c in r.never %}<span class="chip struck">{{ c }}</span>{% endfor %}</span></div>
-      <p class="hint">Personal columns stay out of every query, scan and model call.</p>
+      <div class="flex items-center gap-12"><span class="hint expand-label">Left out</span><span class="flex items-center flex-wrap gap-6">{% for c in r.never %}<span class="chip struck">{{ c }}</span>{% endfor %}</span></div>
+      <p class="hint">Personal columns are found by name and left out: never stored, never shown, never used in a number and never sent to an AI model.</p>
       <div class="flex items-center gap-8">
         <button class="btn primary" type="button" hx-post="/sources/tables/{{ r.t.id }}/use" hx-vals='{"use": "without:dimension"}'>Use as dimension</button>
         <button class="btn" type="button" hx-post="/sources/tables/{{ r.t.id }}/use" hx-vals='{"use": "keep_excluded"}'>Keep excluded</button>
@@ -121,7 +121,7 @@
   <div class="box-foot">
     <span>
     {%- if searching %}{{ (N.count(tl.match_counts.values() | sum) | show) }} of {{ (N.count(tl.scanned) | show) }} tables match “{{ tl.q }}” · names and columns searched
-    {%- elif tl.tab == "excluded" %}Personal data is never read; a table can only be used without its personal columns
+    {%- elif tl.tab == "excluded" %}Personal data is left out; a table can only be used without its personal columns
     {%- elif tl.tab == "ignored" %}{{ (N.count(tl.total) | show) }} ignored · select to bring back
     {%- elif mode == "detail" %}{% if limit and tl.rows | length > limit %}{{ (N.count(tl.total - limit) | show) }} more {{ {"candidates": "candidates", "ignored": "ignored", "excluded": "excluded"}.get(tl.tab, "tables") }} · {% endif %}changes apply from tonight’s run; metrics that depend on a table are listed before you ignore it
     {%- else %}{% if limit and tl.rows | length > limit %}{{ (N.count(tl.total - limit) | show) }} more candidates{% else %}{{ (N.count(tl.total) | show) }} candidates{% endif %} · sorted by rows · change any table’s use from its menu{% endif %}

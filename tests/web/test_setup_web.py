@@ -80,6 +80,7 @@ def test_no_model_setup_flow(env: Env, sample, tmp_path, need_sources):
         "Step 2 of 6" in r.text and "Next: Business" in r.text
     )  # M11c: the step bar in the column
     assert "No files? Just continue" in r.text
+    assert "The AI model reads" not in r.text  # no model on this install, so nothing to say
 
     # 2c: five files, read by code (the screenshot needs the model)
     files = write_uploads(sample, tmp_path / "files")
@@ -236,6 +237,16 @@ def test_no_model_setup_flow(env: Env, sample, tmp_path, need_sources):
         assert s.scalars(sa.select(Upload)).all()
 
 
+def test_the_upload_step_says_what_the_ai_model_reads(tmp_path) -> None:
+    from tests.web.conftest import make_env
+
+    with make_env(tmp_path, model_provider="anthropic", model_api_key="test-key") as env:
+        signup(env)
+        t = env.client.get(f"{_h(env)}/setup/upload").text
+    assert "The AI model reads PDFs and images in full" in t
+    assert "personal columns are left out" in t
+
+
 def test_personal_column_is_refused_by_the_form(env: Env, sample, need_sources):
     signup(env)
     svc = env.app.state.services  # type: ignore[attr-defined]
@@ -267,7 +278,7 @@ def test_personal_column_is_refused_by_the_form(env: Env, sample, need_sources):
         },
     )
     assert r.status_code == 422
-    assert "Othor AI never reads it" in r.text or "has no column" in r.text
+    assert "Othor AI leaves it out" in r.text or "has no column" in r.text
 
 
 def test_key_is_not_on_error_pages(tmp_path, monkeypatch, caplog):

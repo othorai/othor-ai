@@ -52,8 +52,10 @@ GLOBAL: dict[str, str] = {
     "site_day": "kept: othor.ai's daily visit totals, no company data",
     "site_salt": "kept: the day's salt for othor.ai's visitor codes, no company data",
     "site_signup": "othor.ai's sign-up count: the company's rows (by its address) deleted",
+    "site_reward_claim": "kept: a contributor's details for a reward, no company data",
     "auth_session": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
     "login_code": "deleted by othor.core.auth.purge_rows: the company's, and gone users'",
+    "recovery_code": "deleted by othor.core.auth.purge_rows with a gone user (two-step, 0.61)",
 }
 
 
@@ -192,6 +194,8 @@ def remind(s: Session, settings: Settings, relay: Any, c: Company, now: dt.datet
     from othor.mail.relay import MailSendError
 
     if _sent(s, "mail.purge_reminder", c.id):
+        return 0
+    if c.origin == "sample":  # a visitor's sample copy: deleted 3 days after it closes, unasked
         return 0
     assert c.purge_after is not None
     on = fmt.day_month_year(local_date(c, c.purge_after))

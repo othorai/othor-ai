@@ -1,0 +1,4 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- 0.61 · the sign-in step's card alone, for an in-place switch (app code ↔ recovery code) -#}
+{% from "components/two_step.html" import sign_in_card %}
+{{ sign_in_card(c, csrf_token) }}

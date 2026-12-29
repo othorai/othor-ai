@@ -32,6 +32,13 @@ def test_history_window_starts_five_fiscal_years_back():
     assert p.history_start(D(2027, 4, 2), 4) == D(2022, 4, 1)
 
 
+def test_the_year_to_a_date_starts_the_day_after_it_a_year_earlier():
+    assert p.year_to(D(2027, 3, 31)) == D(2026, 4, 1)
+    assert p.year_to(D(2027, 12, 31)) == D(2027, 1, 1)
+    # a fiscal year from March ends on 29 Feb in a leap year, which 2027 doesn't have
+    assert p.year_to(D(2028, 2, 29)) == D(2027, 3, 1)
+
+
 def test_refresh_from_is_the_look_back_at_a_period_start():
     assert p.refresh_from(D(2026, 11, 1), D(2026, 11, 2), "month") == D(2026, 9, 1)
     assert p.refresh_from(D(2026, 11, 1), D(2026, 11, 2), "week") == D(2026, 9, 21)

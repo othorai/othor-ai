@@ -25,7 +25,7 @@ from othor import figures
 from othor.briefs import values
 from othor.charts.spec import Annotation, ChartSpec, Period, Series, Unit
 from othor.connectors.models import RunQuery, Source
-from othor.core import features, fmt, lead_icons
+from othor.core import features, fmt, lead_icons, viewing
 from othor.core.config import Settings
 from othor.core.fmt import lower_first
 from othor.core.models import Event
@@ -169,6 +169,7 @@ def load(s: Session, settings: Settings, run: Run, today: dt.date) -> RunView | 
     from othor.engine.replay import sealed_style
 
     # 0.53 (speed): the night's words are made once per page and shared with Home and the brief
+    names = shown_issue.source_names(s, run.company_id)
     _, words = shown_issue.night_words(
         s,
         settings,
@@ -177,10 +178,11 @@ def load(s: Session, settings: Settings, run: Run, today: dt.date) -> RunView | 
         sealed_style(settings, run),
         # Home review #6 (owner, 7 Dec 2026): every source in words on the page, the owner's
         # name or its key in plain words ("the sales database"), never "sales_dw"
-        shown_issue.source_names(s, run.company_id),
+        names,
     )
-    # 0.47.1: each check by its plain name ("Step change", never "Changepoint")
-    stored = sorted((sweep_text.plain_label(f) for f in words), key=_order)
+    # 0.47.1: each check by its plain name ("Step change", never "Changepoint"); #444: a stored
+    # chart's words name each source the same way (a new dict: the night's words are shared)
+    stored = sorted((_chart_named(sweep_text.plain_label(f), names) for f in words), key=_order)
     # 0.51: each finding's tag, first night and nights open as the night's facts record says
     from othor import night_facts
 
@@ -210,6 +212,13 @@ def load(s: Session, settings: Settings, run: Run, today: dt.date) -> RunView | 
         view=view,
         every_result=every if view is not None else None,
     )
+
+
+def _chart_named(f: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    from othor.engine.finding_charts import named
+
+    raw = f.get("chart")
+    return {**f, "chart": named(raw, names)} if raw and names else f
 
 
 def _in_view(
@@ -805,7 +814,7 @@ def finding_rows(rv: RunView, s: Session) -> list[dict[str, Any]]:
         briefs = bvw.fp_briefs(s, rv.run)
     out = []
     for i, f in enumerate(live):
-        c = card(f, i + 1)  # a row draws no chart
+        c = card(f, i + 1, rv)  # 0.61.0: each row with its chart, in the white space
         name = briefs.get(f["fingerprint"])
         c["brief"] = (
             None if not name else name if name.lower().endswith("brief") else f"{name} brief"
@@ -1136,11 +1145,13 @@ def panel(
     from othor.core import plugins
 
     w = f.get("text") or {}
-    extra = {t.key: t for t in plugins.finding_tabs()}  # 0.45: a plug-in's tabs, after ours
+    # 0.45: a plug-in's tabs, after ours; #468: only those that have something for this finding
+    extra = {t.key: t for t in plugins.finding_tabs() if t.shows(f.get("detector"))}
     latest = latest_number(s) if s is not None else rv.run.number
     old = latest is not None and rv.run.number < latest
-    # read-only (owner, 7 Dec 2026): a recipient sees no Query and no Run (SQL, database names)
-    details = DETAIL_TABS[:2] if readonly else DETAIL_TABS
+    # read-only (owner, 7 Dec 2026): a recipient sees no Query and no Run (SQL, database names);
+    # a member neither (owner, 25 Dec 2026), whatever address they type
+    details = DETAIL_TABS[:2] if readonly or viewing.scope() is not None else DETAIL_TABS
     own = ("finding", *(k for k, _ in details))
     base = {
         "fp": f["fingerprint"],
@@ -1639,6 +1650,8 @@ def at_risk_setting(params: dict[str, Any], spec: dict[str, Any]) -> tuple[str, 
     """#138: how a change in a number with no ₹ of its own priced its linked ₹ (the linked ₹,
     the share of it at risk and how that share was read, the cap), from the result's parameters;
     None for any other money (and for a run sealed before #138)."""
+    if params.get("at_risk_too_small"):  # #539
+        return ("Money at risk", "None: the change is too small to put money on")
     if params.get("linked_money") is None:
         return None
     from othor.engine.detectors.common import share_text

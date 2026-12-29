@@ -51,6 +51,7 @@ def test_every_page_shows_the_same_counts(night):  # noqa: F811
     for key, path in {
         "home": "/home",
         "sweep": "/sweep",
+        "report": "/sweep/report",
         "history": "/sweep/history",
         "briefs": "/brief",
         "ontology": "/ontology",
@@ -80,24 +81,27 @@ def test_every_page_shows_the_same_counts(night):  # noqa: F811
         assert rv is not None
         found = rv.counts["findings"]
 
-    # tests run: Sweep, the brief list's (i), Sweep's history
+    # tests run: the Detailed Sweep report (0.61.0), the brief list's (i), Sweep's history
     assert tests > 0
-    assert _one(r"Tests today\n([\d,]+)", text["sweep"]) == tests
+    assert _one(r"([\d,]+) tests on \d+ numbers", text["report"]) == tests
     assert _one(r"· ([\d,]+) tests ·", text["briefs"]) == tests
     assert _all(r"#0002 · nightly\n([\d,]+)", text["history"])[0] == tests
 
     # open findings: Sweep's tab and total, Home's Sweep box, System Health
     assert found > 0
     assert _one(r"Findings · ([\d,]+)", text["sweep"]) == found
-    assert _one(r"([\d,]+) open in total", text["sweep"]) == found
+    assert _one(r"Findings\n([\d,]+)\n", text["report"]) == found
     assert _one(r"Sweep\s*· ([\d,]+) found", text["home"]) == found
     assert _one(r"([\d,]+) findings open in all", text["lights"]) == found
 
     # checks that ran, of how many: Sweep's strip, System Health, Home's Intelligence
     # only checks that are switched on (owner, 4 Dec 2026): no External Signals here
     assert (checks["ran"], checks["total"]) == (10, 11)
-    m = re.search(r"Checks\ni\n.*?\n(\d+) / (\d+)", text["sweep"], re.S)
-    assert m and (int(m[1]), int(m[2])) == (checks["ran"], checks["total"])
+    # Sweep's Detectors table (0.61.0: Running and Not running) and the report's line
+    assert _one(r"Running · (\d+)", text["sweep"]) == checks["ran"]
+    assert _one(r"Detectors\n· (\d+)", text["sweep"]) == checks["total"]
+    m = re.search(r"(\d+) detectors \((\d+) ran\)", text["report"])
+    assert m and (int(m[2]), int(m[1])) == (checks["ran"], checks["total"])
     assert _one(r"(\d+) of \d+ checks ran", text["lights"]) == checks["ran"]
     assert _one(r"\d+ of (\d+) checks ran", text["lights"]) == checks["total"]
     title = re.search(r"Intelligence means (\d+) of the (\d+) checks", get["home"])
@@ -109,8 +113,7 @@ def test_every_page_shows_the_same_counts(night):  # noqa: F811
     # with those waiting for a source (the Numbers tab)
     active, waiting = figures.metrics_active(spec), figures.metrics_waiting(spec)
     assert active and waiting
-    m = re.search(r"Metrics with enough history\n(\d+) / (\d+)", text["sweep"])
-    assert m and int(m[2]) == len(active)
+    assert _one(r"tests on (\d+) numbers", text["report"]) == len(active)
     assert _one(r"All (\d+) numbers computed", text["lights"]) == len(active)
     assert _one(r"Core numbers defined right\n· (\d+) numbers", text["ontology"]) == len(active)
     m = re.search(r"(\d+) numbers · (\d+) need a source", text["ontology"])

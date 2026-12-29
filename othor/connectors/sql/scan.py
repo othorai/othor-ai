@@ -23,7 +23,8 @@ import sqlalchemy as sa
 from othor.connectors.classify import Col, Sorted, TableFacts, classify, personal_columns
 from othor.connectors.sql import databases
 from othor.connectors.sql.engine import SqlCreds, friendly_error, make_engine, ping_sql
-from othor.connectors.sql.grants import REFUSED, mysql_check, postgres_check
+from othor.connectors.sql.grants import REFUSED as REFUSED
+from othor.connectors.sql.grants import mysql_check, postgres_check, refusal
 from othor.connectors.sql.query_log import QueryLog
 
 BIG_TABLE = 1_000_000  # above this, counts are estimates and statistics come from a sample
@@ -213,10 +214,18 @@ def schemas_to_read(conn: sa.Connection, c: SqlCreds) -> tuple[str, ...]:
     return tuple(str(r[0]) for r in rows)
 
 
+# a login whose rights the database won't list: refused, without saying it can change data
+UNREAD = (
+    "We couldn't check whether this user can change data, so it wasn't connected. Ask your "
+    "database administrator to let it list its own grants, then try again."
+)
+
+
 def check_connection(c: SqlCreds) -> ConnectionCheck:
     """Reachability and latency, then the read-only check, then a table count."""
-    eng = make_engine(c)
+    eng = None
     try:
+        eng = make_engine(c)  # refuses a stored key that names another address (BigQuery)
         t0 = time.perf_counter()
         db = databases.get(c.dialect)
         with eng.connect() as conn:
@@ -230,7 +239,8 @@ def check_connection(c: SqlCreds) -> ConnectionCheck:
             else:
                 bad = mysql_check(conn, c.database)
             if bad:
-                return ConnectionCheck(False, REFUSED, latency, None, tuple(bad))
+                why = UNREAD if bad == [databases.RIGHTS_UNREAD] else refusal(bad)
+                return ConnectionCheck(False, why, latency, None, tuple(bad))
             if db is not None:
                 n = db.table_count(conn, c, schemas)
                 return ConnectionCheck(
@@ -247,7 +257,8 @@ def check_connection(c: SqlCreds) -> ConnectionCheck:
     except Exception as exc:
         return ConnectionCheck(False, friendly_error(exc, c))
     finally:
-        eng.dispose()
+        if eng is not None:
+            eng.dispose()
 
 
 @dataclass
@@ -331,7 +342,10 @@ def scan_table(
     pre = TableFacts(schema, table, tuple(Col(n, k) for n, k, _ in kinds), 0)
     personal = dict(personal_columns(pre))
     if personal:
-        log.personal = {**log.personal, table.lower(): {p.lower() for p in personal}}
+        log.personal = {
+            **log.personal,
+            (schema.lower(), table.lower()): {p.lower() for p in personal},
+        }
 
     # 1. row count: exact up to BIG_TABLE, else the catalog's estimate
     est = cat.estimates.get((schema, table), -1)

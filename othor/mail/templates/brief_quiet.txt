@@ -12,7 +12,11 @@
 {% endif %}{% if b.get("ordinary") %}
 {{ b["ordinary"].intro }}
 {% for x in b["ordinary"].lines %}- {{ x.text }}
-{% endfor %}{% endif %}{% for sec in b.get("sections") or [] %}
+{% endfor %}{% endif %}{% for i in also or [] %}{% if loop.first %}
+Also worth a look · {{ (N.count(also | length) | show) }}
+{% endif %}{{ i.rank }}. {{ i.title }}{% if i.money %} · {{ i.money }}{% endif %}
+   {{ i.label }} · {{ fmt.state_word(i.state, i.confidence) }}{% if i.change %} · {{ fmt.change_word(i.change) }}{% endif %}
+{% endfor %}{% for sec in b.get("sections") or [] %}
 {{ sec.title }}
 {% for i in sec["items"] %}{{ i.text }}{% if i.get("line") %}
    {{ i.line }}{% endif %}

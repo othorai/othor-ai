@@ -129,7 +129,12 @@ def test_a_tile_against_its_usual_range_says_it_in_plain_words() -> None:
     below = tiles.tile(
         SPEC, "net_revenue", pts, [_rec("net_revenue", "2026-10-01", 46_728_592, 49e6)], [], RUN
     )
-    assert below["comparison"] == {"kind": "band", "text": "1% below its usual range"}
+    # brief rules 19 (owner, 20 Dec 2026): with its short words for the brief's line
+    assert below["comparison"] == {
+        "kind": "band",
+        "text": "1% below its usual range",
+        "short": "1% below",
+    }
     above = tiles.tile(
         SPEC, "net_revenue", pts, [_rec("net_revenue", "2026-10-01", 4e7, 45_700_000)], [], RUN
     )

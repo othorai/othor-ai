@@ -3,13 +3,16 @@
 {% from "components/ui.html" import el %}
 {% from "components/buttons.html" import button %}
 {% from "components/forms.html" import chip %}
+{% from "components/signup.html" import google_button, or_line %}
 {% block title %}Sign in · Othor AI{% endblock %}
 {% block auth_class %} roomy signin{% endblock %}
 {% block card %}
 {% call el('form', 'auth-card', attrs='method="post" action="/login" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
   <h1>Sign in</h1>
-  {% call el("p", "lede") %}Enter your company’s Othor AI address.{% endcall %}
+  {% call el("p", "lede") %}{% if google %}Continue with Google, or enter your company’s address.{% else %}Enter your company’s Othor AI address.{% endif %}{% endcall %}
+  {% if google_error %}{% call el("p", "field-error", attrs={"role": "alert"}) %}{{ google_error }}{% endcall %}{% endif %}
+  {% if google %}{{ google_button("/login/google") }}{{ or_line() }}{% endif %}
   {% call el('div', 'field') %}
     <label for="f-slug">Company address</label>
     {% call el('div', 'input-group' ~ ((' is-error' if error else '') | string | e)) %}<input id="f-slug" name="slug" value="{{ value }}" autocomplete="off" autocapitalize="none" spellcheck="false" data-lowercase autofocus{% if error %} aria-invalid="true" aria-describedby="e-slug"{% endif %}>{% call el("span", "suffix") %}.{{ base_domain }}{% endcall %}{% endcall %}

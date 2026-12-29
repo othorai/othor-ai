@@ -1,0 +1,172 @@
+{
+ "wobble": {
+  "true": 0.8,
+  "rows": [
+   {
+    "n": 10,
+    "lo": 0.5,
+    "hi": 1.0,
+    "apart5": 0.7762
+   },
+   {
+    "n": 25,
+    "lo": 0.64,
+    "hi": 0.96,
+    "apart5": 0.5937
+   },
+   {
+    "n": 50,
+    "lo": 0.68,
+    "hi": 0.9,
+    "apart5": 0.5308
+   },
+   {
+    "n": 100,
+    "lo": 0.72,
+    "hi": 0.88,
+    "apart5": 0.4257
+   },
+   {
+    "n": 250,
+    "lo": 0.748,
+    "hi": 0.848,
+    "apart5": 0.162
+   },
+   {
+    "n": 500,
+    "lo": 0.764,
+    "hi": 0.834,
+    "apart5": 0.0527
+   }
+  ]
+ },
+ "key": {
+  "lines": [
+   {
+    "id": "P1",
+    "group": "finding",
+    "text": "Net hiding gross: a region's fall under a flat total"
+   },
+   {
+    "id": "P2",
+    "group": "finding",
+    "text": "Share of receivables over 60 days steps up, week of 10 Aug"
+   },
+   {
+    "id": "P2b",
+    "group": "finding",
+    "text": "Receivables over 60 days above their forecast range"
+   },
+   {
+    "id": "P3",
+    "group": "finding",
+    "text": "Top four customers’ share of the order book, 40% to 58%"
+   },
+   {
+    "id": "P4",
+    "group": "finding",
+    "text": "A weekly customer silent since 9 Oct: Unclear"
+   },
+   {
+    "id": "P5",
+    "group": "finding",
+    "text": "14 customers marked active, no invoice in 90+ days"
+   },
+   {
+    "id": "P6",
+    "group": "finding",
+    "text": "Freight stops tracking metres dispatched"
+   },
+   {
+    "id": "P7",
+    "group": "finding",
+    "text": "Coimbatore dispatch spread widens, average holds"
+   },
+   {
+    "id": "P10",
+    "group": "finding",
+    "text": "37 orders with no invoice: Check this"
+   },
+   {
+    "id": "P8",
+    "group": "quiet",
+    "text": "Approvals just under the limit: found, below the money floor"
+   },
+   {
+    "id": "P11",
+    "group": "quiet",
+    "text": "Two-group order value: found, below the money floor"
+   },
+   {
+    "id": "P9",
+    "group": "quiet",
+    "text": "MIS with GST vs ERP without: matched after the setup rule"
+   },
+   {
+    "id": "P14",
+    "group": "quiet",
+    "text": "Diwali week, a plant shutdown, a known pause: set aside"
+   },
+   {
+    "id": "P16",
+    "group": "quiet",
+    "text": "Late credit notes: open on 31 Oct, cleared by data on 1 Nov"
+   },
+   {
+    "id": "P13",
+    "group": "other",
+    "text": "The year's goal: on the brief's goal line, never a finding"
+   },
+   {
+    "id": "P12",
+    "group": "other",
+    "text": "Deals lead invoices: only in the order-tracker variant"
+   },
+   {
+    "id": "P15",
+    "group": "other",
+    "text": "P2 on back-filled history: only in the first-days data"
+   }
+  ],
+  "groups": {
+   "finding": 9,
+   "quiet": 5,
+   "other": 3
+  },
+  "clean": 10,
+  "night": {
+   "night": "2026-11-01",
+   "tests": 363,
+   "findings": 9,
+   "brief_items": 4,
+   "checks": [
+    "bimodal_average",
+    "broken_relationship",
+    "changepoint",
+    "concentration",
+    "cross_source",
+    "forecast_breach",
+    "missing_records",
+    "net_hiding_gross",
+    "process_artefact",
+    "rising_variance"
+   ]
+  }
+ },
+ "vendor": {
+  "page": "Test and monitor a Genie Agent",
+  "updated": "10 Dec 2026",
+  "read": "22 Dec 2026",
+  "max_questions": 500,
+  "judge_ratings": [
+   "Good",
+   "Bad"
+  ],
+  "accepts": [
+   "column names or aliases",
+   "column or row order",
+   "column data types",
+   "small rounding differences"
+  ]
+ }
+}

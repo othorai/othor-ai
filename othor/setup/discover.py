@@ -39,7 +39,8 @@ class Discovery:
 
 def _q(dialect: str, name: str) -> str:
     """Written PostgreSQL-style for every engine but MySQL; `_sql` renders it for the C1 ones."""
-    return f"`{name}`" if dialect == "mysql" else f'"{name}"'
+    q = "`" if dialect == "mysql" else '"'
+    return q + name.replace(q, q + q) + q  # a quote mark in a name is part of the name
 
 
 def _sql(t: TableInfo, sql: str) -> str:

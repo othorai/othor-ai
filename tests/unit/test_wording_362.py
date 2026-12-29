@@ -84,4 +84,5 @@ def test_the_business_model_chart_says_the_date_as_the_brief_does() -> None:
     spec = ontology_view.panel_chart(rd, "overdue")  # type: ignore[arg-type]
     assert spec is not None
     assert "2026-10-11" not in spec.alt_text
-    assert spec.alt_text.startswith("Overdue amount, last 12 days to 11 Oct")
+    # #470 (figure style 21): a chart in words never reads as a total ("each day, 12 days to")
+    assert spec.alt_text.startswith("Overdue amount each day, 12 days to 11 Oct")

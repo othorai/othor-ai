@@ -43,6 +43,7 @@ def _render(ahead_rows: int, open_rows: int) -> list[str]:
         "tiles": [],
         "items": [],
         "good_news": [],
+        "also": [],  # brief rules 18 (0.61.0): Also worth a look
         "actions": [
             {
                 "said": f"Action {n}: have someone call the 7 customers still marked active.",

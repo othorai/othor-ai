@@ -1,0 +1,615 @@
+{
+ "seed": 20261227,
+ "tests": {
+  "orders": 6077,
+  "needs": 6000,
+  "over_limit": 623,
+  "shaded": 22,
+  "split": 77,
+  "bands": [
+   595,
+   436,
+   337,
+   287,
+   212,
+   211,
+   67,
+   76,
+   73,
+   63,
+   42,
+   46
+  ],
+  "in_band_by_how": {
+   "as it was": 153,
+   "split": 36,
+   "shaded": 22
+  },
+  "coin_p": 7.904750468126976e-19,
+  "slope_share": 56.4,
+  "slope_p": 9.288579625535676e-12,
+  "step": {
+   "theta": -1.151,
+   "se": 0.175,
+   "z": -6.595
+  },
+  "line": [
+   580.5,
+   449.6,
+   348.2,
+   269.6,
+   208.8,
+   161.7,
+   125.2,
+   97.0,
+   75.1,
+   58.2,
+   45.1,
+   34.9
+  ],
+  "excess": 49,
+  "histogram": [
+   168,
+   160,
+   134,
+   133,
+   119,
+   133,
+   95,
+   89,
+   110,
+   85,
+   71,
+   71,
+   88,
+   79,
+   74,
+   46,
+   56,
+   59,
+   42,
+   55,
+   49,
+   41,
+   48,
+   73,
+   16,
+   19,
+   19,
+   13,
+   23,
+   21,
+   18,
+   14,
+   16,
+   24,
+   20,
+   13,
+   18,
+   12,
+   12,
+   21,
+   13,
+   12,
+   11,
+   6,
+   11,
+   12,
+   8,
+   15
+  ]
+ },
+ "pairs": {
+  "splits": 77,
+  "rules": [
+   {
+    "rule": "Supplier, 14 days",
+    "pairs": 5037,
+    "real": 77,
+    "caught_pct": 100,
+    "right_pct": 2,
+    "by_chance": 5003,
+    "by_chance_max": 5133
+   },
+   {
+    "rule": "Supplier and buyer, 14 days",
+    "pairs": 485,
+    "real": 77,
+    "caught_pct": 100,
+    "right_pct": 16,
+    "by_chance": 440,
+    "by_chance_max": 479
+   },
+   {
+    "rule": "Supplier and buyer, 3 days",
+    "pairs": 186,
+    "real": 77,
+    "caught_pct": 100,
+    "right_pct": 41,
+    "by_chance": 108,
+    "by_chance_max": 141
+   },
+   {
+    "rule": "Supplier, buyer and item, 3 days",
+    "pairs": 110,
+    "real": 77,
+    "caught_pct": 100,
+    "right_pct": 70,
+    "by_chance": 29,
+    "by_chance_max": 44
+   }
+  ],
+  "by_buyer": [
+   31,
+   32,
+   28,
+   2,
+   3,
+   0,
+   0,
+   3,
+   0,
+   8,
+   1,
+   2
+  ]
+ },
+ "windows": {
+  "registers": 200,
+  "rows": [
+   {
+    "delay": 3,
+    "days": 3,
+    "pairs": 93,
+    "caught_pct": 100,
+    "right_pct": 73,
+    "right_low": 65,
+    "right_high": 81
+   },
+   {
+    "delay": 3,
+    "days": 7,
+    "pairs": 122,
+    "caught_pct": 100,
+    "right_pct": 56,
+    "right_low": 49,
+    "right_high": 62
+   },
+   {
+    "delay": 3,
+    "days": 14,
+    "pairs": 170,
+    "caught_pct": 100,
+    "right_pct": 40,
+    "right_low": 34,
+    "right_high": 46
+   },
+   {
+    "delay": 3,
+    "days": 30,
+    "pairs": 280,
+    "caught_pct": 100,
+    "right_pct": 24,
+    "right_low": 20,
+    "right_high": 28
+   },
+   {
+    "delay": 10,
+    "days": 3,
+    "pairs": 50,
+    "caught_pct": 37,
+    "right_pct": 49,
+    "right_low": 38,
+    "right_high": 59
+   },
+   {
+    "delay": 10,
+    "days": 7,
+    "pairs": 103,
+    "caught_pct": 73,
+    "right_pct": 48,
+    "right_low": 40,
+    "right_high": 55
+   },
+   {
+    "delay": 10,
+    "days": 14,
+    "pairs": 170,
+    "caught_pct": 100,
+    "right_pct": 40,
+    "right_low": 34,
+    "right_high": 46
+   },
+   {
+    "delay": 10,
+    "days": 30,
+    "pairs": 280,
+    "caught_pct": 100,
+    "right_pct": 24,
+    "right_low": 20,
+    "right_high": 28
+   }
+  ]
+ },
+ "parts": {
+  "orders": 154,
+  "in_band": 36,
+  "bands": [
+   0,
+   0,
+   0,
+   15,
+   20,
+   17,
+   23,
+   27,
+   16,
+   36
+  ],
+  "value_lakh": 107.7,
+  "median_need": 138100.0,
+  "splits_with_none_in_band": 46
+ },
+ "alarms": [
+  {
+   "n": 300,
+   "coin": 1.1,
+   "coin_strong": 1.1,
+   "slope": 0.3,
+   "step": 0.1
+  },
+  {
+   "n": 1000,
+   "coin": 4.2,
+   "coin_strong": 1.8,
+   "slope": 0.7,
+   "step": 0.6
+  },
+  {
+   "n": 3000,
+   "coin": 13.6,
+   "coin_strong": 0.0,
+   "slope": 0.2,
+   "step": 0.5
+  },
+  {
+   "n": 10000,
+   "coin": 51.6,
+   "coin_strong": 0.0,
+   "slope": 0.4,
+   "step": 0.9
+  },
+  {
+   "n": 30000,
+   "coin": 97.7,
+   "coin_strong": 0.0,
+   "slope": 0.4,
+   "step": 0.5
+  }
+ ],
+ "power": {
+  "n": 3000,
+  "shaded": [
+   {
+    "moved": 0,
+    "coin": 16,
+    "slope": 1,
+    "step": 1
+   },
+   {
+    "moved": 5,
+    "coin": 34,
+    "slope": 3,
+    "step": 3
+   },
+   {
+    "moved": 10,
+    "coin": 61,
+    "slope": 12,
+    "step": 15
+   },
+   {
+    "moved": 15,
+    "coin": 79,
+    "slope": 28,
+    "step": 38
+   },
+   {
+    "moved": 20,
+    "coin": 95,
+    "slope": 56,
+    "step": 66
+   },
+   {
+    "moved": 30,
+    "coin": 100,
+    "slope": 91,
+    "step": 96
+   },
+   {
+    "moved": 40,
+    "coin": 100,
+    "slope": 100,
+    "step": 100
+   },
+   {
+    "moved": 60,
+    "coin": 100,
+    "slope": 100,
+    "step": 100
+   }
+  ],
+  "split": [
+   {
+    "moved": 0,
+    "coin": 16,
+    "slope": 1,
+    "step": 0
+   },
+   {
+    "moved": 5,
+    "coin": 20,
+    "slope": 1,
+    "step": 2
+   },
+   {
+    "moved": 10,
+    "coin": 27,
+    "slope": 2,
+    "step": 3
+   },
+   {
+    "moved": 15,
+    "coin": 36,
+    "slope": 3,
+    "step": 5
+   },
+   {
+    "moved": 20,
+    "coin": 46,
+    "slope": 6,
+    "step": 8
+   },
+   {
+    "moved": 30,
+    "coin": 65,
+    "slope": 14,
+    "step": 19
+   },
+   {
+    "moved": 40,
+    "coin": 81,
+    "slope": 25,
+    "step": 33
+   },
+   {
+    "moved": 60,
+    "coin": 97,
+    "slope": 58,
+    "step": 71
+   }
+  ]
+ },
+ "periods": [
+  {
+   "period": "a quarter",
+   "orders": 750,
+   "moved": 7,
+   "fired_pct": 18
+  },
+  {
+   "period": "half a year",
+   "orders": 1500,
+   "moved": 15,
+   "fired_pct": 58
+  },
+  {
+   "period": "a year",
+   "orders": 3000,
+   "moved": 30,
+   "fired_pct": 91
+  },
+  {
+   "period": "two years",
+   "orders": 6000,
+   "moved": 60,
+   "fired_pct": 100
+  }
+ ],
+ "moved_limit": {
+  "before": {
+   "limit": 100000.0,
+   "shaded": 55,
+   "at_100000": {
+    "under": 229,
+    "over": 94,
+    "expected_under": 56,
+    "p": 6.253599798061892e-08
+   },
+   "at_200000": {
+    "under": 47,
+    "over": 33,
+    "expected_under": 59,
+    "p": 0.5993733269542594
+   }
+  },
+  "after": {
+   "limit": 200000.0,
+   "shaded": 15,
+   "at_100000": {
+    "under": 159,
+    "over": 120,
+    "expected_under": 56,
+    "p": 0.3684441685947496
+   },
+   "at_200000": {
+    "under": 67,
+    "over": 33,
+    "expected_under": 59,
+    "p": 0.05507485529632601
+   }
+  }
+ },
+ "page": [
+  {
+   "desk": "B",
+   "supplier": 104,
+   "one": 99900.0,
+   "two": 64800.0,
+   "days": 3,
+   "split": true
+  },
+  {
+   "desk": "B",
+   "supplier": 57,
+   "one": 59600.0,
+   "two": 44100.0,
+   "days": 2,
+   "split": true
+  },
+  {
+   "desk": "A",
+   "supplier": 127,
+   "one": 99900.0,
+   "two": 39400.0,
+   "days": 1,
+   "split": true
+  },
+  {
+   "desk": "B",
+   "supplier": 9,
+   "one": 72400.0,
+   "two": 56900.0,
+   "days": 1,
+   "split": true
+  },
+  {
+   "desk": "B",
+   "supplier": 23,
+   "one": 84700.0,
+   "two": 42000.0,
+   "days": 1,
+   "split": true
+  },
+  {
+   "desk": "C",
+   "supplier": 2,
+   "one": 56700.0,
+   "two": 55200.0,
+   "days": 3,
+   "split": true
+  },
+  {
+   "desk": "H",
+   "supplier": 3,
+   "one": 67400.0,
+   "two": 36400.0,
+   "days": 3,
+   "split": false
+  },
+  {
+   "desk": "C",
+   "supplier": 6,
+   "one": 93400.0,
+   "two": 31700.0,
+   "days": 1,
+   "split": true
+  }
+ ],
+ "sample": {
+  "events": 288,
+  "widths": [
+   {
+    "band": 10000,
+    "under": 8,
+    "over": 0,
+    "p": 0.00390625
+   },
+   {
+    "band": 25000,
+    "under": 14,
+    "over": 0,
+    "p": 6.103515625e-05
+   },
+   {
+    "band": 50000,
+    "under": 21,
+    "over": 1,
+    "p": 5.4836273193359375e-06
+   },
+   {
+    "band": 75000,
+    "under": 25,
+    "over": 3,
+    "p": 1.372024416923523e-05
+   },
+   {
+    "band": 100000,
+    "under": 35,
+    "over": 5,
+    "p": 6.91306013322901e-07
+   }
+  ],
+  "years": [
+   {
+    "fy": "2024-25",
+    "events": 108,
+    "under": 10,
+    "over": 0,
+    "p": 0.0009765625
+   },
+   {
+    "fy": "2025-26",
+    "events": 105,
+    "under": 9,
+    "over": 0,
+    "p": 0.001953125
+   },
+   {
+    "fy": "2026-27",
+    "events": 75,
+    "under": 2,
+    "over": 1,
+    "p": 0.5
+   }
+  ],
+  "bands": [
+   47,
+   34,
+   25,
+   16,
+   14,
+   21,
+   1,
+   4,
+   1,
+   2,
+   2,
+   1
+  ],
+  "all_bands": [
+   42,
+   53,
+   47,
+   34,
+   25,
+   16,
+   14,
+   21,
+   1,
+   4,
+   1,
+   2,
+   2,
+   1
+  ],
+  "slope": {
+   "share_pct": 58.8,
+   "p": 0.00013658644735795253
+  },
+  "own_curve": {
+   "share_pct": 59.2,
+   "p": 0.00015715803225448415
+  }
+ }
+}

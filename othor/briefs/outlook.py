@@ -243,6 +243,12 @@ def _complete(points: list[Point], metric: str, grain: str) -> list[tuple[dt.dat
     from othor.engine.detectors.base import SeriesIndex
 
     s = SeriesIndex(p for p in points if p.metric == metric and p.grain == grain).get(metric, grain)
+    return complete_values(s)
+
+
+def complete_values(s: Any) -> list[tuple[dt.date, float]]:
+    """A series' complete values (`_complete`), from a series already indexed: the run's stored
+    series index (`run_cache.series_index`) gives the same series without its points (0.61)."""
     if s is None:
         return []
     return [(p, float(v)) for p, v in zip(s.periods, s.values, strict=True) if v == v]

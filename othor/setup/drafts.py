@@ -549,7 +549,7 @@ def owner_metric(form: dict[str, Any], cat: Catalog) -> dict[str, Any]:
     date = (form.get("date") or "").strip()
     for c in (col, date, *form.get("breakdowns", [])):
         if c and c.lower() in t.personal:
-            raise ValueError(f"{c} is a personal column. Othor AI never reads it.")
+            raise ValueError(f"{c} is a personal column. Othor AI leaves it out.")
         if c and t.column(c) is None:
             raise ValueError(f"{t.name} has no column {c}.")
     if agg != "count" and not col:

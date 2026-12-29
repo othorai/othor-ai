@@ -1,0 +1,308 @@
+{
+ "rows": {
+  "chars_per_token": 4,
+  "price_in_per_million": 4.0,
+  "model": "claude-opus-5-5",
+  "tables": 59,
+  "all_rows": 79464,
+  "all_tokens": 1315629,
+  "all_usd": 5.26,
+  "invoices_rows": 8772,
+  "invoices_tokens": 286783,
+  "invoices_usd": 1.15,
+  "first": {
+   "month": "2024-04",
+   "rows": 271,
+   "tokens": 8858,
+   "usd": 0.035432
+  },
+  "year_ago": {
+   "month": "2025-10",
+   "rows": 5343,
+   "tokens": 174090,
+   "usd": 0.69636
+  },
+  "growth": [
+   {
+    "month": "2024-04",
+    "rows": 271,
+    "tokens": 8858,
+    "usd": 0.035432
+   },
+   {
+    "month": "2024-05",
+    "rows": 531,
+    "tokens": 17329,
+    "usd": 0.069316
+   },
+   {
+    "month": "2024-06",
+    "rows": 772,
+    "tokens": 25163,
+    "usd": 0.100652
+   },
+   {
+    "month": "2024-07",
+    "rows": 1079,
+    "tokens": 35148,
+    "usd": 0.140592
+   },
+   {
+    "month": "2024-08",
+    "rows": 1339,
+    "tokens": 43612,
+    "usd": 0.174448
+   },
+   {
+    "month": "2024-09",
+    "rows": 1622,
+    "tokens": 52807,
+    "usd": 0.211228
+   },
+   {
+    "month": "2024-10",
+    "rows": 1914,
+    "tokens": 62310,
+    "usd": 0.24924
+   },
+   {
+    "month": "2024-11",
+    "rows": 2197,
+    "tokens": 71540,
+    "usd": 0.28616
+   },
+   {
+    "month": "2024-12",
+    "rows": 2491,
+    "tokens": 81115,
+    "usd": 0.32446
+   },
+   {
+    "month": "2025-01",
+    "rows": 2767,
+    "tokens": 90107,
+    "usd": 0.360428
+   },
+   {
+    "month": "2025-02",
+    "rows": 2984,
+    "tokens": 97167,
+    "usd": 0.388668
+   },
+   {
+    "month": "2025-03",
+    "rows": 3298,
+    "tokens": 107416,
+    "usd": 0.429664
+   },
+   {
+    "month": "2025-04",
+    "rows": 3564,
+    "tokens": 116061,
+    "usd": 0.464244
+   },
+   {
+    "month": "2025-05",
+    "rows": 3866,
+    "tokens": 125879,
+    "usd": 0.503516
+   },
+   {
+    "month": "2025-06",
+    "rows": 4155,
+    "tokens": 135291,
+    "usd": 0.541164
+   },
+   {
+    "month": "2025-07",
+    "rows": 4454,
+    "tokens": 144993,
+    "usd": 0.579972
+   },
+   {
+    "month": "2025-08",
+    "rows": 4722,
+    "tokens": 153732,
+    "usd": 0.614928
+   },
+   {
+    "month": "2025-09",
+    "rows": 5019,
+    "tokens": 163479,
+    "usd": 0.653916
+   },
+   {
+    "month": "2025-10",
+    "rows": 5343,
+    "tokens": 174090,
+    "usd": 0.69636
+   },
+   {
+    "month": "2025-11",
+    "rows": 5597,
+    "tokens": 182415,
+    "usd": 0.72966
+   },
+   {
+    "month": "2025-12",
+    "rows": 5923,
+    "tokens": 193102,
+    "usd": 0.772408
+   },
+   {
+    "month": "2026-01",
+    "rows": 6226,
+    "tokens": 203060,
+    "usd": 0.81224
+   },
+   {
+    "month": "2026-02",
+    "rows": 6498,
+    "tokens": 211986,
+    "usd": 0.847944
+   },
+   {
+    "month": "2026-03",
+    "rows": 6844,
+    "tokens": 223348,
+    "usd": 0.893392
+   },
+   {
+    "month": "2026-04",
+    "rows": 7118,
+    "tokens": 232301,
+    "usd": 0.929204
+   },
+   {
+    "month": "2026-05",
+    "rows": 7411,
+    "tokens": 241936,
+    "usd": 0.967744
+   },
+   {
+    "month": "2026-06",
+    "rows": 7678,
+    "tokens": 250704,
+    "usd": 1.002816
+   },
+   {
+    "month": "2026-07",
+    "rows": 7923,
+    "tokens": 258760,
+    "usd": 1.03504
+   },
+   {
+    "month": "2026-08",
+    "rows": 8160,
+    "tokens": 266547,
+    "usd": 1.066188
+   },
+   {
+    "month": "2026-09",
+    "rows": 8453,
+    "tokens": 276211,
+    "usd": 1.104844
+   },
+   {
+    "month": "2026-10",
+    "rows": 8772,
+    "tokens": 286783,
+    "usd": 1.147132
+   }
+  ],
+  "per_month_tokens": 9264,
+  "usd_brief": 0.019,
+  "times": 60,
+  "year_usd_agent": 419,
+  "year_usd_brief": 6.93,
+  "personal_columns": [
+   "name",
+   "contact_email",
+   "contact_phone"
+  ],
+  "customers": 143
+ },
+ "morning": {
+  "usd_per_brief": 0.019,
+  "calls": 21,
+  "mornings": 10,
+  "measured": "2026-12-05",
+  "night_model_calls": 0,
+  "rows_1": 205177,
+  "rows_10": 1541695,
+  "night_s_1": 28.2,
+  "night_s_10": 43.96
+ },
+ "night": {
+  "night": "2026-11-01",
+  "count": 9,
+  "counts": {
+   "Fact": 2,
+   "Very likely": 3,
+   "Likely": 2,
+   "Unclear": 1,
+   "Check this": 1
+  },
+  "findings": [
+   {
+    "grade": "Fact",
+    "term": "Measured",
+    "money": "₹3.6 Cr",
+    "title": "14 customers still marked active haven’t invoiced in 90+ days"
+   },
+   {
+    "grade": "Check this",
+    "term": "Needs confirmation",
+    "money": "₹1.9 Cr",
+    "title": "37 orders in sales_dw have no matching invoice in erp_db after 30 days"
+   },
+   {
+    "grade": "Unclear",
+    "term": "Not determinable",
+    "money": "₹36.2 L",
+    "title": "Ravira Exports stopped invoicing on 9 Oct"
+   },
+   {
+    "grade": "Very likely",
+    "term": "Assessed · High",
+    "money": "₹1.4 Cr",
+    "title": "South fell ₹1.4 Cr; West’s rise hid it"
+   },
+   {
+    "grade": "Very likely",
+    "term": "Assessed · High",
+    "money": "₹92.8 L",
+    "title": "Dispatch time spread at Coimbatore tripled from 14 Sep while the average held at 4.3 days"
+   },
+   {
+    "grade": "Likely",
+    "term": "Assessed · Medium",
+    "money": "₹91.5 L",
+    "title": "Four customers now hold 58% of the order book"
+   },
+   {
+    "grade": "Fact",
+    "term": "Measured",
+    "money": "₹34 L",
+    "title": "Share of receivables over 60 days stepped up in the week of 10 Aug"
+   },
+   {
+    "grade": "Very likely",
+    "term": "Assessed · High",
+    "money": "₹29.8 L",
+    "title": "Receivables over 60 days came in 72% above its forecast for the week of 31 Aug"
+   },
+   {
+    "grade": "Likely",
+    "term": "Assessed · Medium",
+    "money": "₹18 L",
+    "title": "Freight expense tracked metres dispatched for 20 weeks, then decoupled on 14 Sep"
+   }
+  ],
+  "reads": {
+   "sources": 3,
+   "queries": 155,
+   "rows": 18570
+  }
+ }
+}

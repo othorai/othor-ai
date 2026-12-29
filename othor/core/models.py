@@ -115,6 +115,33 @@ class Company(IdMixin, Base):
     nurture_stopped_at: Mapped[datetime | None] = mapped_column()
     founder_led: Mapped[bool] = mapped_column(default=False)
     purged_at: Mapped[datetime | None] = mapped_column()  # M18.3: scrubbed to a placeholder
+    # 13 Dec 2026: "sample" for a visitor's copy of a sample company (a website plug-in makes
+    # it; the founder's emails give it the sample track), closed at `sample_ends_at`; None for a
+    # company set up by its owner
+    origin: Mapped[str | None] = mapped_column(sa.String(16))
+    sample_ends_at: Mapped[datetime | None] = mapped_column()
+    # plans (othor.plans, 16 Dec 2026; read only where OTHOR_BILLING is on): free · growth · scale ·
+    # enterprise, the group of numbers bought, monthly · yearly, a trial's or a grant's end, and
+    # the billing provider's ids (release 3)
+    plan: Mapped[str | None] = mapped_column(sa.String(16))
+    plan_numbers: Mapped[int | None] = mapped_column()
+    plan_cycle: Mapped[str | None] = mapped_column(sa.String(8))
+    plan_until: Mapped[datetime | None] = mapped_column()
+    billing_customer_id: Mapped[str | None] = mapped_column(sa.String(64))
+    billing_subscription_id: Mapped[str | None] = mapped_column(sa.String(64))
+    # Stripe (0.60, othor.billing): the currency the plan is paid in (inr · usd; fixed once
+    # bought), when it renews, the card on file as Stripe reports it (brand and last four digits
+    # only; never a card number), and when the last payment failed (the banner; Free 7 days on)
+    plan_currency: Mapped[str | None] = mapped_column(sa.String(3))
+    billing_renews_at: Mapped[datetime | None] = mapped_column()
+    billing_card_brand: Mapped[str | None] = mapped_column(sa.String(16))
+    billing_card_last4: Mapped[str | None] = mapped_column(sa.String(4))
+    billing_failed_at: Mapped[datetime | None] = mapped_column()
+    # per-user billing (owner, 23 Dec 2026): the users the Stripe subscription is for (its
+    # quantity, as Stripe last reported it); People is the only place users are managed
+    billing_seats: Mapped[int | None] = mapped_column()
+    # 0.61: everyone signs in with two steps (Settings > Security, the super admin or an admin)
+    require_two_step: Mapped[bool] = mapped_column(default=False)
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="company")
 
@@ -127,6 +154,15 @@ class AppUser(IdMixin, Base):
     email: Mapped[str] = mapped_column(sa.String(320), unique=True)
     name: Mapped[str | None] = mapped_column(sa.String(200))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # Two-step sign-in (0.61, othor.core.two_step): the authenticator key, encrypted under the
+    # instance key (subkey "totp"), never logged; on since when (NULL: set-up not finished, or
+    # off); the last 30-second step used (a code works once); wrong codes and the lock, as the
+    # email code's (5 tries, 15 minutes)
+    totp_secret_enc: Mapped[str | None] = mapped_column(sa.Text)
+    totp_on_at: Mapped[datetime | None] = mapped_column()
+    totp_last_step: Mapped[int | None] = mapped_column(sa.BigInteger)
+    two_step_attempts: Mapped[int] = mapped_column(default=0)
+    two_step_locked_until: Mapped[datetime | None] = mapped_column()
 
     @sa.orm.validates("email")
     def _lower(self, _key: str, value: str) -> str:
@@ -167,6 +203,52 @@ class Event(AppendOnly, IdMixin, TenantMixin, Base):
     at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class BillingEvent(IdMixin, TenantMixin, Base):
+    """0.60: each Stripe webhook event for a company, stored once by its id, so a delivery
+    Stripe repeats is applied once (othor.billing.events). An event naming no company we know
+    is answered and not stored."""
+
+    __tablename__ = "billing_event"
+    __table_args__ = (sa.UniqueConstraint("stripe_id"),)
+
+    stripe_id: Mapped[str] = mapped_column(sa.String(255))
+    kind: Mapped[str] = mapped_column(sa.String(64))
+    object_id: Mapped[str | None] = mapped_column(sa.String(255))  # the session, invoice, …
+
+
+class BillingInvoice(IdMixin, TenantMixin, Base):
+    """0.60: a paid Stripe invoice, as Billing & plans lists it: what for, the amounts in the
+    currency's smallest unit (paise, cents) as Stripe sent them, and Stripe's PDF link."""
+
+    __tablename__ = "billing_invoice"
+    __table_args__ = (sa.UniqueConstraint("stripe_id"),)
+
+    stripe_id: Mapped[str] = mapped_column(sa.String(255))
+    issued_at: Mapped[datetime] = mapped_column()
+    plan: Mapped[str | None] = mapped_column(sa.String(16))
+    plan_numbers: Mapped[int | None] = mapped_column()
+    plan_cycle: Mapped[str | None] = mapped_column(sa.String(8))
+    currency: Mapped[str] = mapped_column(sa.String(3))
+    amount: Mapped[int] = mapped_column(sa.BigInteger)  # before tax
+    tax: Mapped[int] = mapped_column(sa.BigInteger)
+    total: Mapped[int] = mapped_column(sa.BigInteger)
+    pdf_url: Mapped[str | None] = mapped_column(sa.String(1000))
+
+
+class RecoveryCode(IdMixin, Base):
+    """Two-step sign-in (0.61): one of a person's ten recovery codes, as an HMAC (never in
+    clear), each used once. Global, as app_user: only othor.core.two_step touches it."""
+
+    __tablename__ = "recovery_code"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("app_user.id", ondelete="CASCADE"), index=True
+    )
+    code_hash: Mapped[str] = mapped_column(sa.String(64))
+    used_at: Mapped[datetime | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class LoginCode(IdMixin, Base):
     """A 6-digit email code (sign-in or signup). Stored as an HMAC, never in clear.
 
@@ -183,6 +265,11 @@ class LoginCode(IdMixin, Base):
     purpose: Mapped[str] = mapped_column(sa.String(16))  # signin | signup | close
     code_hash: Mapped[str] = mapped_column(sa.String(64))
     payload: Mapped[dict[str, Any] | None] = mapped_column()
+    # who asked for it (0.61.13): HMACs of the browser's token and its network, and whether this
+    # person has signed in from that browser before. A code works only in the browser that asked
+    browser: Mapped[str | None] = mapped_column(sa.String(64))
+    network: Mapped[str | None] = mapped_column(sa.String(64))
+    known: Mapped[bool] = mapped_column(default=False)
     expires_at: Mapped[datetime] = mapped_column()
     attempts: Mapped[int] = mapped_column(default=0)
     resend_after: Mapped[datetime] = mapped_column()
@@ -228,6 +315,9 @@ class Invitation(IdMixin, Base):
     expires_at: Mapped[datetime] = mapped_column()
     used_at: Mapped[datetime | None] = mapped_column()
     used_by_company: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("company.id"))
+    # 13 Dec 2026: the company it sets up gets the trial emails only when made with --nurture;
+    # otherwise it is founder-led (a manually onboarded customer)
+    nurture: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
     revoked_at: Mapped[datetime | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 

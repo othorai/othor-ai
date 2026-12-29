@@ -13,6 +13,7 @@ import itertools
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from othor import figures
 from othor.briefs import rules, scope
 from othor.charts.spec import Annotation, ChartSpec, Period, Series, Unit, YAxis
 from othor.core import fmt
@@ -164,14 +165,17 @@ def build(
     fixed.sort(key=lambda x: (x["date"] or "", x["title"]), reverse=True)  # newest first
     # what's open: as a brief counts it (a contradiction that needs confirmation is a Home
     # question, never a brief item), so the line, the list and the chart agree
+    # good news isn't an open problem (rules 3, 0.40): not counted, not the longest open, never
+    # offered to set aside; the quiet headline counts by the same rule (rules 17, #398)
     open_now = [
         f
         for f in now.values()
-        if f.get("status") == OPEN
-        and f.get("state") != "needs_confirmation"
-        # good news isn't an open problem (rules 3, 0.40): not counted, not the longest open,
-        # never offered to set aside
-        and not (rules.at_least(3) and (f.get("slots") or {}).get("good_news"))
+        if figures.is_open_problem(f)
+        or (
+            not rules.at_least(3)
+            and f.get("status") == OPEN
+            and f.get("state") != "needs_confirmation"
+        )
     ]
     still: list[dict[str, Any]] = []
     for f in open_now:

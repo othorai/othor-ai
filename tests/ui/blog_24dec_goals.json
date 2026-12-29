@@ -1,0 +1,72 @@
+{
+ "goals": {
+  "net_revenue_cr": 60.0,
+  "gm_per_m": 42.0,
+  "dso_days": 45,
+  "file": "Board-review-Q2-FY27.pdf",
+  "where": "slide 4"
+ },
+ "net": {
+  "fy26": 55.5,
+  "fy26_offer": "55.5",
+  "fy27_to_oct": 32.95,
+  "fy27_months": {
+   "2026-04": 4.656,
+   "2026-05": 4.752,
+   "2026-06": 4.896,
+   "2026-07": 4.752,
+   "2026-08": 4.464,
+   "2026-09": 4.81,
+   "2026-10": 4.62
+  },
+  "fy26_months": {
+   "2025-04": 4.486,
+   "2025-05": 4.579,
+   "2025-06": 4.718,
+   "2025-07": 4.579,
+   "2025-08": 4.301,
+   "2025-09": 4.717,
+   "2025-10": 4.625,
+   "2025-11": 4.533,
+   "2025-12": 4.717,
+   "2026-01": 4.486,
+   "2026-02": 4.532,
+   "2026-03": 5.226
+  },
+  "fy26_avg": 4.62
+ },
+ "ahead": {
+  "says": "₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value",
+  "dso_says": "44 d expected by Mar 2027 (37–50 d) · 61% likely to stay under 45 d",
+  "expected": 56.66,
+  "low": 54.08,
+  "high": 59.23,
+  "target": 60.0,
+  "sd": 2.01,
+  "z": 1.66,
+  "p_reach": 5,
+  "p_miss": 95,
+  "dso": {
+   "expected": 43.56,
+   "high": 50.22,
+   "low": 36.89,
+   "target": 45.0
+  },
+  "dso_sd": 5.2,
+  "dso_p_under": 61,
+  "offers": {
+   "file": "60",
+   "last_year": "55.5",
+   "heading": "56.7",
+   "stretch": "59.2"
+  },
+  "left_expected": 23.71,
+  "left_expected_month": 4.74,
+  "needed_left": 27.05,
+  "needed_month": 5.41,
+  "booked_month": 4.71,
+  "gap": 3.3,
+  "gap_month_lakh": 66,
+  "same_pace_month": 5.0
+ }
+}

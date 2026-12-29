@@ -145,17 +145,20 @@ def signup(
     company: str = "Indigo Thread Co.",
     slug: str = "indigothread",
 ) -> object:
-    """1e → 1f → 2a → handoff. Returns the final response (on the company host)."""
+    """1e → 1f → choose (own company) → 2a → handoff. Returns the final response (on the company
+    host). Sign up first (22 Dec 2026): the company is named after the code."""
     c = env.client
     tok = env.csrf(f"{ROOT}/signup")
     r = c.post(
-        f"{ROOT}/signup",
-        data={"csrf": tok, "name": name, "email": email, "company": company},
-        follow_redirects=False,
+        f"{ROOT}/signup", data={"csrf": tok, "name": name, "email": email}, follow_redirects=False
     )
     assert r.status_code == 303 and r.headers["location"] == "/signup/verify"
     code = env.last_code(email)
     r = c.post(f"{ROOT}/signup/verify", data={"csrf": tok, "code": code}, follow_redirects=False)
+    assert r.headers["location"] == "/signup/choose", r.text
+    r = c.post(
+        f"{ROOT}/signup/choose", data={"csrf": tok, "company": company}, follow_redirects=False
+    )
     assert r.headers["location"] == "/signup/address", r.text
     r = c.post(
         f"{ROOT}/signup/address",

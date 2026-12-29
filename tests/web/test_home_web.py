@@ -266,7 +266,8 @@ def test_system_health_counts_are_sweep_s_and_the_business_model_s(night):  # no
     )  # the sample has helper numbers: the case that showed it
     n = len(listed)
     assert f"All {n} numbers computed" in lights or f" of {n} numbers have data" in lights, n
-    kpi = sweep.split('class="det-kpi-text"', 1)[1].split('<span class="v">', 1)[1]
-    ran, total = (int(x) for x in kpi.split("</span>", 1)[0].split(" / "))
+    # 0.61.0: Sweep's Detectors table, Running of all
+    ran = int(re.search(r"Running · (\d+)", sweep)[1])  # type: ignore[index]
+    total = int(re.search(r'Detectors <span class="hint count">· (\d+)', sweep)[1])  # type: ignore[index]
     want = "All checks ran" if ran == total else f"{ran} of {total} checks ran"
     assert want in lights or f"{ran} of {total} checks ran" in lights, (ran, total)

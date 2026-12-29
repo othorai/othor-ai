@@ -52,8 +52,10 @@ def _clock(night: dt.date):
 
 
 @pytest.fixture(scope="module")
-def nights(tmp_path_factory):
-    """Its own SQLite metadata (module scope: the eleven nights run once for every test)."""
+def nights(tmp_path_factory, request):
+    """Its own SQLite metadata (module scope: the eleven nights run once for every test). A
+    module that asks for it may name `AFTER_NIGHT` hooks, called after each night as
+    hook(tmp, cid, night, run_id) (the 100-night page check, tests/ui/brief_100_nights.py)."""
     from othor.core.db import make_engine, make_session_factory
     from othor.core.tenancy import system_scope
     from othor.migrations.runner import upgrade
@@ -112,6 +114,8 @@ def nights(tmp_path_factory):
         with tenant_scope(cid):
             assert orchestrator.execute(ctx, rid) == "done", night
         runs[night] = rid
+        for hook in getattr(request.module, "AFTER_NIGHT", ()):
+            hook(tmp, cid, night, rid)
     return ctx, cid, runs
 
 
@@ -189,7 +193,10 @@ def test_the_counts_of_1_nov(nights):
 
 
 def test_the_picture_of_1_nov_is_golden(nights):
-    """Every item of 1 Nov (pattern, detector, state, money to ₹1 L) against golden_1nov.json."""
+    """Every item of 1 Nov (pattern, detector, state, money to ₹1 L) against golden_1nov.json.
+    The weekly 100-night run has its own picture ("nights_100", owner 16 Dec 2026): a forecast
+    breach's money is measured against the forecast of record, which comes from an earlier night
+    when more nights ran (P2b: ₹20 L on 10 nights, ₹21 L on 100); every figure still exact."""
     ctx, cid, runs = nights
     rid = runs[D(2026, 11, 1)]
     got = picture(
@@ -197,7 +204,7 @@ def test_the_picture_of_1_nov_is_golden(nights):
         _out(ctx, cid, rid, "detection.json"),
         _out(ctx, cid, rid, "watches.json"),
     )
-    check(got, "nights")
+    check(got, "nights" if COUNT == 10 else f"nights_{COUNT}")
 
 
 def test_change_tags_across_nights(nights):

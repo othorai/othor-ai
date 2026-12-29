@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from othor.core.events import SYSTEM_ACTOR, record_event
 from othor.core.models import Company
 from othor.engine import periods
-from othor.engine.compute import Inputs, compute
+from othor.engine.compute import ROLLUPS, Inputs, compute
 from othor.engine.context import EngineContext
 from othor.engine.ledger import last_sealed, run_hash, sha
 from othor.engine.models import Run, RunStep, SeriesMeta
@@ -244,21 +244,31 @@ def _info(ctx: EngineContext, s: Session, run: Run) -> tuple[RunInfo, Spec]:
     return info, spec
 
 
-def run_currency(ctx: EngineContext, run_id: uuid.UUID) -> str:
-    """The currency a run writes its words in: its spec's company settings (M15.6), so the night
-    and its replay format money the same way."""
+def _run_company(ctx: EngineContext, run_id: uuid.UUID) -> dict[str, Any]:
     with ctx.sf() as s:
         spec_id = s.scalar(sa.select(Run.spec_id).where(Run.id == run_id))
         compiled = s.scalar(sa.select(Spec.compiled).where(Spec.id == spec_id)) if spec_id else None
-    return str(((compiled or {}).get("company") or {}).get("currency") or "INR")
+    return dict((compiled or {}).get("company") or {})
+
+
+def run_currency(ctx: EngineContext, run_id: uuid.UUID) -> str:
+    """The currency a run writes its words in: its spec's company settings (M15.6), so the night
+    and its replay format money the same way."""
+    return str(_run_company(ctx, run_id).get("currency") or "INR")
+
+
+def run_timezone(ctx: EngineContext, run_id: uuid.UUID) -> str | None:
+    """The company's time zone from the run's spec, for its charts (#394)."""
+    return _run_company(ctx, run_id).get("timezone") or None
 
 
 def execute(ctx: EngineContext, run_id: uuid.UUID) -> str:
     """Run (or resume) every step not done. Inside the company's tenant scope; money is written
     in the run's currency."""
+    from othor.charts.spec import chart_tz
     from othor.core import fmt
 
-    with fmt.money_style(run_currency(ctx, run_id)):
+    with fmt.money_style(run_currency(ctx, run_id)), chart_tz(run_timezone(ctx, run_id)):
         return _execute(ctx, run_id)
 
 
@@ -592,6 +602,11 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     from othor.briefs.rules import BRIEF_RULES
 
     ctx_doc["brief_rules"] = BRIEF_RULES
+    # #314: how a yearly goal adds up its forecast months, so replay projects it the same (a
+    # context stored before has none: replay adds them as they were then, rules 1)
+    from othor.engine.forecast.goals_v2 import GOAL_RULES
+
+    ctx_doc["goal_rules"] = GOAL_RULES
     # 0.28.3: a full re-read asked for this run (othor admin reread), sealed with the inputs so a
     # replay forecasts the same; only when there is one, so earlier runs' contexts are unchanged
     from othor.engine.sources import reread_request
@@ -770,6 +785,7 @@ def manifest(info: RunInfo, spec: Spec) -> dict[str, Any]:
         "kind": info.kind,
         "scope": info.scope,
         "spec_hash": spec.hash,
+        "rollups": ROLLUPS,
         "sources": sources,
         "probes": probes,
         "context": sha(ctxf.read_bytes()) if ctxf.exists() else None,
@@ -838,6 +854,7 @@ def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
 
 def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
     from othor.engine.forecast import store as fstore
+    from othor.engine.forecast.goals_v2 import sealed_goal_rules
 
     points = read_points(info.files.series)
     context = read_json(info.files.inputs / CONTEXT) or {}
@@ -850,6 +867,7 @@ def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
         prev=prev_forecasts(forecast_prev(info.files, context, info.prev)),
         also=brief_headlines(context, info.spec, points),
         reread=tuple(context.get("reread") or ()),
+        goal_rules=sealed_goal_rules(context),
     )
 
 
@@ -1096,6 +1114,7 @@ def load_inputs(files: RunFiles, spec_doc: dict[str, Any], doc: dict[str, Any]) 
         spec_hash=doc["spec_hash"],
         sources=doc["sources"],
         points=points,
+        rollups=int(doc.get("rollups", 1)),  # a run sealed before it was named: rule 1
     )
 
 

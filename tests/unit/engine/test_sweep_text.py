@@ -20,7 +20,9 @@ FIX = json.loads((Path(__file__).parent / "fixtures" / "findings_1nov.json").rea
 SPEC = FIX["spec"]
 BY = {(f["detector"], f["breakdown_value"]): f for f in FIX["findings"]}
 NUM = re.compile(r"\d+(?:[.,]\d+)*")
-DEFINITIONAL = {"12"}  # "the last 12 months", "Last 12 m": the window's definition, not a value
+# "the last 12 months", "Last 12 m": the window's definition, not a value; "the middle 80%"
+# (figure style 21): the range's definition, as its chart labels it
+DEFINITIONAL = {"12", "80"}
 
 
 def _values(o: Any) -> list[Any]:

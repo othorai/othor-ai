@@ -9,6 +9,10 @@ unusual for their own breakdown value: each is compared with that value's own mo
 changes over the past 24 months (z), and p is the larger of the two one-sided p-values (both
 moves must be real).
 
+Version 2: a breakdown value with no row in a month sold nothing that month, so for a number that
+adds up it reads as 0 (a region that stops selling is a fall to 0, not left out). A value that is
+stored but unknown stays unknown.
+
 Money: the largest fall.
 """
 
@@ -34,7 +38,7 @@ from othor.engine.detectors.base import (
 )
 
 NAME = "net_hiding_gross"
-VERSION = "1"
+VERSION = "2"
 HISTORY = 24
 STRONG_Z = 4.0
 
@@ -69,7 +73,7 @@ def _test(
     periods = sorted({p for s in parts for p in s.periods})
     base = Result(
         detector=NAME,
-        version=VERSION,
+        version=ctx.version(NAME, VERSION),
         series=[f"{metric}|month|{b}|"],
         metric=metric,
         breakdown=b,
@@ -88,15 +92,19 @@ def _test(
         base.eligible, base.reason = False, "insufficient history"
         return base
     t, t0 = periods[-1], periods[-2]
+    # no row in a month: nothing sold (from version 2; version 1 left the value out)
+    none = 0.0 if base.version != "1" and common.adds_up(ctx, metric, f"month:{b}") else np.nan
     contrib: dict[str, float] = {}
     z: dict[str, float] = {}
     for s in parts:
         v = dict(zip(s.periods, s.values, strict=True))
-        a, b0 = v.get(t, np.nan), v.get(t0, np.nan)
+        a, b0 = v.get(t, none), v.get(t0, none)
         if not (np.isfinite(a) and np.isfinite(b0)):
             continue
         name = s.breakdown_value or ""
         contrib[name] = a - b0
+        if none == 0.0:  # its own gaps are zeros too, from its first month on
+            v = {p: v.get(p, 0.0) for p in periods if p >= s.periods[0]}
         hist = np.diff([v[p] for p in periods[-HISTORY - 2 : -1] if p in v and np.isfinite(v[p])])
         sd = float(np.std(hist, ddof=1)) if len(hist) >= 6 else np.nan
         z[name] = (a - b0) / sd if sd and np.isfinite(sd) and sd > 0 else 0.0

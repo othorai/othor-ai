@@ -1,0 +1,123 @@
+{
+ "findings": [
+  {
+   "pattern": "S1",
+   "detector": "changepoint",
+   "metric": "lead_to_opportunity",
+   "breakdown": "",
+   "value": "",
+   "state": "measured",
+   "money_k": "333"
+  },
+  {
+   "pattern": "S1",
+   "detector": "changepoint",
+   "metric": "leads",
+   "breakdown": "",
+   "value": "",
+   "state": "measured",
+   "money_k": null
+  },
+  {
+   "pattern": "S1",
+   "detector": "changepoint",
+   "metric": "marketing_spend",
+   "breakdown": "",
+   "value": "",
+   "state": "measured",
+   "money_k": "385"
+  },
+  {
+   "pattern": "S10",
+   "detector": "cross_source",
+   "metric": "billing_ledger",
+   "breakdown": "",
+   "value": "",
+   "state": "needs_confirmation",
+   "money_k": "94"
+  },
+  {
+   "pattern": "S4",
+   "detector": "changepoint",
+   "metric": "backlog",
+   "breakdown": "",
+   "value": "",
+   "state": "assessed",
+   "money_k": "2907"
+  },
+  {
+   "pattern": "S4",
+   "detector": "changepoint",
+   "metric": "first_reply_hours",
+   "breakdown": "plan",
+   "value": "Team",
+   "state": "measured",
+   "money_k": "1296"
+  },
+  {
+   "pattern": "S4",
+   "detector": "changepoint",
+   "metric": "satisfaction",
+   "breakdown": "plan",
+   "value": "Team",
+   "state": "measured",
+   "money_k": "716"
+  },
+  {
+   "pattern": "S5",
+   "detector": "changepoint",
+   "metric": "seat_use",
+   "breakdown": "",
+   "value": "",
+   "state": "measured",
+   "money_k": "37"
+  },
+  {
+   "pattern": "S7",
+   "detector": "changepoint",
+   "metric": "days_to_pay",
+   "breakdown": "region",
+   "value": "APAC",
+   "state": "measured",
+   "money_k": "229"
+  },
+  {
+   "pattern": "S7",
+   "detector": "changepoint",
+   "metric": "failed_charge_rate",
+   "breakdown": "",
+   "value": "",
+   "state": "measured",
+   "money_k": "336"
+  },
+  {
+   "pattern": "S8",
+   "detector": "changepoint",
+   "metric": "days_to_pay",
+   "breakdown": "segment",
+   "value": "Enterprise",
+   "state": "measured",
+   "money_k": "514"
+  },
+  {
+   "pattern": "S8",
+   "detector": "changepoint",
+   "metric": "receivables_open",
+   "breakdown": "",
+   "value": "",
+   "state": "assessed",
+   "money_k": "551"
+  }
+ ],
+ "goal_at_risk": [
+  "arr",
+  "revenue"
+ ],
+ "watches": [
+  "Cancellations in EMEA",
+  "Failed card charges",
+  "Hours to first reply at the Team desk",
+  "Open roles at the Team desk",
+  "Pipeline cover"
+ ]
+}

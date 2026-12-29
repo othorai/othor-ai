@@ -233,6 +233,20 @@ def test_a_writable_data_folder_passes(doctor: ModuleType) -> None:
     assert doctor.main() == 0
 
 
+@pytest.mark.parametrize("blocked", ["data", "data/sample"])
+def test_file_at_a_required_data_path_blocks_the_demo(doctor: ModuleType, blocked: str) -> None:
+    path = doctor.DATA_DIR.parent / blocked
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+
+    out = lines(doctor)
+    i = out.index(
+        f"✗ {blocked} exists but isn't a directory, so make dev can't create data/sample."
+    )
+    assert out[i + 1] == f"    Move {blocked} aside, then run make doctor again."
+    assert doctor.main() == 1
+
+
 @pytest.mark.parametrize("held", ["data", "data/sample"])
 def test_a_root_owned_data_folder_says_how_to_take_it_back(
     doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, held: str
@@ -262,7 +276,9 @@ def test_powershell_is_sent_to_wsl(doctor: ModuleType, monkeypatch: pytest.Monke
     [
         ("5.15.153.1-microsoft-standard-WSL2", "", "wsl2"),
         ("4.4.0-19041-Microsoft", "", "wsl1"),
+        ("4.4.0-19041-Microsoft", "/run/WSL/123_interop", "wsl1"),  # public PR #233
         ("5.10.16.3-microsoft-standard", "/run/WSL/1_interop", "wsl2"),
+        ("6.6.36.3-custom-microsoft-WSL2", "", "wsl2"),
         ("6.8.0-45-generic", "", ""),
         ("24.1.0", "", ""),
     ],
@@ -654,3 +670,20 @@ def test_make_doctor_target_has_help() -> None:
     text = (ROOT / "Makefile").read_text()
     assert "\ndoctor:  ## " in text
     assert "scripts/doctor.py" in text
+
+
+@pytest.mark.parametrize("source", ["shell", "file"])
+def test_oversized_numeric_port_is_rejected(
+    doctor: ModuleType, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    value = "9" * 5000
+
+    if source == "shell":
+        monkeypatch.setenv("OTHOR_APP_PORT", value)
+    else:
+        doctor.ENV_FILE.write_text(f"OTHOR_APP_PORT={value}\n")
+
+    out = lines(doctor)
+    assert any("isn't a port number." in line for line in out)
+    assert out[-1] == "1 problem found."
+    assert doctor.main() == 1

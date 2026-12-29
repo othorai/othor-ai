@@ -54,7 +54,10 @@ def test_accept_and_undo_on_the_business_model_happen_in_place(browser: Any, nig
         first = rows.nth(0).get_attribute("data-row")
         page.locator('[aria-label="Proposals"]').scroll_into_view_if_needed()
         y = page.evaluate("window.scrollY")
-        rows.nth(0).get_by_role("button", name="Accept").click()
+        # #347 (owner OK 14 Dec 2026): wait for the server's answer, not a fixed 5 s; an Accept or
+        # Undo takes ~0.8 s locally and passed 5 s on a busy CI machine. The checks are unchanged.
+        with page.expect_response(lambda r: r.request.method == "POST" and "/proposals/" in r.url):
+            rows.nth(0).get_by_role("button", name="Accept").click()
         expect(page.locator("tr.is-decided")).to_have_count(1)
         assert page.evaluate("window.__stay") == 1, "the page reloaded"
         assert "/ontology" in page.url
@@ -65,7 +68,8 @@ def test_accept_and_undo_on_the_business_model_happen_in_place(browser: Any, nig
             "document.activeElement.closest('[data-row]')?.getAttribute('data-row')"
         )
         assert focused == first  # focus is on the row now in its place (its Undo)
-        page.locator("tr.is-decided").get_by_role("button", name="Undo").click()
+        with page.expect_response(lambda r: r.request.method == "POST" and "/proposals/" in r.url):
+            page.locator("tr.is-decided").get_by_role("button", name="Undo").click()
         expect(page.locator("tr.is-decided")).to_have_count(0)
         expect(open_rows).to_have_count(n)
         assert page.evaluate("window.__stay") == 1

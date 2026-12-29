@@ -280,8 +280,29 @@ def test_the_licence_light():
     assert expired["state"] == "bad" and expired["line"] == "Expired · no new companies"
     none, _ = lic(state="none")
     assert none["state"] == "note"
-    # without enterprise features or several companies, no Licence light at all
+    # without enterprise features, or with several companies (0.61.9), no Licence light at all
     assert "licence" not in {x["key"] for x in lights(_facts())["lights"]}
+
+
+def test_the_licence_light_is_not_shown_to_a_company_among_several(monkeypatch):
+    """0.61.9: it named the licence's customer and counted every company on the install."""
+    import datetime as dt
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from othor.core import plugins
+    from othor.web.lights_view import _licence_facts
+
+    class Session:
+        def scalar(self, _q):
+            return 1
+
+    monkeypatch.setattr(plugins, "loaded", lambda: [SimpleNamespace(name="ee")])
+    for tenancy, shown in (("multi", False), ("single", True)):
+        one = SimpleNamespace(tenancy=tenancy, licence="", licence_path=Path("/nowhere/lic"))
+        monkeypatch.setattr(plugins, "settings", lambda one=one: one)
+        got = _licence_facts(Session(), dt.datetime(2026, 12, 25, tzinfo=dt.UTC))
+        assert (got is not None) is shown, tenancy
 
 
 def test_outside_services_show_only_when_a_plugin_reaches_one():

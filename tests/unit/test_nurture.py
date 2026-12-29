@@ -134,3 +134,64 @@ def test_stopped_or_blocked_gets_nothing() -> None:
 def test_first_name(name: str | None, want: str | None) -> None:
     assert first_name(name) == want
     assert greeting(name) == (f"Hi {want}," if want else "Hi,")
+
+
+# --- the sample track (owner, 13 Dec 2026; docs/plans/sample-signup.md) ----------------------
+
+SAMPLE_ENDS = T0 + 30 * D
+SAMPLE_PURGE = SAMPLE_ENDS + 3 * D
+
+
+def sm(now: dt.datetime, **kw) -> State:
+    kw.setdefault("tests", 294)
+    return State(now=now, signed_up=T0, trial_ends=SAMPLE_ENDS, track="sample", **kw)
+
+
+def supto(key: str) -> frozenset[str]:
+    keys = ["S1", "S2", "S3", "S4", "S5", "S6"]
+    return frozenset(keys[: keys.index(key) + 1])
+
+
+SAMPLE_TABLE = [
+    ("too soon", sm(T0 + 30 * dt.timedelta(minutes=1)), None),
+    ("an hour after sign-up", sm(T0 + H), "S1"),
+    ("day 2", sm(at(2), sent=supto("S1")), "S2"),
+    ("day 4", sm(at(4), sent=supto("S2")), "S3"),
+    ("day 6", sm(at(6), sent=supto("S3")), "S4"),
+    ("day 6, no night sealed yet", sm(at(6), sent=supto("S3"), tests=None), None),
+    ("day 8, all so far", sm(at(8), sent=supto("S4")), None),
+    ("day 9", sm(at(9), sent=supto("S4")), "S5"),
+    ("day 10, S5 not sent", sm(at(10), sent=supto("S4")), "S5"),
+    ("day 11, too late for S5", sm(at(11), sent=supto("S4")), None),
+    ("day 25", sm(at(25), sent=supto("S5")), "S6"),
+    ("day 27", sm(at(27), sent=supto("S5")), "S6"),
+    ("day 28", sm(at(28), sent=supto("S5")), None),
+    ("closed a day ago", sm(SAMPLE_ENDS + D, closed=True, purge_after=SAMPLE_PURGE), None),
+    ("closed 2 days ago", sm(SAMPLE_ENDS + 2 * D + H, closed=True, purge_after=SAMPLE_PURGE), "S7"),
+    (
+        "S7 once",
+        sm(SAMPLE_ENDS + 2 * D + H, closed=True, purge_after=SAMPLE_PURGE, sent=frozenset({"S7"})),
+        None,
+    ),
+    ("deleted", sm(SAMPLE_ENDS + 3 * D, closed=True, purge_after=SAMPLE_PURGE), None),
+    # they set up their own company: the sample track stops (its trial track starts)
+    ("own company, day 2", sm(at(2), sent=supto("S1"), own=True), None),
+    ("own company, day 25", sm(at(25), sent=supto("S5"), own=True), None),
+    (
+        "own company, closed",
+        sm(SAMPLE_ENDS + 2 * D + H, closed=True, purge_after=SAMPLE_PURGE, own=True),
+        None,
+    ),
+    ("stopped", sm(T0 + H, stopped=True), None),
+]
+
+
+@pytest.mark.parametrize(("why", "state", "want"), SAMPLE_TABLE, ids=[r[0] for r in SAMPLE_TABLE])
+def test_the_sample_picker(why: str, state: State, want: str | None) -> None:
+    assert pick(state) == want, why
+
+
+def test_the_trial_skips_email_1_when_s1_went() -> None:
+    assert pick(st(T0 + H, sample_first=True)) is None
+    assert pick(st(at(2), sample_first=True)) == "2"
+    assert pick(st(T0 + H)) == "1"

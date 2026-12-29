@@ -1,0 +1,1311 @@
+{
+ "code": "79191881",
+ "today": "2026-11-04",
+ "tabs": [
+  {
+   "book": "MIS-Weekly",
+   "tab": "Sales",
+   "kind": "table",
+   "use": "metric_source",
+   "reason": null,
+   "personal": [],
+   "header_row": 1,
+   "rows": 767,
+   "grid_rows": 768,
+   "check": false,
+   "units": [
+    "lakh"
+   ],
+   "newest": "2026-10-01",
+   "first_rows": [
+    [
+     "Month",
+     "Week",
+     "Region",
+     "Sales incl. GST (₹ L)"
+    ],
+    [
+     "Apr 2024",
+     "Mon 1 Apr",
+     "East",
+     "5.72"
+    ],
+    [
+     "Apr 2024",
+     "Mon 1 Apr",
+     "Export",
+     "6.42"
+    ],
+    [
+     "Apr 2024",
+     "Mon 1 Apr",
+     "North",
+     "9.74"
+    ]
+   ]
+  },
+  {
+   "book": "MIS-Weekly",
+   "tab": "Receivables",
+   "kind": "table",
+   "use": "metric_source",
+   "reason": null,
+   "personal": [],
+   "header_row": 1,
+   "rows": 134,
+   "grid_rows": 135,
+   "check": false,
+   "units": [
+    "lakh"
+   ],
+   "newest": "2026-10-23",
+   "first_rows": [
+    [
+     "Week",
+     "0–30 (₹ L)",
+     "31–60 (₹ L)",
+     "61–90 (₹ L)",
+     "90+ (₹ L)"
+    ],
+    [
+     "05-04-2024",
+     "53.64",
+     "0.00",
+     "0.00",
+     "0.00"
+    ],
+    [
+     "12-04-2024",
+     "165.96",
+     "0.00",
+     "0.00",
+     "0.00"
+    ],
+    [
+     "19-04-2024",
+     "252.27",
+     "0.00",
+     "0.00",
+     "0.00"
+    ]
+   ]
+  },
+  {
+   "book": "MIS-Weekly",
+   "tab": "Notes",
+   "kind": "free_text",
+   "use": "ignored",
+   "reason": "no_table",
+   "personal": [],
+   "header_row": null,
+   "rows": 0,
+   "grid_rows": 5,
+   "check": false,
+   "units": [],
+   "newest": null,
+   "first_rows": [
+    [
+     "Sales figures include GST (as booked in the MIS template)."
+    ],
+    [
+     "Receivables from erp_db ageing report, pasted every Friday."
+    ],
+    [
+     "W1 Oct: Diwali dispatches brought forward at Surat."
+    ],
+    [
+     "Coimbatore dispatch counted in yards in the DW; converted here by Aditya."
+    ]
+   ]
+  },
+  {
+   "book": "MIS-Weekly",
+   "tab": "Old-2024",
+   "kind": "stale",
+   "use": "ignored",
+   "reason": "old",
+   "personal": [],
+   "header_row": 1,
+   "rows": 12,
+   "grid_rows": 13,
+   "check": false,
+   "units": [
+    "crore"
+   ],
+   "newest": "2024-03-01",
+   "first_rows": [
+    [
+     "Month",
+     "Sales (₹ Cr)",
+     "Collections (₹ Cr)"
+    ],
+    [
+     "Apr 2023",
+     "3.70",
+     "3.50"
+    ],
+    [
+     "May 2023",
+     "3.78",
+     "3.57"
+    ],
+    [
+     "Jun 2023",
+     "3.86",
+     "3.64"
+    ]
+   ]
+  },
+  {
+   "book": "Order tracker FY27",
+   "tab": "Open orders",
+   "kind": "table",
+   "use": "metric_source",
+   "reason": null,
+   "personal": [],
+   "header_row": 3,
+   "rows": 85,
+   "grid_rows": 89,
+   "check": true,
+   "units": [
+    "lakh"
+   ],
+   "newest": "2026-10-29",
+   "first_rows": [
+    [
+     "Order tracker FY27",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "Updated by Priya · weekly",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "Order date",
+     "Customer",
+     "Region",
+     "Metres",
+     "Value (₹ L)",
+     "",
+     "Stage",
+     "Expected invoice"
+    ],
+    [
+     "02-10-2026",
+     "Ravira Exports",
+     "South",
+     "18,400",
+     "21.6",
+     "",
+     "Confirmed",
+     "11 Nov"
+    ]
+   ]
+  },
+  {
+   "book": "Order tracker FY27",
+   "tab": "Deals",
+   "kind": "table",
+   "use": "metric_source",
+   "reason": null,
+   "personal": [],
+   "header_row": 1,
+   "rows": 1980,
+   "grid_rows": 1981,
+   "check": false,
+   "units": [
+    "lakh"
+   ],
+   "newest": "2026-10-31",
+   "first_rows": [
+    [
+     "Deal ID",
+     "Customer",
+     "Created",
+     "Closed",
+     "Outcome",
+     "Value (₹ L)",
+     "Owner"
+    ],
+    [
+     "D-00001",
+     "Tessora EU",
+     "2023-03-19",
+     "2023-04-03",
+     "Won",
+     "7.6",
+     "AJ"
+    ],
+    [
+     "D-00002",
+     "Yamira Creations",
+     "2023-02-07",
+     "2023-04-04",
+     "Lost",
+     "7.9",
+     "AJ"
+    ],
+    [
+     "D-00003",
+     "Aravika Clothing",
+     "2023-01-25",
+     "2023-04-04",
+     "Won",
+     "7.4",
+     "AJ"
+    ]
+   ]
+  },
+  {
+   "book": "Order tracker FY27",
+   "tab": "Activities",
+   "kind": "table",
+   "use": "metric_source",
+   "reason": null,
+   "personal": [],
+   "header_row": 1,
+   "rows": 600,
+   "grid_rows": 601,
+   "check": false,
+   "units": [],
+   "newest": "2026-10-23",
+   "first_rows": [
+    [
+     "Date",
+     "Deal ID",
+     "Type",
+     "Owner"
+    ],
+    [
+     "2023-03-29",
+     "D-00001",
+     "Call",
+     "AJ"
+    ],
+    [
+     "2023-03-25",
+     "D-00002",
+     "Quote",
+     "AJ"
+    ],
+    [
+     "2023-03-13",
+     "D-00005",
+     "Visit",
+     "RK"
+    ]
+   ]
+  },
+  {
+   "book": "Order tracker FY27",
+   "tab": "Products",
+   "kind": "table",
+   "use": "dimension",
+   "reason": null,
+   "personal": [],
+   "header_row": 1,
+   "rows": 28,
+   "grid_rows": 29,
+   "check": false,
+   "units": [
+    "inr_per_m"
+   ],
+   "newest": null,
+   "first_rows": [
+    [
+     "Item code",
+     "Description",
+     "Family",
+     "Plant",
+     "Rate (₹/m)"
+    ],
+    [
+     "SU-0107",
+     "Cotton Poplin 58in",
+     "Cotton",
+     "Surat",
+     "108.00"
+    ],
+    [
+     "SU-0114",
+     "Cotton Twill 60in",
+     "Cotton",
+     "Surat",
+     "112.00"
+    ],
+    [
+     "SU-0121",
+     "Cotton Dobby 64in",
+     "Cotton",
+     "Surat",
+     "120.00"
+    ]
+   ]
+  },
+  {
+   "book": "Order tracker FY27",
+   "tab": "Contacts",
+   "kind": "table",
+   "use": "excluded",
+   "reason": null,
+   "personal": [
+    "Name",
+    "Phone",
+    "Email"
+   ],
+   "header_row": 1,
+   "rows": 140,
+   "grid_rows": 141,
+   "check": false,
+   "units": [],
+   "newest": null,
+   "first_rows": [
+    [
+     "Name",
+     "Phone",
+     "Email",
+     "Customer"
+    ],
+    [
+     "Sneha Joshi",
+     "+91 9916151764",
+     "sneha0@example.in",
+     "Inara Creations"
+    ],
+    [
+     "Priyanka Bose",
+     "+91 9651493498",
+     "priyanka1@example.in",
+     "Amaravira Apparels"
+    ],
+    [
+     "Nisha Rao",
+     "+91 9727481446",
+     "nisha2@example.in",
+     "Haus Brenner Stoffe"
+    ]
+   ]
+  },
+  {
+   "book": "Order tracker FY27",
+   "tab": "Summary",
+   "kind": "pivot",
+   "use": "ignored",
+   "reason": "copy",
+   "personal": [],
+   "header_row": 3,
+   "rows": 4,
+   "grid_rows": 8,
+   "check": false,
+   "units": [
+    "lakh"
+   ],
+   "newest": null,
+   "first_rows": [
+    [
+     "Summary of open orders (pivot)",
+     ""
+    ],
+    [
+     "",
+     ""
+    ],
+    [
+     "Stage",
+     "Orders",
+     "Value (₹ L)"
+    ],
+    [
+     "Confirmed",
+     "35",
+     "692.1"
+    ]
+   ]
+  }
+ ],
+ "orders": {
+  "header_row": 3,
+  "title_rows": [
+   1,
+   2
+  ],
+  "range": "A4:H88",
+  "rows": 85,
+  "total_rows": [
+   89
+  ],
+  "blank_cols": [
+   "F"
+  ],
+  "filled_down": [
+   [
+    "B",
+    5
+   ],
+   [
+    "B",
+    41
+   ]
+  ],
+  "date_formats": [
+   "dd-mm-yyyy",
+   "yyyy-mm-dd"
+  ],
+  "expected_formats": [
+   "d mmm"
+  ],
+  "unit": "lakh",
+  "stage_values": 4,
+  "unread": {},
+  "columns": [
+   "order_date",
+   "customer",
+   "region",
+   "metres",
+   "value",
+   "stage",
+   "expected_invoice"
+  ],
+  "stated_lakh": "1512.4",
+  "ours_rupees": "151240000.0",
+  "ours_lakh": "1512.4",
+  "naive_rows": 88,
+  "naive_blank_customers": 4,
+  "merged_blank_customers": 2,
+  "naive_sum_as_read": "3024.8",
+  "naive_double": "2",
+  "first_rows": [
+   [
+    "Order tracker FY27",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   [
+    "Updated by Priya · weekly",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   [
+    "Order date",
+    "Customer",
+    "Region",
+    "Metres",
+    "Value (₹ L)",
+    "",
+    "Stage",
+    "Expected invoice"
+   ],
+   [
+    "02-10-2026",
+    "Ravira Exports",
+    "South",
+    "18,400",
+    "21.6",
+    "",
+    "Confirmed",
+    "11 Nov"
+   ],
+   [
+    "2026-10-03",
+    "",
+    "South",
+    "9,200",
+    "10.8",
+    "",
+    "Confirmed",
+    "12 Nov"
+   ],
+   [
+    "05-10-2026",
+    "Tessora EU",
+    "EU export",
+    "24,000",
+    "31.2",
+    "",
+    "In production",
+    "14 Nov"
+   ]
+  ],
+  "last_rows": [
+   [
+    "28-10-2026",
+    "Noyvra Weaves",
+    "South",
+    "12,300",
+    "14.8",
+    "",
+    "Confirmed",
+    "20 Nov"
+   ],
+   [
+    "29-10-2026",
+    "Skarfab",
+    "EU export",
+    "12,500",
+    "16.4",
+    "",
+    "On hold",
+    "—"
+   ],
+   [
+    "TOTAL",
+    "",
+    "",
+    "1,284,000",
+    "1,512.4",
+    "",
+    "",
+    ""
+   ]
+  ],
+  "fingerprint": "553d1d751986e969",
+  "check": true
+ },
+ "panel": [
+  [
+   "Header",
+   "Row 3",
+   "Rows 1–2 are a title, left out"
+  ],
+  [
+   "Range",
+   "A4:H88 · 85 rows",
+   "Row 89 is a total, left out"
+  ],
+  [
+   "Column F",
+   "Blank, left out",
+   ""
+  ],
+  [
+   "Customer",
+   "2 merged cells, filled down",
+   "Rows 5 and 41"
+  ],
+  [
+   "Order date",
+   "Two formats, read as dates",
+   "dd-mm-yyyy and yyyy-mm-dd"
+  ],
+  [
+   "Value (₹ L)",
+   "Read as ₹ lakh",
+   "₹1,512.4 L in total"
+  ],
+  [
+   "Region",
+   "5 values",
+   ""
+  ],
+  [
+   "Stage",
+   "4 values",
+   ""
+  ]
+ ],
+ "messy": {
+  "n": 600,
+  "all_ok": 600,
+  "checks": {
+   "header": 600,
+   "rows": 600,
+   "dates": 600,
+   "names": 600,
+   "total": 600,
+   "check": 600
+  },
+  "per_trick": {
+   "titles": {
+    "ok": 217,
+    "n": 217
+   },
+   "blank_row": {
+    "ok": 215,
+    "n": 215
+   },
+   "subtotals": {
+    "ok": 210,
+    "n": 210
+   },
+   "merges": {
+    "ok": 209,
+    "n": 209
+   },
+   "blank_col": {
+    "ok": 202,
+    "n": 202
+   },
+   "notes_col": {
+    "ok": 225,
+    "n": 225
+   },
+   "two_formats": {
+    "ok": 219,
+    "n": 219
+   },
+   "unit": {
+    "ok": 200,
+    "n": 200
+   },
+   "brackets": {
+    "ok": 192,
+    "n": 192
+   },
+   "text_cells": {
+    "ok": 210,
+    "n": 210
+   }
+  },
+  "by_count": {
+   "1": {
+    "ok": 98,
+    "n": 98
+   },
+   "2": {
+    "ok": 108,
+    "n": 108
+   },
+   "3": {
+    "ok": 98,
+    "n": 98
+   },
+   "4": {
+    "ok": 96,
+    "n": 96
+   },
+   "5": {
+    "ok": 93,
+    "n": 93
+   },
+   "6": {
+    "ok": 107,
+    "n": 107
+   }
+  },
+  "fails": []
+ },
+ "breaks": {
+  "true_sum": "7800000.0",
+  "deep_header": {
+   "kind": "free_text",
+   "header_row": null,
+   "rows": 0,
+   "totals": [],
+   "use": "ignored",
+   "check": false,
+   "columns": []
+  },
+  "deep_header_fixed": {
+   "kind": "table",
+   "header_row": 14,
+   "rows": 6,
+   "totals": [],
+   "use": "metric_source",
+   "check": true,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "7800000.0"
+   },
+   "unread": {}
+  },
+  "net_row": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 7,
+   "totals": [],
+   "use": "metric_source",
+   "check": false,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "15100000.0"
+   },
+   "unread": {
+    "Date": 1
+   }
+  },
+  "total_row": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 6,
+   "totals": [
+    8
+   ],
+   "use": "metric_source",
+   "check": true,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "7800000.0"
+   },
+   "unread": {}
+  },
+  "unit_in_title": {
+   "kind": "table",
+   "header_row": 2,
+   "rows": 6,
+   "totals": [],
+   "use": "metric_source",
+   "check": true,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value",
+     "number",
+     null
+    ]
+   ],
+   "sums": {
+    "value": "78.0"
+   },
+   "unread": {}
+  },
+  "unit_in_title_fixed": {
+   "kind": "table",
+   "header_row": 2,
+   "rows": 6,
+   "totals": [],
+   "use": "metric_source",
+   "check": true,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "7800000.0"
+   },
+   "unread": {}
+  },
+  "two_row_header": {
+   "kind": "table",
+   "header_row": 2,
+   "rows": 6,
+   "totals": [],
+   "use": "metric_source",
+   "check": true,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "North",
+     "number",
+     null
+    ],
+    [
+     "South",
+     "number",
+     null
+    ]
+   ],
+   "sums": {
+    "north": "45.0",
+    "south": "57.0"
+   },
+   "unread": {}
+  },
+  "wide": {
+   "kind": "free_text",
+   "header_row": null,
+   "rows": 0,
+   "totals": [],
+   "use": "ignored",
+   "check": false,
+   "columns": []
+  },
+  "wide_fixed": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 6,
+   "totals": [],
+   "use": "dimension",
+   "check": false,
+   "columns": [
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Apr 2026",
+     "number",
+     null
+    ],
+    [
+     "May 2026",
+     "number",
+     null
+    ],
+    [
+     "Jun 2026",
+     "number",
+     null
+    ]
+   ],
+   "sums": {
+    "apr_2026": "24.0",
+    "may_2026": "30.0",
+    "jun_2026": "36.0"
+   },
+   "unread": {}
+  },
+  "year_header": {
+   "kind": "free_text",
+   "header_row": null,
+   "rows": 0,
+   "totals": [],
+   "use": "ignored",
+   "check": false,
+   "columns": []
+  },
+  "dotted_dates": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 6,
+   "totals": [],
+   "use": "dimension",
+   "check": false,
+   "columns": [
+    [
+     "Date",
+     "text",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "600000.0"
+   },
+   "unread": {}
+  },
+  "mon_yy": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 6,
+   "totals": [],
+   "use": "dimension",
+   "check": false,
+   "columns": [
+    [
+     "Month",
+     "text",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "600000.0"
+   },
+   "unread": {}
+  },
+  "text_dates": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 30,
+   "totals": [],
+   "use": "dimension",
+   "check": false,
+   "columns": [
+    [
+     "Date",
+     "text",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "3000000.0"
+   },
+   "unread": {}
+  },
+  "total_on_top": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 6,
+   "totals": [
+    2
+   ],
+   "use": "metric_source",
+   "check": true,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value (₹ L)",
+     "number",
+     "lakh"
+    ]
+   ],
+   "sums": {
+    "value": "7800000.0"
+   },
+   "unread": {}
+  },
+  "indian_grouping": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 3,
+   "totals": [],
+   "use": "metric_source",
+   "check": false,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Amount (₹)",
+     "number",
+     "inr"
+    ]
+   ],
+   "sums": {
+    "amount": "117255.50"
+   },
+   "unread": {}
+  },
+  "unit_no_brackets": {
+   "kind": "table",
+   "header_row": 1,
+   "rows": 6,
+   "totals": [],
+   "use": "metric_source",
+   "check": false,
+   "columns": [
+    [
+     "Date",
+     "date",
+     null
+    ],
+    [
+     "Customer",
+     "text",
+     null
+    ],
+    [
+     "Value in ₹ lakh",
+     "number",
+     null
+    ]
+   ],
+   "sums": {
+    "value_in_lakh": "78.0"
+   },
+   "unread": {}
+  },
+  "fy_january": {
+   "cells": [
+    "20 Dec",
+    "15 Jan",
+    "2 Feb"
+   ],
+   "read": [
+    "2026-12-20",
+    "2026-01-15",
+    "2026-02-02"
+   ]
+  }
+ },
+ "prints": {
+  "fingerprint": "553d1d751986e969",
+  "edits": {
+   "rename": {
+    "changed": 54,
+    "n": 54
+   },
+   "move": {
+    "changed": 63,
+    "n": 63
+   },
+   "add_col": {
+    "changed": 54,
+    "n": 54
+   },
+   "drop_col": {
+    "changed": 64,
+    "n": 64
+   },
+   "edit_values": {
+    "changed": 0,
+    "n": 50
+   },
+   "add_rows": {
+    "changed": 0,
+    "n": 50
+   },
+   "sort_rows": {
+    "changed": 0,
+    "n": 65
+   }
+  }
+ },
+ "parse": [
+  [
+   "1,23,456",
+   "123456.0"
+  ],
+  [
+   "21.6",
+   "21.6"
+  ],
+  [
+   "₹ 500",
+   "500.0"
+  ],
+  [
+   "(500)",
+   "-500.0"
+  ],
+  [
+   "₹(5,000)",
+   "-5000.0"
+  ],
+  [
+   "−₹1,200.50",
+   "-1200.5"
+  ],
+  [
+   "(5%)",
+   "-5.0"
+  ],
+  [
+   "TBD",
+   "not a number"
+  ],
+  [
+   "—",
+   "empty"
+  ],
+  [
+   "12 m",
+   "not a number"
+  ]
+ ],
+ "dates": [
+  [
+   "31-10-2026",
+   "dd-mm-yyyy"
+  ],
+  [
+   "2026-10-31",
+   "yyyy-mm-dd"
+  ],
+  [
+   "31/10/2026",
+   "dd/mm/yyyy"
+  ],
+  [
+   "11/21/2026",
+   "mm/dd/yyyy"
+  ],
+  [
+   "31 Oct 2026",
+   "d mmm yyyy"
+  ],
+  [
+   "Oct 2026",
+   "mmm yyyy"
+  ],
+  [
+   "Sat 31 Oct",
+   "ddd d mmm"
+  ],
+  [
+   "31 Oct",
+   "d mmm"
+  ],
+  [
+   "31.10.2026",
+   "not a date"
+  ],
+  [
+   "Oct-26",
+   "not a date"
+  ]
+ ],
+ "sales": {
+  "rows": [
+   [
+    "Apr 2024",
+    "Mon 1 Apr",
+    "East",
+    "5.72",
+    "2024-04-01",
+    "2024-04-01",
+    "572000.00"
+   ],
+   [
+    "Apr 2024",
+    "Mon 1 Apr",
+    "Export",
+    "6.42",
+    "2024-04-01",
+    "2024-04-01",
+    "642000.00"
+   ],
+   [
+    "Jul 2025",
+    "Mon 7 Jul",
+    "North",
+    "21.84",
+    "2025-07-01",
+    "2025-07-07",
+    "2184000.00"
+   ],
+   [
+    "Oct 2026",
+    "Mon 26 Oct",
+    "West",
+    "21.22",
+    "2026-10-01",
+    "2026-10-26",
+    "2122000.00"
+   ]
+  ],
+  "weeks": 156,
+  "years": [
+   2024,
+   2025,
+   2026
+  ],
+  "header": [
+   "Month",
+   "Week",
+   "Region",
+   "Sales incl. GST (₹ L)"
+  ]
+ }
+}

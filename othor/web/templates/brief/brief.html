@@ -46,7 +46,7 @@
 {# owner, 6 Dec 2026: the issue's date and its (i) at the end of the tab row (on a phone, at the
    end of the headline's line: brief/_issue.html) #}
 {% call tabs_row(tabs, bv.brief.name) %}{% if bv.issue %}{{ brief_when(layout="hidden md:inline-flex items-center gap-6") }}{% endif %}{% if not readonly %}{{ button("New brief", href="/brief/new", kind="primary") }}{% endif %}{% endcall %}
-{% if saved %}{{ banner("ok", "<b>Saved as v" ~ saved ~ "</b> · applies from tomorrow’s run", "Edit again", base ~ "/edit") }}{% endif %}
+{% if saved %}{{ banner("ok", ("<b>Saved as v%s</b> · applies from tomorrow’s run" | safe) | format(saved), "Edit again", base ~ "/edit") }}{% endif %}
 {% include "partials/run_again.html" %}
 {# 0.29.4: a new brief's first issue, made at creation from last night's results; emailed only
    by Send now, through the same delivery as the morning email #}
@@ -125,7 +125,7 @@
     {% if e.areas %}{% set on_count = e.areas | selectattr("on") | map(attribute="count") | sum %}{% set all_count = e.areas | map(attribute="count") | sum %}
     <div class="flex flex-col">{% call el("div", layout="flex items-baseline justify-between gap-12") %}{% call el("p", "label-caps") %}Findings come from · {{ (N.count(on_count) | show) }} of {{ (N.count(all_count) | show) }} numbers{% endcall %}{% call el("span", "hint") %}Areas{% endcall %}{% endcall %}
       <input type="hidden" name="areas_shown" value="1">
-      {% for a in e.areas %}{% call el("div", "edit-row") %}<input type="hidden" name="areas_all" value="{{ a.area }}"><div class="flex flex-col">{% call el("span", "name") %}{{ a.area }}{% endcall %}</div>{% call el("span", "today") %}{{ (N.count(a.count) | show) }}{% endcall %}{{ toggle("areas", a.on, label="Findings from " ~ a.area, attrs='value="' ~ (a.area | e) ~ '" data-autosubmit') }}{% endcall %}{% endfor %}</div>{% endif %}
+      {% for a in e.areas %}{% call el("div", "edit-row") %}<input type="hidden" name="areas_all" value="{{ a.area }}"><div class="flex flex-col">{% call el("span", "name") %}{{ a.area }}{% endcall %}</div>{% call el("span", "today") %}{{ (N.count(a.count) | show) }}{% endcall %}{{ toggle("areas", a.on, label="Findings from " ~ a.area, attrs={"value": a.area, "data-autosubmit": true}) }}{% endcall %}{% endfor %}</div>{% endif %}
     {% call el("p", "hint") %}Up to 4 items a day · floor {{ e.floor }}{% endcall %}
   {% elif e.tab == "add" %}
     {% call el("div", layout="flex items-end gap-8") %}{{ text_input("q", "Add a headline number", value=e.q, placeholder="Search your metrics") }}{{ button("Search", type="submit", attrs={"name": "goto", "value": "add"}) }}{% endcall %}

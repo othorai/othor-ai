@@ -47,10 +47,14 @@ def _sheet(values: list[list[str]]) -> dict:
     return {"properties": {"title": "Invoices", "sheetId": 1}, "values": values, "merges": []}
 
 
-def _write(folder, values: list[list[str]]) -> None:
+def _write(folder, values: list[list[str]], *other_tabs: dict) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "auth.json").write_text(json.dumps({"account": "owner@staples.example"}))
-    doc = {"spreadsheetId": FILE, "properties": {"title": "Books"}, "sheets": [_sheet(values)]}
+    doc = {
+        "spreadsheetId": FILE,
+        "properties": {"title": "Books"},
+        "sheets": [_sheet(values), *other_tabs],
+    }
     (folder / f"{FILE}.json").write_text(json.dumps(doc))
 
 
@@ -161,6 +165,53 @@ def test_added_rows_and_mixed_cells_are_read_and_said(session_factory, world):
         src = s.scalars(sa.select(Source).where(Source.id == sid)).one()
         assert "problem" not in src.health
         assert status_of(src) == ("Healthy", "ok")
+
+
+@pytest.mark.parametrize("shortened", [[["Archive"]], []], ids=["title-only", "empty"])
+def test_missing_saved_header_keeps_last_copy_and_reads_next_tab(session_factory, world, shortened):
+    settings, _key, folder, cid, (sid, _tid) = world
+    # Archive sorts before Invoices, and its confirmed header is on the second row.
+    archive = _sheet([["Archive"], HEAD, *_rows(5)])
+    archive["properties"] = {"title": "Archive", "sheetId": 2}
+    shape = detect(archive, today=NOW.date())
+    assert shape.header_row == 2
+    with session_factory() as s, tenant_scope(cid):
+        tab = SheetTab(
+            company_id=cid,
+            workspace_id=cid,
+            source_id=sid,
+            spreadsheet_id=FILE,
+            spreadsheet_title="Books",
+            tab_name="Archive",
+            sheet_id=2,
+            status="confirmed",
+            header_row=shape.header_row,
+            header_fingerprint=header_fingerprint(shape),
+        )
+        s.add(tab)
+        s.flush()
+        tid, table = tab.id, duckdb_table(tab)
+        s.commit()
+
+    _write(folder, [HEAD, *_rows(10)], archive)
+    assert _read(session_factory, world).rows == 15
+
+    _write(folder, [HEAD, *_rows(12)], {**archive, "values": shortened})
+    got = _read(session_factory, world)
+    assert got.ok and got.skipped == ["Archive"]
+    assert got.tabs == 1 and got.rows == 12
+    with duckdb.connect(str(settings.analytics_path(cid)), read_only=True) as con:
+        assert con.execute(f'SELECT count(*) FROM "{table}"').fetchone() == (5,)
+
+    # The owner restores the header and confirms the tab again.
+    _write(folder, [HEAD, *_rows(12)], archive)
+    with session_factory() as s, tenant_scope(cid):
+        tab = s.scalars(sa.select(SheetTab).where(SheetTab.id == tid)).one()
+        assert tab.status == "needs_check"
+        tab.status = "confirmed"
+        s.commit()
+    got = _read(session_factory, world)
+    assert got.tabs == 2 and got.rows == 17 and not got.skipped
 
 
 def test_a_last_row_the_owner_chose_stays(session_factory, world):

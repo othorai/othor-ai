@@ -108,6 +108,9 @@ class NavItem:
     # 0.47: first in its group, above the core's and other plug-ins' items (Data Spy, first in
     # the Enterprise group, above Look back: owner, 3 Dec 2026); `after` is then ignored
     first: bool = False
+    # plans (16 Dec 2026): the Enterprise Edition feature the item belongs to (set by othor_ee
+    # when it loads); where the company's plan doesn't include it, the item shows its plan's tag
+    feature: str | None = None
 
 
 @dataclass(frozen=True)
@@ -139,6 +142,13 @@ class FindingTab:
     # chip in place of the link that names `replaces`, opening this tab; None for none
     chips: Callable[[Any], dict[str, str]] | None = None
     replaces: str = ""
+    # #468 (the demo review, owner 21 Dec 2026): the detectors this tab has nothing for (a pair
+    # that stopped moving together has no one change to follow); neither the tab nor its link
+    # shows for their findings
+    skip: tuple[str, ...] = ()
+
+    def shows(self, detector: str | None) -> bool:
+        return not detector or detector not in self.skip
 
 
 @dataclass(frozen=True)
@@ -181,6 +191,11 @@ class Plugin:
     middleware: tuple[Any, ...] = ()
     # 0.45: tabs of the finding panel (Data Spy's Why? and Is it the data?)
     finding_tabs: tuple[FindingTab, ...] = ()
+    # 22 Dec 2026 (sign up first, othor.ai's sample company): more ways to start on the choose
+    # step after the code, (request) -> extra context for pages/signup_choose.html (its
+    # `sample_way` template and what it shows), or None for the own-company form alone (never
+    # with an invitation)
+    signup_choose: Callable[[Any], dict[str, Any] | None] | None = None
 
 
 _loaded: tuple[Plugin, ...] | None = None
@@ -314,6 +329,10 @@ def connectors() -> tuple[Any, ...]:
 
 def root_page() -> Callable[[Any], Any] | None:
     return next((p.root_page for p in loaded() if p.root_page is not None), None)
+
+
+def signup_choose() -> Callable[[Any], dict[str, Any] | None] | None:
+    return next((p.signup_choose for p in loaded() if p.signup_choose is not None), None)
 
 
 def indexable_paths() -> list[str]:

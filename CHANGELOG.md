@@ -6,6 +6,427 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.18] - 2026-12-29
+
+### Fixed
+- Google Sheets: an amount in a merged cell was read once for every row the merge covers, so a sum could be too high. It now counts once, on its first row. Merged names and dates still fill down ([#398](https://github.com/othorai/othor-ai/issues/398)).
+- When the copy of a Google Sheet or a file can't be read, for example after a column was renamed, the reason is now said in plain words instead of an error page ([#378](https://github.com/othorai/othor-ai/issues/378)).
+- With both a sales number and a cost of sales, and neither marked as a headline number, the cost could be read as the company's revenue: its gross margin showed 0% and its size could be wrong. A cost is no longer read as revenue ([#406](https://github.com/othorai/othor-ai/issues/406)).
+
+### Changed
+- A step change in a number measured in days or hours is shown with money at risk only when it moved by at least half a day, or half an hour. A change of a few hours on a very small number could be sized at half of the money linked to it. Runs already made replay as they were.
+- When the spread of a number widens in a step (dispatch times less predictable at one plant), the money at risk is the extra spread as a share of the usual level, the same way as the check for less predictable numbers. A doubled spread used to count half of the money linked to it.
+- othor.ai only: the home page's first fold reads "Head of Intelligence for Visionary Leaders" over a painting made with AI, one of three picked at random each time, with the repository's star count beside "Free & Open source". The test of two photos is over and its counting is removed.
+
+### Thanks
+
+- Joyanta Ghosh ([@joyantaghosh](https://github.com/joyantaghosh), #402) and [@ronitgupta138](https://github.com/ronitgupta138) (#403): the first two fixes above. Joyanta Ghosh also reported #406.
+
+## [0.61.17] - 2026-12-28
+
+Everyone running their own copy should update. Pages open while you update ask for one reload.
+
+### Security
+- A session ends 90 days after its sign-in, however often it is used, and still after 30 days without use. Anyone signed in for longer signs in again. Resetting a person's two-step sign-in now signs them out of the company.
+- Uploads: one request can send up to 2 MB, and the pages that take files allow more for people who are signed in (100 MB at once in setup, each file up to 25 MB). A company keeps up to 300 uploaded files, 2 GB in all, and can add as much in a day.
+- PostgreSQL: Test connection looks further into what a login could do before accepting it. A login that could change data may now be refused, with the reason in plain words. A source that is already connected keeps running.
+- What reaches a model is checked for personal column names on every call, earlier messages in a conversation included, and email addresses and phone numbers in text are masked first (PDFs and images are sent as they are). A member's chat gives the model only the names of numbers they can see.
+- The number check on a model's words also covers figures said without a number, such as "doubled" or "by a third".
+- One-time codes and links, forms and queries are checked more strictly.
+
+### Fixed
+- With the private-address check on (`OTHOR_SOURCE_HOST_GUARD`), two first connections to MySQL, SQL Server or Oracle at the same moment could break every address look-up until a restart. The check is now put in place once ([#400](https://github.com/othorai/othor-ai/issues/400)).
+
+### Changed
+- The README says more exactly what the read-only check covers: it refuses the write and admin rights it looks for, and is no replacement for giving Othor AI a login that can only read.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report behind this release.
+- [@borude-555](https://github.com/borude-555): finding #400.
+
+## [0.61.16] - 2026-12-27
+
+### Fixed
+- With more than 50 customers, net revenue by customer was wrong for some of the customers it named, and some showed as negative. Numbers worked out from other numbers now use every customer's own figures, and only then keep the largest 50 and put the rest in "Other". The same goes for any other breakdown with more names than its limit. The company total and the totals by region were right. The next night's run has the corrected figures; earlier runs stay as they were made ([#307](https://github.com/othorai/othor-ai/issues/307)).
+
+### Thanks
+
+- [@christdh213-droid](https://github.com/christdh213-droid) (#384): finding #307 and writing the fix.
+
+## [0.61.15] - 2026-12-27
+
+Everyone running their own copy should update.
+
+### Security
+- Personal columns under names the rules missed are now left out, like the others: contact numbers, cell phones, emergency contacts, PAN and Aadhaar card numbers, dates of birth named "birthdate", monthly or yearly salary and net pay, contact persons, IBANs, passport numbers, driving licences and voter IDs, payment card numbers, and passwords. Updating also flags the ones earlier scans kept and clears what was stored about them. A number built on one of these columns has to be changed to another column.
+
+### Thanks
+
+- Kalpajit Bepary ([@Kalpajit0406](https://github.com/Kalpajit0406)): the private report of the names we missed.
+- ALAN S: the private report on what a member could open in a finding, fixed in 0.61.12.
+
+## [0.61.14] - 2026-12-27
+
+Everyone running their own copy should update, above all if your company has members or reads Oracle, SQL Server, Snowflake, Redshift or ClickHouse. A login that can change data may now be refused: give Othor AI one that can only read.
+
+### Security
+- Members: a person given single numbers only, with no area, sees those numbers and nothing else. A brief that shows a shared number is closed to a person whose switch for shared numbers is off, and a goal drafted for a member reads only their part's goals.
+- A company's export no longer holds anyone's two-step sign-in details.
+- The check that a login can only read now refuses a right to change some columns (Oracle, SQL Server), a right given through a database role (Snowflake), a system right given to the login itself (Redshift), and any ClickHouse grant it can't read (#337).
+- With the check on private addresses switched on, every address MySQL, SQL Server and Oracle look up while connecting is checked, a redirect by the server included.
+- Personal columns are kept for each schema and table, so two tables with the same name in different schemas are never mixed up.
+- The night no longer reads a table you set aside as Ignored or Excluded, not even to count its rows.
+- Google Sheets file ids and "back to" addresses are checked more strictly.
+
+### Changed
+- The sign-in code email says the code works only in the browser where you asked for it.
+- Data Spy traces every open finding at night, so the first answer about one in the side panel comes sooner.
+
+### Fixed
+- Google Sheets: a customer whose name starts with "Total" is no longer taken for a total row and left out (#294, #300).
+- Two processes starting together on a new install no longer stop with an error over the key file (#332).
+
+### Thanks
+
+- [@borude-555](https://github.com/borude-555) (#337) and [@rajkeshav0012](https://github.com/rajkeshav0012) (#300): the fixes above.
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)) and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the private security reports.
+- [@subhodip012345-jpg](https://github.com/subhodip012345-jpg) and [@debojitsaha](https://github.com/debojitsaha): finding and reproducing #332.
+
+## [0.61.13] - 2026-12-26
+
+Everyone running their own copy should update.
+
+### Security
+- Sign-in: someone who knew a person's email could keep it locked by entering wrong codes. A code now works only in the browser that asked for it, wrong codes lock only that browser, and a browser you have signed in from before keeps its own limits. Browsers new to an email share a limit on codes and wrong guesses, so new browsers don't mean more guesses.
+- Billing (Stripe, on othor.ai): a paid plan starts only when Stripe says the money has arrived, not when the payment page is finished.
+
+### Changed
+- The "Too many attempts" message on sign-in says how many minutes are left.
+
+## [0.61.12] - 2026-12-25
+
+Everyone running their own copy should update.
+
+### Security
+- Sign-in: wrong codes sent at the same moment were not all counted, so more than five guesses could be made before the 15-minute lock. Each one is now counted, for the email code, the authenticator code and recovery codes (#333).
+- A form or cookie holding a letter outside plain English in its security token gave an error page; it is refused like any other wrong token (#333).
+- A member no longer sees a finding's Query and Run tabs, or the SQL behind an answer. Admins still do.
+
+### Fixed
+- A goal for a year that hasn't started added this year's remaining months to its projection. Only the goal's own months count now (#314, #315).
+- A balance paid off part-way through a week or month kept the customer's old amount at the period's close, so the customers added up to more than the total. It closes at 0 (#318, #319).
+- A region, product or customer with no sales in a month was left out of the check for a loss hidden inside a steady total. It counts as a fall to 0 (#316, #317).
+- Google Sheets: a header such as "Sales (₹ in lakhs)", "(Rs. in Lakhs)" or "(INR Cr)" is read in lakh or crore, not in single rupees (#321).
+- A version written with dots, such as 1.0.2, no longer loses its zero in text (#322).
+
+Nights already made replay as they were.
+
+### Thanks
+
+- [@half-Blood-Prince-2005](https://github.com/half-Blood-Prince-2005) (#315, #317, #319), [@joyantaghosh](https://github.com/joyantaghosh) (#321) and [@swayamshoubinsahoo](https://github.com/swayamshoubinsahoo) (#322): the fixes above.
+- [@subhodip012345-jpg](https://github.com/subhodip012345-jpg): the sign-in report (#333).
+- [@skaqibit](https://github.com/skaqibit): checking #315.
+
+## [0.61.11] - 2026-12-25
+
+Everyone running their own copy should update, above all if more than one admin signs in.
+
+### Security
+- An admin could change the address of a saved Azure OpenAI model, or of a connected database, and leave the key or password empty: the saved one was then sent to the new address. A changed address now needs its own key or password.
+
+### Fixed
+- `othor replay` of a night made before 0.61.9 said it differed when the night had tested how much a few customers carry. The numbers were the same: only the check's version was recorded wrongly. Such nights replay byte for byte again.
+- Google Sheets: in a US sheet, a column of dates that could each be read two ways (1/1/2026, 2/1/2026 … 12/1/2026) was read day first, so twelve months became twelve days in January. Othor AI now asks Google which day the sheet holds. A connected sheet is read right from its next night (#310).
+- Google Sheets: a column holding both 11/21/2026 and 22/12/2026 lost the second date. Both are read, and the tab is marked for you to check (#308).
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): security report sent privately (the model key).
+- [@ArrebolWind](https://github.com/ArrebolWind) (#308) and [@prrix999](https://github.com/prrix999) (#310): the Google Sheets date reports; [@forsakenhug](https://github.com/forsakenhug): reproduced #310.
+
+## [0.61.10] - 2026-12-25
+
+Anyone running the Enterprise Edition with members should update.
+
+### Security
+- Enterprise Edition with members: a member who may open a brief could open any number's panel over it, with its chart and query, by changing the address. The number panel is for the super admin and admins only, and a member's brief tiles are no longer links.
+- Enterprise Edition with members: when a brief that covered more was narrowed to a member's part, they could also read its older, wider issues, on the page, in the PDF and on Home, the Action plan and the briefs' list. A member now sees only the issues made for their part.
+
+### Thanks
+
+- Ashfaque Jahan ([@jahanaj098](https://github.com/jahanaj098)): two security reports sent privately.
+
+## [0.61.9] - 2026-12-25
+
+Everyone running their own copy should update.
+
+### Security
+- Enterprise Edition with several companies on one install: a company's super admin could see and replace the licence every company there runs on. The licence is now the operator's alone, set with `OTHOR_LICENCE` or the licence file; Settings › Licence and the System Health light stay on an install with one company.
+- Google Sheets: anyone signed in to a company who can open its data sources could get the Google access token of the colleague who connected a source (it reads only the spreadsheets that colleague picked). Now only the person who signed in to Google gets it.
+- Personal columns named in camelCase (`customerEmail`, `phoneNumber`, `dateOfBirth`, a table called `EmployeeDetails`) are recognised as personal, as `customer_email` always was, and so is `salary_amount`. Columns scanned earlier are marked on update and their stored statistics cleared. A number built on such a column stops until it's changed to use another.
+
+### Changed
+- The Concentration check (version 2) needs six periods whose total isn't zero. Earlier nights replay as they were made.
+- CONTRIBUTING shows how to run the sample company and replay its night in the app's container ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299)).
+
+### Fixed
+- A nightly run no longer stops when a number's total is zero in every period ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303)).
+- Google Sheets: a four-digit amount with a currency sign and no thousands separator ("₹1250") is read ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)).
+- Google Sheets: a refund in brackets, "(-500)" or "(₹-1,250.50)", stays negative ([#293](https://github.com/othorai/othor-ai/issues/293), [PR #302](https://github.com/othorai/othor-ai/pull/302)).
+- Google Sheets: a tab shortened to above its saved header row is reported instead of stopping the read ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)).
+- Google Sheets: "FY27" in a tab's title puts January to March dates in the right year for the company's financial year ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301)).
+
+### Thanks
+
+- Ambikesh Mishra ([@ambikeesshh](https://github.com/ambikeesshh)): security report sent privately (the licence).
+- Ashfaque Jahan: two security reports sent privately (the Google token and personal column names).
+- Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the report and fix of the run that stopped on zero totals ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303))
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): three reports and their fixes: four-digit amounts ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)), the shortened tab ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)) and the CONTRIBUTING steps ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299))
+- Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets ([PR #302](https://github.com/othorai/othor-ai/pull/302)), reported by Nameet Kumar Behera ([@NBPkiller143](https://github.com/NBPkiller143)) ([#293](https://github.com/othorai/othor-ai/issues/293))
+- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the report and fix of the financial year in a tab's title ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301))
+
+## [0.61.8] - 2026-12-24
+
+### Security
+- A name from your data can no longer add attributes or markup to a page. On the Business Model page and in Look back, a specially written number or column name could make an admin's browser send a request as that admin. Everyone running their own copy should update.
+
+### Fixed
+- Edit brief: switching an area off under "Findings come from" is saved as you set it.
+
+### Thanks
+
+- Ambikesh Mishra: security report sent privately.
+
+## [0.61.7] - 2026-12-24
+
+### Changed
+- [REWARDS.md](REWARDS.md): there is no waiting period between pull requests, rule 9 is new, and the real-data paragraph says exactly what an AI model is given.
+
+### Thanks
+
+- Ambikesh Mishra and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): security reports sent privately, fixed in 0.61.3.
+
+## [0.61.6] - 2026-12-24
+
+### Added
+- A guide to adding a statistical check, with a small worked example that is built and tested: [docs/adding-a-check.md](docs/adding-a-check.md).
+
+### Changed
+- Enterprise Edition, on Stripe: monthly or yearly is picked on Stripe's payment page, not in the app. The switch there is set by hand on each monthly price in the Stripe Dashboard (the price, Upsells, its yearly price).
+
+### Fixed
+- `othor demo` run without Docker finds the sample databases at the addresses in `OTHOR_SAMPLE_*_URL`, and says so and stops when it can't read one, instead of making an empty brief.
+
+### Thanks
+
+- [@ASURAA777](https://github.com/ASURAA777): the guide to adding a check ([PR #282](https://github.com/othorai/othor-ai/pull/282))
+- Gaurav Tiwari ([@Gauravtiwari31](https://github.com/Gauravtiwari31)): the sample databases outside Docker ([PR #284](https://github.com/othorai/othor-ai/pull/284))
+
+## [0.61.5] - 2026-12-24
+
+### Changed
+- Enterprise Edition, on Stripe: changing a paid plan names the change on its button ("Upgrade to Scale 1,000") and says what it adds to the next bill, or that it starts when the plan renews; Stripe's page then opens at confirming that change.
+- Enterprise Edition, on Stripe: on a yearly plan, an added user, a bigger size and an upgrade are charged at once for the rest of the year, not at the next renewal. Monthly plans are unchanged. After updating, run `othor admin stripe sync --apply` once.
+- Billing & plans: shorter lines on the Growth and Scale cards; on a phone, What you use lines up on the left.
+
+### Fixed
+- Enterprise Edition, on Stripe: the same change of users made twice in a day (someone added, removed, then added again) always reaches Stripe.
+
+## [0.61.4] - 2026-12-24
+
+### Changed
+- The upload step in setup, and the document upload beside your metrics, say what the AI model is given: PDFs and images in full, the text of Word, text and SQL files, and only the column names of Excel and CSV files. Nothing is shown on an install with no AI model.
+- The README and every page say exactly what is stored: a database's tables are never copied, only results are kept. A Google Sheets tab or a list read through an API can't be queried where it is, so it is stored, without its personal columns. A Look back report keeps the rows it was made from, encrypted, until the report is deleted.
+
+### Security
+- Uploaded Excel and CSV files: personal columns are found at least as strictly as in a Google Sheets tab. A plain "Name" column is left out in a sheet or file about people ("Staff list", "contacts.csv"), a header is looked for in the first 50 rows (was 15), and SAP's own personal columns and tables about people are left out.
+
+## [0.61.3] - 2026-12-24
+
+### Added
+- Sign up first: sign-up asks only for your name and work email (or Continue with Google, where an install has Google sign-in set up), then, once the address is confirmed, how to start: explore a sample company (on othor.ai: Start free demo, straight to the sample with no second code) or set up your own company (Start free trial). An install without samples goes straight to the company name. Nothing is stored until you choose.
+- othor.ai only: an optional "How did you hear about us?" on Contact us, kept without the email address. A self-hosted install never asks.
+- othor.ai only: the sample sign-up's wait opens the sample by itself once it is ready, with no button; while it loads, slides teach the company and Othor AI, the time so far sits top right, and the company's line under the bar gives its sales a year and its people.
+- Sign in with Google: othor.ai's Sign in and a company's own sign-in page offer Continue with Google where an install has Google sign-in set up. One company signs you in to it; with more than one, you choose the company; a Google account with no company goes on to sign up. Two-step sign-in still asks.
+- othor.ai only: the home page's first fold reads "Start your day like a head of state." over a photo of a head of state's desk, one of two shown side by side (picked on the server from the day's anonymous visitor count, no cookie), with the counts per photo on the visitors page. `OTHOR_SITE_HERO_AB` (`on`, `off`, `a`, `b`) stops or holds the test.
+- A third sample company, Lamp Software (US software and services: sales, support and finance data), offered in the sample sign-up once an install names its template.
+
+### Changed
+- Every page, the README and the setup screens say exactly what happens to personal columns: they are found by name and left out, never stored, never shown, never used in a number and never sent to an AI model. "Never read", as written before, was not right for Google Sheets, where the whole tab is downloaded and those columns are then dropped.
+- Enterprise Edition: paid plans are priced per user a month (owner, 23 Dec 2026). The size picked on Billing & plans (the numbers watched) sets the price of one user, with any number of users and no minimum: Growth $5.00, $10.00, $12.50, $15.00 or $25.00 a user a month (₹500 to ₹2,500, GST on top) and Scale 1.5 × Growth. A card shows one user's price; the bar and the suggested plan show the total for the company's users now. A paid plan no longer limits how many people can be invited; Free and the 14-day free trial are for one person, and inviting a second person during the trial says "The free trial is for one person. Buy a plan to add your team.", linking Billing & plans. Prices in dollars always show cents.
+- othor.ai only: the free trial is described as "for one user" wherever the site names it (the Free card, the pricing FAQ, the Start free line on every page, /llms.txt). /pricing, /pricing/numbers, the home and /data-teams pricing card, /llms.txt and /llm-info quote per-user prices ("/user/month" on the paid cards, "Any number of users, with members who see only their part"), Growth's line reads "Everything in Free, with forecasts, Data Spy and dashboards for your teams.", Enterprise is for more than 10,000 numbers or a group of companies, and the company-size card above the plans has more room and a hairline border.
+- Enterprise Edition, on Stripe: a paid subscription is for the company's people. Checkout is for the people now, with no quantity to type; adding someone on People raises the subscription by one user (charged for the rest of the period on the next invoice) and removing someone lowers it by one (a credit on the next invoice, never a cash refund), each change sent once and recorded in the audit log. When the numbers watched outgrow the plan's size, the subscription moves to the next size's price at once, prorated; when they fall to a smaller size, it moves down at the next renewal, never mid-period. The users are unchanged either way. On Stripe's page an upgrade takes effect at once and a downgrade or a shorter cycle at the end of the period paid for. Billing & plans shows "12 users × ₹1,250 = ₹15,000 a month", users added since the last invoice, and Manage people; Stripe's own page changes the plan or cycle, never the number of users. `othor admin stripe sync` makes the per-user prices, moves each lookup key to its new price and archives the old one, and sets up that page. A migration adds `company.billing_seats`. Without `OTHOR_BILLING=stripe` nothing of this runs.
+- othor.ai only: the terms and the cancellations and refunds page say how per-user billing works: users added during a period are charged on the next invoice; users removed are a credit, not a refund in money.
+
+### Fixed
+- Choose a company's "Start a new company" row shows its plus in the soft blue, apart from the companies' initials.
+- On a phone, Billing & plans' size picker wraps onto a second line, so "More than 10,000" is never cut off at the screen's edge.
+- Choose a company (Continue with Google) offers "Start a new company", and Continue with Google on Sign up shows your companies with it instead of signing you straight in: before, someone with companies had no way to make another.
+- The sample's wait turns its slides on a computer set to reduce motion too (only the slide-in is dropped); before, it stayed on the first slide.
+- Account sessions name Edge and Firefox on iPhone, Edge on Android and Samsung Browser, which showed as Chrome or Safari before.
+- `make dev` prints the ports the app and mail actually got, also when they are set only in `.env`.
+- `make doctor` tells WSL 1 from WSL 2 by the kernel alone, so a recent WSL 1 is no longer taken for WSL 2.
+
+### Thanks
+
+- Suyash Khanal ([@SuyashKhanal12](https://github.com/SuyashKhanal12)): the ports `make dev` prints ([PR #225](https://github.com/othorai/othor-ai/pull/225))
+- Abhijit Dalal ([@abhijitdalal26](https://github.com/abhijitdalal26)): Edge on Android and Samsung Browser in Account sessions ([PR #230](https://github.com/othorai/othor-ai/pull/230))
+- Mrityunjay Chaudhary ([@Mrityunjay-Chaudhary](https://github.com/Mrityunjay-Chaudhary)): WSL detection in `make doctor` ([PR #233](https://github.com/othorai/othor-ai/pull/233))
+
+### Security
+- pypdf 7.4.2 (was 6.21.4): a crafted PDF uploaded at setup could make the PDF reader use too much memory.
+- Google Sheets: a scan keeps no value from a personal column. Before, the rows shown while you check a tab's header, a column's total and its count of different values could include one, kept in Othor AI's own database and shown only to people in your company. The upgrade clears what earlier scans kept (migration 0059); database backups made before it still hold it until they expire. A name with a unit or note, such as "Salary (₹ L)", is now recognised as personal in every kind of source.
+- BigQuery: a service account key is used with Google's own addresses only. A key that names another address is refused, one already saved included.
+- BigQuery and Redshift: the read-only check covers more. BigQuery asks about every table, not the first 50 of a dataset; Redshift also looks for DROP, ALTER, TRUNCATE and ownership, reads in a read-only transaction, and refuses a login whose rights it can't list. A login accepted before may be refused at its next check: give it read rights only.
+- ClickHouse: a connection never follows a redirect to another address.
+
+## [0.61.2] - 2026-12-21
+
+### Changed
+- A spread finding's headline word follows the middle 80% its line shows: "Dispatch time spread at Coimbatore doubled from 14 Sep", with "The middle 80% now take 3.2 days to 4.9 days, against 3.7 days to 4.5 days before." Before, the word came from a different measure and could say "tripled" beside a small move (figure style 21).
+- A brief tile whose week, or the week it is compared with, falls in a known pattern names it: "+378% vs week of 12 Oct · Diwali week" (figure style 21).
+- Look back (Enterprise): a new report's FY27 figure is the goal forecast's own ("at today's pace ₹57.2 Cr against the ₹60 Cr goal"), the same on Forecasts and in the brief; its own estimate is behind the (i). Reports made before keep their words (#465, figure style 21).
+- The Detailed Sweep report's "In a brief" step says its parts: "In a brief · 2 needing you, 6 still open".
+- Forecasts (Enterprise): when a number's full forecast is paused, the page says goals use a simpler forecast from the same run, never "0 numbers forecast" beside a goal (#462).
+- No Enterprise Edition tag on the app's pages or Settings rows: they sit in the menu's Enterprise group (owner, 21 Dec 2026).
+
+### Fixed
+- A Home brief card draws its headline finding's own chart, never another item's.
+- A finding about two numbers that stopped moving together no longer shows empty Why?, Explanations and What moved first tabs (#468).
+- A bucket of a breakdown is said after its number: "Overdue amount over 90 days", not "in Over 90 days" (#467, figure style 21).
+- Pair charts say "per metre", never "per unit" (#472); chart descriptions for screen readers name the period ("each month, 12 months to Oct") (#470).
+- Look back no longer suggests a share of the total for a per-unit rate (#463), and its share reasons name the part in its own words (#471).
+- "rose +6.7%" reads "rose 6.7%"; "0 started and brought ₹0" reads "None started"; an Enterprise account no longer shows a plan's AI allowance (#473).
+- External signals: no Check now on a paused account (#473). The builder's "No chart by design" note is no longer shown (#469).
+
+## [0.61.1] - 2026-12-21
+
+### Changed
+- The Morning Brief's line under the headline says what moved first, then what held: the headline numbers outside their usual range, the bad way first, the two largest named in their tiles' own words and the rest counted, then the numbers that held ("Freight per case is 34% above its usual range and gross margin 1.9 points below; 2 more moved; cases shipped holds."). It never names the number the headline is about. Before, it named only the numbers that stayed put, sometimes the headline's own number, and never the ones that moved. Briefs made before keep their line (brief rules 19).
+- A move and its parts are one group of figures again, in its words and on its chart's bars: "Net revenue moved −₹0.19 Cr: South −₹1.40 Cr, West +₹1.21 Cr", never "−₹19 L" beside "+₹1.21 Cr" (#440, figure style 20).
+- The brief PDF tags each item in the words the page and the email use ("Fact", "Very likely", "Check this"), not "Measured" or "Needs confirmation" (#455).
+
+### Fixed
+- A line chart's values written on its lines (each line's last value, its highest and its lowest) are one group: What's ahead reads "₹5.23 Cr" beside "₹4.30 Cr", never "₹4.3 Cr" (#458).
+- A pile-up under a limit says the limit and the band under it in one scale ("₹5 L … the ₹0.5 L under it"), and its chart's bands and limit too, never "₹50,000" beside "₹5 L" (#453).
+- A two-sources chart is no longer drawn when every record checked has no match; it showed an empty "Matched · 0 orders" bar (#452).
+- Also worth a look: a card with no money linked says how long it has been there ("New", then "Open · day N"), as a finding does, and a two-systems card's grey line says what the gap is instead of repeating its title (#455, brief rules 19).
+- The brief PDF keeps the "Also worth a look" heading with its first card; it sat alone at the foot of a page (#454).
+- The brief's headline, its line and its items' sentences use the font's own widths: "On-time" no longer reads with a wide hyphen (the tabular figures meant for columns of numbers also widened the hyphen, full stop and comma).
+- Data Spy (Enterprise): a case opened from a missing-records finding ("11 customers still marked active haven't invoiced in 90+ days") is now titled "Why have these customers stopped invoicing?", not "Why did invoiced value move?". It no longer says the accounts carry part of "the rise". Its line says what the finding's Why? tab says: the same share, and "spread out" when no three accounts carry most of it. The case, its page stat and the Why? tab now read one set of facts from the trace (#447).
+- Data Spy: the page's "Explained so far" no longer reads "of mid's rise". For quiet accounts it reads "of the quiet accounts' value", and for a change it uses the change's own direction (#448).
+- Data Spy: What moved first shows each finding as the Sweep page words it today, with sources by their own names, never "your MySQL database". A reconnected source is shown by its name, not its key (#449).
+- Data Spy: no case is offered or opened for a finding about how far values spread (a widening spread while the average holds), since a case would have nothing to follow. The Why? pills and the chat answer have no "Open a case" for it, and asking for one says why (#450).
+
+## [0.61.0] - 2026-12-20
+
+### Added
+- `othor admin nurture --unhold EMAIL` lifts the hold on an address's trial emails (a `nurture.hold_lifted` event). A new `--hold` replaces the one before, so the latest hold counts, even when it is shorter.
+- Two-step sign-in. Account › Two-step sign-in › Turn on shows a QR code and the key for an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), takes one 6-digit code, then shows ten recovery codes once, with Copy and Download. From then on sign-in asks for the app's code after the email code, or a recovery code (each works once). Wrong codes follow the email code's rules: 5 tries, then a 15-minute lock. Turn off needs a fresh code.
+- Settings › Security › "Everyone signs in with two steps", for the super admin and admins: anyone without it sets it up right after the email code, before any page, and can't turn it off while it's on. Where a company has admins and doesn't ask yet, Settings › Security and People show "Ask everyone to sign in with two steps" with the switch beside it.
+- People (Enterprise Edition) shows "Two-step on" for each person who uses it, and an admin can reset a person's two-step (for a lost phone): an event, and an email to the person.
+- Events `auth.two_step_on`, `auth.two_step_off`, `auth.two_step_reset`, `auth.two_step_failed`, `auth.two_step_locked`, `auth.recovery_used` and `settings.require_two_step`, in the Audit log's words.
+- Migration 0057: `app_user` gains the encrypted authenticator key, when two-step was turned on, the last code step used and the lock; `recovery_code` holds each person's recovery codes as HMACs; `company.require_two_step`.
+- One new package, `segno` 1.6.6 (BSD-3-Clause, pure Python), draws the QR code as inline SVG on our own page.
+- External signals (Enterprise): "Let Othor AI add tested connections", one switch an admin turns on (Othor AI offers it as its suggestion line). While on, every suggested outside number is tested each night, and a connection that passes is added without Accept, listed under Added by Othor AI to Keep or Stop tracking, and marked "Added by Othor AI" under Connected. Members see the state only. Each change is in the audit log (migration e0018).
+- The brief's Outside line has Stop tracking for an admin, in place, with Undo; the email's Outside line links to it in the app.
+- Morning Brief: "Also worth a look", a part after the ranked items with at most three cards, never the lead (brief rules 18). It shows two kinds of finding the ranking leaves out. The first is two systems that disagree about some records, waiting for someone to say which system is right: the card is marked "Check this" and has Confirm, the two "… is right" replies of its Home question. Confirm is for admins only and works in place, with no reload; the answer is a Business Model record and an event, and the card then reads "Confirmed: … is right". The second is what Sweep › Also found lists (a number that moves before another, a pile-up under a limit, an average over two groups): these cards say "No money linked". The part is on the brief page, phones, the emails (HTML and text), the PDF and read-only links; links, emails and the PDF have no Confirm. A member sees the cards in their own scope and no Confirm. A night made by rules 1–17 replays as made.
+- A two-systems card draws its records by days waiting (#434). In grey, the records not yet due, dated inside the limit, counted from the night's own check. In red, the overdue ones in bands of 15 days, each with its count and value. A dashed line marks the limit between them, and empty bands at the right end are left out. It replaces "Matched 0", which counted records the rule's filter had already moved on as unmatched.
+
+### Changed
+- `make doctor` names a `data/sample` path that exists but isn't a folder and says to move it aside ([PR #278](https://github.com/othorai/othor-ai/pull/278)), and no longer crashes on a port override with thousands of digits ([PR #268](https://github.com/othorai/othor-ai/pull/268)).
+- `othor run` says that it sent no brief email, and why (paused, or the worker sends it); the demo's last line says to open the brief in the app ([PR #277](https://github.com/othorai/othor-ai/pull/277)).
+- The Tailwind download in the CSS build retries a dropped connection or a 5xx three times, never a 4xx; the checksum still fails closed ([PR #276](https://github.com/othorai/othor-ai/pull/276)).
+- The Watch form says "Who looks after it" and the Watching column "Looked after by", in place of "Owner".
+- A field you type in (an input, a list to pick from, the code boxes, the typing box) has a clearer edge: 3.3:1 against white, as accessibility guidance asks for the edge of a control (it was 1.35:1). Buttons, chips and menus keep their quiet outline. Every background in the app's stylesheet now names its role (page, card, raised, field, control, or the inverse pair), the next step to dark mode.
+- Sweep groups its findings by brief, as the night's facts place them: "In the Leadership brief" in the brief's own order (what it lists under "Also worth a look" last, under that label), each other brief, "Not in a brief", and "Also found" last and open, "Worth knowing, with no money at stake". Each finding shows its money line under its words and its chart in the white space beside them (under them on a phone), drawn compact from its `ChartSpec`. The tiles row, the three numbers and "What the words on each finding mean" are gone.
+- Sweep's Detectors table is in two groups. Running shows each detector's icon, short name and plain name, its coverage and what it found today ("2 findings", "1 also found", "Nothing today", `figures.found_by_check`); Not running shows "Could not run" or "Not on" and what it needs. Twelve detector icons join the sprite.
+- A Detailed Sweep report, from the soft button in Sweep's title row (`/sweep/report?run=N`, its own page, Sweep stays active): "362 tests on 14 numbers · 11 detectors (10 ran) · run 8:30 AM", then a funnel of where the night's tests stopped (all tests → tested for a move → strong enough on its own → big enough to matter → still held after testing all together → not left out by you → findings → in a brief → top of the lead brief), widths on a log scale, each step's chip opening its tests in place, and a table per stage: detector, number and part, what moved, money, p value and q value, each with its (i) and the exact value on hover ("p < 0.000001" below a millionth), "Show all N". The stages come from each test's stored gate reason (`othor/engine/sweep_funnel.py`) and add up to the night's sealed test count. A member sees their part only. The funnel is a new `ChartSpec` kind, `funnel` (docs/12).
+- A member's tests count only tests in a pool that reports, as the night's sealed count does (`figures.tests_in_view`).
+- The brief's Outside line names both numbers ("Brent crude oil price rose 45.8% in March · Fuel surcharge per case usually follows in about 3 months"), as does the finding on Sweep's and Home's cards, and its chart shows both lines by name, a dot on now and the month to watch shaded, with a legend above it on the page and in the email (brief rules 18). Earlier briefs keep their words and chart.
+
+### Security
+- The database and mail URLs (`OTHOR_DB_URL`, `OTHOR_SMTP_URL`) are secrets in the settings: no repr, dump or traceback prints the password they carry.
+
+### Fixed
+- othor.ai's visitor count records a sample company opened from the sign-up as a sign-up, with its source, as it does a company set up from scratch; sample sign-ups since 13 Dec had none.
+- A goal due on 29 February (a fiscal year from March, in a leap year) is projected, and the night with it no longer fails ([PR #273](https://github.com/othorai/othor-ai/pull/273)).
+- Google Sheets: a bracketed negative with a currency sign, such as `(₹1,200)`, reads as a negative ([PR #269](https://github.com/othorai/othor-ai/pull/269)).
+- Goals and the Business Model document read a typed target in more of the ways people write it: lacs, a minus sign, "2.5×", per hour, per day, percent ([PR #270](https://github.com/othorai/othor-ai/pull/270), [PR #274](https://github.com/othorai/othor-ai/pull/274)).
+- Drafted numbers: names ending in -es get plain plurals and singulars ([PR #271](https://github.com/othorai/othor-ai/pull/271)).
+- AI usage counts read "1M" from 999,500 tokens, never "1,000k" ([PR #272](https://github.com/othorai/othor-ai/pull/272)).
+- Ask Othor AI reads an approval limit written in millions, lacs or dollars ([PR #275](https://github.com/othorai/othor-ai/pull/275)).
+- The brief's Share panel calls the super admin "Super admin", as People does, not "Owner".
+- Two groups, one average (bimodal average, version 2): numbers made of whole values (days to pay, counts, prices in fixed steps) no longer read as two groups when they are one. Tied values are spread within their unit by a seeded draw before the test; version 1 fired on 55 of 100 such series with one group (#426).
+- Two groups, one average: the split between the groups is fitted from 82 fixed starting points and the best fit kept, so the group shares and typical values are right where one start settled on a worse fit (the sample's days to pay: 75% at about 21 days and 25% at about 122, not 66% and 34%) (#427). A night made with version 1 replays as made.
+- An Outside chart is drawn only from the same series and months as its words, so the two never disagree (#432).
+- An outside number's name keeps its capitals in lower-cased text ("When Brent crude oil price rises", "Already testing: the Brent crude oil price", #430).
+
+### Thanks
+
+- [@ANDROIDHASSAN](https://github.com/ANDROIDHASSAN): the leap-day goal ([PR #273](https://github.com/othorai/othor-ai/pull/273)), bracketed negatives in Sheets ([PR #269](https://github.com/othorai/othor-ai/pull/269)), typed targets ([PR #270](https://github.com/othorai/othor-ai/pull/270), [PR #274](https://github.com/othorai/othor-ai/pull/274)), -es plurals ([PR #271](https://github.com/othorai/othor-ai/pull/271)), the "1M" count ([PR #272](https://github.com/othorai/othor-ai/pull/272)) and approval limits in millions and lacs ([PR #275](https://github.com/othorai/othor-ai/pull/275))
+- [@ANUJZENDE2456](https://github.com/ANUJZENDE2456): `make doctor` with an oversized port ([PR #268](https://github.com/othorai/othor-ai/pull/268))
+- [@Lakshit-Patel](https://github.com/Lakshit-Patel): retries for the Tailwind download ([PR #276](https://github.com/othorai/othor-ai/pull/276))
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): why the demo brief doesn't arrive in Mailpit ([PR #277](https://github.com/othorai/othor-ai/pull/277))
+- [@reshamsai150](https://github.com/reshamsai150): `make doctor` and a blocked `data/sample` path ([PR #278](https://github.com/othorai/othor-ai/pull/278))
+
+## [0.60.0] - 2026-12-17
+
+### Added
+- Paying through Stripe, on installs that set `OTHOR_BILLING=stripe` (othor.ai) with `OTHOR_STRIPE_SECRET` and `OTHOR_STRIPE_WEBHOOK_SECRET`. On Billing & plans the super admin's "Upgrade to Growth 400" goes to Stripe Checkout (the buyer's GSTIN collected; GST 18% on rupee checkouts through a Stripe tax rate, `OTHOR_STRIPE_GST_RATE`, and an optional export rate on dollars, `OTHOR_STRIPE_EXPORT_RATE`; our GSTIN and SAC code on every invoice, `OTHOR_INVOICE_GSTIN`, `OTHOR_INVOICE_SAC`), and `/billing/done` waits in place until Stripe confirms ("You're on Growth 400" with what changed). A paid plan shows its card (brand and last four digits, as Stripe reports them) and its invoices with Stripe's PDF, and changes on Stripe's own page (Change on Stripe). Admins see it read-only; members don't see it.
+- Stripe's webhook, `POST /billing/stripe` (on any host): the signature is checked, each event is applied once (migration 0056), and every change of plan is in the audit log with the actor "stripe". A payment that doesn't go through shows a banner on Home and Billing & plans for admins and sends one email to the super admin; still unpaid 7 days later, the company moves to Free, with nothing deleted.
+- `othor admin stripe sync` makes Stripe's products, prices and the two tax rates from the plan table (a dry run unless `--apply`; prints names, amounts and tax rate ids, never a key).
+- Billing & plans: What you use shows Numbers watched (each number for each of its parts, as last night's run computed them; `figures.numbers_watched`), amber when over the plan's size; and Othor AI's suggested plan (`plans.suggest`: the size that covers the numbers, Scale when External Signals or MCP is used), with "Upgrade to Growth 400" opening the plans in place with it picked.
+
+### Changed
+- Billing & plans: the plans are hidden on every plan until See all plans (or Change plan) shows them in place, and a link to `/billing#choose` from another page shows them; sizes go to 10,000, with Enterprise shown only on "More than 10,000"; the bar's one button names the plan ("Upgrade to Growth 400", "Change to …" for a smaller paid plan).
+- Billing & plans: "See plans" reads "See all plans" (also on Home's trial line, a locked feature and AI usage, all opening the plans).
+- An install without `OTHOR_BILLING=stripe` (every self-hosted one) has no Stripe route and makes no Stripe call; `OTHOR_BILLING=plans` keeps buying through Contact us.
+- Sign-up: a form sent back within 3 seconds is no longer dropped in silence. It comes back in place with what was typed and "Please check your details and press Create company again" (or "Send my code" on the sample's form), and the next press goes through; a filled honeypot is still dropped in silence.
+- Website visitors (othor.ai): the sign-up steps also count the way picked (a sample or your own company), the own-company form (no longer a second "saw the sign-up form"), the sample's form sent, its code entered, the sample opened, a press asked again, and a bot dropped. Counts only, on the admin page and in the GTM summary.
+
+### Fixed
+- `HEAD /signup` (and every page) answers as `GET` does, without the body, not 404; a link that does something once (a sign-in hand-off, a stop or unsubscribe link, a shared link) is left out.
+- An invitation link pasted with a trailing backtick, quote, bracket, full stop or comma now works.
+
+## [0.59.0] - 2026-12-17
+
+### Added
+- Plans, on installs that set `OTHOR_BILLING` (othor.ai): one plan table (`othor/plans.py`) for the app and the website; a company's plan, its size and its end (migration 0055); a Billing & plans page below Settings for the super admin (admins read it, members don't see it); a feature the plan doesn't include asks for itself in place; the people and AI limits follow the plan; a trial ends on Free with nothing deleted. `othor admin plan` and `othor admin plans-start` set plans by hand. An install without `OTHOR_BILLING` (every self-hosted one) is unchanged.
+
+### Changed
+- On othor.ai, sign-up starts with one choice: two cards, explore a sample company (picked) or set up your own, and one button that follows the pick.
+- The website's home headline and its three points are set a little tighter, the points 6 px apart.
+- The weekly history test also checks 100 nights of the sample company against saved answers (`nights_100` in the golden file), beside the 10-night picture; only one figure differs from the 10-night answers, as the longer history expects.
+
+## [0.58.0] - 2026-12-15
+
+### Added
+- On othor.ai, a visitor gets one "Your sample company is ready" email when their first sample copy has had its first night: what the company is, the day the copy closes (computed from the copy), where to start, how to set up their own company and three /demo videos. Not for a Start over copy, not to a person with a company of their own, and a self-hosted install sends none.
+- The README's Thanks has a Community list for contributions that aren't code (posts, writing, talks, videos, ideas), and CONTRIBUTING has a "Contributing without code" section; no CLA is needed for these ([#255](https://github.com/othorai/othor-ai/issues/255)). Both link our Discord.
+
+### Fixed
+- `othor migrate`, the web server and a Postgres source no longer fail with "cannot use a string pattern on a bytes-like object" on a database encoded SQL_ASCII (Ubuntu's apt Postgres, locale C): they connect asking for UTF-8 text, and a source stays read-only ([#260](https://github.com/othorai/othor-ai/issues/260), [PR #266](https://github.com/othorai/othor-ai/pull/266)).
+- A self-host backup whose database dump or data export fails no longer leaves a folder that looks complete: both files are written to a private staging folder and moved into place together, and a backup with the same time is never overwritten ([#262](https://github.com/othorai/othor-ai/issues/262), [PR #263](https://github.com/othorai/othor-ai/pull/263)).
+- The company address review board at `/_components/screens/2a` is drawn from the sign-up page itself; it returned an error ([PR #264](https://github.com/othorai/othor-ai/pull/264)).
+- In a public clone, `make test-fast` skips the three US sample stream tests that need scripts kept out of the open core, in place of failing ([PR #265](https://github.com/othorai/othor-ai/pull/265)).
+- `test_the_cli_creates_lists_and_revokes` no longer reads a developer's `.env` (written by `make dev`), so it passes the same on a clean clone and after `make dev` ([#234](https://github.com/othorai/othor-ai/issues/234)).
+
+### Thanks
+
+- [@ASURAA777](https://github.com/ASURAA777): the report and diagnosis of the test that read a developer's `.env` ([#234](https://github.com/othorai/othor-ai/issues/234))
+- [@ANDROIDHASSAN](https://github.com/ANDROIDHASSAN): Postgres on a SQL_ASCII database ([PR #266](https://github.com/othorai/othor-ai/pull/266)), the address review board ([PR #264](https://github.com/othorai/othor-ai/pull/264)) the open-core test skip ([PR #265](https://github.com/othorai/othor-ai/pull/265)) and every colour in the stylesheet through a token, the first part of dark mode ([#236](https://github.com/othorai/othor-ai/issues/236), [PR #258](https://github.com/othorai/othor-ai/pull/258))
+- [@adhirajgaharwar](https://github.com/adhirajgaharwar): the report and diagnosis of the SQL_ASCII failure ([#260](https://github.com/othorai/othor-ai/issues/260))
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the report and fix of the half-written self-host backup ([#262](https://github.com/othorai/othor-ai/issues/262), [PR #263](https://github.com/othorai/othor-ai/pull/263))
+
+### Changed
+- A finding where one part hid another charts exactly those two parts, every other part in one grey bar named by the breakdown ("6 other channels"), then the total: four bars for any number of parts. A finding that names no pair charts its three largest moves, then "N others". A bar's figure goes inside it when there is no room beside it. Nights made before keep their charts (figure style 19).
+- The sample companies stand at the Business Model's full potential (level 3 of 3): each starts with two watches owned by the people who answer for them, and a visitor's copy carries them. Sunny Oak shows seven headline numbers (gross margin, on-time shipping, freight per case and days sales outstanding added) and has five goals (gross margin, days sales outstanding, net revenue a quarter and a month, beside the year's).
+- Every colour in the app's stylesheet now comes from a named token in `theme.css` (49 colour and 8 shadow tokens added); nothing looks different. A guard stops a fixed colour coming back into `components.css`. This is the first part of dark mode ([#236](https://github.com/othorai/othor-ai/issues/236), [PR #258](https://github.com/othorai/othor-ai/pull/258)).
+- The founder's trial emails are signed with the founder's full name (`OTHOR_NURTURE_SIGN_NAME`, else the sender's name), with a phone number below it when `OTHOR_NURTURE_PHONE` is set; the postal address at the foot is grey, set apart by a blank line, and mail apps no longer turn it into a map link. The note that offered a booking link asks for a day and time that suits instead.
+- The founder's trial emails carry a plain HTML copy beside the text, so their links sit on short words: the footer's stop link reads "unsubscribe" and the signature "othor.ai", in place of full addresses. Still no images, no styling and no tracking; the text part keeps the full addresses.
+
 ## [0.57.2] - 2026-12-12
 
 ### Changed

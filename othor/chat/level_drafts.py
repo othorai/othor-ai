@@ -4,7 +4,7 @@ levels.md, "Items Othor AI can find from the files and sources … are offered a
 
 One model call (`level_drafts` v1) reads what setup already read: the owner's business message,
 the items read from their uploads (targets, terms, ways they split numbers, each with its file and
-place; people's names were never read), and the names of their numbers, breakdowns and tables (no
+place; people's names are left out), and the names of their numbers, breakdowns and tables (no
 rows, rule 3). It returns at most one draft per missing checklist item. Each draft's changes go
 through the chat's own checks (`othor.home.changes.check`: allowed types and fields, the record
 schema, every figure in the owner's words or files, columns that exist and aren't personal) and

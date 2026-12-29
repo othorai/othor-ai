@@ -18,7 +18,9 @@ from othor.core.auth import AuthService
 from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.models import AppUser, Company, utcnow
+from othor.core.paths import is_local
 from othor.core.signing import Signer
+from othor.core.two_step import TwoStep
 from othor.mail.relay import Relay
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$")
@@ -56,6 +58,11 @@ class Services:
 
     def signer(self, purpose: str) -> Signer:
         return Signer(self.key.subkey(uuid.UUID(int=0), "cookies"), purpose)
+
+    @property
+    def two_step(self) -> TwoStep:
+        """Two-step sign-in (0.61): the authenticator code and recovery codes."""
+        return TwoStep(self.sf, self.key, clock=self.clock)
 
 
 @dataclass(frozen=True)
@@ -228,6 +235,6 @@ def local_path(raw: str | None, default: str, host: str | None = None) -> str:
     if (parts.scheme or parts.netloc) and off_site:
         return default
     path = parts.path or "/"
-    if not path.startswith("/") or path.startswith("//"):
+    if not is_local(path):
         return default
     return path + (f"?{parts.query}" if parts.query else "")

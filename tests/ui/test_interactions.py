@@ -182,11 +182,14 @@ def test_phone_sheet_slides_up(browser: Any, live: tuple[int, str]) -> None:
     page.goto(_url(live, "/sources"))
     page.wait_for_function("window.Alpine !== undefined")
     page.locator('a[href="/sources?panel=add"]').first.click()
-    page.wait_for_selector(".panel.wide.is-entering", timeout=2000)
-    assert (
-        page.evaluate("getComputedStyle(document.querySelector('.panel.wide')).animationName")
-        == "sheet-in"
-    )
+    # read the animation while the panel is still entering, in the same look (14 Dec 2026: on a
+    # busy CI machine the class was gone by a second look, and the name read "none")
+    name = page.wait_for_function(
+        "() => { const p = document.querySelector('.panel.wide.is-entering');"
+        " return p && getComputedStyle(p).animationName; }",
+        timeout=2000,
+    ).json_value()
+    assert name == "sheet-in"
 
 
 @pytest.mark.parametrize(

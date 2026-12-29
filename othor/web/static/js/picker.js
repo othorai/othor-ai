@@ -8,7 +8,12 @@ document.addEventListener("click", async (e) => {
   const form = document.getElementById("picked-files");
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const r = await fetch(`/sources/${btn.dataset.sid}/picker-token`, {method: "POST", headers: {"X-CSRF-Token": csrf}});
-  if (!r.ok) return;
+  if (!r.ok) {
+    // someone else's Google sign-in (0.61.9): say what to do instead of nothing happening
+    const said = r.status === 403 ? await r.json().catch(() => null) : null;
+    if (said && said.error) copyToast(said.error, 8000);
+    return;
+  }
   const {token} = await r.json();
   let pre = null;
   if (btn.dataset.paste !== undefined) {

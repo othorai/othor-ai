@@ -19,7 +19,7 @@
 </tr>{% endfor %}</table>
 {% endcall %}
 {% endfor %}{% if since %}{% call e.row("12px 24px 0") %}<p style="margin:0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;color:#3B4756"><b style="font-weight:600;color:#1F2A37">Since {{ since_word }},</b> {% if b.get("lead") %}across the items above and those still open{% else %}across every finding this brief covers{% endif %}: {{ since }}.</p>{% endcall %}{% endif %}{% if more %}{% call e.row("6px 24px 0") %}<p style="margin:0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;color:#3B4756"><a href="{{ sweep_url }}" style="color:#1F2A37;text-decoration:underline">{{ more }}</a></p>{% endcall %}{% endif %}
-{% for sec in sections %}{% call e.row("18px 24px 0") %}{{ e.extra(sec) }}{% endcall %}{% endfor %}{% if ahead %}{% call e.row("18px 24px 0") %}{{ e.ahead(ahead, ahead_note) }}{% endcall %}{% endif %}
+{% if also %}{% call e.row("18px 24px 0") %}{{ e.also(also) }}{% endcall %}{% endif %}{% for sec in sections %}{% call e.row("18px 24px 0") %}{{ e.extra(sec, open_url) }}{% endcall %}{% endfor %}{% if ahead %}{% call e.row("18px 24px 0") %}{{ e.ahead(ahead, ahead_note) }}{% endcall %}{% endif %}
 {% if b.ask %}{% call e.row("16px 24px 0") %}{{ e.ask(b.ask) }}{% endcall %}{% endif %}
 {% if actions %}{% call e.row("18px 24px 0") %}{{ e.todo(actions) }}{% endcall %}{% endif %}
 {% if b.get("week") %}{% call e.row("18px 24px 0") %}{{ e.week(b["week"]) }}{% endcall %}{% endif %}

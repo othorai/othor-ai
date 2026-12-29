@@ -108,6 +108,20 @@ def open_findings(
     return [f for f in shown if f.get("status") == "open" and _finding_ok(spec, scope, f)]
 
 
+def found_by_check(
+    shown: Iterable[dict[str, Any]], also: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, dict[str, int]]:
+    """Each check's findings open now and what it also found with no money (Sweep's "Also found"),
+    by check: {detector: {"findings": n, "also": n}} (0.61.0: the Detectors table's Today column,
+    and the strip's card)."""
+    out: dict[str, dict[str, int]] = {}
+    for f in open_findings(shown):
+        out.setdefault(str(f["detector"]), {"findings": 0, "also": 0})["findings"] += 1
+    for a in also:
+        out.setdefault(str(a["detector"]), {"findings": 0, "also": 0})["also"] += 1
+    return out
+
+
 def findings_now(s: Session, stored: list[dict[str, Any]], today: dt.date) -> list[dict[str, Any]]:
     """A run's stored findings as the pages show them today: with the snoozes and mutes active
     now (`findings.overlay`)."""
@@ -125,6 +139,18 @@ SINCE_WORDS: tuple[str, ...] = ("new", "worse", "better", "open", "resolved", "g
 def is_good_news(item: Mapping[str, Any]) -> bool:
     """A brief item its number's good direction reads as good news (0.40)."""
     return item.get("reads") == "good_news"
+
+
+def is_open_problem(f: Mapping[str, Any]) -> bool:
+    """A finding counted as still open, in every place that counts or lists what is open (the
+    brief's "N still open" line and list, its quiet headline): open, not a question waiting for
+    the owner's confirmation, and not good news (rules 3, 0.40; the quiet headline from rules
+    17, #398)."""
+    return (
+        f.get("status") == "open"
+        and f.get("state") != "needs_confirmation"
+        and not (f.get("slots") or {}).get("good_news")
+    )
 
 
 def _bucket(change: str) -> str | None:
@@ -330,11 +356,11 @@ def tests_in_view(
     a p-value) on their numbers and places. Sweep's "Tests today" reads it for both."""
     if scope is None:
         return tests_run(doc)
-    return sum(
-        1
-        for r in results
-        if r.get("eligible") and r.get("p_value") is not None and _result_ok(spec or {}, scope, r)
-    )
+    from othor.engine.sweep_funnel import is_test
+
+    # 0.61.0: a test as the sealed count has it (a pool that reports), so a member's Detailed
+    # Sweep report adds up as an admin's does
+    return sum(1 for r in results if is_test(r) and _result_ok(spec or {}, scope, r))
 
 
 # a check's unit → what one of it is in its results (a series, a breakdown, a pair, a name)
@@ -639,3 +665,27 @@ def goal_short_by(g: Mapping[str, Any]) -> Any:
 
     t, p = Decimal(str(g["target"])), Decimal(str(g["projection"]))
     return t - p if g.get("direction", "at_least") == "at_least" else p - t
+
+
+def numbers_watched(points: Iterable[Any]) -> int:
+    """Numbers watched (plans, owner 15 Dec 2026: metrics × parts): each number the night computed,
+    once for each of its parts, from the run's own series (computed results, never source rows).
+    A number not split by anything is one; split by 40 branches it is 40; split two ways it is the
+    parts of both. The total beside its parts is not counted again, and grains (day, week, month)
+    are the same number. The parts are those of each split's latest period (the night keeps its
+    top values and "Other"), so a customer that left the top years ago isn't counted."""
+    last: dict[tuple[str, str], Any] = {}
+    values: dict[tuple[str, str, Any], set[str]] = {}
+    metrics: set[str] = set()
+    for p in points:
+        metrics.add(p.metric)
+        if not p.breakdown or p.breakdown_value is None:
+            continue
+        key = (p.metric, p.breakdown)
+        if key not in last or p.period > last[key]:
+            last[key] = p.period
+        values.setdefault((p.metric, p.breakdown, p.period), set()).add(p.breakdown_value)
+    parts: dict[str, int] = {}
+    for (metric, breakdown), period in last.items():
+        parts[metric] = parts.get(metric, 0) + len(values[(metric, breakdown, period)])
+    return sum(max(1, parts.get(m, 0)) for m in metrics)

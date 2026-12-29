@@ -61,6 +61,22 @@ def last_n(name: str, g: str, s: list[tuple[dt.date, Any]]) -> str:
     return f"{name}, last {len(s)} {g}s to {_when(g, s[-1][0])}"
 
 
+def chart_said(name: str, g: str, s: list[tuple[dt.date, Any]], last: str) -> str:
+    """A number's chart in words with its last value (#470, figure style 21): "Net revenue each
+    month, 12 months to Oct; Oct: ₹4.62 Cr", never "last 12 months to Oct: ₹4.62 Cr", which
+    reads as the 12 months' total. A run sealed before keeps its words."""
+    if not values.style_at_least(21):
+        return f"{last_n(name, g, s)}: {last}"
+    each = {"day": "day", "week": "week", "month": "month"}.get(g, g)
+    n = len(s)
+    when = _when(g, s[-1][0])
+    if g == "day" and (s[-1][0] - s[0][0]).days + 1 != n:
+        # a daily number read on some days only: its readings, never "last 12 days" over months
+        first = _when(g, s[0][0])
+        return f"{name}, {n} readings from {first} to {when}; {when}: {last}"
+    return f"{name} each {each}, {n} {each}{'' if n == 1 else 's'} to {when}; {when}: {last}"
+
+
 def _end(g: str, period: dt.date) -> dt.date:
     if g == "month":
         return (period.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(1)
@@ -83,6 +99,27 @@ def _gap(unit: str | None, a: Decimal, b: Decimal) -> str | None:
 
 def _none(s: str | None) -> bool:
     return s is None or s in (_pct(Decimal(0)), "0 points")
+
+
+def range_words(gap: str, side: str, *, short: bool = False) -> str:
+    """Where a tile sits outside its usual range, the one place that words it: "34% above its
+    usual range", or short, for a second number in one sentence (brief rules 19, owner 20 Dec
+    2026): "1.9 points below". The same figure either way; the long side a `{word:…}` token,
+    the short one text (`values.bare_word`: "above" alone would be marked in every sentence)."""
+    if short:
+        return f"{gap} {values.bare_word(f'usual.{side}.short')}"
+    return f"{gap} {values.word(f'usual.{side}')}"
+
+
+def _outside(text: str, gap: str, side: str) -> dict[str, Any]:
+    """A band comparison outside the range; from brief rules 19 it also keeps its short words
+    for the line under the headline (an issue made before keeps its bytes)."""
+    from othor.briefs import rules
+
+    comp: dict[str, Any] = {"kind": "band", "text": text}
+    if rules.at_least(19) and values.style_at_least(11):
+        comp["short"] = range_words(gap, side, short=True)
+    return comp
 
 
 def _series(points: list[Point], metric: str, g: str) -> list[tuple[dt.date, Decimal]]:
@@ -120,6 +157,24 @@ def _role(spec: dict[str, Any], metric: str, way: str, value: Decimal) -> str:
     return "positive" if way == d["way"] else "negative"
 
 
+def _known_hit(
+    known: list[tuple[dt.date, dt.date, str, list[str]]] | None,
+    metric: str,
+    g: str,
+    period: dt.date,
+) -> str | None:
+    """The known pattern whose window covers this period of this number, by its label."""
+    end = _end(g, period)
+    return next(
+        (
+            lab
+            for a, b, lab, ms in known or []
+            if a <= end and period <= b and (not ms or metric in ms) and (end - period) <= (b - a)
+        ),
+        None,
+    )
+
+
 def tile(
     spec: dict[str, Any],
     metric: str,
@@ -149,6 +204,7 @@ def tile(
     )
     goal = next((x for x in goals if x.get("metric") == metric), None)
     role = "neutral"
+    compared: dt.date | None = None  # the period a "vs" comparison names
     if rec is not None and rec.get("lower") is not None and rec.get("upper") is not None:
         lo, hi = Decimal(rec["lower"]), Decimal(rec["upper"])
         below = _gap(unit, lo, value) if value < lo else None
@@ -159,12 +215,12 @@ def tile(
         # range", "within its usual range"), never "−1% vs band"; a run sealed before as it was
         plain = values.style_at_least(11)
         if not _none(below):
-            text = f"{below} {values.word('usual.below')}" if plain else f"−{below} vs band"
-            comp = {"kind": "band", "text": text}
+            text = range_words(str(below), "below") if plain else f"−{below} vs band"
+            comp = _outside(text, str(below), "below")
             role = _role(spec, metric, "down", value)
         elif not _none(above):
-            text = f"{above} {values.word('usual.above')}" if plain else f"+{above} vs band"
-            comp = {"kind": "band", "text": text}
+            text = range_words(str(above), "above") if plain else f"+{above} vs band"
+            comp = _outside(text, str(above), "above")
             role = _role(spec, metric, "up", value)
         else:
             comp = {"kind": "band", "text": values.word("usual.within") if plain else "in band"}
@@ -191,6 +247,7 @@ def tile(
             }
         elif len(s) >= 2 and s[-2][1]:
             before_p, before = s[-2]
+            compared = before_p
             change = (value - before) / abs(before)
             share = values.style_at_least(9) and fmt.is_share(unit, before, value)
             if share:  # a share moves in points (0.48): 40% → 42% is '+2 points', never '+5%'
@@ -207,21 +264,17 @@ def tile(
             n = len(s)
             comp = {"kind": "history", "text": f"{n} {g}{'' if n == 1 else 's'} of history"}
     if comp["kind"] == "band" and comp["text"] not in IN_RANGE:
-        end = _end(g, period)
-        hit = next(
-            (
-                lab
-                for a, b, lab, ms in known or []
-                if a <= end
-                and period <= b
-                and (not ms or metric in ms)
-                and (end - period) <= (b - a)
-            ),
-            None,
-        )
+        hit = _known_hit(known, metric, g, period)
         if hit:  # outside its band in a known pattern's week: say which (never unexplained)
             comp = {**comp, "text": f"{comp['text']} · {hit}"}
             role = "muted"
+    elif comp["kind"] == "period" and compared is not None and values.style_at_least(21):
+        # figure style 21 (the demo review, 21 Dec 2026): a change against last week, when either
+        # week is a known pattern's, says which ("+378% vs week of 12 Oct · Diwali week"), never
+        # an unexplained jump; the figure itself is unchanged
+        hit = _known_hit(known, metric, g, period) or _known_hit(known, metric, g, compared)
+        if hit:
+            comp = {**comp, "text": f"{comp['text']} · {hit}"}
     stale = None
     if stale_as_of and metric in stale_as_of:
         stale = f"as of {stale_as_of[metric]:%a}"
@@ -278,7 +331,7 @@ def _chart(
         series=(Series(metric, name, role, pts),),  # type: ignore[arg-type]
         band=band,
         alt_text=(
-            f"{last_n(name, g, s)}: {last}"
+            chart_said(name, g, s, last)
             + (
                 (
                     " against its usual range."

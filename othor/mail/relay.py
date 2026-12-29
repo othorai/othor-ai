@@ -277,5 +277,5 @@ def get_relay(settings: Settings) -> Relay:
     if kind == "memory":
         return MemoryRelay()
     if kind == "smtp":
-        return SmtpRelay(settings.smtp_url)
+        return SmtpRelay(settings.smtp_url.get_secret_value())
     return PostmarkRelay(settings.postmark_token.get_secret_value(), settings.postmark_stream)

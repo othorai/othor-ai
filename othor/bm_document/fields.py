@@ -158,19 +158,27 @@ def parse_date(text: str) -> dt.date:
 
 AMOUNT = re.compile(
     r"[₹$]?\s*-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?\s*"
-    r"(?:cr|crore|crores|l|lakh|lakhs|lac|k|m|mn|million|b|bn|billion|%|d|days|metres|m)?\b",
+    r"(?:cr|crore|crores|l|lakh|lakhs|lac|lacs|k|m|mn|million|b|bn|billion|%|d|days|metres|m)?\b",
     re.I,
 )
+
+MULTIPLE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(?:×|x\b)")  # a ratio above 1: "2.2×" (#173)
+MINUS_BEFORE = re.compile(r"(?:^|\s)[−-]$")  # "−₹5 L", "−5%": the sign sits against the amount
 
 
 def amount(text: str, unit: str | None) -> Decimal:
     """The first amount in the owner's words, in the number's unit ('₹65 Cr', '45 days', '40%')."""
     from othor.briefs import values
 
+    times = MULTIPLE.search(text) if unit == "ratio" else None
+    if times:
+        return Decimal(times.group(1).replace(",", ""))
     m = AMOUNT.search(text)
     if not m:
         raise CantRead("amount")
     raw = m.group(0).strip()
+    if MINUS_BEFORE.search(text[: m.start()]) and not m.group(0)[0].isspace():
+        raw = f"-{raw}"
     if unit in ("percent", "ratio") and not raw.endswith("%"):
         raw += "%"
     try:
@@ -190,9 +198,12 @@ def plain(d: Decimal) -> str:
 def parse_target(text: str, unit: str | None, body: dict[str, Any]) -> dict[str, Any]:
     t = norm(text).casefold()
     direction = body.get("direction", "at_least")
-    if re.search(r"\b(at most|below|under|less than|no more than|max)\b", t):
+    less, more = r"(below|under|less than)", r"(above|over|more than)"
+    if re.search(rf"\b(at least|min|(no|not) {less})\b", t):
+        direction = "at_least"
+    elif re.search(rf"\b(at most|max|(no|not) {more}|{less})\b", t):
         direction = "at_most"
-    elif re.search(r"\b(at least|above|over|more than|min|no less than)\b", t):
+    elif re.search(rf"\b{more}\b", t):
         direction = "at_least"
     out = {**body, "target": plain(amount(text, unit)), "direction": direction}
     if "financial year" in t or "for the year" in t:

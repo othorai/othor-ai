@@ -1,0 +1,11 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# A feature the company's plan doesn't include, asked for in place (plans, 16 Dec 2026) #}
+{% extends "shells/app.html" %}
+{% from "components/blocks.html" import page_title %}
+{% from "components/billing.html" import plan_lock %}
+{% block title %}{{ lock.title }} · {{ company.name }}{% endblock %}
+{% block crumb %}{{ lock.title }}{% endblock %}
+{% block main %}
+{{ page_title(lock.title) }}
+{{ plan_lock(lock) }}
+{% endblock %}

@@ -1,0 +1,51 @@
+{
+ "night": "2026-11-01",
+ "source": "tests/ui/preview_blog_18dec_share.py: the sample night of 1 Nov 2026, no model; the suggestion added through the app's route; the 06:00 email by the app's own delivery",
+ "before": {
+  "brief": "Leadership",
+  "subtitle": "Emailed every day at 6:00 AM IST",
+  "rows": [
+   {
+    "name": "Uday Kamath",
+    "how": "uk@indigothread.example · Owner · Not sent today’s yet"
+   }
+  ],
+  "count": 1,
+  "suggestion": {
+   "name": "Leela Tandon",
+   "email": "lt@indigothread.example",
+   "role": "",
+   "reason": "Gets no brief yet",
+   "kind": "member"
+  },
+  "foot": "Uday Kamath hasn’t had today’s brief",
+  "can_send": true
+ },
+ "after": {
+  "brief": "Leadership",
+  "subtitle": "Emailed every day at 6:00 AM IST",
+  "rows": [
+   {
+    "name": "Uday Kamath",
+    "how": "uk@indigothread.example · Owner · Not sent today’s yet"
+   },
+   {
+    "name": "Leela Tandon",
+    "how": "lt@indigothread.example · Not sent today’s yet"
+   }
+  ],
+  "count": 2,
+  "suggestion": null,
+  "foot": "2 people haven’t had today’s brief",
+  "can_send": true
+ },
+ "sent": 2,
+ "email_subject": "South fell ₹1.4 Cr; West’s rise hid it · Leadership · Sun 1 Nov",
+ "open_days": 7,
+ "unsubscribe_days": 60,
+ "reissue_max_days": 30,
+ "reissue_per_day": 3,
+ "once_per_day": 10,
+ "link_page_has_query": false,
+ "link_page_has_share": false
+}

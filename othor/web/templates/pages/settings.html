@@ -6,6 +6,7 @@
 {% from "components/forms.html" import dialog %}
 {% from "components/buttons.html" import link %}
 {% from "partials/settings_close.html" import close_step %}
+{% from "components/two_step.html" import security_section %}
 {% block title %}Settings · {{ company.name }}{% endblock %}
 {% block crumb %}Settings{% endblock %}
 {% block main %}
@@ -15,7 +16,7 @@
 {% set mcp_html = slot("settings.end") %}
 {# 0.34: People, from the Enterprise plug-in (multiple users); none in the open core #}
 {% set people_html = slot("settings.people") %}
-{% set tab_items = [("company", "Company")] + ([("people", "People")] if people_html | trim else []) + ([("mcp", "MCP")] if mcp_html | trim else []) + [("ai", "AI Model"), ("charts", "Charts"), ("delivery", "Delivery"), ("data", "Your data")] + ([("licence", "Licence")] if licence and user.is_super_admin else []) %}
+{% set tab_items = [("company", "Company")] + ([("people", "People")] if people_html | trim else []) + ([("mcp", "MCP")] if mcp_html | trim else []) + [("ai", "AI Model"), ("charts", "Charts"), ("delivery", "Delivery"), ("security", "Security"), ("data", "Your data")] + ([("licence", "Licence")] if licence and user.is_super_admin else []) %}
 {% set keys = tab_items | map("first") | list %}
 {% set current = tab if tab in keys else "company" %}
 <div class="flex flex-col gap-24" hx-target="#toast-dock" hx-swap="innerHTML">
@@ -60,6 +61,8 @@
     {# a plug-in's own delivery rows (0.30) #}{{ slot("settings.delivery") }}
   {% endcall %}
   {% endcall %}
+  {# 0.61: everyone signs in with two steps (the super admin and admins switch it) #}
+  {% call tab_pane("security", current) %}{{ security_section(security, csrf_token) }}{% endcall %}
   {# Your data: the export, and deleting the company under it ("download everything first") #}
   {% call tab_pane("data", current) %}
   {% if not user.is_super_admin %}

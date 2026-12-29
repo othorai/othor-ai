@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{# A side panel alone (0.61, speed; as the finding panel's, item 20): what a panel request from the
+   panel's own script gets when the page under it stays as it is (Home's Ask Othor AI, System
+   Health, tutorials, Contact us), so the page isn't drawn and sent again. The same panels as the
+   app shell's #overlay; the panel's script swaps #overlay only. #}
+<!doctype html>
+<title>{{ overlay_title }}</title>
+<div id="overlay">{% if lpanel %}{% from "components/home.html" import lights_panel %}{{ lights_panel(lpanel) }}{% endif %}{% if contact_panel %}{% from "components/panels.html" import contact_panel as _contact %}{{ _contact(contact_panel, csrf_token) }}{% endif %}{% if othor_panel %}{% from "components/othor_chat.html" import othor_chat %}{{ othor_chat(othor_panel, csrf_token) }}{% endif %}{{ slot("shell.overlay") }}</div>

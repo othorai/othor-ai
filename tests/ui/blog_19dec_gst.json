@@ -1,0 +1,157 @@
+{
+ "read_on": "2026-12-15",
+ "months": [
+  {
+   "m": "Apr",
+   "src": "https://tutorial.gst.gov.in/downloads/news/for_publishing_monthly_gst_data_for_apr_2026.pdf",
+   "gross": 242702,
+   "before": 223265,
+   "yoy": 8.7,
+   "dom": 4.3,
+   "imp": 25.8,
+   "imports": 57580,
+   "imp_share": 23.7
+  },
+  {
+   "m": "May",
+   "src": "https://tutorial.gst.gov.in/downloads/news/final_monthly_gst_data_for_may_2026_for_publishing.pdf",
+   "gross": 194184,
+   "before": 188172,
+   "yoy": 3.2,
+   "dom": -2.6,
+   "imp": 19.1,
+   "imports": 59654,
+   "imp_share": 30.7
+  },
+  {
+   "m": "Jun",
+   "src": "https://tutorial.gst.gov.in/downloads/news/for_publishing_monthly_gst_revenue_june_2026.pdf",
+   "gross": 194812,
+   "before": 171105,
+   "yoy": 13.9,
+   "dom": 6.5,
+   "imp": 34.6,
+   "imports": 60038,
+   "imp_share": 30.8
+  },
+  {
+   "m": "Jul",
+   "src": "https://tutorial.gst.gov.in/downloads/news/final_for_publishing_july_2026_monthly_gst_revenue_report.pdf",
+   "gross": 211205,
+   "before": 183065,
+   "yoy": 15.4,
+   "dom": 10.1,
+   "imp": 28.8,
+   "imports": 66511,
+   "imp_share": 31.5
+  },
+  {
+   "m": "Aug",
+   "src": "https://tutorial.gst.gov.in/downloads/news/aug_2026_gst_revenue_report_final_for_publishing_monthly.pdf",
+   "gross": 199853,
+   "before": 174116,
+   "yoy": 14.8,
+   "dom": 9.3,
+   "imp": 29.0,
+   "imports": 62604,
+   "imp_share": 31.3
+  },
+  {
+   "m": "Sep",
+   "src": "https://tutorial.gst.gov.in/downloads/news/final_gst_revenue_report_for_publishing_monthly_sep_2026.pdf",
+   "gross": 203521,
+   "before": 177365,
+   "yoy": 14.7,
+   "dom": 10.1,
+   "imp": 25.9,
+   "imports": 65525,
+   "imp_share": 32.2
+  },
+  {
+   "m": "Oct",
+   "src": "https://tutorial.gst.gov.in/downloads/news/gst_revenue_report_final_for_publishing_oct_2026.pdf",
+   "gross": 231290,
+   "before": 188125,
+   "yoy": 22.9,
+   "dom": 15.8,
+   "imp": 42.2,
+   "imports": 72246,
+   "imp_share": 31.2
+  },
+  {
+   "m": "Nov",
+   "src": "https://tutorial.gst.gov.in/downloads/news/final_monthly_gst_data_for_nov_2026_for_publishing.pdf",
+   "gross": 216548,
+   "before": 170276,
+   "yoy": 27.2,
+   "dom": 22.2,
+   "imp": 40.7,
+   "imports": 64697,
+   "imp_share": 29.9
+  }
+ ],
+ "apr_nov": {
+  "now": 1694115,
+  "before": 1475488,
+  "printed": 14.8,
+  "yoy": 14.8
+ },
+ "nov_net": {
+  "refunds": 38865,
+  "refunds_before": 18196,
+  "refunds_printed": 113.6,
+  "net": 177682,
+  "net_before": 152079,
+  "net_printed": 16.8,
+  "gap_points": 10.4
+ },
+ "may": {
+  "one_off": 10000,
+  "adjusted": 9.0,
+  "dom_adjusted": 5.0,
+  "src": "https://tutorial.gst.gov.in/downloads/news/final_monthly_gst_data_for_may_2026_for_publishing.pdf"
+ },
+ "oct25": {
+  "file": "net_revvenue_gst_oct_2025.pdf",
+  "oct24_with": 187346,
+  "oct25_with": 195936,
+  "cess24": 12550,
+  "cess25": 7812,
+  "printed": 4.6,
+  "src": "https://tutorial.gst.gov.in/downloads/news/net_revvenue_gst_oct_2025.pdf",
+  "oct24_ex": 174796,
+  "oct25_ex": 188124,
+  "ex_growth": 7.6,
+  "vs_old_print": 18.0
+ },
+ "nov25": {
+  "file": "approved_monthly_gst_revenue_data_for_publishing_nov_2025_final.pdf",
+  "nov24": 169016,
+  "nov25": 170276,
+  "printed": 0.7,
+  "src": "https://tutorial.gst.gov.in/downloads/news/approved_monthly_gst_revenue_data_for_publishing_nov_2025_final.pdf"
+ },
+ "two_year": {
+  "Oct": {
+   "y2024": 174796,
+   "y2025": 188124,
+   "y2025_release": 188125,
+   "y2026": 231290,
+   "first": 7.6,
+   "second": 22.9,
+   "a_year": 15.0
+  },
+  "Nov": {
+   "y2024": 169016,
+   "y2025": 170276,
+   "y2026": 216548,
+   "first": 0.7,
+   "second": 27.2,
+   "a_year": 13.2
+  }
+ },
+ "jun_sep": {
+  "lo": 13.9,
+  "hi": 15.4
+ }
+}

@@ -44,7 +44,11 @@ def thread(s: Session, tab_id: uuid.UUID, *, create: bool = True) -> ChatThread 
 
 
 def number_columns(tab: SheetTab) -> list[str]:
-    return [c["header"] for c in (tab.shape or {}).get("columns", []) if c.get("kind") == "number"]
+    return [
+        c["header"]
+        for c in (tab.shape or {}).get("columns", [])
+        if c.get("kind") == "number" and not c.get("personal")
+    ]
 
 
 def model_inputs(tab: SheetTab, history: list[ChatMessage]) -> dict[str, Any]:

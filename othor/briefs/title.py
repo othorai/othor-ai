@@ -9,8 +9,12 @@ without a model. Each clause is written only when the data makes it true.
   explained, it says the rest is not determinable (4h1 B). Other detectors: the finding title.
 - **Checks (4h1 D, E)**, run before the brief is made: a title has a number and a position
   (names a breakdown value or an account); Ask today is one question, for one named person.
-- **Line:** which headline numbers stayed put: within their usual range, unchanged, or on track
-  for their goal (brief rules 10; "on plan" before).
+- **Line:** what moved first, then what held (brief rules 19, owner 20 Dec 2026): the headline
+  numbers outside their usual range, the bad way first, the two largest named in their tiles'
+  own words (the second short) and the rest counted, then the numbers that held; never the
+  headline's own number. With nothing outside its range, which stayed put: within their usual
+  range, unchanged, or on track for their goal (brief rules 10; "on plan" before). Rules 10–18
+  named only those, the headline's own too.
 """
 
 from __future__ import annotations
@@ -293,9 +297,107 @@ def steady_lead(tiles: list[dict[str, Any]]) -> str:
     return f"All {N.count(len(tiles))} headline numbers are {many}. "
 
 
-def line(tiles: list[dict[str, Any]], names: dict[str, str]) -> str:
+MOVERS_NAMED = 2  # brief rules 19: at most two moves named, the rest counted
+HELD_NAMED = 2  # and at most two numbers that held
+
+
+def _outside(t: dict[str, Any]) -> bool:
+    """A tile outside its usual range, by the tile's own computed words: never one a known
+    pattern explains (`muted`, its week named on the tile) or one whose source is stale."""
+    c = t.get("comparison") or {}
+    return (
+        c.get("kind") == "band"
+        and not str(c.get("text") or "").startswith(ON_PLAN)
+        and t.get("role") != "muted"
+        and not t.get("stale")
+    )
+
+
+def _held(t: dict[str, Any]) -> bool:
+    text = str((t.get("comparison") or {}).get("text") or "")
+    return text.startswith(ON_PLAN) and not t.get("stale")
+
+
+def _move_size(t: dict[str, Any]) -> Decimal:
+    """How far a tile sits outside its usual range, for ordering only: its distance from the
+    nearer edge over that edge (over the half-width when the edge is zero), read from the
+    tile's own sparkline (its last point and band, as `tiles._chart` drew them). Never shown."""
+    if not t.get("chart"):
+        return Decimal(0)
+    from othor.engine.finding_charts import load
+
+    spec = load(t["chart"])
+    if spec.band is None or not spec.series or not spec.series[0].points:
+        return Decimal(0)
+    when, v = spec.series[0].points[-1]
+    lo = next((y for d, y in spec.band.lower if d == when), None)
+    hi = next((y for d, y in spec.band.upper if d == when), None)
+    if lo is None or hi is None or v is None:
+        return Decimal(0)
+    low, high, val = Decimal(str(lo)), Decimal(str(hi)), Decimal(str(v))
+    edge = high if val > high else low
+    gap = abs(val - edge)
+    if edge:
+        return gap / abs(edge)
+    half = (high - low) / 2
+    return gap / half if half else gap
+
+
+def _moved_then_held(tiles: list[dict[str, Any]], names: dict[str, str]) -> str:
+    """'Freight per case is 34% above its usual range and gross margin 1.9 points below; 2 more
+    moved; cases shipped holds.' (brief rules 19, owner 20 Dec 2026): what moved first, the bad
+    way before the good, the largest moves against their usual range first (ties in tile
+    order), in the tile's own words (the second in their short form, `tiles.range_words`); then
+    what held, briefly. `tiles` never holds the headline's own number."""
+    order = {id(t): i for i, t in enumerate(tiles)}
+    # bad-way moves first (the tile's own role: green is the good way), then the good ones
+    movers = sorted(
+        (t for t in tiles if _outside(t)),
+        key=lambda t: (t.get("role") == "positive", -_move_size(t), order[id(t)]),
+    )
+    if not movers:
+        said = _steady(tiles, names)
+        return f"{said}." if said else ""
+    first = movers[0]
+    out = f"{names.get(first['metric'], first['label'])} is {first['comparison']['text']}"
+    if len(movers) > 1:
+        t = movers[1]
+        name = fmt.lower_first(names.get(t["metric"], t["label"]))
+        short = t["comparison"].get("short")
+        out += f" and {name} {short}" if short else f" and {name} is {t['comparison']['text']}"
+    more = len(movers) - MOVERS_NAMED
+    if more > 0:
+        out += f"; {N.show(N.count(more))} more moved"
+    held = [t for t in tiles if _held(t)]
+    if held:
+        if len(held) <= HELD_NAMED:
+            kept = [fmt.lower_first(names.get(t["metric"], t["label"])) for t in held]
+            out += f"; {_and(kept)} {'holds' if len(held) == 1 else 'hold'}"
+        elif len(movers) + len(held) == len(tiles):
+            out += "; the rest hold"
+        else:
+            out += f"; {N.show(N.count(len(held)))} others hold"
+    return out + "."
+
+
+def lead_metric(ranked: list[dict[str, Any]]) -> str | None:
+    """The number the brief's headline is about: the lead `lead_headline` titles (rules 13)."""
+    if not ranked:
+        return None
+    from othor.night_facts import choose_lead
+
+    top = choose_lead(ranked)[0] or ranked[0]
+    return str(top.get("metric") or "") or None
+
+
+def line(tiles: list[dict[str, Any]], names: dict[str, str], lead: str | None = None) -> str:
+    """The grey line under the headline. From brief rules 19 (owner, 20 Dec 2026) what moved
+    first, then what held, never the headline's own number (`lead`); rules 10–17 named only the
+    numbers that stayed put, the headline's own among them."""
     from othor.briefs import rules
 
+    if rules.at_least(19):
+        return _moved_then_held([t for t in tiles if not lead or t.get("metric") != lead], names)
     if rules.at_least(10):
         said = _steady(tiles, names)
         return f"{said}." if said else ""

@@ -1,0 +1,491 @@
+{
+ "retired": {
+  "dates": {
+   "lookout_launch": "2021-03-01",
+   "lookout_notice": "2024-10-09",
+   "lookout_end": "2025-10-10",
+   "ad_no_new": "2023-09-20",
+   "ad_end": "2026-10-01",
+   "ma_end": "2026-05-18"
+  },
+  "lookout_notice_days": 366,
+  "lookout_years": 4.6,
+  "ad_wind_down_years": 3.0,
+  "aws_alternatives": 5,
+  "ms_alternatives": 3
+ },
+ "alarms": {
+  "tests": 363,
+  "bands": [
+   {
+    "band": "95%",
+    "per_night": "18.2",
+    "per_month": "545",
+    "at_least_one": "100%"
+   },
+   {
+    "band": "99%",
+    "per_night": "3.6",
+    "per_month": "109",
+    "at_least_one": "97%"
+   },
+   {
+    "band": "99.9%",
+    "per_night": "0.4",
+    "per_month": "11",
+    "at_least_one": "30%"
+   }
+  ]
+ },
+ "trail": {
+  "night": "2026-11-01",
+  "title": "Four customers now hold 58% of the order book",
+  "word": "Likely",
+  "money": "₹91.5 L",
+  "share_now": "58%",
+  "share_start": "40%",
+  "limit": "50%",
+  "top_n": 4,
+  "window": 26,
+  "grain": "week",
+  "start": "2026-04-27",
+  "period": "2026-10-19",
+  "one_in": "8,000",
+  "q": "0.0021",
+  "p": "0.000128",
+  "tests": 363,
+  "cleared": 26,
+  "definition": "Orders placed and not yet invoiced, as of each day",
+  "measure": "sum of amount",
+  "breakdown": "customer",
+  "source": "sales warehouse",
+  "fingerprint": "f0da86dd0ffa",
+  "files": 24,
+  "files_same": 24,
+  "version": "0.50"
+ },
+ "cadence": {
+  "from": "1 Apr 2025",
+  "to": "31 Mar 2026",
+  "nights": 365,
+  "rules": [
+   {
+    "rule": "Every day",
+    "issues": 365,
+    "mean": "0.0",
+    "max": 0,
+    "same_day": 365
+   },
+   {
+    "rule": "Weekdays",
+    "issues": 261,
+    "mean": "0.4",
+    "max": 2,
+    "same_day": 261
+   },
+   {
+    "rule": "Weekly, Mondays",
+    "issues": 52,
+    "mean": "3.0",
+    "max": 6,
+    "same_day": 52
+   },
+   {
+    "rule": "Monthly, the 1st",
+    "issues": 12,
+    "mean": "14.7",
+    "max": 30,
+    "same_day": 12
+   }
+  ],
+  "by_weekday": [
+   {
+    "day": "Mon",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Tue",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Wed",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Thu",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Fri",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Sat",
+    "mean": "3.0",
+    "max": 6
+   },
+   {
+    "day": "Sun",
+    "mean": "3.0",
+    "max": 6
+   }
+  ],
+  "by_monthday": [
+   {
+    "day": 1,
+    "mean": "14.7",
+    "max": 30
+   },
+   {
+    "day": 7,
+    "mean": "14.7",
+    "max": 30
+   },
+   {
+    "day": 15,
+    "mean": "14.7",
+    "max": 30
+   },
+   {
+    "day": 28,
+    "mean": "14.7",
+    "max": 30
+   }
+  ],
+  "twice": {
+   "issues": 104,
+   "mean": "1.3",
+   "max": 3
+  },
+  "after_close": {
+   "mean": "21.7",
+   "max": 37,
+   "min": 7
+  },
+  "per_day": "₹50,000",
+  "price": [
+   {
+    "rule": "Every day",
+    "days_mean": "0.0",
+    "days_max": 0,
+    "mean": "₹0",
+    "max": "₹0"
+   },
+   {
+    "rule": "Weekdays",
+    "days_mean": "0.4",
+    "days_max": 2,
+    "mean": "₹0.2 L",
+    "max": "₹1 L"
+   },
+   {
+    "rule": "Twice a week",
+    "days_mean": "1.3",
+    "days_max": 3,
+    "mean": "₹0.6 L",
+    "max": "₹1.5 L"
+   },
+   {
+    "rule": "Weekly, Mondays",
+    "days_mean": "3.0",
+    "days_max": 6,
+    "mean": "₹1.5 L",
+    "max": "₹3 L"
+   },
+   {
+    "rule": "Monthly, the 1st",
+    "days_mean": "14.7",
+    "days_max": 30,
+    "mean": "₹7.4 L",
+    "max": "₹15 L"
+   },
+   {
+    "rule": "Month-end pack, the 7th",
+    "days_mean": "21.7",
+    "days_max": 37,
+    "mean": "₹10.8 L",
+    "max": "₹18.5 L"
+   }
+  ]
+ },
+ "week": {
+  "weeks": 30,
+  "first": "2026-04-06",
+  "last": "2026-10-26",
+  "nights": [
+   {
+    "night": "Tue",
+    "days_in": 1,
+    "mean": "−86%",
+    "mean_raw": -0.8600845234139596,
+    "worse_than_minus_20": 30
+   },
+   {
+    "night": "Wed",
+    "days_in": 2,
+    "mean": "−69%",
+    "mean_raw": -0.6883531016877505,
+    "worse_than_minus_20": 29
+   },
+   {
+    "night": "Thu",
+    "days_in": 3,
+    "mean": "−50%",
+    "mean_raw": -0.5034735087136535,
+    "worse_than_minus_20": 29
+   },
+   {
+    "night": "Fri",
+    "days_in": 4,
+    "mean": "−34%",
+    "mean_raw": -0.342197091419259,
+    "worse_than_minus_20": 26
+   },
+   {
+    "night": "Sat",
+    "days_in": 5,
+    "mean": "−14%",
+    "mean_raw": -0.13756649919515465,
+    "worse_than_minus_20": 17
+   },
+   {
+    "night": "Sun",
+    "days_in": 6,
+    "mean": "+8%",
+    "mean_raw": 0.08396141361920076,
+    "worse_than_minus_20": 4
+   }
+  ],
+  "same_days": [
+   {
+    "night": "Tue",
+    "days_in": 1,
+    "mean": "+27%",
+    "mean_raw": 0.2685927895148001,
+    "worse_than_minus_20": 11
+   },
+   {
+    "night": "Wed",
+    "days_in": 2,
+    "mean": "+21%",
+    "mean_raw": 0.2050197323222913,
+    "worse_than_minus_20": 13
+   },
+   {
+    "night": "Thu",
+    "days_in": 3,
+    "mean": "+15%",
+    "mean_raw": 0.15233137617042458,
+    "worse_than_minus_20": 10
+   },
+   {
+    "night": "Fri",
+    "days_in": 4,
+    "mean": "+14%",
+    "mean_raw": 0.14376149304285074,
+    "worse_than_minus_20": 9
+   },
+   {
+    "night": "Sat",
+    "days_in": 5,
+    "mean": "+13%",
+    "mean_raw": 0.13112182188005456,
+    "worse_than_minus_20": 5
+   },
+   {
+    "night": "Sun",
+    "days_in": 6,
+    "mean": "+8%",
+    "mean_raw": 0.08488773099130717,
+    "worse_than_minus_20": 4
+   }
+  ],
+  "same_days_worse": 52,
+  "same_days_reads": 180,
+  "mtd": [
+   {
+    "month": "May",
+    "vs_whole": "−73%",
+    "vs_whole_raw": -0.7319401889005088,
+    "vs_same": "−7%",
+    "vs_same_raw": -0.06572063780854798
+   },
+   {
+    "month": "Jun",
+    "vs_whole": "−74%",
+    "vs_whole_raw": -0.7428928812701849,
+    "vs_same": "−3%",
+    "vs_same_raw": -0.028598734463213815
+   },
+   {
+    "month": "Jul",
+    "vs_whole": "−77%",
+    "vs_whole_raw": -0.7656499962526645,
+    "vs_same": "−5%",
+    "vs_same_raw": -0.05405005422693532
+   },
+   {
+    "month": "Aug",
+    "vs_whole": "−72%",
+    "vs_whole_raw": -0.7247947642186963,
+    "vs_same": "+13%",
+    "vs_same_raw": 0.12672650949228093
+   },
+   {
+    "month": "Sep",
+    "vs_whole": "−79%",
+    "vs_whole_raw": -0.7872736104140577,
+    "vs_same": "−27%",
+    "vs_same_raw": -0.2703932279436567
+   },
+   {
+    "month": "Oct",
+    "vs_whole": "−70%",
+    "vs_whole_raw": -0.6954383976233798,
+    "vs_same": "+55%",
+    "vs_same_raw": 0.5461536255338919
+   }
+  ],
+  "full_mean": "+9%",
+  "full_mean_raw": 0.08512569793571194,
+  "full_worse_than_minus_20": 4,
+  "weekday_share": {
+   "Mon": "16%",
+   "Tue": "16%",
+   "Wed": "14%",
+   "Thu": "15%",
+   "Fri": "17%",
+   "Sat": "22%",
+   "Sun": "0%"
+  },
+  "example": {
+   "monday": "2026-08-24",
+   "prev": "₹1.06 Cr",
+   "so_far": "₹0.34 Cr",
+   "whole": "₹1.04 Cr",
+   "so_far_change": "−68%",
+   "whole_change": "−2%",
+   "weeks12": [
+    {
+     "monday": "2026-06-08",
+     "value": 9552990.48,
+     "label": "₹0.96 Cr"
+    },
+    {
+     "monday": "2026-06-15",
+     "value": 10284543.239999998,
+     "label": "₹1.03 Cr"
+    },
+    {
+     "monday": "2026-06-22",
+     "value": 12852156.8,
+     "label": "₹1.29 Cr"
+    },
+    {
+     "monday": "2026-06-29",
+     "value": 12940166.7,
+     "label": "₹1.29 Cr"
+    },
+    {
+     "monday": "2026-07-06",
+     "value": 13278505.04,
+     "label": "₹1.33 Cr"
+    },
+    {
+     "monday": "2026-07-13",
+     "value": 9938479.49,
+     "label": "₹0.99 Cr"
+    },
+    {
+     "monday": "2026-07-20",
+     "value": 9011783.45,
+     "label": "₹0.90 Cr"
+    },
+    {
+     "monday": "2026-07-27",
+     "value": 12460392.77,
+     "label": "₹1.25 Cr"
+    },
+    {
+     "monday": "2026-08-03",
+     "value": 11157332.7,
+     "label": "₹1.12 Cr"
+    },
+    {
+     "monday": "2026-08-10",
+     "value": 9492652.23,
+     "label": "₹0.95 Cr"
+    },
+    {
+     "monday": "2026-08-17",
+     "value": 10649329.11,
+     "label": "₹1.06 Cr"
+    },
+    {
+     "monday": "2026-08-24",
+     "value": 10419472.09,
+     "label": "₹1.04 Cr"
+    }
+   ],
+   "so_far_raw": 3391178.9800000004,
+   "so_far_bar": "₹0.34 Cr",
+   "prev_raw": 10649329.11,
+   "by_night": [
+    {
+     "night": "Tue",
+     "days_in": 1,
+     "value": 342752.75,
+     "change": "−97%",
+     "label": "₹0.03 Cr"
+    },
+    {
+     "night": "Wed",
+     "days_in": 2,
+     "value": 1504904.82,
+     "change": "−86%",
+     "label": "₹0.15 Cr"
+    },
+    {
+     "night": "Thu",
+     "days_in": 3,
+     "value": 3391178.9800000004,
+     "change": "−68%",
+     "label": "₹0.34 Cr"
+    },
+    {
+     "night": "Fri",
+     "days_in": 4,
+     "value": 5579873.5200000005,
+     "change": "−48%",
+     "label": "₹0.56 Cr"
+    },
+    {
+     "night": "Sat",
+     "days_in": 5,
+     "value": 6545247.24,
+     "change": "−39%",
+     "label": "₹0.65 Cr"
+    },
+    {
+     "night": "Sun",
+     "days_in": 6,
+     "value": 10419472.09,
+     "change": "−2%",
+     "label": "₹1.04 Cr"
+    },
+    {
+     "night": "Mon",
+     "days_in": 7,
+     "value": 10419472.09,
+     "change": "−2%",
+     "label": "₹1.04 Cr"
+    }
+   ]
+  }
+ }
+}

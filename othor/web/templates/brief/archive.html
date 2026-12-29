@@ -67,7 +67,7 @@
   {{ run_phases(f.phases) }}
 </div>
 {% else %}
-{% call el("div", layout="flex items-center justify-between gap-12 w-full") %}{% call el("p", "prov-foot") %}Yesterday’s brief stays available{% endcall %}<div class="flex items-center gap-8">{% if f.rerunning %}{% call el("p", "prov-foot", attrs='role="status"') %}Re-running · the brief follows when it finishes{% endcall %}{% else %}{{ button("Fix source", href="/sources") }}{% if f.can_rerun %}{% call el("form", attrs='data-inplace method="post" action="/brief/archive/runs/' ~ f.number ~ '/rerun"') %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Re-run now", "primary", type="submit") }}{% endcall %}{% endif %}{% endif %}</div>{% endcall %}
+{% call el("div", layout="flex items-center justify-between gap-12 w-full") %}{% call el("p", "prov-foot") %}Yesterday’s brief stays available{% endcall %}<div class="flex items-center gap-8">{% if f.rerunning %}{% call el("p", "prov-foot", attrs='role="status"') %}Re-running · the brief follows when it finishes{% endcall %}{% else %}{{ button("Fix source", href="/sources") }}{% if f.can_rerun %}{% call el("form", attrs={"data-inplace": true, "method": "post", "action": "/brief/archive/runs/" ~ f.number ~ "/rerun"}) %}<input type="hidden" name="csrf" value="{{ csrf_token }}">{{ button("Re-run now", "primary", type="submit") }}{% endcall %}{% endif %}{% endif %}</div>{% endcall %}
 {% endif %}
 {% endcall %}
 {% endcall %}

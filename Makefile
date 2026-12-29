@@ -7,7 +7,10 @@ dev:  ## app + metadata Postgres + sample MySQL/Postgres + Mailpit
 	@test -f .env || cp .env.example .env
 	@mkdir -p data/sample  # ours, not root's: Docker creates a missing bind-mount folder as root on Linux/WSL, and `make seed` writes here
 	docker compose up -d --build --wait
-	@echo "app http://localhost:$${OTHOR_APP_PORT:-8000}/healthz · mail http://localhost:$${OTHOR_MAILPIT_PORT:-8026}"
+	@# the ports Compose actually published (an override may sit in .env only)
+	@app_address=$$(docker compose port app 8000); \
+		mail_address=$$(docker compose port mailpit 8025); \
+		echo "app http://localhost:$${app_address##*:}/healthz · mail http://localhost:$${mail_address##*:}"
 
 CURRENCY ?= USD
 

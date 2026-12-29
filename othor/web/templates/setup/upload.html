@@ -14,7 +14,7 @@
 {% include "setup/_files.html" %}
 {% call el('form', 'drop', attrs='method="post" action="/setup/upload/files" enctype="multipart/form-data"\n  hx-post="/setup/upload/files" hx-encoding="multipart/form-data" hx-target="#files" hx-swap="outerHTML"') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
-  {{ el('input', 'drop-input', attrs='id="f-files" type="file" name="files" multiple data-autosubmit aria-label="Choose files"\n    accept=".xlsx,.xlsm,.csv,.sql,.pdf,.docx,.png,.jpg,.jpeg,.webp,.txt,.md"') }}
+  {{ el('input', 'drop-input', attrs='id="f-files" type="file" name="files" multiple data-autosubmit data-max-mb="25" data-max-all="100" aria-label="Choose files"\n    accept=".xlsx,.xlsm,.csv,.sql,.pdf,.docx,.png,.jpg,.jpeg,.webp,.txt,.md"') }}
   {% call el('div', 'drop-body') %}
     {{ icon("upload") }}
     {% call el('p', 'drop-t') %}{% call el("span", "first") %}Upload your files{% endcall %}{% call el("span", "more") %}Upload more files{% endcall %}{% endcall %}
@@ -26,6 +26,7 @@
   {% call el("p", "hint") %}Works best with{% endcall %}
   {% call el("div", "up-chips") %}{% for k in ["Dashboard screenshot", "Weekly MIS or Excel", "Board deck", "SQL or a report"] %}{% call el("span", "chip lg") %}{{ k }}{% endcall %}{% endfor %}{% endcall %}
 {% endcall %}
+{% if note %}{% call el("p", "up-nofiles") %}{{ note }}{% endcall %}{% endif %}
 {% call el("p", "up-nofiles") %}No files? Just continue — you’ll answer a few questions instead.{% endcall %}
 {% endcall %}
 {% call el('form', 'onb-foot', attrs='method="post" action="/setup/upload/continue"') %}

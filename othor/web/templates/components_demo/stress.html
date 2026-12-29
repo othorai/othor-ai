@@ -9,7 +9,7 @@
 {% block title %}Stress · components{% endblock %}
 {% block body %}
 <div class="board-page flex flex-col gap-20" data-stress>
-  {{ banner("warn", "<b>" ~ long ~ " wasn’t read last night</b> · " ~ long ~ " are from Fri 30 Oct", "Reconnect →") }}
+  {{ banner("warn", ("<b>%s wasn’t read last night</b> · %s are from Fri 30 Oct" | safe) | format(long, long), "Reconnect →") }}
   <div class="grid gap-8 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">{% for t in tiles %}{{ brief_tile(t) }}{% endfor %}</div>
   <div class="card board">{{ rows_table(rows, all_href="#") }}</div>
   <div class="grid gap-16 grid-cols-1 lg:grid-cols-3">{% for c in cards %}{{ brief_card(c, menu=loop.first) }}{% endfor %}</div>

@@ -286,6 +286,7 @@ def settings_page(request: Request, o: Owner, tab: str = "") -> HTMLResponse:
         export_v = _export_state(s, svc, o)
         s.expunge_all()
     from othor.web.routes.model_settings import pane_ctx
+    from othor.web.routes.two_step import security_view
 
     return page(
         request,
@@ -307,16 +308,19 @@ def settings_page(request: Request, o: Owner, tab: str = "") -> HTMLResponse:
             "licence": licence_view(svc),
             "tab_line": _tab_line(request, company),
             "tab": tab,  # #106: the tab to open (the template checks it against its tabs)
+            "security": security_view(svc, company, o.viewer),  # 0.61: two-step for everyone
         },
     )
 
 
 def licence_view(svc: Any, error: str = "", saved: bool = False) -> dict[str, Any] | None:
-    """Settings › Licence (M20.3): shown when the install has enterprise features or runs
-    several companies; the key itself is never shown back."""
+    """Settings › Licence (M20.3): shown when the install has enterprise features; the key itself
+    is never shown back. On an install for several companies the licence is the operator's, not
+    any one company's, so no company sees it (0.61.9): it is set with OTHOR_LICENCE or the
+    licence file."""
     from othor.core import licence, plugins
 
-    if "ee" not in {p.name for p in plugins.loaded()} and svc.settings.tenancy != "multi":
+    if svc.settings.tenancy == "multi" or "ee" not in {p.name for p in plugins.loaded()}:
         return None
     st = licence.status(svc.settings, svc.clock().date())
     return {
@@ -336,6 +340,8 @@ def settings_licence(
     from othor.core import licence
 
     svc = services(request)
+    if svc.settings.tenancy == "multi":  # one file for every company here: the operator's to set
+        return not_found(request, o.site)
     st = licence.check(key, svc.clock().date())
     if st.state not in ("valid", "grace") or str(svc.settings.licence or "").strip():
         why = (
@@ -1204,11 +1210,14 @@ def account_page(
     with svc.sf() as s, tenant_scope(o.company.id):
         user = s.scalars(sa.select(AppUser).where(AppUser.id == o.viewer.id)).one()
         name = user.name or ""
+    from othor.web.routes.two_step import account_view
+
     return page(
         request,
         "pages/account.html",
         {
             **shell_ctx(o, "account"),
+            "ts": account_view(svc, o),
             "acct": {
                 "name": name,
                 "email": o.viewer.email,
@@ -1261,9 +1270,10 @@ async def account_name(request: Request, o: Owner = Depends(signed_in)) -> Respo
 
 def _ai_cap(s: Any, svc: Any, company: Any, tz: Any) -> dict[str, Any] | None:
     """This month's AI cap (open sign-up, owner 16 Nov 2026), or None when there's no cap."""
+    from othor import plans
     from othor.ai import usage
 
-    limit = usage.cap_tokens(company.ai_cap_tokens, svc.settings.ai_monthly_tokens)
+    limit = usage.cap_tokens(plans.ai_cap(company, svc.settings), svc.settings.ai_monthly_tokens)
     if limit <= 0:
         return None
     now = svc.clock()
@@ -1273,6 +1283,12 @@ def _ai_cap(s: Any, svc: Any, company: Any, tz: Any) -> dict[str, Any] | None:
         "used": used,
         "capped": used >= limit,
         "resumes": usage.resumes_on(tz, now),
+        "plans": plans.billing_on(svc.settings),  # 16 Dec 2026: a larger allowance is a plan
+        # #473: "your plan's" only when the plan sets it (Enterprise uses the install's, which
+        # read as Growth's 500k)
+        "from_plan": plans.billing_on(svc.settings)
+        and getattr(company, "ai_cap_tokens", None) is None
+        and plans.ai_cap(company, svc.settings) is not None,
     }
 
 

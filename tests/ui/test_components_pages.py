@@ -37,6 +37,13 @@ def test_pages_render(client: TestClient, path: str, must: str) -> None:
     assert "fonts.googleapis" not in r.text and "unpkg" not in r.text  # no CDN
 
 
+@pytest.mark.parametrize("board", ["1c", "1d", "1f", "1h", "2a"])
+def test_screens_render(client: TestClient, board: str) -> None:
+    """2a (the company address) is drawn from the real sign-up page, so it can't fall behind it."""
+    r = client.get(f"/_components/screens/{board}")
+    assert r.status_code == 200
+
+
 def test_9c_charts_come_from_specs(client: TestClient) -> None:
     html = client.get("/_components/9c").text
     assert html.count("data-chart=") == 21  # 0.29: five dashboard kinds; 0.41: six Sweep pieces

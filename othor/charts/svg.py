@@ -113,6 +113,12 @@ class _Svg:
         self.vlines: list[Box] = []  # marker lines (#336): obstacles, set aside by `without`
         self.labels: list[str] = []  # drawn last, on top of the lines
         self.hits: list[str] = []  # hover targets (v0.25), above everything, pages only
+        self.key_said: dict[float, str] = {}  # a line chart's values said on it, one group
+
+    def said(self, v: float, unit: Unit) -> str:
+        """A value written on the chart: as its group says it (#458), else on its own."""
+        got = self.key_said.get(v)
+        return got if got is not None and unit == self.spec.unit else _said(v, unit)
 
     def add(self, s: str) -> None:
         self.parts.append(s)
@@ -644,10 +650,15 @@ def _region_labels(svg: _Svg, spec: ChartSpec, xs: _Scale, top: int = 18) -> Non
 
 
 def _frame(
-    spec: ChartSpec, w: int, h: int, *, right_axis: bool = False
+    spec: ChartSpec, w: int, h: int, *, right_axis: bool = False, legend: bool = False
 ) -> tuple[_Svg, _Scale, _Scale]:
     svg = _Svg(w, h, spec)
     left, right = (8, 34) if right_axis else (34, 8)
+    if legend and _own(spec) and not right_axis:
+        # brief rules 18 (18 Dec 2026): lines each on their own range, named in the legend
+        # above, have no value axis: the plot starts where the text above it does (room for
+        # half the first month's label only)
+        left = 14
     top, bottom = 18, 20
     lo, hi = _bounds(spec)
     ticks = [] if _own(spec) else _nice_ticks(lo, hi)
@@ -748,7 +759,23 @@ def _points(svg: _Svg, spec: ChartSpec, xs: _Scale, ys: _Scale) -> None:
             )
 
 
-def _marks(svg: _Svg, spec: ChartSpec, xs: _Scale, ys: _Scale) -> None:
+def _mark_scale(
+    spec: ChartSpec, a: Annotation, ys: _Scale, yss: dict[str, _Scale] | None
+) -> _Scale:
+    """A mark on a chart whose lines each have their own range (External Signals' brief chart,
+    rules 18) sits on the line it names by a point (its date and value); otherwise the shared
+    scale, as before."""
+    if not yss or not _own(spec):
+        return ys
+    for sr in spec.series:
+        if any(d == a.at and v == a.value for d, v in _drawn(spec, sr)):
+            return yss.get(sr.id, ys)
+    return ys
+
+
+def _marks(
+    svg: _Svg, spec: ChartSpec, xs: _Scale, ys: _Scale, yss: dict[str, _Scale] | None = None
+) -> None:
     """Summary 1.1: a dot on the line and its label ("High ₹70.2 L"), above the dot in the upper
     half of the chart, else below it; a label with no free place is left out."""
     ms = [a for a in spec.annotations if a.type == "mark" and a.at and a.value is not None]
@@ -756,6 +783,17 @@ def _marks(svg: _Svg, spec: ChartSpec, xs: _Scale, ys: _Scale) -> None:
         return
     lo, hi = _bounds(spec)
     mid = (lo + hi) / 2
+    if yss and _own(spec):
+        for a in ms:
+            sc = _mark_scale(spec, a, ys, yss)
+            x, y = xs(_ord(a.at or "")), sc(float(a.value or 0))
+            svg.add(
+                f'<circle cx="{_f(x)}" cy="{_f(y)}" r="3.5" fill="{ROLE[a.role or "positive"]}"/>'
+            )
+            if a.label:  # left of the dot, clear of a marker line through it
+                svg.label(x - 7, y + 4, a.label, size=10, fill=INK, anchor="end", weight=500,
+                          drop=True)  # fmt: skip
+        return
     for a in ms:
         x, y = xs(_ord(a.at or "")), ys(float(a.value or 0))
         svg.add(f'<circle cx="{_f(x)}" cy="{_f(y)}" r="3" fill="{ROLE[a.role or "positive"]}"/>')
@@ -836,7 +874,7 @@ def _levels(svg: _Svg, spec: ChartSpec, xs: _Scale, ys: _Scale) -> None:
 
 
 def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool = False) -> str:
-    svg, xs, ys = _frame(spec, w, h, right_axis=step)
+    svg, xs, ys = _frame(spec, w, h, right_axis=step, legend=legend)
     lines = []
     own = _own(spec)  # preview: each line on its own range, inside the same frame
     yss = {sr.id: _own_scale(sr, h - 20, 18) if own else ys for sr in spec.series}
@@ -853,7 +891,7 @@ def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool =
         svg.reserve_line(_sampled(xy) if not step and _smooth_on(sr) else xy)
     for a in spec.annotations:  # the marked points keep their space: no label on a breach
         if a.type in ("point", "mark") and a.at and a.value is not None:
-            cx, cy = xs(_ord(a.at)), ys(a.value)
+            cx, cy = xs(_ord(a.at)), _mark_scale(spec, a, ys, yss)(a.value)
             svg.reserve((cx - 5, cy - 5, cx + 5, cy + 5))
     _reserve_vlines(svg, spec, xs, h)
     _band(svg, spec, xs, yss.get(spec.band.series_id, ys) if spec.band else ys, legend=legend)
@@ -862,6 +900,11 @@ def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool =
     _levels(svg, spec, xs, ys)
     _horizon_mark(svg, spec, xs, h)
     _region_labels(svg, spec, xs)
+    if not own and not step:
+        # #458 (0.61.1): the values written on the lines (each line's last, highest, lowest
+        # and marked points) are one group, one scale and one number of decimals ('₹5.23 Cr'
+        # beside '₹4.30 Cr', never '₹4.3 Cr')
+        svg.key_said = _key_group(spec)
     # preview: with levels drawn, a muted line is the weeks behind them, drawn light
     behind = any(a.type == "level" for a in spec.annotations)
     for sr, xy in lines:
@@ -886,7 +929,7 @@ def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool =
             # (lines each on their own range, 0.41: no shared scale to read a value against, so
             # the names stand alone and the hover gives each value in its unit)
             last = (
-                f" · {_said(sr.points[-1][1], sr.unit or spec.unit)}"
+                f" · {svg.said(sr.points[-1][1], sr.unit or spec.unit)}"
                 if fmt.charts().values == "key" and sr.points and not own
                 else ""
             )
@@ -915,7 +958,7 @@ def _line(spec: ChartSpec, w: int, h: int, *, step: bool = False, legend: bool =
         if spec.y.zero_line and xy:  # a chart of changes marks where it ends (#65)
             svg.add(f'<circle cx="{_f(xy[-1][0])}" cy="{_f(xy[-1][1])}" r="3" fill="{c}"/>')
     _points(svg, spec, xs, ys)
-    _marks(svg, spec, xs, ys)
+    _marks(svg, spec, xs, ys, yss)
     if not step:
         _key_values(svg, spec, lines, h)
         for sr, xy in lines:
@@ -929,6 +972,23 @@ def _smooth_on(sr: Series) -> bool:
 
 
 KEY_PER_LINE, KEY_PER_CHART = 3, 6
+
+
+def _key_group(spec: ChartSpec) -> dict[float, str]:
+    """The values a line chart may write on its lines (each line's last, highest and lowest, and
+    its marked points) as one group of figures (#458): {value: its words}."""
+    marked = {a.at for a in spec.annotations if a.type == "point" and a.at}
+    vals: list[float] = []
+    for sr in spec.series:
+        if sr.unit is not None and sr.unit != spec.unit:
+            continue
+        pts = list(sr.points)
+        if not pts:
+            continue
+        got = [v for _d, v in pts]
+        vals += [got[-1], max(got), min(got)] + [v for d, v in pts if d in marked]
+    keys = sorted(set(vals))
+    return dict(zip(keys, _labels(keys, spec.unit), strict=True)) if keys else {}
 
 
 def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]], h: int) -> None:
@@ -945,7 +1005,7 @@ def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]]
     said: set[tuple[int, str]] = set()  # two lines meeting at one value: said once
     for sr, xy in lines:  # each line's last value rides with its name: never said twice (0.28.4)
         if sr.points and xy:
-            said.add((round(xy[-1][0]), _said(sr.points[-1][1], spec.unit)))
+            said.add((round(xy[-1][0]), svg.said(sr.points[-1][1], spec.unit)))
     for sr, xy in sorted(lines, key=lambda p: p[0].role == "muted"):
         pts = list(sr.points)
         if not pts or sr.style == "dots":
@@ -955,13 +1015,13 @@ def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]]
         order = [i for i, (d, _v) in enumerate(pts) if d in marked]
         order += [vals.index(max(vals)), vals.index(min(vals))]
         picked: list[int] = []
-        last_text = _said(vals[last], spec.unit)
+        last_text = svg.said(vals[last], spec.unit)
         for i in order:
             # the last rides with the name; a high or low that reads the same is left out
             if (
                 i not in picked
                 and i != last
-                and _said(vals[i], spec.unit) != last_text
+                and svg.said(vals[i], spec.unit) != last_text
                 and pts[i][0] not in labelled  # a mark says it already (Summary 1.1)
             ):
                 picked.append(i)
@@ -969,7 +1029,7 @@ def _key_values(svg: _Svg, spec: ChartSpec, lines: list[tuple[Series, list[XY]]]
             if shown >= KEY_PER_CHART:
                 return
             x, y = xy[i]
-            text = _said(vals[i], spec.unit)
+            text = svg.said(vals[i], spec.unit)
             if (round(x), text) in said:
                 continue
             above = i != vals.index(min(vals))
@@ -1044,9 +1104,14 @@ def _contribution(spec: ChartSpec, w: int, h: int) -> str:
         # a label, when set, says the value with its unit ("−₹1.40 Cr"; preview)
         txt = texts[i]
         room = len(txt) * 11 * TEXT_W + 12
-        inside = width > room and c.role == "negative"
+        # beside the bar when there's room for it there, else inside it (figure style 19's charts:
+        # a long bar near the edge); white on a dark bar, ink on a light one
+        tw = room - 12  # the label's own width
+        beside = (left - 6 - tw >= label_w) if c.value < 0 else (left + width + 6 + tw <= w)
+        inside = width > room and (c.role == "negative" or not beside)
         if inside:
-            svg.text(left + 6, cy + 4, txt, size=11, fill=WHITE, weight=600)
+            dark = c.role in ("negative", "neutral")
+            svg.text(left + 6, cy + 4, txt, size=11, fill=WHITE if dark else INK, weight=600)
         elif c.value < 0:
             svg.text(left - 6, cy + 4, txt, size=11, fill=INK, anchor="end", weight=600)
         else:
@@ -1648,10 +1713,37 @@ def _columns(spec: ChartSpec, w: int, h: int) -> str:
     return svg.done()
 
 
-def render_svg(spec: ChartSpec, size: tuple[int, int] = (400, 160), *, legend: bool = False) -> str:
+def compact(spec: ChartSpec) -> ChartSpec:
+    """The same chart for a list row (Sweep's findings, 0.61.0): its axis titles, unit caption and
+    shaded stretches' names off; the drawing and its key value labels unchanged (the renderer's
+    own small mode decides which labels fit)."""
+    anns = tuple(
+        dataclasses.replace(a, label=None) if a.type == "region" and a.label else a
+        for a in spec.annotations
+    )
+    return dataclasses.replace(
+        spec,
+        x=dataclasses.replace(spec.x, label=None),
+        y=dataclasses.replace(spec.y, label=None, caption=False),
+        annotations=anns,
+    )
+
+
+def render_svg(
+    spec: ChartSpec,
+    size: tuple[int, int] = (400, 160),
+    *,
+    legend: bool = False,
+    compact_row: bool = False,
+) -> str:
     """`legend`: series names and the band's label go to a legend the page draws above the chart,
-    not on the plot (Big Picture, owner 15 Nov 2026; other charts from the typography release)."""
+    not on the plot (Big Picture, owner 15 Nov 2026; other charts from the typography release).
+    `compact_row`: drawn for a list row (`compact`)."""
+    if compact_row:
+        spec = compact(spec)
     w, h = size
+    if spec.kind == "funnel":
+        return _funnel(spec, w, h)
     if spec.kind == "range_bar":
         return _range_bar(spec, w, h)
     if spec.kind == "sparkline":
@@ -1683,3 +1775,95 @@ def render_svg(spec: ChartSpec, size: tuple[int, int] = (400, 160), *, legend: b
     if spec.kind == "columns":
         return _columns(spec, w, h)
     raise NotImplementedError(f"{spec.kind} is rendered from M6")
+
+
+# --- funnel (the Detailed Sweep report, 0.61.0) ------------------------------------------------
+
+
+def funnel_widths(values: list[float]) -> list[float]:
+    """Each step's width as a share of the first (0–1) on a log scale, log(n + 1) / log(first
+    + 1), so a step of 3 after one of 362 stays readable (owner, 20 Dec 2026). Never wider than
+    the step before: a funnel only narrows."""
+    import math
+
+    if not values or values[0] <= 0:
+        return [0.0 for _ in values]
+    top = math.log10(values[0] + 1)
+    out: list[float] = []
+    for v in values:
+        w = math.log10(max(v, 0) + 1) / top
+        out.append(min(w, out[-1]) if out else w)
+    return out
+
+
+def _hex(c: str) -> tuple[int, int, int]:
+    c = c.lstrip("#")
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+def funnel_shade(i: int, n: int) -> str:
+    """Step i of n in one hue (the deep accent), lighter at the top and darker toward the bottom
+    (a sequential ramp, docs/12)."""
+    share = 0.45 + 0.55 * (i / (n - 1) if n > 1 else 1)
+    r, g, b = _hex(color("accent-deep"))
+    mix = lambda x: round(255 - (255 - x) * share)  # noqa: E731
+    return f"#{mix(r):02X}{mix(g):02X}{mix(b):02X}"
+
+
+ROOM = 0.84  # the widest step's share of its row: room beside it for its count
+
+
+def funnel_step(spec: ChartSpec, i: int) -> str:
+    """One step of a funnel as its own SVG filling its box: a trapezoid from this step's width to
+    the next one's, centred (drawn in a stretched inner box, so the page's rows can be of any
+    height), and the step's count beside its top edge in the outer box, unstretched."""
+    vals = [c.value for c in spec.categories]
+    ws = [x * ROOM * 100 for x in funnel_widths(vals)]
+    w = ws[i]
+    nx = ws[i + 1] if i + 1 < len(ws) else w
+    c = spec.categories[i]
+    shade = funnel_shade(i, len(vals))
+    pts = f"{_f(50 - w / 2)},0 {_f(50 + w / 2)},0 {_f(50 + nx / 2)},100 {_f(50 - nx / 2)},100"
+    count = N.show(N.count(int(c.value)))
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" overflow="visible" '
+        f'role="img" aria-label="{escape(c.label or c.key)}: {escape(count)}" '
+        f'font-family="{FONT}" data-chart="{escape(spec.id)}-{i}">'
+        '<svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">'
+        f'<polygon points="{pts}" fill="{shade}" stroke="{shade}" stroke-width="3" '
+        'stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'
+        f'<text x="{_f(50 + w / 2)}%" dx="12" y="50%" dominant-baseline="middle" font-size="14" '
+        f'font-weight="600" fill="{INK}">{escape(count)}</text></svg>'
+    )
+
+
+def _funnel(spec: ChartSpec, w: int, h: int) -> str:
+    """The whole funnel in one picture (an email, a PDF): each step a centred trapezoid, 2 px
+    apart, its count beside it."""
+    svg = _Svg(w, h, spec)
+    cats = spec.categories
+    n = len(cats)
+    if not n:
+        return svg.done()
+    ws = funnel_widths([c.value for c in cats])
+    room = w * ROOM
+    row = h / n
+    for i, c in enumerate(cats):
+        top = ws[i] * room
+        bot = (ws[i + 1] if i + 1 < n else ws[i]) * room
+        y0, y1 = row * i, row * (i + 1) - 2
+        cx = room / 2
+        svg.add(
+            f'<polygon points="{_f(cx - top / 2)},{_f(y0)} {_f(cx + top / 2)},{_f(y0)} '
+            f'{_f(cx + bot / 2)},{_f(y1)} {_f(cx - bot / 2)},{_f(y1)}" '
+            f'fill="{funnel_shade(i, n)}"/>'
+        )
+        svg.text(
+            cx + top / 2 + 8,
+            (y0 + y1) / 2 + 4,
+            N.show(N.count(int(c.value))),
+            size=11,
+            fill=INK,
+            weight=600,
+        )
+    return svg.done()

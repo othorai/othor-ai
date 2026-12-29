@@ -27,6 +27,7 @@ from othor.core import fmt
 from othor.core.events import record_event
 from othor.core.models import Event, SetupState
 from othor.core.numbers import N
+from othor.core.paths import is_local
 from othor.core.tenancy import Repo, tenant_scope
 from othor.setup import connect
 from othor.web import sources_view as sv
@@ -168,17 +169,21 @@ def _missing(kind: str, cfg: dict[str, Any], has_secret: bool) -> str | None:
     return None
 
 
-def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None]:
-    """The pasted JSON key, and its fields when it's a service account's (else None)."""
-    from othor.connectors.sql.databases import service_account
+def _bigquery_key(raw: str) -> tuple[str, dict[str, Any] | None, str]:
+    """The pasted JSON key, its fields when it's a service account's (else None) and, when it
+    can't be used, why."""
+    from othor.connectors.sql.databases import NOT_GOOGLE, NotGoogle, service_account
 
     raw = raw.strip()
     if not raw:
-        return "", None
+        return "", None, ""
     try:
-        return raw, service_account(raw)
+        return raw, service_account(raw), ""
+    except NotGoogle:
+        return raw, None, NOT_GOOGLE
     except ValueError:
-        return raw, None
+        why = "That isn't a service account's JSON key. Download one from Google Cloud."
+        return raw, None, why
 
 
 def _role_sql(kind: str, cfg: dict[str, Any], egress: list[str]) -> str:
@@ -654,12 +659,9 @@ def sql_test(
         keep = list((src.config or {}).get("schemas") or []) if src else []
         extra = {"account": account, "warehouse": warehouse, "role": role, "location": location}
         if kind == "bigquery":
-            key, info = _bigquery_key(key)
-            if key and info is None:
-                return chip(
-                    "That isn't a service account's JSON key. Download one from Google Cloud.",
-                    src.id if src else None,
-                )
+            key, info, why_not = _bigquery_key(key)
+            if why_not:
+                return chip(why_not, src.id if src else None)
             if info is not None:
                 user = str(info["client_email"])
                 database = database.strip() or str(info["project_id"])
@@ -674,7 +676,11 @@ def sql_test(
             return chip(need, src.id if src else None)
         # othor.ai's source-host guard (owner, 16 Nov 2026): a private or sample host is refused
         # before anything is saved; checked again on every connection (make_engine)
-        if kind != "bigquery" and hostguard.applies(slug=o.company.slug):
+        if (
+            kind != "bigquery"
+            and hostguard.applies(slug=o.company.slug)
+            and not hostguard.sample_copy(cfg["host"], cfg.get("user"), company_id=o.company.id)
+        ):
             why, _addrs = hostguard.refusal(cfg["host"], cfg["port"])
             if why:
                 record_event(
@@ -709,15 +715,19 @@ def sql_test(
                 secret_key=key,
             )
         else:
-            service.update_sql_source(
-                s,
-                svc.key,
-                src,
-                config=cfg,
-                password=password or None,
-                actor=str(o.viewer.id),
-                secret_key=key or None,
-            )
+            try:
+                service.update_sql_source(
+                    s,
+                    svc.key,
+                    src,
+                    config=cfg,
+                    password=password or None,
+                    actor=str(o.viewer.id),
+                    secret_key=key or None,
+                )
+            except service.SecretNeeded:
+                what = "password or key" if kind == "snowflake" else "password"
+                return chip(f"The address changed, so enter the {what} for it.", src.id)
         service.request_test(s, src)
         s.commit()
         test = dict(src.last_test or {})
@@ -1018,6 +1028,7 @@ def _signed_in_google(
             before = src.status
             src.status, src.disconnected_at, src.disconnect_reason = "connected", None, None
             src.config = {**src.config, "account": account}
+            src.connected_by = str(o.viewer.id)  # the sign-in is this person's now (0.61.9)
             record_event(
                 s,
                 actor=str(o.viewer.id),
@@ -1129,11 +1140,18 @@ def _record_late(request: Request, data: dict[str, Any]) -> None:
 
 
 @router.get("/sources/google/callback", name="google_callback")
-def google_callback(request: Request, code: str = "", state: str = "") -> Response:
+def google_callback(request: Request, code: str = "", state: str = "", error: str = "") -> Response:
     """Google returns here, on the root host, where no one is signed in. The signed `state`
     names the company; the owner goes back to that company's host to finish there. Nothing is
-    exchanged here, and a state that isn't ours goes nowhere."""
+    exchanged here, and a state that isn't ours goes nowhere.
+
+    22 Dec 2026: Continue with Google on /signup returns here too (the one registered redirect);
+    a state signed for the purpose `google-signin` goes to its own finish."""
     site = resolve_site(request)
+    from othor.web.routes import google_signin
+
+    if site.is_root and (ours := google_signin.read_state(request, state)) is not None:
+        return google_signin.finish(request, code, error, ours)
     data = _google_state(request, state)
     slug = str(data.get("s") or "")
     if site.is_root and not data:
@@ -1188,10 +1206,17 @@ def picker(
     return page(request, "sources/_picker.html", {"sid": sid, "files": files, "pre": pre})
 
 
+NOT_YOUR_GOOGLE = (
+    "Someone else signed in to Google for this source. To add spreadsheets, connect Google Sheets "
+    "with your own account."
+)
+
+
 @router.post("/sources/{sid}/picker-token", dependencies=CSRF)
 def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)) -> Response:
-    """Real mode only: the Picker runs in the browser with the owner's own drive.file token.
-    The one place the web process reads a source secret, and only for Google Picker."""
+    """Real mode only: the Picker runs in the browser with the person's own drive.file token.
+    The one place the web process reads a source secret, and only for Google Picker. Only the
+    person whose Google sign-in it is gets it (0.61.9); anyone else signs in with their own."""
     from fastapi.responses import JSONResponse
 
     from othor.connectors import credentials
@@ -1204,6 +1229,10 @@ def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)
         src = _source(s, sid)
         if src is None or src.kind != "gsheets":
             return not_found(request, o.site, *GONE)
+        if src.connected_by != str(o.viewer.id):
+            return JSONResponse(
+                {"error": NOT_YOUR_GOOGLE}, status_code=403, headers={"Cache-Control": "no-store"}
+            )
         secret = credentials.load(s, svc.key, o.company.id, src.id) or {}
         _client, new = client_for(svc.settings, secret)
         if new:
@@ -1218,7 +1247,8 @@ def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)
 @router.post("/sources/{sid}/files", dependencies=CSRF)
 async def choose_files(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)) -> Response:
     form = await request.form()
-    ids = [str(x) for x in form.getlist("file") if str(x).strip()]
+    # Google's own ids only: letters, digits, "-" and "_" (they go into a request's address)
+    ids = [str(x) for x in form.getlist("file") if re.fullmatch(r"[\w-]{1,128}", str(x), re.A)]
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         src = _source(s, sid)
@@ -1883,7 +1913,7 @@ def source_action(
         s.commit()
     if action == "disconnect":
         return _redirect(request, "/sources")
-    if next_.startswith("/") and not next_.startswith("//"):
+    if is_local(next_):
         return _redirect(request, next_)
     return _redirect(request, _current(request) or f"/sources?panel=manage&s={sid}")
 

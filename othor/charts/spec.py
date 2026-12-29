@@ -8,6 +8,9 @@ Values are copied from computed results with their provenance; the renderers nev
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Literal
 
@@ -28,6 +31,7 @@ KINDS = (
     "bullet",  # 0.29: a goal's track, its bad side tinted, the likely range and the heading
     "small_multiples",  # 0.29: one small line per series on the same scale
     "columns",  # Sweep charts (preview, 26 Nov 2026): upright bars by category or period
+    "funnel",  # the Detailed Sweep report (0.61.0): steps that only narrow, widths on a log scale
 )
 # good (Sweep charts preview): a move the number's good direction reads as good news (0.40)
 ROLES = ("positive", "negative", "neutral", "muted", "edge", "good")
@@ -48,6 +52,7 @@ Kind = Literal[
     "small_multiples",  # one series per panel; emphasis: the one to look at
     "columns",  # categories: one upright bar each (label above it); series[0]: a muted bar
     # behind each key; vline/point/region annotations name category keys
+    "funnel",  # categories: one step each, top first (value: its count, label: its name)
 ]
 # edge: just outside its band, dark with a ring (M15.3)
 Role = Literal["positive", "negative", "neutral", "muted", "edge", "good"]
@@ -75,12 +80,39 @@ class Unit:
     decimals: int = 0
 
 
+# the company's time zone for the charts a run or a request makes (#394): set around a night and
+# its replay from the run's spec (`orchestrator.execute`, `replay.replay`); a web request's comes
+# from the display zone (`fmt`)
+_TZ: ContextVar[str | None] = ContextVar("othor_chart_tz", default=None)
+INDIA = "Asia/Kolkata"
+
+
+@contextmanager
+def chart_tz(tz: str | None) -> Iterator[None]:
+    token = _TZ.set(tz or None)
+    try:
+        yield
+    finally:
+        _TZ.reset(token)
+
+
+def default_tz() -> str:
+    """A new chart's zone: the company's from brief rules 17 (#394: a US company's charts said
+    Asia/Kolkata); before, always India's, so a run made then replays as made."""
+    from othor.briefs import rules
+    from othor.core import fmt
+
+    if not rules.at_least(17):
+        return INDIA
+    return _TZ.get() or fmt.display_zone()
+
+
 @dataclass(frozen=True)
 class Period:
     grain: Literal["day", "week", "month", "quarter", "year"] = "month"
     from_: str | None = None
     to: str | None = None
-    tz: str = "Asia/Kolkata"
+    tz: str = field(default_factory=default_tz)
 
 
 @dataclass(frozen=True)

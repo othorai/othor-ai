@@ -1,0 +1,160 @@
+{
+ "plans": {
+  "night": "2026-11-01",
+  "says": "₹56.7 Cr expected for FY27 (₹54.1–59.2 Cr) · 95% likely to miss the ₹60 Cr goal · mostly lower invoiced value",
+  "about": [
+   [
+    "How sure",
+    "Tested on its last 11 periods: inside its range 10 times"
+   ],
+   [
+    "How it’s made",
+    "It follows the recent level, 27% more accurate on this number's own past than one that repeats the same period last year."
+   ],
+   [
+    "Its range",
+    "The range held most past values without widening."
+   ],
+   [
+    "What drives it",
+    "Invoiced value: ₹4.83 Cr expected · Credit notes: ₹7.68 L expected · Rebates: ₹1.54 L expected"
+   ],
+   [
+    "In detail",
+    "ETS(A,N,N) · 80% range (P10–P90) · calibration ×1.0 · tested on 11 periods"
+   ]
+  ],
+  "goal": 60.0,
+  "ytd": 32.9498,
+  "months_done": 7,
+  "left": 27.0502,
+  "months_left": 5,
+  "pace": 5.41,
+  "forecast_month": 4.7413,
+  "first_lo": 4.4343,
+  "first_hi": 5.0484,
+  "last_hi": 5.4279,
+  "months": [
+   {
+    "month": "2026-11-01",
+    "forecast": 4.7413,
+    "lo": 4.4343,
+    "hi": 5.0484
+   },
+   {
+    "month": "2026-12-01",
+    "forecast": 4.7413,
+    "lo": 4.3071,
+    "hi": 5.1756
+   },
+   {
+    "month": "2027-01-01",
+    "forecast": 4.7413,
+    "lo": 4.2095,
+    "hi": 5.2732
+   },
+   {
+    "month": "2027-02-01",
+    "forecast": 4.7413,
+    "lo": 4.1273,
+    "hi": 5.3554
+   },
+   {
+    "month": "2027-03-01",
+    "forecast": 4.7413,
+    "lo": 4.0548,
+    "hi": 5.4279
+   }
+  ],
+  "actual": [
+   {
+    "month": "2025-11-01",
+    "value": 4.5325
+   },
+   {
+    "month": "2025-12-01",
+    "value": 4.7175
+   },
+   {
+    "month": "2026-01-01",
+    "value": 4.4863
+   },
+   {
+    "month": "2026-02-01",
+    "value": 4.5325
+   },
+   {
+    "month": "2026-03-01",
+    "value": 5.2263
+   },
+   {
+    "month": "2026-04-01",
+    "value": 4.656
+   },
+   {
+    "month": "2026-05-01",
+    "value": 4.752
+   },
+   {
+    "month": "2026-06-01",
+    "value": 4.896
+   },
+   {
+    "month": "2026-07-01",
+    "value": 4.752
+   },
+   {
+    "month": "2026-08-01",
+    "value": 4.464
+   },
+   {
+    "month": "2026-09-01",
+    "value": 4.81
+   },
+   {
+    "month": "2026-10-01",
+    "value": 4.6198
+   }
+  ],
+  "best_month": "2026-03-01",
+  "best": 5.2263,
+  "months_at_pace": 0,
+  "climb": [
+   {
+    "after": "2026-11-01",
+    "needed": 5.5772
+   },
+   {
+    "after": "2026-12-01",
+    "needed": 5.8558
+   },
+   {
+    "after": "2027-01-01",
+    "needed": 6.4131
+   },
+   {
+    "after": "2027-02-01",
+    "needed": 8.0848
+   }
+  ],
+  "ends": {
+   "low": 54.0826,
+   "expected": 56.6565,
+   "high": 59.2305
+  },
+  "gaps": {
+   "low": 5.9174,
+   "expected": 3.3435,
+   "high": 0.7695
+  },
+  "gap_per_month_expected": 0.6687,
+  "small_drivers_year": 0.461,
+  "words": {
+   "ytd": "₹32.95 Cr",
+   "left": "₹27.05 Cr",
+   "pace": "₹5.41 Cr",
+   "forecast_month": "₹4.74 Cr",
+   "best": "₹5.23 Cr"
+  }
+ }
+}

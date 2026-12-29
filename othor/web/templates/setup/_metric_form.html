@@ -24,7 +24,7 @@
     {{ select("filter_op", [("=", "is"), ("<>", "is not"), (">", "more than"), ("<", "less than")], panel.vals.filter_op or "=", label="Rule") }}
     {{ text_input("filter_value", "Value", panel.vals.filter_value or "", placeholder="e.g. X") }}
   </div>
-  {% call el("p", "hint") %}Personal columns are never shown or read.{% endcall %}
+  {% call el("p", "hint") %}Personal columns are never shown or used in a number.{% endcall %}
 </form>
 {% endif %}
 {% else %}

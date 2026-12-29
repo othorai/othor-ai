@@ -24,7 +24,7 @@
   <div class="flex flex-col gap-6">{% call el("div", "field-head") %}<span>Indicator</span>{% call el("span", "hint") %}Othor AI picked this from the finding{% endcall %}{% endcall %}{{ text_input("label", value=w.label, disabled=True) }}</div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
     <div class="flex flex-col gap-6">{% call el("div", "field-head") %}<span>{{ w.alert_label }}</span>{% call el("span", "hint") %}{{ w.hint }}{% endcall %}{% endcall %}{{ text_input("threshold", value=w.threshold_text or w.threshold) }}</div>
-    <div class="flex flex-col gap-6">{% call el("div", "field-head") %}<span>Owner</span>{% call el("span", "hint") %}{{ w.owner_note }}{% endcall %}{% endcall %}{{ select("owner", w.owner_options, w.owner) }}</div>
+    <div class="flex flex-col gap-6">{% call el("div", "field-head") %}<span>Who looks after it</span>{% call el("span", "hint") %}{{ w.owner_note }}{% endcall %}{% endcall %}{{ select("owner", w.owner_options, w.owner) }}</div>
   </div>
   {% if w.today is not none %}
   {% call el("div", "breach-box" if w.breached else "breach-box ok") %}{% call el("span", "t") %}Today {{ w.today_text }}{{ (" · already " ~ w.direction ~ " the limit") if w.breached else " · inside the limit" }}{% endcall %}{% if w.breached %}A new watch starts {{ w.direction }} its limit. It turns green once the fix works.{% endif %}{% endcall %}

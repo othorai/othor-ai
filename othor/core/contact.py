@@ -34,6 +34,33 @@ TEAM_SIZES = [
     ("1000-plus", "1,000 or more"),
 ]
 
+# "How did you hear about us?" (22 Dec 2026, getting cited in AI answers, item 6): one optional
+# select on the website's sign-up and Contact us forms, shown only with the website. The AI
+# assistants first, each by name, then the usual others. Stored as an event, never with the
+# visitor's address or email.
+HEARD_AI = [
+    ("ai-chatgpt", "ChatGPT"),
+    ("ai-perplexity", "Perplexity"),
+    ("ai-gemini", "Gemini or Google AI"),
+    ("ai-claude", "Claude"),
+    ("ai-copilot", "Copilot"),
+    ("ai-other", "Another AI assistant"),
+]
+HEARD_OTHER = [
+    ("search", "A search engine"),
+    ("linkedin", "LinkedIn"),
+    ("colleague", "A colleague or friend"),
+    ("event", "An event"),
+    ("other", "Somewhere else"),
+]
+# (group label or "", options): the select's groups
+HEARD = [("An AI assistant", HEARD_AI), ("", HEARD_OTHER)]
+
+
+def heard(value: str | None) -> str:
+    """A known answer, or "" (the question is optional; anything else is dropped)."""
+    return value if value in dict(HEARD_AI + HEARD_OTHER) else ""
+
 
 def topic(value: str | None) -> str:
     """A known topic, or "" when none was named: the form then asks (owner, 22 Nov 2026: Something

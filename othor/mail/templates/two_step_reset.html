@@ -1,0 +1,9 @@
+{#- SPDX-License-Identifier: Apache-2.0 -#}
+{#- 0.61 · an admin reset your two-step sign-in (docs/plans/two-factor.md). Names no code or key. -#}
+{% import "_email.html" as e with context %}
+{% call e.page("Your two-step sign-in was reset", "Set it up again the next time you sign in.", company_name, logo_cid) %}
+{% call e.row("28px 24px 8px") %}{{ e.para(by ~ " reset your two-step sign-in for " ~ company_name ~ ".") }}{% endcall %}
+{% call e.row("14px 24px 4px") %}{{ e.para(("You’ll set it up again the next time you sign in: " if required else "You sign in with the email code alone until you turn it on again in Account. ") ~ "Your old recovery codes no longer work.", color="#5B6B7B", size=14) }}{% endcall %}
+{% call e.row("14px 24px 26px") %}{{ e.para("Didn’t expect this? Tell " ~ by ~ " or another admin.", color="#5B6B7B", size=14) }}{% endcall %}
+{{ e.owner_footer(instance, preferences) }}
+{% endcall %}

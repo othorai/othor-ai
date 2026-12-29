@@ -195,7 +195,7 @@ def test_the_abg_case_puts_about_the_move_in_points_at_risk_not_all_sales():
     assert r.direction == "up" and r.slots["weeks_held"] == 8
     assert abs(float(r.money) - move * linked) < 0.0001 * move * linked  # ≈ 0.6% of ₹48 Cr ≈ ₹29 L
     assert 0.005 * linked < float(r.money) < 0.007 * linked
-    assert r.version == "9"  # 5 and on (6: 0.43.3, words only; 7: 0.44; 8: 0.48, #289; 9: #297)
+    assert r.version == "11"  # 7: 0.44; 8: #289; 9: #297; 10: #397; 11: #539
     # provenance: the linked ₹, the scaling and the cap, as parameters
     p = r.params
     assert p["linked_metric"] == "sales" and p["linked_money"] == "480000000.00"
@@ -257,12 +257,15 @@ def _cp(out):
 def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
     sp, pts = _sweep_world()
     assert current_versions() == {
-        "changepoint": "9",  # 7: 0.44, carry-over; 8: 0.48, #289; 9: 0.49.1, #297
+        "changepoint": "11",  # 8: 0.48, #289; 9: 0.49.1, #297; 10: #397; 11: #539
         "rising_variance": "4",  # 4: 0.44, the ×8 always
         "forecast_breach": "2",
         "broken_relationship": "6",  # #168 (0.41); 3: 0.43.1; 4: 0.43.3; 5: 0.43.5; 6: 0.44
         "missing_records": "2",  # a gap ends on the data's newest day (0.42.1)
         "lead_lag": "2",  # week-to-week changes, its own pool (owner, 10 Dec 2026)
+        "bimodal_average": "2",  # whole-number ties spread, 82 fixed starts (#426, #427)
+        "concentration": "2",  # a period with no total has no share (0.61.9)
+        "net_hiding_gross": "2",  # no row in a month is 0 (0.61.12)
     }
     v1 = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "1"}})
     old = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "2"}})
@@ -270,7 +273,7 @@ def test_the_versions_a_context_names_are_the_rules_the_sweep_runs():
     o, n, first = _cp(old), _cp(new), _cp(v1)
     assert first["version"] == "1" and first["money"] is None  # before 24 Nov: no money
     assert o["version"] == "2" and abs(float(o["money"]) - 480_000_000) < 1
-    assert n["version"] == "9" and float(n["money"]) < 0.01 * 480_000_000
+    assert n["version"] == "11" and float(n["money"]) < 0.01 * 480_000_000
     assert _cp(run_sweep(sp, "h", RUN, [], pts, {}, {}))["money"] == n["money"]  # none named
     # the same inputs give the same bytes under each version
     again = run_sweep(sp, "h", RUN, [], pts, {}, {"detector_versions": {"changepoint": "2"}})

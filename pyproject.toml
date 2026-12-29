@@ -1,6 +1,6 @@
 [project]
 name = "othor"
-version = "0.57.2"
+version = "0.61.18"
 description = "Othor AI v0.1"
 requires-python = "==3.12.*"
 # Every dependency is pinned exactly (non-negotiable 2: same inputs, same numbers).
@@ -27,7 +27,7 @@ dependencies = [
   "pydantic-settings==2.16.2",
   "pymysql==1.2.3",
   "pyopenssl==26.4.0",  # C1: SQL Server over TLS (python-tds uses it)
-  "pypdf==6.21.4",
+  "pypdf==7.4.2",
   "python-docx==1.1.2",
   "python-multipart==0.0.33",
   "python-tds==1.17.1",  # C1: SQL Server, pure Python (no ODBC in the image)
@@ -35,12 +35,14 @@ dependencies = [
   "resvg-py==0.5.0",
   "ruptures==1.1.10",
   "scipy==1.18.1",
+  "segno==1.6.6",  # 0.61: two-step sign-in, the authenticator QR code as inline SVG (BSD-3-Clause, pure Python)
   "snowflake-sqlalchemy==2.1.0",  # C1: Snowflake
   "sqlalchemy==2.1.8",
   "sqlalchemy-bigquery==1.18.0",  # C1: BigQuery
   "sqlalchemy-pytds==1.0.3",
   "sqlglot==30.29.0",
   "statsmodels==0.15.0",
+  "stripe==17.1.0",  # 0.60: Stripe Checkout, Customer Portal and webhooks (othor/billing), only with OTHOR_BILLING=stripe
   "typer==0.27.3",
   "uvicorn==0.54.0",
   "weasyprint==70.0",

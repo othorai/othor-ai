@@ -1,0 +1,50 @@
+{
+ "example": "400",
+ "long_answer": "800",
+ "long_vs_example": "2",
+ "cached_example": "220",
+ "fits": {
+  "F2": "432",
+  "F8": "1,728",
+  "F64": "13,824"
+ },
+ "cu_hours_day": {
+  "F2": "48",
+  "F8": "192",
+  "F64": "1,536"
+ },
+ "scenarios": {
+  "pilot": {
+   "people": "40",
+   "per_day": "15",
+   "requests": "600",
+   "cu_hours": "67",
+   "share": {
+    "F2": "139%",
+    "F8": "35%",
+    "F64": "4%"
+   }
+  },
+  "rollout": {
+   "people": "300",
+   "per_day": "15",
+   "requests": "4,500",
+   "cu_hours": "500",
+   "share": {
+    "F2": "1,042%",
+    "F8": "260%",
+    "F64": "33%"
+   }
+  },
+  "summaries": {
+   "people": "300",
+   "each": "540",
+   "cu_hours": "45",
+   "share": {
+    "F2": "94%",
+    "F8": "23%",
+    "F64": "3%"
+   }
+  }
+ }
+}

@@ -983,7 +983,7 @@ def add_breakdown_draft(ctx: Ctx, rd: Any, rec: Any, by: str) -> dict[str, Any] 
         info = cat.table(src, sch, str(bb.get("table") or ""))
         if info is not None and col and str(col).lower() in info.columns:
             if info.columns[str(col).lower()].personal:
-                return None  # rule 3: a personal column is never read, not even in a draft
+                return None  # rule 3: a personal column is never used, not even in a draft
             reads = f"{src} › {info.name}.{col}"
             break
     else:

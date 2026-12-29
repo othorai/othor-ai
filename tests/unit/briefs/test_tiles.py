@@ -49,8 +49,18 @@ def test_band_first_measured_from_the_nearest_edge():
     rec = [_rec("net_revenue", "2026-10-01", 46_728_592, 49_000_000)]
     t = tiles.tile(SPEC, "net_revenue", pts, rec, [], RUN)
     assert t["label"] == "Net revenue · Oct" and t["value"] == "₹4.62 Cr"
-    # figure style 11 (#295): the usual-range words, never "−1% vs band"
-    assert t["comparison"] == {"kind": "band", "text": "1% below its usual range"}
+    # figure style 11 (#295): the usual-range words, never "−1% vs band"; brief rules 19 (owner,
+    # 20 Dec 2026): its short words beside them, for a second number in the brief's line
+    assert t["comparison"] == {
+        "kind": "band",
+        "text": "1% below its usual range",
+        "short": "1% below",
+    }
+    from othor.briefs import rules
+
+    with rules.brief_rules("18"):  # an issue made by 0.61.0 keeps its bytes
+        old = tiles.tile(SPEC, "net_revenue", pts, rec, [], RUN)
+        assert old["comparison"] == {"kind": "band", "text": "1% below its usual range"}
     assert t["role"] == "negative"
     inside = tiles.tile(
         SPEC, "net_revenue", pts, [_rec("net_revenue", "2026-10-01", 4e7, 5e7)], [], RUN

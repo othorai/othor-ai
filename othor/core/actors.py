@@ -33,7 +33,7 @@ SUPPORT = "support"
 MCP = "mcp"
 RECIPIENT = "recipient"
 
-_SYSTEM_WORDS = {"system", "trial", "scheduler", "worker", "night"}
+_SYSTEM_WORDS = {"system", "trial", "scheduler", "worker", "night", "stripe"}  # stripe: 0.60
 _SUPPORT_WORDS = {"operator", "cli", "admin", "support"}
 
 

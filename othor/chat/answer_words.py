@@ -25,24 +25,33 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from othor.core import fmt
 from othor.core.numbers import N
 from othor.ontology import service
 from othor.ontology.catalogue_search import kind_word, parts, stem, tokens
 
 MONEY = re.compile(
-    r"(₹|rs\.?|inr)?\s*(?<![A-Za-z0-9.])(\d[\d,]*(?:\.\d+)?)\s*"
-    r"(lakhs?|l|crores?|cr|k|thousand)?\b",
+    r"(₹|\$|rs\.?|inr)?\s*(?<![A-Za-z0-9.])(\d[\d,]*(?:\.\d+)?)\s*"
+    r"(lakhs?|lacs?|l|crores?|cr|k|thousand|millions?|m|billions?|b)?\b",
     re.I,
 )
 SCALE = {
-    "lakh": Decimal(100000),
-    "lakhs": Decimal(100000),
-    "l": Decimal(100000),
-    "crore": Decimal(10000000),
-    "crores": Decimal(10000000),
-    "cr": Decimal(10000000),
-    "k": Decimal(1000),
-    "thousand": Decimal(1000),
+    "lakh": fmt.LAKH,
+    "lakhs": fmt.LAKH,
+    "lac": fmt.LAKH,
+    "lacs": fmt.LAKH,
+    "l": fmt.LAKH,
+    "crore": fmt.CRORE,
+    "crores": fmt.CRORE,
+    "cr": fmt.CRORE,
+    "k": fmt.THOUSAND,
+    "thousand": fmt.THOUSAND,
+    "million": fmt.MILLION,
+    "millions": fmt.MILLION,
+    "m": fmt.MILLION,
+    "billion": fmt.BILLION,
+    "billions": fmt.BILLION,
+    "b": fmt.BILLION,
 }
 AMOUNT_COL = re.compile(r"(amount|value|total|price|cost)", re.I)
 ENTITY_TABLE = re.compile(r"(customer|dealer|part(y|ies)|account|client|distributor|buyer)", re.I)
@@ -75,10 +84,12 @@ class Read:
 
 
 def money(text: str) -> Decimal | None:
-    """The ₹ figure in the owner's words (₹2,00,000 · 5 lakh · ₹5 L · 2.5 Cr), or None."""
+    """The money in the owner's words (₹2,00,000 · 5 lakh · ₹5 L · 2.5 Cr · $2M), or None."""
     best = None
     for m in MONEY.finditer(text or ""):
         cur, num, scale = m.group(1), m.group(2), (m.group(3) or "").lower()
+        if not cur and scale in ("m", "b"):
+            scale = ""  # "2,000 m" is metres: the letter alone is money only beside its sign
         if not cur and not scale and len(num.replace(",", "")) < 4:
             continue  # "C0039" or a small count is not a limit
         try:

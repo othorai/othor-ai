@@ -5,7 +5,7 @@
 {% from "components/buttons.html" import button, link, top_menu, menu_link %}
 {% from "components/forms.html" import text_input, select %}
 {% from "components/panels.html" import pane, pane_title %}
-{% from "components/sweep.html" import stat, kpi_stat, finding_row, also_found, detector_table, detectors_ring, reasons, kv, status_pill, held_rows, pattern_groups, hold_lines, proposal_lines, rows_table, question_box, panel_head, code, hold_form, overlay %}
+{% from "components/sweep.html" import finding_groups, also_group, detector_groups, reasons, kv, status_pill, held_rows, pattern_groups, hold_lines, proposal_lines, rows_table, question_box, panel_head, code, hold_form, overlay %}
 {% block title %}Sweep · {{ company.name }}{% endblock %}
 {% block crumb %}Sweep{% endblock %}
 {% block crumb_after %}{% call el("p", "crumbs") %}{% call el("span", "crumb-sep") %}/{% endcall %}<span>{{ fmt.date_short(summary.date) }} {{ summary.date.year }}</span>{% endcall %}{% endblock %}
@@ -13,17 +13,9 @@
 {% block actions %}{% call top_menu() %}{{ menu_link("History", "/sweep/history") }}{{ menu_link("Smaller changes", "/sweep/smaller" ~ (("?run=" ~ run) if request.query_params.get("run") else "")) }}{% endcall %}{% endblock %}
 {% block main %}
 {% if run and not request.query_params.get("run") %}<span data-run="{{ run }}" hidden></span>{% endif %}
-{{ page_title("Sweep", lede=sweep_lede or page_ledes.sweep, aside=fmt.date_short(summary.date) ~ " " ~ summary.date.year) }}
+{# 0.61.0 (owner, 20 Dec 2026): the night's every test on its own page, from the title row #}
+{% call page_title("Sweep", lede=sweep_lede or page_ledes.sweep, aside=fmt.date_short(summary.date) ~ " " ~ summary.date.year) %}{{ button("Detailed Sweep report", kind="soft", href="/sweep/report?run=" ~ run, attrs={"id": "det-report-btn"}) }}{% endcall %}
 <div class="flex flex-col gap-24">
-
-<div class="grid grid-cols-2 md:grid-cols-9 gap-24">
-  {{ detectors_ring(strip, strip_info, when) }}
-  {{ kpi_stat("Metrics with enough history", (N.count(history.ok) | show) ~ " / " ~ (N.count(history.all) | show)) }}
-  {{ kpi_stat("Tests " ~ when, (N.count(summary.tests) | show), ("at most 1 in " ~ summary.chance ~ " could be chance") if summary.chance else None, tip="False discovery rate " ~ summary.fdr ~ " (Benjamini–Hochberg), across every test of the night.", tip_id="sweep-chance") }}
-  {# owner, 19 Nov 2026: what's new is the figure, the day in the label as Tests; open (every
-     finding still unresolved, from this run or earlier) on the line under it #}
-  {{ kpi_stat("Findings " ~ when, ((N.count(rv.counts.new) | show) if rv.counts.new else "None") ~ " new", (N.count(findings | length) | show) ~ " open in total") }}
-</div>
 
 {{ tabs_bar(tabs, tabs[["findings", "watching", "suppressed", "resolved"].index(tab)][0]) }}
 
@@ -32,16 +24,14 @@
   {% call el("div", layout="flex flex-col gap-56") %}<div class="flex flex-col gap-24">
   {% if added %}{% set msg %}<b>Added to {{ added }}</b> · from tomorrow’s run{% endset %}{{ banner("ok", msg, "Open the brief →", "/brief") }}{% endif %}
   {% if findings %}
-  {# Home review #13 (owner, 7 Dec 2026): the tags in plain words; their exact terms one click away #}
-  {% from "components/sweep.html" import TAG_TERMS %}{% from "components/buttons.html" import info_list %}
-  {% call el("div", "hint", layout="flex items-center gap-6 -mb-12") %}What the words on each finding mean{{ info_list(TAG_TERMS, id="sweep-tag-terms", label="What the status words mean") }}{% endcall %}
-  {% call el("div", layout="flex flex-col") %}{% for c in findings %}{{ finding_row(c, run) }}{% endfor %}{% endcall %}
+  {# 0.61.0: the findings by brief, from the night's facts; "Also found" last, open #}
+  {{ finding_groups(groups.groups, run) }}
   {% else %}
   {% call el("p", "hint") %}Nothing unusual found {{ when }}.{% endcall %}
   {% endif %}
-  {{ also_found(also) }}
+  {{ also_group(groups.also) }}
   </div>
-  {{ detector_table(detectors) }}
+  {{ detector_groups(detectors) }}
   {% endcall %}
   {% if early %}
   {% set n = early.short | length %}
@@ -52,7 +42,7 @@
 
 {% elif tab == "watching" %}
   {% if watching %}
-  {% call el("div", "table-wrap") %}{% call el("table", "table flush") %}<thead><tr><th>Indicator</th><th>Alert when</th><th>Today</th><th>Status</th><th>Owner</th><th>Watching since</th><th></th></tr></thead><tbody>
+  {% call el("div", "table-wrap") %}{% call el("table", "table flush") %}<thead><tr><th>Indicator</th><th>Alert when</th><th>Today</th><th>Status</th><th>Looked after by</th><th>Watching since</th><th></th></tr></thead><tbody>
   {% for w in watching %}<tr><td>{{ w.label }}</td><td>{% call el("span", "value-mono") %}{{ w.alert }}{% endcall %}</td><td>{% call el("span", "value-neg" if w.status == "breached" else "value-mono") %}{{ w.today }}{% endcall %}</td><td>{{ status_pill(w.status, w.direction) }}</td><td>{{ w.owner }}</td><td>{{ fmt.day_month(w.since) }}</td>
     {% call el("td", "num") %}<form method="post" action="/sweep/watching/{{ w.id }}/stop?run={{ run }}" data-inplace><input type="hidden" name="csrf" value="{{ csrf_token }}">{% call el("button", "link-muted", attrs={"type": "submit"}) %}Stop{% endcall %}</form>{% endcall %}</tr>{% endfor %}
   </tbody>{% endcall %}{% endcall %}

@@ -79,6 +79,30 @@ def sign_in_code(
     )
 
 
+def two_step_reset(
+    *, to: str, by: str, company_name: str, slug: str, required: bool, settings: Settings
+) -> Message:
+    """0.61: an admin reset this person's two-step sign-in (a lost phone). Names no key or code;
+    says what happens at the next sign-in."""
+    ctx = {
+        "by": by,
+        "company_name": company_name,
+        "required": required,
+        "instance": f"{slug}.{settings.base_domain}",
+        "logo_cid": images.LOGO_CID,
+        "preferences": settings.instance_url(slug, "/settings"),
+    }
+    html, text = _render("two_step_reset", ctx)
+    return Message(
+        to=to,
+        subject=f"Your two-step sign-in for {company_name} was reset",
+        html=html,
+        text=text,
+        sender=sender(settings, company_name),
+        images=(images.logo(),),
+    )
+
+
 # --- the daily brief (8b, 8b1, 10q) -----------------------------------------------------------
 
 
@@ -152,6 +176,20 @@ def weather_ctx(w: dict[str, Any] | None, imgs: list[InlineImage]) -> dict[str, 
     }
 
 
+def _legend(raw: str | None) -> list[dict[str, str]]:
+    """Brief rules 18's Outside pair chart: its lines' names and colours for the legend above
+    the picture (`finding_charts.legend`, the page's too); [] for any other chart."""
+    if not raw:
+        return []
+    from othor.charts.svg import ROLE, SHADE
+    from othor.engine.finding_charts import legend, shown
+
+    return [
+        {**k, "colour": SHADE if k["mark"] == "area" else ROLE.get(k["role"], ROLE["muted"])}
+        for k in legend(shown(raw))
+    ]
+
+
 def sections_ctx(secs: list[dict[str, Any]], imgs: list[InlineImage]) -> list[dict[str, Any]]:
     """A plug-in's brief sections as stored, each item with the icon a plug-in gives it (an
     outside number's kind, style C, owner 26 Nov 2026) attached inline like the outlook's, looked
@@ -173,11 +211,20 @@ def sections_ctx(secs: list[dict[str, Any]], imgs: list[InlineImage]) -> list[di
                     if all(x.cid != img.cid for x in imgs):
                         imgs.append(img)
                     cid = img.cid
-            # 0.41 (brief rules 4): an Outside item's sparkline as a picture, 300 × 56
-            pic = images.chart(i.get("chart"), size=images.OUTSIDE, own=True)
+            # 0.41 (brief rules 4): an Outside item's sparkline as a picture, 300 × 56; brief
+            # rules 18: the pair chart (two named lines) at an item's size, its lines labelled
+            raw = i.get("chart")
+            keys = _legend(raw)
+            pic: images.EmailChart | None
+            if keys:  # named in a legend above it, as on the page
+                from othor.engine.finding_charts import shown, without_region_labels
+
+                pic = images.spec_png(without_region_labels(shown(raw)), images.ITEM, legend=True)
+            else:
+                pic = images.chart(raw, size=images.OUTSIDE, own=True)
             if pic is not None and all(x.cid != pic.cid for x in imgs):
                 imgs.append(pic.image)
-            items.append({**i, "icon_cid": cid, "img": pic})
+            items.append({**i, "icon_cid": cid, "img": pic, "legend": keys})
         out.append({**sec, "items": items, "icon": images.ICON})
     return out
 
@@ -343,6 +390,13 @@ def brief_email(
         # 0.42: no confidence word; a weak forecast's warning ends its sentence
         warn = weak(r) if r.get("says") else None
         ahead.append({**r, "img": img, "range_img": rng, "weak": warn})
+    # brief rules 18 (0.61.0): "Also worth a look", each card's own chart in the simple email
+    also = []
+    for i in b.get("also_items") or []:
+        img = images.chart(i.get("chart"), own=True) if kind == "simple" else None
+        if img is not None and all(x.cid != img.cid for x in imgs):
+            imgs.append(img.image)
+        also.append({**i, "img": img})
     wx = weather_ctx(m.weather, imgs)
     sections = sections_ctx(b.get("sections") or [], imgs)
     subject = brief_subject(m)
@@ -376,6 +430,7 @@ def brief_email(
         "footer": footer_text(m),
         "wx": wx,
         "sections": sections,
+        "also": also,
         "co_logo": images.company_logo(m.logo, imgs),
     }
     html, text = _render(f"brief_{kind}", ctx, m.timezone, m.currency)
@@ -476,6 +531,80 @@ def trial_reminder(
     )
 
 
+def trial_reminder_plans(
+    *, to: str, company_name: str, slug: str, ends_on: str, trial_name: str, settings: Settings
+) -> Message:
+    """Plans (16 Dec 2026): 3 days before a trial ends, where the company then moves to Free."""
+    from othor import plans
+
+    see = settings.instance_url(slug, "/billing")
+    return owner_email(
+        "company_closed",
+        to=to,
+        subject=f"[Othor AI] {company_name}'s {trial_name} trial ends on {ends_on}",
+        preheader=f"Then {company_name} moves to Free. Nothing is deleted.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Trial ends in 3 days",
+        lead=(
+            f"{company_name}'s free trial of {trial_name} ends on {ends_on}. Then it moves to "
+            f"Free: Othor AI keeps watching your top {plans.FREE_NUMBERS} numbers for one person, "
+            "and nothing is deleted."
+        ),
+        after=f"To keep every number and everyone on it, choose a plan at {see}.",
+    )
+
+
+def trial_ended_plans(
+    *, to: str, company_name: str, slug: str, ended_on: str, trial_name: str, settings: Settings
+) -> Message:
+    """Plans (16 Dec 2026): the trial ended and the company is now on Free, nothing deleted."""
+    from othor import plans
+
+    see = settings.instance_url(slug, "/billing")
+    return owner_email(
+        "company_closed",
+        to=to,
+        subject=f"[Othor AI] {company_name} is now on Free",
+        preheader=f"The {trial_name} trial ended on {ended_on}. Nothing is deleted.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Now on Free",
+        lead=(
+            f"{company_name}'s free trial of {trial_name} ended on {ended_on}, and it is now on "
+            f"Free: Othor AI watches your top {plans.FREE_NUMBERS} numbers for one person. "
+            "Nothing is deleted, and everything comes back when you choose a plan."
+        ),
+        after=f"See the plans at {see}.",
+    )
+
+
+def payment_failed(
+    *, to: str, company_name: str, slug: str, plan_name: str, by: str, settings: Settings
+) -> Message:
+    """0.60 (Stripe): the last payment didn't go through; one email to the super admin. Stripe
+    tries again; unpaid 7 days on, the company moves to Free, nothing deleted."""
+    see = settings.instance_url(slug, "/billing#payment")
+    return owner_email(
+        "company_closed",
+        to=to,
+        subject=f"[Othor AI] Payment for {company_name} didn't go through",
+        preheader=f"Update your card by {by} to stay on {plan_name}.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Payment didn't go through",
+        lead=(
+            f"The last payment for {company_name}'s {plan_name} plan didn't go through. "
+            f"Stripe will try again. Update your card by {by} to stay on {plan_name}; after that "
+            "the company moves to Free. Nothing is deleted."
+        ),
+        after=f"Update your card from Billing & plans: {see}",
+    )
+
+
 def trial_ended(
     *, to: str, company_name: str, slug: str, ended_on: str, purge_on: str, settings: Settings
 ) -> Message:
@@ -506,6 +635,11 @@ TRIAL_VIDEOS = (
     ("setup", "Setup", "connect a source and confirm your numbers"),
     ("morning-brief", "Morning Brief", "what it says and how sure each line is"),
 )
+SAMPLE_VIDEOS = (  # a sample needs no setup: the tour, the brief, and the Sweep behind it
+    ("overview", "Othor AI in 2 minutes", "every feature in one tour"),
+    ("morning-brief", "Morning Brief", "what it says and how sure each line is"),
+    ("sweep", "Sweep", "every finding of the night, and why each one is there"),
+)
 TRIAL_READING = (
     ("/blog/how-othor-ai-works-in-five-minutes", "How Othor AI works, in five minutes"),
     ("/compare/tested", "We asked Claude, ChatGPT and Othor AI why revenue fell"),
@@ -518,11 +652,11 @@ TRIAL_OPEN_SOURCE = (
 )
 
 
-def _help_line(settings: Settings) -> str:
+def _help_line(settings: Settings, topic: str = "trial") -> str:
     """Where to ask: the website's Contact us form and the support address on othor.ai, the
     support address alone, or whoever runs a self-hosted install."""
     if settings.public_site and settings.support_email:
-        url = settings.instance_url(None, "/contact?topic=trial")
+        url = settings.instance_url(None, f"/contact?topic={topic}")
         return f"Questions? Write to {settings.support_email} or use {url}."
     if settings.support_email:
         return f"Questions? Write to {settings.support_email}."
@@ -576,6 +710,64 @@ def trial_started(
         support_email=settings.support_email,
         contact_url=(
             site("/contact?topic=trial")
+            if settings.public_site and settings.support_email
+            else None
+        ),
+    )
+
+
+def sample_ready(
+    *,
+    to: str,
+    company_name: str,
+    kind: str,
+    place: str,
+    reads: str,
+    slug: str,
+    ends_on: str,
+    days: int,
+    settings: Settings,
+) -> Message:
+    """0.58: when a visitor's sample copy is ready, to them, once: what the sample company is, what
+    Othor AI does with it, the copy's computed close date, where to start, and how to set up their
+    own company. The trial-started email's layout, in the sample's words."""
+
+    def site(path: str) -> str:  # the website (the root host)
+        return settings.instance_url(None, path)
+
+    return owner_email(
+        "trial_started",
+        to=to,
+        subject=f"[Othor AI] Your sample company is ready: {company_name}",
+        preheader=f"Explore {company_name} for {days} days, until {ends_on}.",
+        company_name=company_name,
+        slug=slug,
+        settings=settings,
+        kicker="Sample ready",
+        intro=(
+            f"Welcome to Othor AI. You're exploring {company_name}, {kind} {place}. It's an "
+            f"invented company with a full set of numbers. Every night Othor AI reads {reads} "
+            "and writes a Morning Brief: what changed, how sure it is, and who to ask."
+        ),
+        dates=(
+            f"Your copy stays open for {days} days, until {ends_on}. From tomorrow morning its "
+            "brief also comes to you by email. When the copy closes, it is removed."
+        ),
+        start=(
+            "Sign in and open this morning's brief, then follow one finding to the numbers behind "
+            "it. When you want to see your own numbers, choose Set up your own company: it takes "
+            "two minutes, and your free trial starts then."
+        ),
+        sign_in=settings.instance_url(slug, "/login"),
+        videos=[(t, why, site(f"/demo#{vid}")) for vid, t, why in SAMPLE_VIDEOS],
+        reading=[(t, site(path)) for path, t in TRIAL_READING],
+        open_source=TRIAL_OPEN_SOURCE if settings.public_site else None,
+        github=TRIAL_GITHUB,
+        data_line="Everything in the sample is invented: no real company's data is in it.",
+        help_line=_help_line(settings, "other"),
+        support_email=settings.support_email,
+        contact_url=(
+            site("/contact?topic=other")
             if settings.public_site and settings.support_email
             else None
         ),

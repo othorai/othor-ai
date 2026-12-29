@@ -2,7 +2,7 @@
 
 <sub>A NEW SPECIES OF BUSINESS INTELLIGENCE</sub>
 
-# Meet your Head of Intelligence.
+# Head of Intelligence for Enterprise Leaders.
 
 **Analytic tradecraft as code** · **Classical signal analysis, not LLM guesswork** · **Every number computed, none generated**
 
@@ -10,6 +10,7 @@
 [![Latest release](https://img.shields.io/github/v/release/othorai/othor-ai?label=release)](https://github.com/othorai/othor-ai/releases/latest)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml)
 [![Self-hostable](https://img.shields.io/badge/self--hostable-one%20image-0A7FA8)](docs/self-host.md)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/FNcEceSW2D)
 
 ![A 30-second tour of Othor AI on the sample company: Home, the Morning Brief, a finding's How it's calculated, Sweep, the Action plan and the Business Model](docs/images/readme-tour.webp)
 
@@ -19,7 +20,7 @@
 curl -fsSL https://othor.ai/install.sh | sh -s -- --local
 ```
 
-[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
+[What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [Rewards](REWARDS.md) · [Discord](https://discord.gg/FNcEceSW2D) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
 
 </div>
 
@@ -61,7 +62,8 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   routines, an append-only run ledger), and `othor replay <run_id>` reproduces any night byte
   for byte. CI fails if it doesn't.
 - **Read-only, in place.** Sources are read through read-only credentials; a role that can write
-  is refused. Personal columns are never read, and no raw rows go to a model.
+  is refused. No raw rows go to a model. Personal columns are found by name and left out: never
+  stored, never shown, never used in a number and never sent to an AI model.
 - **The nightly run needs no model.** If the model provider is down, the run, the detectors, the
   forecasts and the brief's numbers still work; the prose falls back to templates.
 - **Every figure has provenance.** Every number, finding, forecast and brief sentence can show
@@ -71,7 +73,7 @@ A one-minute introduction: what Othor AI is, and the Morning Brief it writes eve
   nothing depends on a service only Othor could host.
 - **Small bills.** Model tokens only for words (setup drafts, brief prose, chat answers, Big
   Picture, Weekly Digest stories, write-ups and suggestions), never for the nightly run or a
-  number; incremental reads; results stored, not tables copied.
+  number; incremental reads; a database’s results stored, not its tables copied (a Google Sheets tab is stored, without its personal columns).
 
 ![Morning Brief: the headline, computed figures with sparklines, goals with their likely range, and ranked findings with their charts](docs/images/morning-brief.webp)
 <sub>Rendered from Indigo Thread Co., the invented sample company the test suite generates.</sub>
@@ -149,15 +151,19 @@ backtest; goals are projected against their targets.
   version, token counts and an input hash (cached).
 - **Numeric guard:** any numeral in model output that isn't in the computed input JSON fails the
   guard; the sentence is dropped or replaced from the computed value.
-- Inputs are schema and computed summaries only: no raw rows, no personal columns. The engine
-  can't import the AI layer at all (an `import-linter` contract in CI).
+- Inputs are schema and computed summaries, and the words of the documents you upload and the
+  messages you type, with email addresses and phone numbers masked: no raw rows, no personal
+  columns. PDFs and images you upload are sent as they are. The engine can't import the AI layer at all (an `import-linter` contract in CI).
 
 ## Security model
 
-- **Read-only, enforced:** the connection test inspects the login (PostgreSQL role attributes and
-  object privileges, MySQL `SHOW GRANTS`) and refuses any role that can write or administer.
-- **PII never read:** personal columns are classified at scan time and excluded from every query,
-  sample and prompt; a query guard rejects SQL that names one.
+- **Read-only:** the connection test inspects the login (PostgreSQL role attributes, memberships
+  and object privileges, MySQL `SHOW GRANTS`) and refuses one with write or admin rights on what
+  it reads. No check sees every way a database can be set up, so give Othor AI a login made for
+  reading only.
+- **Personal columns:** found by name and left out: never stored, never shown, never used in a
+  number and never sent to an AI model. For a database, a query guard also rejects SQL that
+  names one.
 - **Secrets:** source credentials encrypted with AES-256-GCM under a per-install instance key;
   nothing calls home. Enterprise licences are Ed25519-signed and verified offline.
 
@@ -277,12 +283,29 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 - Jeswin Christie ([@NIGHTFURY609](https://github.com/NIGHTFURY609)): the Windows (WSL 2) setup note and the first self-host report ([PR #1](https://github.com/othorai/othor-ai/pull/1))
 - Geetansh Goyal ([@geetxnshgoyal](https://github.com/geetxnshgoyal)): `make doctor`, the preflight check before `make demo` ([PR #7](https://github.com/othorai/othor-ai/pull/7)), and the report of the monthly AI-cap tests failing from 1 Dec ([issue #204](https://github.com/othorai/othor-ai/issues/204))
 - [@Pranay2603](https://github.com/Pranay2603): the root-owned data/ folder on WSL and Linux and its README note ([PR #12](https://github.com/othorai/othor-ai/pull/12)), fixed by `make dev` creating data/sample
-- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44), and the number guard's scale check: "₹2 L" in the input no longer lets a model write "2 crore" ([PR #83](https://github.com/othorai/othor-ai/pull/83)), and the tests on Windows ([PR #228](https://github.com/othorai/othor-ai/pull/228), [PR #229](https://github.com/othorai/othor-ai/pull/229))
+- Anirban Ghosh ([@kekubhai](https://github.com/kekubhai)): the report on the MySQL and PostgreSQL read-only grant check (fixed in 0.44), and the number guard's scale check: "₹2 L" in the input no longer lets a model write "2 crore" ([PR #83](https://github.com/othorai/othor-ai/pull/83)), the tests on Windows ([PR #228](https://github.com/othorai/othor-ai/pull/228), [PR #229](https://github.com/othorai/othor-ai/pull/229)), and a self-host backup published only when complete ([PR #263](https://github.com/othorai/othor-ai/pull/263))
 - Kirubel Sentayehu ([@kira-1011](https://github.com/kira-1011)): `make doctor` reads the port overrides from `.env`, as Docker Compose does ([PR #17](https://github.com/othorai/othor-ai/pull/17))
 - [@anhad005](https://github.com/anhad005): `make doctor` suggests only ports it checked are free ([PR #219](https://github.com/othorai/othor-ai/pull/219)), and an empty `othor_site/` is no longer taken for the website plug-in in tests ([PR #220](https://github.com/othorai/othor-ai/pull/220))
 - [@Swagathreddy08](https://github.com/Swagathreddy08): `make demo` seeds through the sample database ports Compose actually published ([PR #78](https://github.com/othorai/othor-ai/pull/78))
 - [@Aryanssingh6](https://github.com/Aryanssingh6): the WSL 2 Docker socket report behind `make doctor`'s permission guidance ([PR #222](https://github.com/othorai/othor-ai/pull/222))
 - [@YashChaudhari999](https://github.com/YashChaudhari999): `make doctor` counts a port held only on 127.0.0.1 as taken ([PR #226](https://github.com/othorai/othor-ai/pull/226))
+- [@ANDROIDHASSAN](https://github.com/ANDROIDHASSAN): Postgres on a SQL_ASCII database ([PR #266](https://github.com/othorai/othor-ai/pull/266)), the address review board ([PR #264](https://github.com/othorai/othor-ai/pull/264)) the open-core test skip ([PR #265](https://github.com/othorai/othor-ai/pull/265)) and every colour in the stylesheet through a token, the first part of dark mode ([#236](https://github.com/othorai/othor-ai/issues/236), [PR #258](https://github.com/othorai/othor-ai/pull/258))
+- [@adhirajgaharwar](https://github.com/adhirajgaharwar): the SQL_ASCII report and diagnosis ([issue #260](https://github.com/othorai/othor-ai/issues/260))
+- [@ASURAA777](https://github.com/ASURAA777): the guide to adding a check ([PR #282](https://github.com/othorai/othor-ai/pull/282)), and the report of the test that read a developer's `.env` ([issue #234](https://github.com/othorai/othor-ai/issues/234))
+- Gaurav Tiwari ([@Gauravtiwari31](https://github.com/Gauravtiwari31)): `othor demo` with the sample databases outside Docker ([PR #284](https://github.com/othorai/othor-ai/pull/284))
+- Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): a night no longer stops on a number whose total is zero ([PR #303](https://github.com/othorai/othor-ai/pull/303))
+- Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): Google Sheets amounts without a thousands separator ([PR #297](https://github.com/othorai/othor-ai/pull/297)), a shortened tab ([PR #298](https://github.com/othorai/othor-ai/pull/298)), and the steps to run and replay the sample company ([PR #299](https://github.com/othorai/othor-ai/pull/299))
+- Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets in Google Sheets ([PR #302](https://github.com/othorai/othor-ai/pull/302))
+- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the financial year in a Google Sheets tab's title ([PR #301](https://github.com/othorai/othor-ai/pull/301))
+
+### Community
+
+People who tell others about Othor AI, write about it, give talks, record videos or point us to
+the right places (📣 promotion · 📝 writing · 📢 talk · 📹 video · 🤔 ideas). No CLA is needed for
+these. Take part through the [promotion issue](https://github.com/othorai/othor-ai/issues/256),
+or talk with us on [Discord](https://discord.gg/FNcEceSW2D).
+
+No one yet: the first post, talk or video checked against the promotion issue's rules goes here.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
 [Apache-2.0](LICENSE) · "Othor AI" is a registered trademark ([TRADEMARKS.md](TRADEMARKS.md))

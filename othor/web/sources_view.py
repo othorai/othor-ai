@@ -716,8 +716,8 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
         for i, c in enumerate(cols):
             v = cells[i] if i < len(cells) else ""
             ccls = []
-            if c["letter"] in blank:
-                ccls.append("blank")
+            if c["letter"] in blank or (c.get("personal") and cls != "head"):
+                ccls.append("blank")  # a personal column's cells aren't kept: greyed as left out
             if (c["letter"], n) in filled:
                 ccls.append("filled")
                 v = v or last_seen.get(i, "")  # shown as read: the merged value, filled down
@@ -747,6 +747,9 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
         read.append((f"Column {letter}", "Blank, left out", ""))
     for letter in shape.get("notes_cols", []):
         read.append((f"Column {letter}", "Notes beside the table, left out", ""))
+    for c in cols:
+        if c.get("personal"):
+            read.append((c["header"], "Personal data, left out", ""))
     merged: dict[str, list[int]] = {}
     for letter, r in shape.get("filled_down", []):
         merged.setdefault(letter, []).append(r)
@@ -760,7 +763,7 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
             )
         )
     for c in cols:
-        if len(c.get("date_formats", [])) > 1:
+        if len(c.get("date_formats", [])) > 1 and not c.get("personal"):
             read.append(
                 (
                     c["header"],
@@ -774,7 +777,7 @@ def check_view(tab: SheetTab, settings: Settings | None = None) -> CheckView:
         read.append((noun, f"{noun} have no year; we read them as {span}.", "Please confirm"))
     totals_by = shape.get("totals", {})
     for c in cols:
-        if c.get("unit") in ("lakh", "crore"):
+        if c.get("unit") in ("lakh", "crore") and not c.get("personal"):
             sub = ""
             if c["header"] in totals_by:
                 unit = "l" if c["unit"] == "lakh" else "cr"

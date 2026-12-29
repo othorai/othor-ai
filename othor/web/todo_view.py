@@ -467,7 +467,7 @@ def page(s: Session, today: dt.date, back: str = "action-plan") -> Page:
     for i, r in enumerate(all_rows, start=1):
         r["n"] = i
     p.start, p.also = all_rows[:START], all_rows[START:]
-    p.resolved = history(s, today, got)
+    p.resolved = kept_history(s, today, got)
     week = today - dt.timedelta(days=6)
     p.resolved_week = sum(1 for r in p.resolved if r["on_date"] >= week)
     return p
@@ -599,6 +599,44 @@ def _watches_now(s: Session, keys: list[str]) -> dict[str, tuple[str, dt.date | 
         str(w.id): (w.status, w.stopped_at.date() if w.stopped_at else None)
         for w in s.scalars(sa.select(Watch).where(Watch.id.in_(ids)))
     }
+
+
+def changed_at(s: Session, company_id: Any) -> tuple[Any, int]:
+    """The company's last recorded change: its newest event's time and how many events carry
+    that time. Every owner action and system event writes one (snoozes, mutes, watches, a brief's
+    words, a rerun), so a result keyed by it is made again after any change (0.61, speed)."""
+    from othor.core.models import Event
+
+    last = sa.select(sa.func.max(Event.at)).where(Event.company_id == company_id)
+    n, at = s.execute(
+        sa.select(sa.func.count(), sa.func.max(Event.at)).where(
+            Event.company_id == company_id, Event.at >= last.scalar_subquery()
+        )
+    ).one()
+    return (at, int(n or 0))
+
+
+def kept_history(
+    s: Session, today: dt.date, got: list[tuple[Brief, BriefIssue]]
+) -> list[dict[str, Any]]:
+    """`history`, kept in this process until anything it reads changes (0.61, speed: 150–170 ms
+    of every Home on othor.ai): keyed by the company and its database, today, the briefs'
+    names and today's issues, the company's last recorded change and the formatter's render."""
+    if not got:
+        return []
+    from othor.web import run_cache
+
+    cid = got[0][1].company_id
+    key = (
+        "todo_history",
+        str(cid),
+        str(s.get_bind().url),  # this install's database (a test's own copy too)
+        today,
+        tuple((str(b.id), b.name, str(i.id)) for b, i in got),
+        changed_at(s, cid),
+        fmt.render_key(),
+    )
+    return list(run_cache.remember(key, lambda: history(s, today, got)))
 
 
 def history(

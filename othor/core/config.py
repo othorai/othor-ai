@@ -31,12 +31,14 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
     base_domain: str = "othor.localhost"
     data_dir: Path = Path("./data")
-    db_url: str = "sqlite:///./data/othor.db"
+    # a secret: a database URL carries its password (17 Dec 2026 incident); read with
+    # .get_secret_value(), never printed
+    db_url: SecretStr = SecretStr("sqlite:///./data/othor.db")
     secret_key: SecretStr = SecretStr(DEFAULT_SECRET)
     instance_key_file: Path | None = None
 
     mail_relay: Literal["console", "smtp", "postmark", "memory"] = "console"
-    smtp_url: str = ""
+    smtp_url: SecretStr = SecretStr("")  # smtp(s)://user:password@host:port, a secret
     mail_from_domain: str = "othor.localhost"
     # Postmark (the cloud relay, decided 6 Nov 2026); on-premise uses SMTP
     postmark_token: SecretStr = SecretStr("")
@@ -90,11 +92,28 @@ class Settings(BaseSettings):
     # othor.ai 14 days, then closed and purged 30 days later)
     ai_monthly_tokens: int = 0
     trial_days: int = 0
+    # the hosted plans (othor.plans, 16 Dec 2026): set on othor.ai ("plans"; "stripe" from
+    # release 3). Unset on a self-hosted install: every company is on Enterprise, the licence
+    # alone decides, and there is no Billing & plans page
+    billing: str = ""
+    # Stripe (0.60, othor.billing; only with OTHOR_BILLING=stripe): the secret key and the
+    # webhook signing secret (SSM, never logged); the ids of two tax rates made by `othor admin
+    # stripe sync` (not secret): GST 18% on rupee checkouts, and an optional 0% for dollar sales
+    # abroad (unset: no tax line); our GSTIN and SAC code printed on every invoice (the owner's
+    # values; blank = not printed). Stripe Tax isn't offered to a business based in India
+    stripe_secret: SecretStr = SecretStr("")
+    stripe_webhook_secret: SecretStr = SecretStr("")
+    stripe_gst_rate: str = ""
+    stripe_export_rate: str = ""
+    invoice_gstin: str = ""
+    invoice_sac: str = ""
     # 0.57, the founder's emails to a trial (othor.nurture): sent only when `nurture_from` and
     # `nurture_since` are set (othor.ai; blank on a self-hosted install, so nothing sends), to
     # companies created at or after `nurture_since`, on Postmark's broadcast stream
     nurture_from: str = ""
     nurture_from_name: str = ""
+    nurture_phone: str = ""  # the founder's phone, under the name in the sign-off (env only)
+    nurture_sign_name: str = ""  # the founder's full name in the sign-off (env only)
     nurture_reply_to: str = ""  # the founder's inboxes, set by env on othor.ai (never in the
     nurture_bcc: str = ""  # public tree: the export allows only public @othor.ai addresses)
     nurture_since: datetime | None = None
@@ -187,6 +206,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "OTHOR_MAIL_RELAY=postmark needs OTHOR_POSTMARK_TOKEN and "
                 "OTHOR_POSTMARK_WEBHOOK_SECRET"
+            )
+        if self.billing == "stripe" and not (
+            self.stripe_secret.get_secret_value() and self.stripe_webhook_secret.get_secret_value()
+        ):
+            raise ValueError(
+                "OTHOR_BILLING=stripe needs OTHOR_STRIPE_SECRET and OTHOR_STRIPE_WEBHOOK_SECRET"
             )
         return self
 

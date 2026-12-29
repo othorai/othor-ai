@@ -30,6 +30,7 @@ from othor.core.models import utcnow
 from othor.mail.relay import Relay, get_relay
 from othor.migrations import runner
 from othor.web import errors
+from othor.web.body_limit import BodyLimit
 from othor.web.compress import Compress
 from othor.web.context import Services
 from othor.web.middleware import Edge, instrument
@@ -114,7 +115,7 @@ class SchemaCheck:
             return
         if self.settings.env == "dev":
             log.warning("metadata DB at %s, head is %s: migrating (dev)", at, self.head)
-            runner.upgrade(self.settings.db_url)
+            runner.upgrade(self.settings.db_url.get_secret_value())
             self.check()
             return
         log.error("metadata DB at %s, head is %s: run `othor migrate`", at, self.head)
@@ -134,7 +135,7 @@ def create_app(
 
     plugin_reg.reset()  # an app reads its own settings' plug-ins (one app per process in prod)
     loaded = plugin_reg.load(settings)
-    engine = make_engine(settings.db_url, pool_pre_ping=True)
+    engine = make_engine(settings.db_url.get_secret_value(), pool_pre_ping=True)
     instrument(engine)
     sf = make_session_factory(engine)
     hostguard.configure(settings, sf)  # othor.ai's source-host guard (16 Nov 2026)
@@ -156,9 +157,12 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         schema.on_start()
         if settings.env != "test":  # each process's first pages without compiling (Home speed)
+            from othor.web import warm_runs
             from othor.web.templating import warm_in_background
 
             warm_in_background()
+            # 0.61 (speed): the runs people will open, loaded in the background, read only
+            warm_runs.start(sf, settings, clock)
         async with AsyncExitStack() as stack:  # plug-ins' servers (0.27: the MCP server)
             for p in loaded:
                 for make in p.lifespans:
@@ -182,6 +186,7 @@ def create_app(
     # text responses compressed (site speed, 8 Dec 2026): inside Edge, so its headers and
     # Server-Timing ride on the response as sent; what is and isn't compressed: web/compress.py
     app.add_middleware(Compress)
+    app.add_middleware(BodyLimit)  # 0.61.17: before anything reads a body
     app.add_middleware(Edge, settings=settings, state=schema)  # outermost
     errors.install(app)
 
@@ -248,9 +253,11 @@ def create_app(
         audit,
         auth,
         big_picture,
+        billing,
         bm_document,
         brief,
         chat_turn,
+        google_signin,
         home,
         links,
         meta,
@@ -262,6 +269,7 @@ def create_app(
         sources,
         summary,
         sweep,
+        two_step,
     )
 
     @app.exception_handler(pages.Bounce)
@@ -277,9 +285,13 @@ def create_app(
         "help_url": settings.help_url.rstrip("/"),
         "legal_url": settings.legal_url.rstrip("/"),
         "support_email": settings.support_email,
+        # Help on the sign-in pages: Contact us where there is a website (owner, 26 Dec 2026)
+        "contact_url": settings.instance_url(None, "/contact") if settings.public_site else "",
         "trial_days": settings.trial_days if settings.signup == "open" else 0,
     }
     tpl.use_plugins([d for p in loaded for d in p.templates])
+    # a template is read from disk once per process outside dev: no file check on every page
+    tpl.templates.env.auto_reload = settings.env == "dev"
     for p in loaded:
         for name, folder in p.static:
             at = name if name.startswith("/") else f"/static/p/{name}"
@@ -291,6 +303,8 @@ def create_app(
 
         app.include_router(components.router)
     app.include_router(auth.router)
+    app.include_router(google_signin.router)  # Continue with Google on /signup (22 Dec 2026)
+    app.include_router(two_step.router)  # two-step sign-in (0.61): /login/two-step, /account/…
     app.include_router(meta.router)  # robots.txt and sitemap.xml (M20.2; the website is a plug-in)
     app.include_router(setup.router)  # before pages: /setup/{step} is a catch-all
     app.include_router(sources.router)  # before pages: it ends with a catch-all
@@ -306,6 +320,11 @@ def create_app(
     app.include_router(ask_page.router)  # the Ask Othor AI page (Chat 2.0, 0.43)
     app.include_router(chat_turn.router)  # Chat 2.0 (0.43): Apply on a guided turn's draft
     app.include_router(audit.router)  # the Audit log (0.35), before pages' catch-all
+    app.include_router(billing.router)  # Billing & plans (16 Dec 2026), before pages' catch-all
+    from othor import billing as stripe_billing
+
+    if stripe_billing.on(settings):  # 0.60: Checkout, the portal, the webhook; never self-hosted
+        app.include_router(billing.stripe_router)
     app.include_router(model_settings.router)  # Settings › AI Model (0.37)
     app.include_router(links.router)  # recipients' signed links (no sign-in) and the mail webhook
     core_paths = {getattr(r, "path", "") for r in app.routes}

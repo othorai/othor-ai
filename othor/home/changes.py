@@ -490,7 +490,7 @@ def _metric_refs(node: Any) -> list[str]:
 
 def _columns_ok(s: Session, table: dict[str, Any] | None, cols: list[str]) -> str:
     """ "" when every column is in the table (any scanned table when None) and none is personal;
-    else why (rule 3: a personal column is never read, not even in a draft)."""
+    else why (rule 3: a personal column is never used, not even in a draft)."""
     from othor.ontology.compiler.catalog import load_catalog
 
     cat = load_catalog(s)

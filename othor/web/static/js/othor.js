@@ -80,7 +80,7 @@ document.addEventListener("keydown", (e) => {
 // Every Copy button (one script): data-copy-text="…", data-copy="…" (or empty: the question
 // beside it), data-copy-target="#id" (an element's text). The clipboard API, then a "Copied"
 // toast; where the browser doesn't allow it, the text is selected for Ctrl+C / ⌘C.
-function copyToast(text) {
+function copyToast(text, ms = 2500) {
   let dock = document.getElementById("toast-dock");
   if (!dock) {
     dock = document.createElement("div");
@@ -98,7 +98,7 @@ function copyToast(text) {
   msg.textContent = text;
   t.append(dot, msg);
   dock.replaceChildren(t);
-  setTimeout(() => { if (t.isConnected) t.remove(); }, 2500);
+  setTimeout(() => { if (t.isConnected) t.remove(); }, ms);
 }
 function selectText(el) {
   if (!el) return false;
@@ -202,6 +202,19 @@ document.addEventListener("click", (e) => {
   input.value = parts.join(", ");
   chip.remove();
 });
+// 0.61.17: a file too large is said before anything is sent (data-max-mb: each file; data-max-all:
+// together). The server refuses it too; this saves the wait. First, so the form isn't submitted.
+document.addEventListener("change", (e) => {
+  const input = e.target;
+  if (!input.matches('input[type="file"][data-max-mb]') || !input.files) return;
+  const files = [...input.files], each = +input.dataset.maxMb, all = +(input.dataset.maxAll || each);
+  const big = files.find((f) => f.size > each * 1048576);
+  if (!big && files.reduce((n, f) => n + f.size, 0) <= all * 1048576) return;
+  e.stopImmediatePropagation();
+  input.value = "";
+  sayToast(big ? `“${big.name}” is too large. Files up to ${each} MB.`
+    : `Too large to send at once. Add the files in smaller groups, up to ${all} MB together.`);
+});
 // 2b: choosing or dropping files submits the upload form.
 document.addEventListener("change", (e) => {
   if (!e.target.matches("[data-autosubmit]")) return;
@@ -277,6 +290,17 @@ function toastDock() {
     document.body.appendChild(dock);
   }
   return dock;
+}
+function sayToast(text) {
+  const t = document.createElement("div");
+  t.className = "toast err";
+  t.setAttribute("role", "status");
+  const dot = document.createElement("span");
+  dot.className = "dot neg";
+  const msg = document.createElement("span");
+  msg.textContent = text;
+  t.append(dot, msg);
+  toastDock().replaceChildren(t);
 }
 document.addEventListener("htmx:beforeSwap", (e) => {
   const xhr = e.detail.xhr;
@@ -773,9 +797,13 @@ function panelSkeleton(a) {
   return true;
 }
 
+// 0.61 (speed): a Home side panel (Ask Othor AI, System Health, tutorials) opened over Home as it
+// was drawn comes back alone too, so Home isn't drawn again; closing it then asks for nothing
+const homePanel = (u) => u.pathname === "/home" && u.searchParams.has("panel") && mainUrl === "/home";
+
 // the panel's own requests: the panel alone, and over which page when it isn't its own
 function panelHeaders(u) {
-  const h = { "X-Othor-Panel": isFindingUrl(u) ? "overlay" : "1" };
+  const h = { "X-Othor-Panel": isFindingUrl(u) || homePanel(u) ? "overlay" : "1" };
   if (over) h["X-Othor-Over"] = over.origin;
   return h;
 }
@@ -873,7 +901,7 @@ async function panelCloseHere(href, popped) {
   await Promise.all([finish(panel, "is-leaving"), finish(document.querySelector(".scrim"), "is-leaving")]);
   document.dispatchEvent(new CustomEvent("othor:beforeswap"));
   const ov = document.getElementById("overlay");
-  ov.querySelectorAll(".scrim, .panel.wide, dialog.add-brief, dialog").forEach((x) => x.remove());
+  ov.querySelectorAll(".scrim, .panel.wide, .panel.chat, dialog.add-brief, dialog").forEach((x) => x.remove());
   if (!popped) history.pushState({ othorPanel: true }, "", href);
   document.dispatchEvent(new CustomEvent("othor:swapped"));
   if (panelOpener) {
@@ -968,7 +996,7 @@ window.addEventListener("popstate", (e) => {
     return;
   }
   // Back from a panel to the page under it, unchanged: the panel goes, nothing is fetched
-  if (document.querySelector(".panel.wide:not(.in-page)") && location.pathname + location.search === mainUrl) {
+  if (document.querySelector(OPEN_PANEL) && location.pathname + location.search === mainUrl) {
     panelCloseHere(mainUrl, true);
     return;
   }
@@ -1190,6 +1218,19 @@ async function inplaceSubmit(form, submitter) {
   if (window.htmx) { htmx.process(main); if (newOv) htmx.process(newOv); }
   restorePicks(picks);
   focusSpot(spot, form);
+  // a long form that is the whole page (data-inplace="top": the website's Contact us and
+  // Contributor details) shows its answer: the first field to correct, else the page's top.
+  // Keeping the place would leave the reader below a short thank-you, on an empty screen.
+  if (form.dataset.inplace === "top") {
+    main.style.minHeight = "";
+    const wrong = main.querySelector('[aria-invalid="true"], .field-error');
+    if (wrong) {
+      wrong.scrollIntoView({ block: "center" });
+      if (wrong.matches("input, select, textarea")) wrong.focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }
   // 0.33.1: a page's own state that lives in the address (What to do's tab) comes back after a swap
   document.dispatchEvent(new CustomEvent("othor:swapped"));
   // #99: a toast the new page brings (Create brief's "created · Undo") goes on its own, and its
@@ -2035,4 +2076,75 @@ window.addEventListener("pageswap", (e) => {
     if (dragged) dragged.classList.remove("is-dragging");
     dragged = null;
   });
+})();
+
+/* A link to a hidden section shows it in place, then scrolls to it (Billing & plans' "See plans",
+   owner 17 Dec 2026): <a href="#choose" data-unfold> and <section id="choose" hidden>. */
+document.addEventListener("click", (e) => {
+  const a = e.target instanceof Element && e.target.closest("a[data-unfold]");
+  if (!a) return;
+  const d = document.getElementById((a.getAttribute("href") || "").slice(1));
+  if (!d) return;
+  e.preventDefault();
+  d.hidden = false;
+  if (d.tagName === "DETAILS") d.open = true;
+  d.scrollIntoView({ behavior: "smooth", block: "start" });
+  history.replaceState(null, "", "#" + d.id);
+});
+/* Arriving from another page at /billing#choose ("See plans" on a locked page, People, AI usage):
+   the hidden section shows (owner, 17 Dec 2026: the plans show only when asked for). */
+(() => {
+  const open = () => {
+    const d = location.hash && document.getElementById(location.hash.slice(1));
+    if (d && d.hasAttribute("data-unfold-target") && d.hidden) { d.hidden = false; d.scrollIntoView({ block: "start" }); }
+  };
+  open();
+  window.addEventListener("hashchange", open);
+  document.addEventListener("htmx:afterSettle", open);
+})();
+
+/* The Detailed Sweep report (0.61.0): a funnel step's chip opens the tests that stopped there, in
+   place; "Show all N" shows a table's every row; each step says what went on, on hover; the
+   tables' header row stays under the top bar. */
+(() => {
+  const open = (g) => {
+    const d = document.getElementById("sec-" + g);
+    if (!d) return;
+    d.open = true;
+    document.querySelectorAll(".sr-chip[data-g], .sr-g").forEach((x) => {
+      x.classList.toggle("on", (x.dataset.g || x.id.slice(4)) === g);
+    });
+    d.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  document.addEventListener("click", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const chip = t.closest(".sr-chip[data-g]");
+    if (chip) { e.preventDefault(); open(chip.dataset.g); return; }
+    const all = t.closest(".sr-all");
+    if (all) { all.closest(".sr-g").classList.add("all"); all.remove(); }
+  });
+  let tip = null;
+  document.addEventListener("mouseover", (e) => {
+    const b = e.target instanceof Element && e.target.closest(".sr-fc[data-tip]");
+    if (!b) { if (tip) tip.hidden = true; return; }
+    if (!tip) { tip = document.createElement("div"); tip.className = "sr-tip"; document.body.appendChild(tip); }
+    tip.textContent = b.dataset.tip;
+    tip.hidden = false;
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!tip || tip.hidden) return;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (e.clientY - tip.offsetHeight - 10) + "px";
+  });
+  const top = () => {
+    if (!document.querySelector(".sr-page")) return;
+    const hd = [...document.querySelectorAll("header, .app-header")].find((h) => {
+      const p = getComputedStyle(h).position;
+      return p === "sticky" || p === "fixed";
+    });
+    if (hd) document.documentElement.style.setProperty("--sr-top", hd.offsetHeight + "px");
+  };
+  document.addEventListener("DOMContentLoaded", top);
+  document.addEventListener("htmx:afterSettle", top);
 })();

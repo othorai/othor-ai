@@ -29,7 +29,7 @@ def _url() -> str:
     if not url:
         from othor.core.config import get_settings
 
-        url = get_settings().db_url
+        url = get_settings().db_url.get_secret_value()
     return str(url)
 
 

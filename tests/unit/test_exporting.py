@@ -114,6 +114,16 @@ def test_no_secret_or_token_is_in_the_zip(night):  # noqa: F811
         assert n.encode() not in blob, n[:4] + "…"
 
 
+def test_nobodys_two_step_sign_in_is_in_the_zip():
+    """A person's two-step sign-in is theirs in every company they belong to: one company's
+    export never carries it."""
+    from othor.core.models import AppUser
+
+    kept = {c.name for c in AppUser.__table__.columns} - set(exporting.TABLES["app_user"].drop)
+    assert not [c for c in kept if "totp" in c or "two_step" in c]
+    assert {"email", "name"} <= kept
+
+
 def test_no_source_value_is_in_the_zip(night):  # noqa: F811
     """A column's min and max (scan stats) are values read from the source: never exported."""
     _env, _h, cid, _rid, svc = night

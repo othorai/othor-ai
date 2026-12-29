@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader, pass_context
+from jinja2.utils import LRUCache
 from markupsafe import Markup
 
 from othor.charts.spec import ChartSpec
@@ -35,6 +36,12 @@ def _figure(unit: str | None, value: Any, kind: str = "level", **kw: Any) -> str
 
 
 templates = Jinja2Templates(directory=str(HERE / "templates"))
+# Jinja keeps 400 compiled templates by default; the app, its plug-ins and the website passed that
+# at 0.58 (435 on 18 Dec 2026), so the start-up warm-up pushed Home's own templates out and blog
+# traffic kept doing so. A cache well above the count keeps every compiled template; the guard
+# `tests/guards/test_template_cache.py` fails when the count nears it (0.61, speed).
+TEMPLATE_CACHE_SIZE = 2000
+templates.env.cache = LRUCache(TEMPLATE_CACHE_SIZE)
 templates.env.globals["fmt"] = fmt
 numbers.install(templates.env)  # 0.52: figures print as typed values (`N.x(v) | show`)
 # a metric's figure in its unit, the one formatter (0.48): figure(unit, value, kind)
@@ -46,14 +53,30 @@ templates.env.globals["install"] = {
     "help_url": "https://othor.ai",
     "legal_url": "",
     "support_email": "",
+    "contact_url": "",
     "trial_days": 0,
 }
 templates.env.globals["features"] = features
 # Contact us (owner, 17 Nov 2026): its topics and team sizes, one list for the site and the app
-templates.env.globals["contact"] = {"topics": contact.TOPICS, "sizes": contact.TEAM_SIZES}
+templates.env.globals["contact"] = {
+    "topics": contact.TOPICS,
+    "sizes": contact.TEAM_SIZES,
+    "heard": contact.HEARD,
+}
 # a plug-in's icon before a name (External Signals' outside numbers, owner 26 Nov 2026):
 # looked up as the page is drawn, never stored
 templates.env.globals["item_icon"] = lead_icons.for_item
+
+
+@pass_context
+def item_actions(ctx: Any, sections: list[dict[str, Any]]) -> dict[str, Any]:
+    """A plug-in's actions on its brief section items (preview: Stop tracking), for an admin."""
+    from othor.core import item_actions as ia
+
+    return ia.for_sections(ctx.get("request"), ctx.get("company"), sections)
+
+
+templates.env.globals["item_actions"] = item_actions
 templates.env.globals["finding_icon"] = lead_icons.for_finding
 # a source kind's tile letters and name (C1: nine kinds, a plug-in's too), and the database
 # kinds with a Schemas panel
@@ -69,12 +92,29 @@ class _SchemaKinds:
 templates.env.globals["schema_kinds"] = _SchemaKinds()
 
 
-def chart(spec: ChartSpec, width: int = 400, height: int = 160, legend: bool = False) -> Markup:
-    """`legend`: the series names go in a legend the page draws above (Big Picture, M19.5)."""
-    return Markup(render_svg(spec, (width, height), legend=legend))  # noqa: S704 - our own SVG
+def chart(
+    spec: ChartSpec,
+    width: int = 400,
+    height: int = 160,
+    legend: bool = False,
+    compact: bool = False,
+) -> Markup:
+    """`legend`: the series names go in a legend the page draws above (Big Picture, M19.5);
+    `compact`: drawn for a list row, its axis titles off (Sweep's findings, 0.61.0)."""
+    return Markup(render_svg(spec, (width, height), legend=legend, compact_row=compact))  # noqa: S704 - our own SVG
 
 
 templates.env.globals["chart"] = chart
+
+
+def funnel_step(spec: ChartSpec, i: int) -> Markup:
+    """One step of a funnel chart, drawn to fill its box (the Detailed Sweep report, 0.61.0)."""
+    from othor.charts.svg import funnel_step as step
+
+    return Markup(step(spec, i))  # noqa: S704 - our own SVG
+
+
+templates.env.globals["funnel_step"] = funnel_step
 
 
 def chart_of(d: dict[str, Any] | None, width: int = 400, height: int = 160) -> Markup:
@@ -87,11 +127,27 @@ def chart_of(d: dict[str, Any] | None, width: int = 400, height: int = 160) -> M
 templates.env.globals["chart_of"] = chart_of
 
 
-def stored_chart(text: str, width: int = 400, height: int = 160) -> Markup:
+def stored_chart(text: str, width: int = 400, height: int = 160, legend: bool = False) -> Markup:
     """A chart stored in an issue body as canonical JSON (finding_charts.dump), drawn."""
     from othor.engine.finding_charts import shown as load
 
-    return chart(load(text), width, height)
+    spec = load(text)
+    if legend:  # a shaded stretch is named in the legend above (chart_legend), not on the chart
+        from othor.engine.finding_charts import without_region_labels
+
+        spec = without_region_labels(spec)
+    return chart(spec, width, height, legend=legend)
+
+
+def chart_legend(text: str) -> list[dict[str, str]]:
+    """A stored line chart's lines, named for the legend above it (`finding_charts.legend`, the
+    email's too); [] for any other chart (drawn as before)."""
+    from othor.engine.finding_charts import legend, shown
+
+    return legend(shown(text))
+
+
+templates.env.globals["chart_legend"] = chart_legend
 
 
 templates.env.globals["stored_chart"] = stored_chart
@@ -190,6 +246,7 @@ def nav_items(
             out += [(n.key, n.label, n.href, n.icon, n.tag, _badge(ctx, n)) for n in pending]
             break
     user = ctx.get("user")
+    out = _plan_menu(ctx, group, out, getattr(user, "is_member", False))
     if getattr(user, "is_member", False):  # Members 2.0: a member's menu (othor.web.member.NAV)
         from othor.web import member
 
@@ -198,6 +255,38 @@ def nav_items(
             keys.discard("ontology")
         out = [x for x in out if x[0] in keys]
     return out
+
+
+def _plan_menu(
+    ctx: Any, group: str, out: list[tuple[str, str, str, str, str | None, int]], member: bool
+) -> list[tuple[str, str, str, str, str | None, int]]:
+    """Plans (othor.plans, 16 Dec 2026), where billing is on: an item whose feature the plan
+    doesn't include carries its plan's tag ("Growth"), and a member doesn't see it; Billing &
+    plans sits below Settings for the super admin and admins."""
+    from othor import plans
+    from othor.core import plugins
+
+    request, company = ctx.get("request"), ctx.get("company")
+    if request is None or company is None:
+        return out
+    from othor.web.context import services
+
+    settings = services(request).settings
+    if not plans.billing_on(settings):
+        return out
+    feature = {n.key: n.feature for n in plugins.nav(group) if n.feature}
+    shown = []
+    for item in out:
+        f = feature.get(item[0])
+        if f and not plans.allows(company, f, settings):
+            if member:
+                continue
+            item = (*item[:4], "plan:" + plans.PLAN_WORDS[plans.first_plan(f)], item[5])
+        shown.append(item)
+    if group == "setup" and not member:
+        at = next((i + 1 for i, x in enumerate(shown) if x[0] == "settings"), len(shown))
+        shown.insert(at, ("billing", "Billing & plans", "/billing", "file", None, 0))
+    return shown
 
 
 def _badge(ctx: Any, n: Any) -> int:
@@ -327,7 +416,10 @@ PAGE_LEDES = {
     "sources": "Where your numbers come from, and how fresh each source is.",
     "usage": "What Othor AI’s drafting and wording used this month.",
     "audit": "Who did what in Othor AI, and when. Newest first.",
-    "settings": "Your company, the model Othor AI writes with, charts, delivery and your data.",
+    "settings": (
+        "Your company, the model Othor AI writes with, charts, delivery, sign-in security and "
+        "your data."
+    ),
 }
 
 templates.env.globals["page_ledes"] = PAGE_LEDES
@@ -335,12 +427,13 @@ templates.env.globals["nav_items"] = nav_items
 templates.env.globals["slot"] = slot
 
 
-def finding_links() -> list[tuple[str, str]]:
+def finding_links(detector: str | None = None) -> list[tuple[str, str]]:
     """(tab key, words) for each plug-in finding tab offered as a link on Sweep's rows and the
-    brief's items (0.45: Data Spy's "Why?"); none without the plug-in."""
+    brief's items (0.45: Data Spy's "Why?"); none without the plug-in. `detector`: the finding's,
+    so a tab with nothing for it offers no link (#468)."""
     from othor.core import plugins
 
-    return [(t.key, t.link) for t in plugins.finding_tabs() if t.link]
+    return [(t.key, t.link) for t in plugins.finding_tabs() if t.link and t.shows(detector)]
 
 
 templates.env.globals["finding_links"] = finding_links

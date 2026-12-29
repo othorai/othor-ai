@@ -110,7 +110,7 @@ def screen(request: Request, board: str) -> HTMLResponse:
     """States reached by a POST, rendered from the real templates with fixed values."""
     from types import SimpleNamespace
 
-    from othor.web.routes.auth import CURRENCIES, FY_MONTHS, TIMEZONES, page
+    from othor.web.routes.auth import address_page, page
 
     if board not in SCREENS:
         raise HTTPException(404)
@@ -146,22 +146,15 @@ def screen(request: Request, board: str) -> HTMLResponse:
                 "error": "This email isn’t part of Indigo Thread Co..",
             },
         )
-    return page(
+    # 2a: the sign-up page's own context, so the board can't fall behind the page
+    return address_page(
         request,
-        "pages/address.html",
+        {"company": "Indigo Thread Co."},
         {
-            "company_name": "Indigo Thread Co.",
-            "problem": None,
-            "crumb": "othor.localhost/signup/address",
-            "v": {
-                "slug": "indigothread-demo",
-                "website": "https://indigothread.example",
-                "fy": "4",
-                "currency": "INR",
-                "tz": "Asia/Kolkata",
-            },
-            "fy_months": FY_MONTHS,
-            "currencies": CURRENCIES,
-            "timezones": TIMEZONES,
+            "slug": "indigothread-demo",
+            "website": "https://indigothread.example",
+            "fy": "4",
+            "currency": "INR",
+            "tz": "Asia/Kolkata",
         },
     )

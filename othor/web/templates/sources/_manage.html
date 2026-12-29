@@ -28,7 +28,7 @@
 {% macro tables_rows(full) -%}
 {% call el('dl', 'kv') %}
   <dt>Used</dt><dd>{% if full %}{{ used | join(", ") or "–" }}{% else %}{{ used[:6] | join(", ") or "–" }}{% if used | length > 6 %} and {{ (N.count(used | length - 6) | show) }} more{% endif %}{% endif %}</dd>
-  {% if full %}<dt>Ignored</dt><dd>{{ (N.count(sel.ignored) | show) }}</dd><dt>Excluded</dt><dd>{{ (N.count(sel.excluded) | show) }} · personal data, never read</dd>{% endif %}
+  {% if full %}<dt>Ignored</dt><dd>{{ (N.count(sel.ignored) | show) }}</dd><dt>Excluded</dt><dd>{{ (N.count(sel.excluded) | show) }} · personal data, left out</dd>{% endif %}
   <dt>Changed since scan</dt><dd>{% if sel.src.schema_change and not sel.src.schema_change.acknowledged %}The schema changed on {{ sel.src.schema_change.at[:10] }}{% else %}Nothing{% endif %}</dd>
 {% endcall %}
 {%- endmacro %}

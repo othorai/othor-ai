@@ -69,7 +69,7 @@ def _column(t: TableInfo, name: str, what: str = "column") -> str:
     if c is None:
         raise PatchRefused(f"{t.schema}.{t.name} has no {what} {name!r}")
     if c.personal:
-        raise PatchRefused(f"{name} is a personal column; Othor AI never reads it")
+        raise PatchRefused(f"{name} is a personal column; Othor AI leaves it out")
     return c.name
 
 

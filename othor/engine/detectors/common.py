@@ -73,6 +73,33 @@ def is_snapshot(ctx: Context, metric: str) -> bool:
     return bool(comps) and all(ctx.metric(c).get("kind") == "snapshot" for c in comps)
 
 
+def is_average(ctx: Context, metric: str) -> bool:
+    """A ₹ number that is ₹ per something (average order value: order value ÷ orders): a derived
+    ₹ number with a part that isn't ₹. Its step is a step per order, never ₹ that flows each week,
+    so it is never multiplied by the weeks it held (#397, changepoint 10)."""
+    m = ctx.metric(metric)
+    if m.get("type") != "derived" or unit(ctx, metric) != "inr":
+        return False
+    return any(unit(ctx, str(c)) != "inr" for c in m.get("components") or [])
+
+
+def adds_up(ctx: Context, metric: str, query: str) -> bool:
+    """A flow whose missing row means 0: a sum or a count, or a derived number that only adds and
+    subtracts such flows. A row is absent only when every part's is, so the result is 0. An
+    average, or a formula that divides, has no value there. `query` is the derived number's
+    compiled query to read (`month:region`)."""
+    m = ctx.metric(metric)
+    if is_snapshot(ctx, metric):
+        return False
+    if m.get("type") != "derived":
+        return m.get("agg") in ("sum", "count")
+    comps = [str(c) for c in m.get("components") or []]
+    sql = str((m.get("queries") or {}).get(query) or "")
+    if not comps or not sql or "/" in sql:
+        return False
+    return all(adds_up(ctx, c, query) for c in comps)
+
+
 def low_card_breakdowns(ctx: Context, metric: str, grain: str) -> list[str]:
     out = []
     for b in ctx.series.breakdowns(metric, grain):
@@ -166,6 +193,37 @@ def at_stake(
 # its linked ₹ that the size of the move says, never more than this share of it
 MAX_AT_RISK = 0.5
 SHARE_UNITS = ("percent", "ratio")
+
+
+# #539 (owner, 29 Dec 2026): the smallest step in a duration that puts linked ₹ at risk, in the
+# number's own unit: half a day, half an hour. A step only; a spread's change is smaller by nature
+LEAST_STEP = {"days": 0.5, "hours": 0.5}
+
+
+def too_small(unit: str, before: float, after: float) -> str | None:
+    """The least step of a duration ("0.5"), when the step from `before` to `after` is under it;
+    None for a step at least that large and for every other unit."""
+    least = LEAST_STEP.get(unit)
+    return str(least) if least is not None and abs(after - before) < least else None
+
+
+def spread_level(ctx: Context, s: Series, periods: list[dt.date]) -> float | None:
+    """The level a spread is read against (changepoint 11): the mean, over `periods`, of the
+    number whose standard deviation `s` is (its family's own number, same unit and breakdown
+    value). None when `s` isn't a spread or that number has no positive level there."""
+    m = ctx.metric(s.metric)
+    base = m.get("family")
+    if m.get("agg") != "stddev" or not base or base == s.metric:
+        return None
+    if unit(ctx, str(base)) != unit(ctx, s.metric):
+        return None
+    of = ctx.series.get(str(base), s.grain, s.breakdown, s.breakdown_value)
+    if of is None:
+        return None
+    want = set(periods)
+    v = [x for p, x in zip(of.periods, of.values, strict=True) if p in want and np.isfinite(x)]
+    level = float(np.mean(v)) if v else 0.0
+    return level if level > 0 else None
 
 
 def at_risk_fraction(unit: str, before: float, after: float) -> tuple[float | None, str]:

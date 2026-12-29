@@ -84,6 +84,8 @@ def kind_of(d: dict[str, Any], spec: dict[str, Any]) -> str | None:
     sl = d.get("slots") or {}
     if sl.get("kind") == "goal":
         return None
+    if (d.get("params") or {}).get("at_risk_too_small"):  # #539: linked, but too small to matter
+        return None
     said = str((d.get("params") or {}).get("at_risk_direction") or "")
     if said.startswith(NOT_A_CHANGE):
         return None

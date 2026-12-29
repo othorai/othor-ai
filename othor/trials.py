@@ -128,16 +128,25 @@ def welcome(
 def remind(s: Session, settings: Settings, relay: Any, c: Company, now: dt.datetime) -> int:
     assert c.trial_ends_at is not None
     ends = _on(c, c.trial_ends_at)
-    from othor.mail.messages import trial_reminder
+    from othor import plans
+    from othor.mail.messages import trial_reminder, trial_reminder_plans
 
-    sent = _mail(
-        s,
-        c,
-        relay,
-        lambda to: trial_reminder(
-            to=to, company_name=c.name, slug=c.slug, ends_on=ends, settings=settings
-        ),
-    )
+    if plans.billing_on(settings):
+        trial = plans.name(c.plan or plans.TRIAL_PLAN, c.plan_numbers or plans.TRIAL_NUMBERS)
+
+        def build(to: str) -> Any:
+            return trial_reminder_plans(
+                to=to, company_name=c.name, slug=c.slug, ends_on=ends, trial_name=trial,
+                settings=settings,
+            )  # fmt: skip
+    else:
+
+        def build(to: str) -> Any:
+            return trial_reminder(
+                to=to, company_name=c.name, slug=c.slug, ends_on=ends, settings=settings
+            )
+
+    sent = _mail(s, c, relay, build)
     c.trial_reminded_at = now
     record_platform_event(
         s, actor=ACTOR, action="mail.trial_reminder", object_type="company", object_id=c.id,
@@ -149,6 +158,11 @@ def remind(s: Session, settings: Settings, relay: Any, c: Company, now: dt.datet
 def end(
     s: Session, settings: Settings, relay: Any, auth: Any, c: Company, now: dt.datetime
 ) -> None:
+    from othor import plans
+
+    if plans.billing_on(settings):
+        to_free(s, settings, relay, c, now)
+        return
     from othor import closing
     from othor.core.tenancy import tenant_scope
     from othor.mail.messages import trial_ended
@@ -162,6 +176,33 @@ def end(
         lambda to: trial_ended(
             to=to, company_name=c.name, slug=c.slug, ended_on=_on(c, c.trial_ends_at or now),
             purge_on=_on(c, done.purge_after), settings=settings,
+        ),
+    )  # fmt: skip
+
+
+def to_free(s: Session, settings: Settings, relay: Any, c: Company, now: dt.datetime) -> None:
+    """Plans (owner, 16 Dec 2026): the trial ends on Free instead of closing the company. Nothing
+    is deleted; Free's limits apply from now (othor.plans)."""
+    from othor import plans
+    from othor.mail.messages import trial_ended_plans
+
+    trial = plans.name(c.plan or plans.TRIAL_PLAN, c.plan_numbers or plans.TRIAL_NUMBERS)
+    ended_on = _on(c, c.trial_ends_at or now)
+    before = plans.to_free(c)
+    c.trial_ends_at = None
+    from othor.core.events import record_event
+    from othor.core.tenancy import tenant_scope
+
+    with tenant_scope(c.id):
+        record_event(
+            s, actor=ACTOR, action="plan.trial_ended", object_type="company", object_id=c.id,
+            before=before, after=plans.snapshot(c), at=now,
+        )  # fmt: skip
+    _mail(
+        s, c, relay,
+        lambda to: trial_ended_plans(
+            to=to, company_name=c.name, slug=c.slug, ended_on=ended_on, trial_name=trial,
+            settings=settings,
         ),
     )  # fmt: skip
 
