@@ -215,3 +215,37 @@ def test_a_bad_edit_of_the_catalogue_fails_loudly(edit: tuple[str, str], why: st
     assert edit[0] in raw, edit[0]
     with pytest.raises(catalogue.CatalogueError, match=why):
         catalogue.parse(raw.replace(edit[0], edit[1], 1))
+
+
+def sales_and_cost(**sales: object) -> dict:
+    flow = {"status": "active", "unit": "inr", "kind": "flow"}
+    return {
+        "company": {"currency": "INR"},
+        "metrics": {
+            "cost_of_sales": {"name": "Cost of sales", **flow},
+            "sales": {"name": "Sales", **flow, **sales},
+        },
+    }
+
+
+def test_a_cost_is_never_the_revenue_number() -> None:
+    """#406: cost_of_sales sorts before sales, so it was read as the revenue."""
+    s = sales_and_cost()
+    assert size.size_rule(s) == 2
+    s["size_rule"] = 2
+    pts = revenue(Decimal("2e7"), metric="sales")
+    pts += revenue(Decimal("1e7"), metric="cost_of_sales")
+    got = size.of(s, pts, RUN)
+    assert got is not None and got["metric"] == "sales" and got["crore"] == "24.00"
+    parts = size.resolve(s, catalogue.load())
+    assert parts["revenue"] == "sales" and parts["cost_of_goods"] == "cost_of_sales"
+    # only a cost: no revenue number, so no band
+    del s["metrics"]["sales"]
+    assert size.size_rule(s) == 2 and size.of(s, pts, RUN) is None
+
+
+def test_other_companies_and_older_runs_keep_their_spec_and_their_numbers() -> None:
+    assert size.size_rule(spec()) is None
+    assert size.size_rule(sales_and_cost(headline=True)) is None
+    # a run sealed before the rule replays with the number it was made with
+    assert size.revenue_metric(sales_and_cost()) == "cost_of_sales"

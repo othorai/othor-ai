@@ -6,8 +6,21 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.18] - 2026-12-29
+
+### Fixed
+- Google Sheets: an amount in a merged cell was read once for every row the merge covers, so a sum could be too high. It now counts once, on its first row. Merged names and dates still fill down ([#398](https://github.com/othorai/othor-ai/issues/398)).
+- When the copy of a Google Sheet or a file can't be read, for example after a column was renamed, the reason is now said in plain words instead of an error page ([#378](https://github.com/othorai/othor-ai/issues/378)).
+- With both a sales number and a cost of sales, and neither marked as a headline number, the cost could be read as the company's revenue: its gross margin showed 0% and its size could be wrong. A cost is no longer read as revenue ([#406](https://github.com/othorai/othor-ai/issues/406)).
+
 ### Changed
+- A step change in a number measured in days or hours is shown with money at risk only when it moved by at least half a day, or half an hour. A change of a few hours on a very small number could be sized at half of the money linked to it. Runs already made replay as they were.
+- When the spread of a number widens in a step (dispatch times less predictable at one plant), the money at risk is the extra spread as a share of the usual level, the same way as the check for less predictable numbers. A doubled spread used to count half of the money linked to it.
 - othor.ai only: the home page's first fold reads "Head of Intelligence for Visionary Leaders" over a painting made with AI, one of three picked at random each time, with the repository's star count beside "Free & Open source". The test of two photos is over and its counting is removed.
+
+### Thanks
+
+- Joyanta Ghosh ([@joyantaghosh](https://github.com/joyantaghosh), #402) and [@ronitgupta138](https://github.com/ronitgupta138) (#403): the first two fixes above. Joyanta Ghosh also reported #406.
 
 ## [0.61.17] - 2026-12-28
 

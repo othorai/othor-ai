@@ -44,11 +44,21 @@ def run(
 
         guard_sql(sql, personal)
         p = {k: v.isoformat() if isinstance(v, dt.date) else v for k, v in params.items()}
-        con = duckdb.connect(str(ctx.settings.analytics_path(company_id)), read_only=True)
         try:
-            rel = con.execute(sql, {k: v for k, v in p.items() if f"${k}" in sql})
-            names = [d[0] for d in rel.description]
-            rows = [tuple(r) for r in rel.fetchall()]
+            con = duckdb.connect(str(ctx.settings.analytics_path(company_id)), read_only=True)
+        except duckdb.Error as e:
+            raise Unreachable(
+                "the copy kept from the last sync could not be opened; sync the source again."
+            ) from e
+        try:
+            try:
+                rel = con.execute(sql, {k: v for k, v in p.items() if f"${k}" in sql})
+                names = [d[0] for d in rel.description] if rel.description else []
+                rows = [tuple(r) for r in rel.fetchall()]
+            except duckdb.Error as e:
+                raise Unreachable(
+                    "the read failed; the table or a column may have changed since the last scan."
+                ) from e
         finally:
             con.close()
         return rows, names, int((time.perf_counter() - t0) * 1000)
