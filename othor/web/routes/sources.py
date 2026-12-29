@@ -1497,7 +1497,7 @@ def check_shape(
             from othor.setup import tab_fix
 
             tab_fix.mark_applied(s, msg, actor=str(o.viewer.id))
-        service.start_scan(s, src, actor=str(o.viewer.id), tabs={tab.tab_name: override})
+        service.start_scan(s, src, actor=str(o.viewer.id), tabs={str(tab_id): override})
         s.commit()
     back = f"/setup/sources/{sid}/check/{tab_id}"
     return _redirect(request, back + ("?fix=1" if msg or unit_col else ""))

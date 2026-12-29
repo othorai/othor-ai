@@ -3,7 +3,7 @@
 credentials, commits after every table so the page can show progress, and resumes where it
 stopped if the worker restarts.
 
-payload: {"source_id": str, "scan_id": str, "mode": "scan" | "test", "tabs": {...overrides}}
+payload: {"source_id": str, "scan_id": str, "mode": "scan" | "test", "tabs": {tab id: fix}}
 """
 
 from __future__ import annotations
@@ -519,7 +519,8 @@ def _scan_sheets(
                 )
                 if new_tab:
                     s.add(tab)
-                o = overrides.get(name, {})
+                # by the tab's id: another spreadsheet can have a tab of the same name
+                o = overrides.get(str(tab.id), {})
                 hr = o.get("header_row") or (tab.header_row if tab.status != "unchecked" else None)
                 # only a last row the owner chose stays fixed; else the tab is read to its last
                 # filled row, so rows added since are found (#202)

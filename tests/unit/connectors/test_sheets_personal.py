@@ -140,13 +140,13 @@ def test_the_check_grid_still_reads_well(world):
 
 @pytest.mark.parametrize("row", [1, 2, 3, 4, 5])
 def test_moving_the_header_row_never_brings_a_value_back(world, row):
-    world.scan(sheet(visits()))
-    tab = world.scan(sheet(visits()), tabs={"Visits": {"header_row": row}})["Visits"]
+    tid = str(world.scan(sheet(visits()))["Visits"].id)
+    tab = world.scan(sheet(visits()), tabs={tid: {"header_row": row}})["Visits"]
     assert tab.header_row == row and tab.shape["preview"]["rows"]
     kept = world.stored()  # column names and the scan's statistics too
     assert not [x for x in SECRETS if x in kept]
     # and moved back, the tab reads as before
-    tab = world.scan(sheet(visits()), tabs={"Visits": {"header_row": 2}})["Visits"]
+    tab = world.scan(sheet(visits()), tabs={tid: {"header_row": 2}})["Visits"]
     assert [c["header"] for c in tab.shape["columns"]] == HEAD
 
 
