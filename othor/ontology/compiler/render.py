@@ -235,10 +235,18 @@ def render(node: dict[str, Any], scope: Scope, *, where: str, convert: bool = Tr
             ">": exp.GT,
             ">=": exp.GTE,
         }
+        if op in ("+", "-", "*"):  # folded left over every argument, as a derived formula is
+            out = operand(args[0])
+            for x in args[1:]:
+                out = binary[op](this=out, expression=operand(x))
+            return out
         if op in binary:
             return binary[op](this=args[0], expression=args[1])
         if op == "/":
-            return exp.Div(this=args[0], expression=exp.Nullif(this=args[1], expression=lit(0)))
+            out = operand(args[0])
+            for x in args[1:]:
+                out = exp.Div(this=out, expression=exp.Nullif(this=x, expression=lit(0)))
+            return out
         if op in ("and", "or"):
             cls = exp.And if op == "and" else exp.Or
             out = args[0]
@@ -254,6 +262,12 @@ def render(node: dict[str, Any], scope: Scope, *, where: str, convert: bool = Tr
         if op == "in":
             return exp.In(this=args[0], expressions=args[1:])
     raise CompileError(f"{scope.metric}: can't render {sorted(node)}")
+
+
+def operand(e: exp.Expr) -> exp.Expr:
+    """`e` as one side of an arithmetic operator. sqlglot writes a hand-built tree as it is, so
+    a × (b − c) without its brackets is a × b − c."""
+    return exp.Paren(this=e) if isinstance(e, exp.Binary | exp.In | exp.Not) else e
 
 
 def add_days(day: exp.Expr, n: exp.Expr, dialect: str) -> exp.Expr:
