@@ -321,11 +321,12 @@ POSTAL_GREY = "#8A94A3"
 
 
 def _quiet_postal(address: str) -> str:
-    """The postal address in the HTML twin, quiet and not a link (owner, 15 Dec 2026: mail apps
-    turned it into a maps link, in black): a lighter grey, and a zero-width non-joiner after each
-    digit so Gmail and Apple Mail don't read it as an address to link. It reads the same."""
-    shown = re.sub(r"(\d)", "\\1&zwnj;", _h.escape(address)).replace("\n", "<br>")
-    return f'<span style="color:{POSTAL_GREY};text-decoration:none">{shown}</span>'
+    """The postal address in the HTML twin, quiet and not a link (owner, 15 and 27 Dec 2026: mail
+    apps turned it into a maps link). It sits in an anchor that goes nowhere: Gmail makes no link
+    inside an anchor. Breaks between the digits, or between the words, did not stop it (tested in
+    Gmail, 27 Dec)."""
+    shown = _h.escape(address).replace("\n", "<br>")
+    return f'<a style="color:{POSTAL_GREY};text-decoration:none">{shown}</a>'
 
 
 def nurture_email(key: str, f: Facts, *, to: str, settings: Settings) -> Message:

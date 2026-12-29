@@ -24,6 +24,17 @@ STALE_AFTER_DAYS = 365
 HEADER_SCAN_ROWS = 12  # look for the header in the first rows only
 
 _TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
+# what a total's label may add without being a name (#294): the words of a period ("Dec 2026",
+# "FY27", "for the 1st quarter") or a count ("12 orders"). Months are whole words, so "Total
+# Marketing" is still a name
+_PERIOD_OR_COUNT = re.compile(
+    r"jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|"
+    r"oct(ober)?|nov(ember)?|dec(ember)?|(day|date|week|month|quarter|year|period)s?|"
+    r"q|qtr|h|half|fy|ytd|mtd|financial|fiscal|this|current|last|previous|end|ending|ended|"
+    r"for|of|the|in|to|till|up|upto|as|on|\d+|st|nd|rd|th|"
+    r"orders?|invoices?|bills?|items?|entries|rows|nos|pcs|units"
+)
+_COUNT_NOTE = re.compile(r"\(\s*\d[^()]*\)")  # "(12 orders)", "(1,250 customers)"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 # A currency symbol can precede either plain digits or a comma-grouped amount.
 _NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
@@ -246,6 +257,24 @@ def _nonblank(row: Sequence[str]) -> list[str]:
     return [v for v in row if v.strip()]
 
 
+def _only_period_or_count(text: str) -> bool:
+    """Whether the words after "Total" say no more than which period or how many: "", "Dec 2026",
+    "FY27", "Q3", "for December", "(12 orders)"."""
+    words = re.findall(r"\d+|[^\W\d_]+", _COUNT_NOTE.sub(" ", text).lower())
+    return all(_PERIOD_OR_COUNT.fullmatch(w) for w in words)
+
+
+def _is_total(row: Sequence[str]) -> bool:
+    """A total row, by its first filled cell: "Total", alone or with only a period or a count. Any
+    other label is a name when the row has its own date ("Total Environment Pvt Ltd"), so the row
+    is data (#294)."""
+    first = next((v for v in row if v.strip()), "")
+    total = _TOTAL.match(first)
+    if not total:
+        return False
+    return _only_period_or_count(first[total.end() :]) or not any(date_format(v) for v in row)
+
+
 def _find_header(grid: list[list[str]]) -> int | None:
     """0-based index of the first row with ≥ 2 filled cells, none of them numbers or dates."""
     for i, row in enumerate(grid[:HEADER_SCAN_ROWS]):
@@ -384,8 +413,7 @@ def detect(
     totals: list[int] = []
     i = end
     while i > h:
-        first = next((v for v in grid[i] if v.strip()), "")
-        if _TOTAL.match(first):
+        if _is_total(grid[i]):
             totals.append(i + 1)
             i -= 1
             continue
@@ -396,8 +424,7 @@ def detect(
     data_end = i
     # subtotal rows inside the data are left out too
     for r in range(h + 1, data_end + 1):
-        first = next((v for v in grid[r] if v.strip()), "")
-        if _TOTAL.match(first):
+        if _is_total(grid[r]):
             totals.append(r + 1)
     totals.sort()
     if last_row and last_row - 1 < max(filled):

@@ -49,7 +49,17 @@ SOURCE_VALUE = "values read from a source: never exported"
 TABLES: dict[str, Rule] = {
     # the owner's company, people and settings
     "company": Rule(drop={"logo_sha": "an internal file name; the logo is the owner's own"}),
-    "app_user": Rule(),  # only the company's members, below
+    # only the company's members, below; never their two-step sign-in, which is theirs across
+    # every company they belong to
+    "app_user": Rule(
+        drop={
+            "totp_secret_enc": HIDDEN + " (two-step sign-in)",
+            "totp_on_at": "a person's own two-step sign-in",
+            "totp_last_step": "a person's own two-step sign-in",
+            "two_step_attempts": "a person's own two-step sign-in",
+            "two_step_locked_until": "a person's own two-step sign-in",
+        }
+    ),
     "membership": Rule(),
     # two-step sign-in (0.61): recovery codes, kept only as HMACs
     "recovery_code": Rule(skip=HIDDEN + " (two-step recovery codes)"),

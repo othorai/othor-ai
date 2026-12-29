@@ -45,8 +45,10 @@ class SetupInputs:
         return {k: b for (t, k), b in sorted(self.records.items()) if t == "breakdown"}
 
     @property
-    def personal(self) -> dict[str, set[str]]:
-        return {t.name.lower(): t.personal for t in self.cat.tables.values() if t.personal}
+    def personal(self) -> dict[Any, set[str]]:
+        from othor.connectors.sql.query_log import personal_map
+
+        return personal_map(self.cat.tables.values())
 
     @property
     def base(self) -> Records:

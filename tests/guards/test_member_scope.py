@@ -362,6 +362,16 @@ def test_member_tools_never_name_another_region(
                         problems.append(f"{name}({args}): shows SQL")
                     answered.add(name)
                     north |= {name} if "North" in str(card.as_json()) else set()
+            # 0.61.17: the names his chat is given: his numbers and goals, no table names
+            from othor import figures
+            from othor.chat.turn import pack
+
+            pk, spec = pack(ctx), figures.latest_spec(s)
+            theirs = {n["key"] for n in pk["numbers"]}
+            assert "net_revenue" in theirs and "receivables_over_60" not in theirs
+            assert theirs < {k for k in spec["metrics"]} and pk["tables"] == []
+            assert all(g["number"] in theirs for g in pk["goals"])
+            assert not _leaks(str(pk), names)
             # another area's number: by its key, refused before anything runs; by its name, not
             # one of theirs, so no figure comes back
             with pytest.raises(tools.Refused):
@@ -381,6 +391,44 @@ def test_member_tools_never_name_another_region(
         assert not problems, "\n".join(problems)
         assert answered <= tools.MEMBER_TOOLS, answered - tools.MEMBER_TOOLS
         assert north, "no tool showed North at all"
+
+
+def test_a_members_goal_draft_never_shows_another_parts_goal(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """A member drafts a goal on their own number and names another area's goal as the one it
+    replaces: the answer is as if there were no such goal, never its number, target or date."""
+    from othor import tools
+    from othor.core import viewing
+    from othor.core.models import Company
+    from othor.ontology import service
+
+    # Sales, every region; DSO is worked out from it, but numbers shared with others are off
+    part = {**_world.NORTH, "only": {}, "others": {}, "shared_numbers": False}
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        tools._load()
+        with svc.sf() as s, tenant_scope(cid):
+            theirs = next(r for r in service.active(s, ["goal"]) if r.body["metric"] == "dso")
+            company = s.scalars(sa.select(Company).where(Company.id == cid)).one()
+            ctx = tools.Ctx(s, svc.settings, company, env.clock.t.date())
+            args = {
+                "metric": "net_revenue",
+                "target": "70 crore",
+                "by": "2027-03-30",
+                "said": "make it 70 crore by 30 March 2027",
+            }
+            named = {**args, "replaces": theirs.key}
+            name = "DSO"  # its number, in "I'd change DSO … to …"
+            assert name in str(tools.call(ctx, "draft_goal", named, actor="t").as_json())
+            with viewing.as_view(viewing.View(part, uid, "Rohit Mehra")):
+                card = tools.call(ctx, "draft_goal", args, actor=str(uid), role="member")
+                assert name not in str(card.as_json())
+                with pytest.raises(tools.Refused) as e:
+                    tools.call(ctx, "draft_goal", named, actor=str(uid), role="member")
+                assert "there's no goal" in str(e.value)
 
 
 def test_member_holds_are_their_own(tmp_path, tmp_path_factory, sample, need_sources):  # noqa: F811

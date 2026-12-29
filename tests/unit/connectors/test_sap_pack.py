@@ -396,7 +396,7 @@ def test_the_scan_never_reads_an_sap_personal_column(table, sample):
                      sap_b1.TODAY)  # fmt: skip
     personal = {c.lower() for c in sap_b1.PERSONAL.get(table, set())}
     assert {c.name.lower() for c in got.columns if c.personal_kind} == personal
-    assert log.personal.get(table.lower(), set()) == personal
+    assert log.personal.get(("dbo", table.lower()), set()) == personal
     for sql in conn.sql:
         assert not identifiers(sql) & personal, sql
         assert sap_b1.SECRET not in sql

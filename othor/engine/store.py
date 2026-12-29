@@ -203,7 +203,20 @@ def read_points_file(path: Path) -> list[Point]:
     return _read_file(path)
 
 
-def _read_file(path: Path) -> list[Point]:
+def read_points_of(path: Path, metrics: Iterable[str], grain: str | None = None) -> list[Point]:
+    """Only these numbers' points (and one grain's), in the file's order, read past the cache:
+    a reader that needs a few numbers of a big night doesn't pay for all of them (#525)."""
+    keys = sorted(set(metrics))
+    if not keys:
+        return []
+    where = f" WHERE metric IN ({', '.join('?' * len(keys))})"
+    if grain is not None:
+        where += " AND grain = ?"
+        keys.append(grain)
+    return _read_file(path, where, keys)
+
+
+def _read_file(path: Path, where: str = "", params: list[str] | None = None) -> list[Point]:
     import duckdb
 
     if not path.exists():
@@ -212,7 +225,8 @@ def _read_file(path: Path) -> list[Point]:
     try:
         rows = con.execute(
             f"SELECT metric, grain, breakdown, breakdown_value, period, value, "  # noqa: S608
-            f"reconstructed, complete, stale FROM read_parquet('{_q(path)}')"
+            f"reconstructed, complete, stale FROM read_parquet('{_q(path)}'){where}",
+            params or [],
         ).fetchall()
     finally:
         con.close()
