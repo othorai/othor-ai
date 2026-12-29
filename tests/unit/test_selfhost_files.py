@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,6 +33,19 @@ def test_the_installer_writes_what_compose_requires() -> None:
     # the files it downloads exist at these paths in the release
     files = re.search(r'^FILES="([^"]+)"', script, re.M).group(1).split()
     assert files and all((ROOT / f).is_file() for f in files), files
+
+
+@pytest.mark.parametrize(
+    ("file", "services"),
+    [("compose.selfhost.yml", ("web", "worker")), ("docker-compose.yml", ("app", "worker"))],
+)
+def test_a_model_server_on_the_host_is_reachable(file: str, services: tuple[str, ...]) -> None:
+    """Settings › AI Model suggests host.docker.internal, which Docker on Linux resolves only when
+    the service maps it (#358). Both processes call the model."""
+    compose = yaml.safe_load((ROOT / file).read_text(encoding="utf-8"))
+    for name in services:
+        hosts = compose["services"][name].get("extra_hosts", [])
+        assert "host.docker.internal:host-gateway" in hosts, name
 
 
 def test_the_installer_gets_one_archive_and_falls_back() -> None:
