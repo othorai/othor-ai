@@ -126,7 +126,7 @@ def download(url: str) -> bytes:
     for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
         try:
             with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:
-                return response.read()
+                return response.read()  # type: ignore[no-any-return]
         except (OSError, http.client.IncompleteRead) as exc:
             retryable = not isinstance(exc, urllib.error.HTTPError) or (
                 exc.code in (408, 429) or 500 <= exc.code < 600
@@ -353,6 +353,30 @@ def purge(data: bytes, sources: tuple[Path, ...]) -> bytes:
     return (_purge_block(data.decode(), keep, False) + "\n").encode()
 
 
+def write_manifest(manifest_path: Path, content: str) -> None:
+    """Atomically write the manifest JSON.
+
+    Creates a temp file in the same directory as the destination (so os.replace
+    stays on one filesystem), closes it, sets read permissions for the application,
+    then replaces the destination. Cleans up the temp file on failure.
+    This lets a non-root `make css` replace a manifest that the Docker watcher
+    wrote as root (docker-compose.yml:136 runs the css service as root).
+    """
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=manifest_path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, manifest_path)
+    except BaseException:
+        import contextlib
+
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+
 def shipped(t: Target = APP) -> Path | None:
     """The stylesheet the manifest points at, if both exist and it isn't empty."""
     if not t.manifest.exists():
@@ -399,7 +423,7 @@ def _build(plat: str | None, t: Target) -> Path:
         if old.name != name:
             old.unlink()
     (t.out / name).write_bytes(data)
-    t.manifest.write_text(json.dumps({f"{t.name}.css": f"css/{name}"}, indent=2) + "\n")
+    write_manifest(t.manifest, json.dumps({f"{t.name}.css": f"css/{name}"}, indent=2) + "\n")
     print(f"css/{name} ({len(data):,} bytes)")
     return t.out / name
 
@@ -411,8 +435,9 @@ def watch(plat: str | None = None) -> None:
     procs = []
     for t in TARGETS:
         t.out.mkdir(parents=True, exist_ok=True)
-        t.manifest.write_text(
-            json.dumps({f"{t.name}.css": f"css/{t.name}.dev.css"}, indent=2) + "\n"
+        write_manifest(
+            t.manifest,
+            json.dumps({f"{t.name}.css": f"css/{t.name}.dev.css"}, indent=2) + "\n",
         )
         cmd = [
             str(binary),

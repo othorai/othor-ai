@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -90,3 +91,47 @@ def test_ontology_rows_are_the_tables_size() -> None:
     root = Path(__file__).resolve().parents[2]
     css = (root / "othor" / "web" / "styles" / "components.css").read_text()
     assert ".ont-section .ont-row { padding: 16px 0; font-size: var(--text-13);" not in css
+
+
+# --- regression tests for #341: atomic manifest replacement -----------------------
+
+
+def test_write_manifest_replaces_read_only_file(tmp_path: Path) -> None:
+    """write_manifest replaces a read-only manifest (simulates root-owned file
+    from the Docker css watcher; docker-compose.yml:136 runs as user: root)."""
+    manifest_dir = tmp_path / "css"
+    manifest_dir.mkdir()
+    manifest = manifest_dir / "manifest.json"
+    manifest.write_text(json.dumps({"app.css": "css/old.css"}, indent=2) + "\n")
+    manifest.chmod(0o444)  # read-only: non-root cannot write_text into it
+
+    content = json.dumps({"app.css": "css/app.abc12345.css"}, indent=2) + "\n"
+    bc.write_manifest(manifest, content)
+
+    assert manifest.read_text() == content
+    assert json.loads(manifest.read_text()) == {"app.css": "css/app.abc12345.css"}
+
+
+def test_build_replaces_read_only_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """_build replaces a read-only manifest via the atomic write helper and
+    points it at the correct hashed CSS file that exists on disk."""
+    css_dir = tmp_path / "css"
+    css_dir.mkdir()
+    manifest = css_dir / "manifest.json"
+    manifest.write_text(json.dumps({"app.css": "css/old.css"}, indent=2) + "\n")
+    manifest.chmod(0o444)
+
+    fake_css = b"/* fake css */\n"
+    monkeypatch.setattr(bc, "compile_css", lambda plat, t: fake_css)
+
+    target = bc.Target("app", tmp_path / "source.css", css_dir)
+    result = bc._build(None, target)
+
+    data = json.loads(manifest.read_text())
+    assert data == {"app.css": f"css/{result.name}"}
+    assert result.name.startswith("app.")
+    assert result.name.endswith(".css")
+
+    css_file = css_dir / result.name
+    assert css_file.exists()
+    assert css_file.read_bytes() == fake_css
