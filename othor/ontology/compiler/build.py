@@ -1167,11 +1167,16 @@ def compile_records(
         spec["detectors"] = {**DETECTOR_DEFAULTS, "materiality_inr": str(amount)}
     # #76: the ₹ rate fixed for this release, for the company's size band; only for another
     # currency than ₹, so an INR company compiles as before
-    from othor.ontology.size import spec_rate
+    from othor.ontology.size import size_rule, spec_rate
 
     rate = spec_rate(cur)
     if rate is not None:
         spec["size"] = rate
+    # #406: only for a company whose revenue number would have been a cost, so others compile as
+    # before
+    rule = size_rule(spec)
+    if rule is not None:
+        spec["size_rule"] = rule
     _plugin_parts(records, spec)
     for m, entry in out_metrics.items():
         if entry.get("status") == "active" and (entry.get("queries") or entry.get("components")):

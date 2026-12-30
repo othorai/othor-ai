@@ -65,6 +65,14 @@ level the number already held this year, or one smaller than its swing, is found
 version 8's split (swing 4 sd, step 3 sd: 3%). Fifty-two weeks can't tell slow drift, a yearly
 swing and a few level moves apart; the real fix is a year-over-year step test once 2 years of
 weekly points exist.
+Version 11 (#539, owner 29 Dec 2026): a duration's step smaller than half a day (days) or half an
+hour (hours) puts none of its linked ₹ at risk (`common.too_small`). From a level near 0 a move of
+minutes is a large share of where it was (0.17 → 0.33 days to get paid: +95%, half of all
+collections). And a spread's step (the standard deviation of a number) is sized as rising variance
+sizes it: the extra spread as a share of the number's own level before the step
+(`common.spread_level`), none when it narrows. Read as a share of the old spread, a doubling was
+always half of the linked ₹ (Coimbatore's dispatch times, ₹3.36 Cr). Money from a ₹ part of
+the number's own (DSO) is that ₹'s step, as before.
 No random draws: the same series gives the same split, φ and p. Versions up to 8 stay in the code;
 a run replays as the version it was made with (`Context.versions`).
 """
@@ -106,7 +114,7 @@ NAME = "changepoint"
 # (above); 10 (#397, 14 Dec 2026): an average (₹ per order) moves by its step, never step × weeks
 # held ("Up $39K" for a $3.6K step in average order value). The earlier versions stay in the
 # code: a run replays as the version it was made with (`Context.versions`)
-VERSION = "10"
+VERSION = "11"
 WINDOW = 52
 MIN_SEGMENT = 4
 STRONG_SIGMAS = 3.0
@@ -430,6 +438,10 @@ def _money(
         if v == "1":
             return None, ""
         change = periods[b]
+        least = common.too_small(common.unit(ctx, s.metric), *levels)
+        if v.isdigit() and int(v) >= 11 and least is not None:  # version 11 (#539)
+            res.params = {**res.params, "at_risk_too_small": least}
+            return None, ""
         # version 3 read goals where a compiled spec has none (#152): kept for replay
         goals = list(ctx.spec.get("goals") or []) if v == "3" else None
         measure, gap_params = None, {}
@@ -441,6 +453,13 @@ def _money(
             levels = (levels[0], levels[0] + gap if levels[1] > levels[0] else levels[0] - gap)
             measure = "outside_usual_range"
             gap_params = {"usual_low": dec(low), "usual_high": dec(high)}
+        level = None
+        if v.isdigit() and int(v) >= 11 and (setting is None or setting["way"] == "down"):
+            level = common.spread_level(ctx, s, periods[lo:b])
+        if level is not None and (setting is None or levels[1] > levels[0]):
+            # a spread's step, as rising variance sizes it: the extra spread against the level
+            levels = (level, level + max(0.0, levels[1] - levels[0]))
+            measure, gap_params = "spread", {"spread_level": dec(level)}
         got, basis, params = common.at_stake_of_change(
             ctx,
             s,

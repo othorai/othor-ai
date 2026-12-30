@@ -431,11 +431,12 @@ def detect(
         pass  # the owner chose the last row; rows after it are simply not read
     data_idx = [r for r in range(h + 1, data_end + 1) if (r + 1) not in totals]
 
-    # merged cells inside the data: vertical merges are filled down
-    filled_down: list[tuple[str, int]] = []
+    # Decide which vertical merges to fill after applying the confirmed column kinds.
+    merged_rows: dict[str, list[int]] = {}
     for r0, r1, c0, c1 in _merges(sheet):
         if c1 - c0 == 1 and r1 - r0 > 1 and h < r0 <= data_end:
-            filled_down += [(col_letter(c0), r + 1) for r in range(r0 + 1, min(r1, data_end + 1))]
+            covered = range(r0 + 1, min(r1, data_end + 1))
+            merged_rows.setdefault(col_letter(c0), []).extend(r + 1 for r in covered)
 
     width = max(len(header), *(len(grid[r]) for r in data_idx)) if data_idx else len(header)
     # trim empty trailing columns
@@ -481,8 +482,10 @@ def detect(
         if kept in ("date", "number", "text") and kept != kind:
             kind = kept
             fmts = column_formats(present, month_first=c in month_first) if kept == "date" else ()
-        # merged cells count as present after fill-down
-        merged_blanks = sum(1 for (L, r) in filled_down if letter == L)
+        # A merged amount belongs to its first row only. Repeating it inflates sums.
+        if kind == "number":
+            merged_rows.pop(letter, None)
+        merged_blanks = len(merged_rows.get(letter, []))
         cols.append(
             ColumnShape(
                 letter,
@@ -519,7 +522,7 @@ def detect(
         cols,
         blank_cols,
         notes_cols,
-        sorted(filled_down),
+        sorted((letter, row) for letter, rows in merged_rows.items() for row in rows),
         newest,
         len(grid),
         yearless,
