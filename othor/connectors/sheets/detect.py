@@ -466,22 +466,22 @@ def detect(
             continue
         kind = "text"
         fmts: tuple[str, ...] = ()
-        if present:
+                if present:
             found = [date_format(v) for v in present]
             if sum(1 for f in found if f) >= 0.8 * len(present):
                 kind = "date"
-                fmts = column_formats(present, month_first=c in month_first)
-                for v in present:
-                    if (f := cell_format(v, fmts)) and f not in _YEARLESS:
-                        d = parse_date(v, f)
-                        if d and (newest is None or d > newest):
-                            newest = d
             elif sum(1 for v in present if parse_number(v) is not None) >= 0.8 * len(present):
                 kind = "number"
         kept = (kinds or {}).get(head)
         if kept in ("date", "number", "text") and kept != kind:
             kind = kept
-            fmts = column_formats(present, month_first=c in month_first) if kept == "date" else ()
+        if kind == "date" and present:
+            fmts = column_formats(present, month_first=c in month_first)
+            for v in present:
+                if (f := cell_format(v, fmts)) and f not in _YEARLESS:
+                    d = parse_date(v, f)
+                    if d and (newest is None or d > newest):
+                        newest = d
         # A merged amount belongs to its first row only. Repeating it inflates sums.
         if kind == "number":
             merged_rows.pop(letter, None)
