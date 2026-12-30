@@ -18,6 +18,7 @@ Used by `make css`, the Dockerfile and CI. Same inputs, same bytes, same name.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import http.client
 import json
@@ -126,7 +127,7 @@ def download(url: str) -> bytes:
     for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
         try:
             with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response:
-                return response.read()  # type: ignore[no-any-return]
+                return response.read()
         except (OSError, http.client.IncompleteRead) as exc:
             retryable = not isinstance(exc, urllib.error.HTTPError) or (
                 exc.code in (408, 429) or 500 <= exc.code < 600
@@ -360,7 +361,7 @@ def write_manifest(manifest_path: Path, content: str) -> None:
     stays on one filesystem), closes it, sets read permissions for the application,
     then replaces the destination. Cleans up the temp file on failure.
     This lets a non-root `make css` replace a manifest that the Docker watcher
-    wrote as root (docker-compose.yml:136 runs the css service as root).
+    wrote as root (the Docker css service runs as root).
     """
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=manifest_path.parent, suffix=".tmp")
@@ -370,8 +371,6 @@ def write_manifest(manifest_path: Path, content: str) -> None:
         os.chmod(tmp_name, 0o644)
         os.replace(tmp_name, manifest_path)
     except BaseException:
-        import contextlib
-
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)
         raise

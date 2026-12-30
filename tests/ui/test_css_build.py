@@ -21,6 +21,8 @@ bc = build_css_module()
 def built():
     try:
         path = bc.build()
+    except PermissionError:
+        raise  # a root-owned manifest is a real bug, not a missing CLI (#341)
     except (OSError, SystemExit) as e:  # no network and no cached CLI
         pytest.skip(f"Tailwind CLI unavailable: {e}")
     return path
@@ -98,7 +100,7 @@ def test_ontology_rows_are_the_tables_size() -> None:
 
 def test_write_manifest_replaces_read_only_file(tmp_path: Path) -> None:
     """write_manifest replaces a read-only manifest (simulates root-owned file
-    from the Docker css watcher; docker-compose.yml:136 runs as user: root)."""
+    from the Docker css watcher; the Docker css service runs as root)."""
     manifest_dir = tmp_path / "css"
     manifest_dir.mkdir()
     manifest = manifest_dir / "manifest.json"
@@ -113,8 +115,8 @@ def test_write_manifest_replaces_read_only_file(tmp_path: Path) -> None:
 
 
 def test_build_replaces_read_only_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """_build replaces a read-only manifest via the atomic write helper and
-    points it at the correct hashed CSS file that exists on disk."""
+    """_build replaces a read-only manifest through the atomic write helper,
+    pointing it at the correct hashed CSS file on disk."""
     css_dir = tmp_path / "css"
     css_dir.mkdir()
     manifest = css_dir / "manifest.json"
