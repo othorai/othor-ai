@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import hashlib
 import json
 import os
 import subprocess
@@ -682,6 +683,23 @@ def test_a_difference_is_split_whole_over_the_plants():
     assert [float(r[1]) for r in _run(con, q["month:"], **NOVEMBER)] == [100]
     by_plant = {r[1]: float(r[2]) for r in _run(con, q["month:plant"], **NOVEMBER)}
     assert by_plant == {"Surat": 80, "Pune": 20}
+
+
+def _queries(node) -> list[str]:
+    """Every query in a compiled spec."""
+    if isinstance(node, str):
+        return [node] if "SELECT" in node else []
+    parts = node.values() if isinstance(node, dict) else node if isinstance(node, list) else []
+    return [q for part in parts for q in _queries(part)]
+
+
+def test_the_sample_company_keeps_its_sql(world):
+    """Its formulas need no more brackets, so all its queries read as they did before m29.6.
+    A change to the SQL on purpose changes this hash and moves COMPILER_VERSION on."""
+    queries = sorted(_queries(_compile(world)[1]))
+    assert len(queries) == 209
+    digest = hashlib.sha256("\n\n".join(queries).encode()).hexdigest()
+    assert digest[:16] == "7cbbd9d6dee7cff2"
 
 
 # --- M5: the snapshot back-fill, one grouped query against a calendar -------------------------
