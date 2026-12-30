@@ -143,10 +143,14 @@ from othor.engine.sweep_text import (
 # goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
 # between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
 # card's (i). A report made before keeps its scenario as its one figure (replay).
-# 22 (#351): a range from a negative to a positive number keeps both ends ('−3–3%', the gap to
-# plan '₹−2.4–2.4 Cr'). Before, ends that read alike but for the sign were said once, as the
-# negative end alone ('−3%'), as if the whole range were below zero.
-FIGURE_STYLE = "22"
+# 22 (#350): a money range (`band`: the Outlook's likely ranges, a goal's band) is one group by
+# the typed formatter, in the unit its ends need, a goal's target in the group: '₹4.8–5.2 L',
+# '$48–52K', '−₹2.43 Cr to ₹2.38 Cr'. Before, always in crore or millions to one decimal:
+# '₹0.0–0.1 Cr' for ₹4.8 L to ₹5.2 L, and the minus inside the symbol ('₹−5.0–5.0 Cr').
+# 23 (#351): a range from a negative to a positive number keeps both ends ('−3–3%', '−12–12').
+# Before, ends that read alike but for the sign were said once, as the negative end alone ('−3%'),
+# as if the whole range were below zero.
+FIGURE_STYLE = "23"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -479,12 +483,12 @@ _SAME_ENDS = re.compile(r"^(\D*?)([\d.,]+)–([\d.,]+)(\D*)$")
 
 def _once(text: str) -> str:
     """A range written with the same figure at both ends, as that figure: '₹5.8–5.8 L' → '₹5.8 L',
-    '100–100%' → '100%'; every other range as written. From figure style 22 (#351) a range whose
+    '100–100%' → '100%'; every other range as written. From figure style 23 (#351) a range whose
     low end is negative is never one figure: its high end has no sign, so '−3–3%' is −3% to 3%,
     not −3%."""
     m = _SAME_ENDS.match(text)
     if m and m.group(2) == m.group(3):
-        if _style(22) and any(c in m.group(1) for c in (fmt.MINUS, "-")):
+        if _style(23) and any(c in m.group(1) for c in (fmt.MINUS, "-")):
             return text
         return f"{m.group(1)}{m.group(2)}{m.group(4)}"
     return text
@@ -495,6 +499,9 @@ def _band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     if _paise(unit, like):
         return fmt.inr_plain_band(a, b, decimals=2)  # '₹3.05–3.41' for a ₹3.10 target (#157)
     if unit == "inr":
+        if _style(22):  # #350: in the unit its ends need, with a goal's target beside it
+            group = (a, b) if like is None else (a, b, Decimal(str(like)))
+            return join_range(*grouped(unit, group)[:2])
         return fmt.inr_cr_band(a, b)
     if unit == "inr_per_metre":
         return fmt.inr_plain_band(a, b)
