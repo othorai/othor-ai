@@ -1,0 +1,450 @@
+{
+ "roi": {
+  "base": {
+   "sales": 240.0,
+   "costs": 216.0,
+   "earnings": 24.0,
+   "invested": 160.0,
+   "margin": 10.0,
+   "turns": 1.5,
+   "roi": 15.0
+  },
+  "parts": {
+   "owed": 40.0,
+   "stock": 30.0,
+   "cash": 10.0,
+   "plant": 80.0
+  },
+  "owed_days": 61,
+  "ten_days": 6.6,
+  "levers": [
+   {
+    "what": "Prices up 1%, nothing else changes",
+    "sales": 242.4,
+    "costs": 216.0,
+    "earnings": 26.4,
+    "invested": 160.0,
+    "margin": 10.9,
+    "turns": 1.52,
+    "roi": 16.5
+   },
+   {
+    "what": "Costs down 1%",
+    "sales": 240.0,
+    "costs": 213.84,
+    "earnings": 26.16,
+    "invested": 160.0,
+    "margin": 10.9,
+    "turns": 1.5,
+    "roi": 16.3
+   },
+   {
+    "what": "Customers pay 10 days sooner",
+    "sales": 240.0,
+    "costs": 216.0,
+    "earnings": 24.0,
+    "invested": 153.42,
+    "margin": 10.0,
+    "turns": 1.56,
+    "roi": 15.6
+   },
+   {
+    "what": "A third of the stock gone",
+    "sales": 240.0,
+    "costs": 216.0,
+    "earnings": 24.0,
+    "invested": 150.0,
+    "margin": 10.0,
+    "turns": 1.6,
+    "roi": 16.0
+   }
+  ],
+  "divisions": [
+   {
+    "name": "Trading",
+    "sales": 300,
+    "costs": 285,
+    "earnings": 15,
+    "invested": 100,
+    "margin": 5.0,
+    "turns": 3.0,
+    "roi": 15.0
+   },
+   {
+    "name": "Speciality",
+    "sales": 100,
+    "costs": 85,
+    "earnings": 15,
+    "invested": 100,
+    "margin": 15.0,
+    "turns": 1.0,
+    "roi": 15.0
+   },
+   {
+    "name": "Mill",
+    "sales": 120,
+    "costs": 110.4,
+    "earnings": 9.6,
+    "invested": 100,
+    "margin": 8.0,
+    "turns": 1.2,
+    "roi": 9.6
+   }
+  ],
+  "months": [
+   {
+    "month": "2025-10",
+    "owed_cr": 6.56,
+    "year_cr": 56.8,
+    "days": 42.1,
+    "turns": 8.7
+   },
+   {
+    "month": "2025-11",
+    "owed_cr": 6.43,
+    "year_cr": 57.1,
+    "days": 41.1,
+    "turns": 8.9
+   },
+   {
+    "month": "2025-12",
+    "owed_cr": 6.43,
+    "year_cr": 57.5,
+    "days": 40.8,
+    "turns": 8.9
+   },
+   {
+    "month": "2026-01",
+    "owed_cr": 6.72,
+    "year_cr": 57.7,
+    "days": 42.5,
+    "turns": 8.6
+   },
+   {
+    "month": "2026-02",
+    "owed_cr": 6.91,
+    "year_cr": 58.0,
+    "days": 43.5,
+    "turns": 8.4
+   },
+   {
+    "month": "2026-03",
+    "owed_cr": 7.09,
+    "year_cr": 58.3,
+    "days": 44.4,
+    "turns": 8.2
+   },
+   {
+    "month": "2026-04",
+    "owed_cr": 7.09,
+    "year_cr": 58.5,
+    "days": 44.2,
+    "turns": 8.3
+   },
+   {
+    "month": "2026-05",
+    "owed_cr": 6.83,
+    "year_cr": 58.7,
+    "days": 42.5,
+    "turns": 8.6
+   },
+   {
+    "month": "2026-06",
+    "owed_cr": 7.28,
+    "year_cr": 58.9,
+    "days": 45.1,
+    "turns": 8.1
+   },
+   {
+    "month": "2026-07",
+    "owed_cr": 6.74,
+    "year_cr": 59.0,
+    "days": 41.7,
+    "turns": 8.7
+   },
+   {
+    "month": "2026-08",
+    "owed_cr": 7.06,
+    "year_cr": 59.1,
+    "days": 43.6,
+    "turns": 8.4
+   },
+   {
+    "month": "2026-09",
+    "owed_cr": 6.67,
+    "year_cr": 59.2,
+    "days": 41.1,
+    "turns": 8.9
+   },
+   {
+    "month": "2026-10",
+    "owed_cr": 6.87,
+    "year_cr": 59.3,
+    "days": 42.3,
+    "turns": 8.6
+   }
+  ],
+  "day_lakh": 16.2,
+  "five_days_lakh": 81,
+  "low_day": 40.8,
+  "high_day": 45.1,
+  "years_of_room": 60
+ },
+ "left": {
+  "sample": {
+   "then_n": 140,
+   "now_n": 126,
+   "gone_n": 14,
+   "new_n": 0,
+   "then_avg": 9.91,
+   "now_avg": 11.3,
+   "avg_up": 14.0,
+   "all_avg": 10.17,
+   "all_up": 2.6,
+   "then_cr": 13.87,
+   "now_cr": 14.23,
+   "gone_cr": 1.43,
+   "gone_share": 10.3,
+   "gone_avg": 10.19,
+   "stay_then_avg": 9.88,
+   "stay_up": 14.4,
+   "stay_rose": 65,
+   "stay_n": 126
+  },
+  "branches": {
+   "n": 120,
+   "years": 8,
+   "open": [
+    120,
+    120,
+    101,
+    93,
+    84,
+    76,
+    66,
+    64
+   ],
+   "shut": [
+    0,
+    0,
+    19,
+    27,
+    36,
+    44,
+    54,
+    56
+   ],
+   "report": [
+    7.6,
+    8.2,
+    8.1,
+    8.5,
+    7.9,
+    9.5,
+    9.9,
+    10.2
+   ],
+   "all": [
+    7.6,
+    8.2,
+    7.9,
+    8.1,
+    7.0,
+    8.2,
+    8.2,
+    8.2
+   ],
+   "closes": [
+    5,
+    2,
+    null,
+    null,
+    5,
+    null,
+    null,
+    null,
+    2,
+    6,
+    5,
+    null,
+    2,
+    3,
+    4,
+    4,
+    4,
+    null,
+    null,
+    6,
+    null,
+    null,
+    null,
+    4,
+    2,
+    null,
+    null,
+    3,
+    null,
+    null,
+    null,
+    null,
+    2,
+    null,
+    2,
+    3,
+    6,
+    null,
+    null,
+    null,
+    3,
+    null,
+    7,
+    null,
+    4,
+    null,
+    2,
+    4,
+    null,
+    null,
+    null,
+    null,
+    3,
+    2,
+    null,
+    null,
+    6,
+    null,
+    6,
+    2,
+    null,
+    7,
+    null,
+    null,
+    3,
+    5,
+    null,
+    null,
+    null,
+    null,
+    4,
+    null,
+    null,
+    null,
+    null,
+    2,
+    null,
+    null,
+    null,
+    null,
+    null,
+    5,
+    2,
+    null,
+    null,
+    null,
+    3,
+    2,
+    2,
+    null,
+    null,
+    3,
+    2,
+    2,
+    5,
+    4,
+    null,
+    5,
+    null,
+    null,
+    6,
+    null,
+    2,
+    null,
+    2,
+    null,
+    null,
+    6,
+    null,
+    null,
+    null,
+    null,
+    2,
+    6,
+    4,
+    6,
+    5,
+    2,
+    6,
+    null
+   ],
+   "end": 64,
+   "end_history": 9.8,
+   "true_history": 8.6
+  },
+  "deals": {
+   "won": 40,
+   "won_demo": 30,
+   "lost": 160,
+   "lost_demo": 120,
+   "won_pct": 75,
+   "lost_pct": 75,
+   "rate_demo": 20,
+   "rate_none": 20
+  }
+ },
+ "mark": {
+  "first": {
+   "miles": 346,
+   "gained": 1,
+   "walked": 6,
+   "days": 346
+  },
+  "second": {
+   "miles": 7.5,
+   "days": 7,
+   "pace": 1.07,
+   "food_days": 42,
+   "reach": 45,
+   "days_needed": 300,
+   "miles_300": 321,
+   "short_times": 7.1
+  },
+  "drift": {
+   "miles": 84,
+   "days": 6,
+   "pace": 14,
+   "times": 13
+  },
+  "days": {
+   "ship_to_rescue": 308,
+   "patience": 102,
+   "on_island": 137,
+   "caird": 16
+  },
+  "goal": {
+   "target": 60.0,
+   "done": 32.95,
+   "months": {
+    "2026-04": 4.656,
+    "2026-05": 4.752,
+    "2026-06": 4.896,
+    "2026-07": 4.752,
+    "2026-08": 4.464,
+    "2026-09": 4.81,
+    "2026-10": 4.62
+   },
+   "average": 4.71,
+   "need": 5.41,
+   "need_up": 14.9,
+   "best": {
+    "month": "2026-03",
+    "cr": 5.23
+   },
+   "straight": 56.5,
+   "forecast": 56.66,
+   "gap": 3.3,
+   "p_reach": 5,
+   "gap_month_lakh": 70,
+   "last_year": 55.5
+  }
+ }
+}
