@@ -466,7 +466,7 @@ def detect(
             continue
         kind = "text"
         fmts: tuple[str, ...] = ()
-                if present:
+        if present:
             found = [date_format(v) for v in present]
             if sum(1 for f in found if f) >= 0.8 * len(present):
                 kind = "date"
