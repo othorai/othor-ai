@@ -266,7 +266,7 @@ def test_weeks_without_a_year_take_it_from_the_tab_order():
 
     tab = SimpleNamespace(shape=_shape_json(s, "metric_source"))
     line = ("Weeks", "Weeks have no year; we read them as Oct 2026 – Jan 2027.", "Please confirm")
-    assert line in check_view(tab).read # type: ignore[arg-type]
+    assert line in check_view(tab).read  # type: ignore[arg-type]
 
 
 def test_confirmed_date_column_with_text_keeps_tab_current():
