@@ -32,8 +32,10 @@ NAME = "forecast_breach"
 # 1: a level outside its band puts the distance outside at risk, either way; 2 (Business Model
 # 2.8, 0.40): read by the number's good direction: outside the band the good way is good news
 # with no money; a watched number has no money; for a range, only the part outside the owner's
-# range is at risk (inside it, nothing). A run replays as the version it was made with
-VERSION = "2"
+# range is at risk (inside it, nothing); 3 (#387): above, below or inside the owner's range is
+# read from the level itself, so a number with no money attached is no longer called inside it.
+# A run replays as the version it was made with
+VERSION = "3"
 Z80 = float(stats.norm.ppf(0.5 + LEVEL / 2))
 
 
@@ -134,7 +136,7 @@ def _level(ctx: Context, r: dict[str, Any]) -> Result | None:
         "unit": unit or "",
     }
     if setting is not None:
-        _read(res, setting, actual)
+        _read(res, setting, actual, by_level=int(v) >= 3)
     if not outside:
         res.reason = (
             "inside its range" if setting and setting["way"] == "range" else "inside its band"
@@ -142,17 +144,22 @@ def _level(ctx: Context, r: dict[str, Any]) -> Result | None:
     return res
 
 
-def _read(res: Result, d: dict[str, Any], actual: float) -> None:
-    """A level outside its band read by the number's good direction (version 2)."""
+def _read(res: Result, d: dict[str, Any], actual: float, by_level: bool) -> None:
+    """A level outside its band read by the number's good direction (version 2). `by_level`
+    (version 3): a range is left when the level is outside it, money or not."""
     params: dict[str, Any] = {"good_when": d["way"], "good_when_from": d["from"]}
     way = res.direction
     if d["way"] == "range":
         params |= {"good_low": dec(d["low"]), "good_high": dec(d["high"])}
         res.slots["good_low"], res.slots["good_high"] = dec(d["low"]), dec(d["high"])
-        if res.money is not None:
+        left = (
+            common.outside(actual, d["low"], d["high"]) > 0 if by_level else res.money is not None
+        )
+        if left:
             res.slots["outside_range"] = "above" if actual > d["high"] else "below"
             params["at_risk_direction"] = f"bad: {res.slots['outside_range']} its range"
-            res.money_basis = f"{res.money_basis}; only the part outside its range"
+            if res.money is not None:
+                res.money_basis = f"{res.money_basis}; only the part outside its range"
         else:
             params["at_risk_direction"] = "inside its range"
     elif d["way"] == "watch" or way == d["way"]:

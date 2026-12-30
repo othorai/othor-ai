@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A number with a range as its good direction and no money attached was read as "inside its range" by the forecast check, even when it was above or below it. It is now read from the number itself. Runs already made replay as they were ([#387](https://github.com/othorai/othor-ai/issues/387)).
+
 ## [0.61.18] - 2026-12-29
 
 ### Fixed
