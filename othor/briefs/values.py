@@ -144,9 +144,10 @@ from othor.engine.sweep_text import (
 # between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
 # card's (i). A report made before keeps its scenario as its one figure (replay).
 # 22 (#350): a money range (`band`: the Outlook's likely ranges, a goal's band) is one group by
-# the typed formatter, in the unit its ends need, a goal's target in the group: '₹4.8–5.2 L',
-# '$48–52K', '−₹2.43 Cr to ₹2.38 Cr'. Before, always in crore or millions to one decimal:
-# '₹0.0–0.1 Cr' for ₹4.8 L to ₹5.2 L, and the minus inside the symbol ('₹−5.0–5.0 Cr').
+# the typed formatter, in the unit its ends need, a goal's target in the group while it is at most
+# ten times the range: '₹4.8–5.2 L', '$48–52K', '−₹2.43 Cr to ₹2.38 Cr'. Before, always in crore
+# or millions to one decimal: '₹0.0–0.1 Cr' for ₹4.8 L to ₹5.2 L, and the minus inside the symbol
+# ('₹−5.0–5.0 Cr').
 # 23 (#351): a range from a negative to a positive number keeps both ends ('−3–3%', '−12–12').
 # Before, ends that read alike but for the sign were said once, as the negative end alone ('−3%'),
 # as if the whole range were below zero.
@@ -494,14 +495,23 @@ def _once(text: str) -> str:
     return text
 
 
+_TARGET_REACH = 10  # a target up to this many times a money range shares the range's unit (#350)
+
+
 def _band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     a, b = Decimal(str(lo)), Decimal(str(hi))
     if _paise(unit, like):
         return fmt.inr_plain_band(a, b, decimals=2)  # '₹3.05–3.41' for a ₹3.10 target (#157)
     if unit == "inr":
         if _style(22):  # #350: in the unit its ends need, with a goal's target beside it
-            group = (a, b) if like is None else (a, b, Decimal(str(like)))
-            return join_range(*grouped(unit, group)[:2])
+            group = [a, b]
+            # a target far above the range would round its ends away: '₹4.8–5.2 L' beside a
+            # ₹60 Cr target, never '<₹0.1 Cr to ₹0.1 Cr'
+            if like is not None:
+                target = Decimal(str(like))
+                if abs(target) <= _TARGET_REACH * max(abs(a), abs(b)):
+                    group.append(target)
+            return join_range(*grouped(unit, tuple(group))[:2])
         return fmt.inr_cr_band(a, b)
     if unit == "inr_per_metre":
         return fmt.inr_plain_band(a, b)

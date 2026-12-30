@@ -28,6 +28,24 @@ def test_a_money_range_is_in_the_unit_its_ends_need(lo, hi, like, want) -> None:
         assert values.band("inr", lo, hi, like=like) == want
 
 
+@pytest.mark.parametrize(
+    ("cur", "lo", "hi", "like", "want"),
+    [
+        ("INR", 4_500_000, 5_500_000, 27_500_000, "₹0.45–0.55 Cr"),  # near: the target's unit
+        ("INR", 8_000_000, 9_500_000, 95_000_000, "₹0.80–0.95 Cr"),  # ten times: still shared
+        ("INR", 8_000_000, 9_500_000, 114_000_000, "₹80–95 L"),  # never '₹0.8–1 Cr'
+        ("INR", 480_000, 520_000, 10_400_000, "₹4.8–5.2 L"),  # never '₹0.05 Cr'
+        ("INR", 480_000, 520_000, 600_000_000, "₹4.8–5.2 L"),  # never '<₹0.1 Cr to ₹0.1 Cr'
+        ("INR", -520_000, -480_000, 600_000_000, "−₹5.2 L to −₹4.8 L"),
+        ("INR", 0, 0, 600_000_000, "₹0"),
+        ("USD", 480_000, 520_000, 600_000_000, "$480–520K"),  # never '<$1M to $1M'
+    ],
+)
+def test_a_target_far_above_the_range_never_hides_its_figures(cur, lo, hi, like, want) -> None:  # type: ignore[no-untyped-def]
+    with fmt.money_style(cur), figure_style("22"):
+        assert values.band("inr", lo, hi, like=like) == want
+
+
 def test_a_dollar_range_too() -> None:
     with fmt.money_style("USD"), figure_style("22"):
         assert values.band("inr", 48_000, 52_000) == "$48–52K"
