@@ -239,7 +239,7 @@ def goal_lines(s: Session, rd: RunData) -> list[dict[str, Any]]:
         if at_risk:
             since = fmt.day_month(dt.date.fromisoformat(at_risk))
             mark = (
-                f"at risk since {since}"
+                f"{'off track · marked' if g['tone'] == 'off' else 'at risk since'} {since}"
                 if g and not g["on_track"]
                 else f"on track · marked at risk {since}"
             )
@@ -374,8 +374,10 @@ def number_rows(s: Session, rd: RunData) -> list[dict[str, Any]]:
         b = r.body
         if not figures.is_listed(b) or b.get("status") in ("suggested", "declined"):
             continue
-        needs = b.get("status") == "needs_source"
         e = spec_m.get(r.key, {})
+        # #425: left out of the night because a column it reads became personal
+        stopped = (e.get("unread") or {}).get("use") == "personal"
+        needs = b.get("status") == "needs_source" or stopped
         t = None if needs else tile_for(rd, r.key)
         bds = [
             rd.spec.get("breakdowns", {}).get(x, {}).get("name", x)
@@ -388,7 +390,9 @@ def number_rows(s: Session, rd: RunData) -> list[dict[str, Any]]:
             {
                 "key": r.key,
                 "name": b.get("name") or r.key,
-                "sub": _needs_sub(s, r.key, b)
+                "sub": f"Not computed · {e['needs']}"
+                if stopped
+                else _needs_sub(s, r.key, b)
                 if needs
                 else " · ".join(
                     [

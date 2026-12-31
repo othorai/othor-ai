@@ -591,3 +591,59 @@ def test_a_member_sees_their_north(tmp_path, tmp_path_factory, sample, need_sour
         assert "Region · North only" in bm
         # 0.49.1: a number none of their places limits says so, in the same chip
         assert '<span class="chip">Whole company</span>' in bm
+
+
+def test_no_word_in_a_question_reaches_another_areas_number(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.19 (a private report, 28 Dec 2026): the gate read a word as the member's one number and
+    the tool read the word again, over the whole company. Every word of every number's name, with
+    every tool that takes a number: no other area's number is named, and several numbers that fit
+    a word are named without a figure."""
+    from othor import figures, tools
+    from othor.briefs.scope import in_view
+    from othor.core import viewing
+    from othor.core.models import Company
+
+    north = _world.NORTH
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        tools._load()
+        view = viewing.View(north, uid, "Rohit Mehra")
+        problems, answered = [], 0
+        with svc.sf() as s, tenant_scope(cid), viewing.as_view(view):
+            company = s.scalars(sa.select(Company).where(Company.id == cid)).one()
+            ctx = tools.Ctx(s, svc.settings, company, env.clock.t.date())
+            spec = figures.latest_spec(s)
+            names = {k: str(m.get("name") or k) for k, m in spec["metrics"].items()}
+            out = {n for k, n in names.items() if not in_view(north, "metric", k, spec)}
+            theirs = set(names.values()) - out
+            assert out and theirs
+            words = {w for n in names.values() for w in re.findall(r"[A-Za-z]{2,}", n.lower())}
+            words |= {w for k in names for w in k.split("_") if len(w) > 1}
+            for word in sorted(words):
+                for name, extra in (
+                    ("metric", {}),
+                    ("definition", {}),
+                    ("compare", {}),
+                    ("why_changed", {}),
+                    ("breakdown", {"by": "region"}),
+                ):
+                    args = {"metric": word, **extra}
+                    try:
+                        card = tools.call(ctx, name, args, actor=str(uid), role="member")
+                    except tools.Refused:
+                        continue
+                    answered += 1
+                    if card.data.get("ambiguous"):
+                        assert not card.facts, (name, word)
+                    # the facts, lines and title: a definition may name what a number is made of
+                    said = str([card.title, card.facts]) if name == "metric" else card.title
+                    for n in sorted(theirs, key=len, reverse=True):
+                        said = said.lower().replace(n.lower(), " ")  # "Average order value"
+                    if hit := [n for n in out if n.lower() in said.lower()]:
+                        problems.append(f"{name}({word}): {hit[:4]} in {said[:120]}")
+        assert answered > 20, answered
+        assert not problems, "\n".join(problems)

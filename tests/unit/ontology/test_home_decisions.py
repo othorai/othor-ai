@@ -60,13 +60,14 @@ def test_a_goal_at_risk_is_proposed_once_with_computed_figures(world):
         assert p.kind == "goal" and p.fingerprint == "goal:fy27_net_revenue:FY27"
         assert p.text == "Net revenue FY27 · at today’s pace ₹57.2 Cr against the ₹60 Cr goal"
         assert p.evidence["line"].startswith(
-            "Mark as at risk · short by ₹2.81 Cr · likely range ₹55.9"
+            "Mark as off track · short by ₹2.81 Cr · likely range ₹55.9"  # its tag's word (#543)
         )
         assert p.evidence["confidence"] == "high"  # the whole band is under the target
         assert proposals.goal(s, RUN, spec, [_goal_result()]) == []  # never proposed twice
         inside = _goal_result(goal="other", upper="610000000.00")
         (q,) = proposals.goal(s, RUN, spec, [inside])
         assert q.evidence["confidence"] == "medium"
+        assert q.evidence["line"].startswith("Mark as at risk · ")  # its range crosses the target
 
 
 def test_accept_marks_the_goal_at_risk_and_undo_puts_it_back(world):

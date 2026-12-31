@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from othor.briefs import scope
+from othor.briefs import rules, scope
 
 SPEC = {
     "metrics": {
@@ -206,3 +206,55 @@ def test_a_person_with_single_numbers_only_never_gets_the_whole_company() -> Non
     assert not scope.in_view(part, "brief", {}, spec)
     assert scope.covers_line(part) == "Cash balance"
     assert scope.areas_of({"areas": []}) is None  # a brief's empty list is still every area
+
+
+# --- 0.61.19 (a private report, 28 Dec 2026) ------------------------------------------------------
+
+SALES = {"areas": ["Sales"], "metrics": None, "only": {}, "exclude": {}, "company_totals": True}
+PAIR = {
+    **f("net_revenue", "", None, "cash_balance", "net_revenue"),
+    "detector": "broken_relationship",
+    "series": ["net_revenue|week||", "cash_balance|week||"],
+}
+ACROSS = {**f("net_revenue", "region", None, "South", "East"), "detector": "concentration"}
+
+
+def test_a_finding_on_two_numbers_needs_both() -> None:
+    assert scope.numbers_of(SPEC, PAIR) == ["net_revenue", "cash_balance"]
+    assert not scope.finding_in(SPEC, SALES, PAIR)
+    assert scope.finding_in(SPEC, {**SALES, "areas": ["Sales", "Finance"]}, PAIR)
+    # by its series alone, or its entities alone
+    assert not scope.finding_in(SPEC, SALES, {**PAIR, "entities": []})
+    assert not scope.finding_in(SPEC, SALES, {**PAIR, "series": []})
+    # the first number given on its own doesn't bring the second with it
+    own = {"areas": [], "only": {}, "adds": [{"metric": "net_revenue"}], "company_totals": False}
+    assert scope.finding_in(SPEC, own, f("net_revenue"))
+    assert not scope.finding_in(SPEC, own, PAIR)
+
+
+def test_a_finding_across_several_places_is_not_a_company_total() -> None:
+    on = {**NORTH, "company_totals": True}
+    assert scope.finding_in(SPEC, on, f("net_revenue"))  # a real total
+    assert not scope.finding_in(SPEC, on, ACROSS)
+    assert not scope.finding_in(SPEC, on, {**ACROSS, "breakdown": "customer"})
+    assert scope.finding_in(SPEC, SALES, ACROSS)  # every place is theirs
+    # a missing record is about the entity it names
+    gone = {**f("orders", "region", None, "North"), "detector": "missing_records"}
+    assert scope.finding_in(SPEC, on, gone)
+    assert not scope.finding_in(SPEC, on, {**gone, "entities": ["South"]})
+
+
+def test_an_added_number_at_one_place_never_shows_the_others() -> None:
+    add = {"metric": "net_revenue", "only": {"region": ["North"]}}
+    own = {"areas": [], "only": {}, "adds": [add], "company_totals": True}
+    assert scope.finding_in(SPEC, own, f("net_revenue", "region", "North", "North"))
+    assert not scope.finding_in(SPEC, own, ACROSS)
+
+
+def test_a_brief_made_by_the_old_rules_keeps_its_findings() -> None:
+    """Replay: an issue sealed with rules 19 is made as it was; a person's part never is."""
+    brief = {"areas": ["Sales"], "metrics": None, "exclude": {}}
+    assert not scope.finding_in(SPEC, brief, PAIR)
+    with rules.brief_rules("19"):
+        assert scope.finding_in(SPEC, brief, PAIR)
+        assert not scope.finding_in(SPEC, SALES, PAIR)

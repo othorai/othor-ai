@@ -6,6 +6,25 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.19] - 2026-12-31
+
+Everyone running their own copy should update, above all a company with members (Enterprise Edition).
+
+### Security
+- Members (Enterprise Edition): more checks that a member sees only the part of the business they were given, in answers and in briefs.
+- Sources that connect through an API, and ClickHouse, no longer use the orjson library, which has open flaws and no fixed release yet.
+
+### Fixed
+- A number in days under 10 keeps one decimal, so a finding no longer reads "4 d against the 4 d expected". It now reads "4.5 d against the 4 d expected (likely range 3.8–4.1 d)". Runs already made replay as they were.
+- A brief's quiet update no longer says a number is "back to its usual level" when its tile says it is outside its usual range.
+- A goal has one state everywhere. Home, Forecasts, the briefs and the suggestions now all say "off track" or all say "at risk".
+- After an update marked a column as personal, one number that read it could stop every nightly run and every brief. Now only what reads the column stops: the number, or just its breakdown when only that reads it. The Business Model page and Sweep say why, the rest of the night runs, and the column is still never read. A new number on a personal column is still refused ([#425](https://github.com/othorai/othor-ai/issues/425)).
+- When a nightly run failed, the email that tells the owner was never sent. It now goes out once, after the last try fails ([#426](https://github.com/othorai/othor-ai/issues/426)).
+
+### Thanks
+
+- Aranya ([@half-Blood-Prince-2005](https://github.com/half-Blood-Prince-2005)) reported both, with clear steps to see them (#425, #426).
+
 ## [0.61.18] - 2026-12-29
 
 ### Fixed

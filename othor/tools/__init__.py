@@ -241,6 +241,8 @@ def _member_args(ctx: Ctx, name: str, args: dict[str, Any]) -> tuple[str, dict[s
         if key is None and _names_another(spec, view, metric):
             raise Refused(OUTSIDE)  # a number by its key or name, outside their part
         metric = key
+        if key is not None:  # the number checked is the one the tool reads, never the word again
+            args = {**args, "metric": key}
     only = only_of(view)
     by = args.get("by") or args.get("breakdown")
     if only and isinstance(by, str) and by:

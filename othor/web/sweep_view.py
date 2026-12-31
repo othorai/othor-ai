@@ -475,7 +475,9 @@ def coverage(rv: RunView) -> dict[str, list[dict[str, Any]]]:
             {
                 "label": m.get("name") or key,
                 "text": m.get("needs") or "Needs a source",
-                "action": ("Connect a source", "/sources?panel=add"),
+                "action": ("Open the number", f"/ontology?metric={key}")
+                if (m.get("unread") or {}).get("use") == "personal"
+                else ("Connect a source", "/sources?panel=add"),
             }
         )
     # one item per known pattern, naming the metrics and periods it covered (5 Nov 2026)

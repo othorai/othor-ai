@@ -114,6 +114,10 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   there ("New", then "Open · day N", from the last issue's cards, `previous_also`), and a
   two-systems card's grey line says what the gap is, never the title again. Rules 18 issues keep
   their cards as made.
+- **20** (0.61.19, a private report of 28 Dec 2026): a brief that covers some areas, numbers or
+  places leaves out a finding that also names a number outside them (two numbers that stopped
+  moving together), and one that names several values of a breakdown when it covers only some
+  (`scope.finding_in`). A brief on everything is unchanged. Rules 19 issues keep what they had.
 
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
@@ -129,7 +133,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "19"
+BRIEF_RULES = "20"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

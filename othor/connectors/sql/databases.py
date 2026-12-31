@@ -1161,6 +1161,10 @@ class ClickHouse(Database):
     one_database = True
 
     def engine(self, c: SqlCreds, timeout_s: int) -> sa.Engine:
+        from clickhouse_connect import json_impl
+
+        # Python's own JSON, not orjson, which has open flaws and no fixed release (0.61.19)
+        json_impl.set_json_library("python")
         url = sa.URL.create(
             "clickhousedb",
             username=c.user,

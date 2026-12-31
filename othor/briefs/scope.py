@@ -177,7 +177,48 @@ def place_in(
     return _place_ok(spec, scope, metric, b or None, v if b else None)
 
 
+def numbers_of(spec: dict[str, Any], f: dict[str, Any]) -> list[str]:
+    """Every Business Model number a finding is about: its own, and any other its tested series or
+    its entities name (a pair that stopped moving together is about both)."""
+    known = spec.get("metrics") or {}
+    more = [str(x).split("|", 1)[0] for x in f.get("series") or []]
+    more += [str(x) for x in f.get("entities") or []]
+    own = [str(f["metric"])] if f.get("metric") else []
+    return list(dict.fromkeys(own + [k for k in more if k in known]))
+
+
+def _names_other_parts(scope: dict[str, Any], f: dict[str, Any]) -> bool:
+    """A finding across the values of a breakdown (which customers hold most of a number, a fall
+    one region hides behind another's rise): it has no one value, names several, and is not a
+    company total. A missing record is about the entities it names, so it is placed by them."""
+    b, v = f.get("breakdown") or None, f.get("breakdown_value")
+    if b is None or v is not None:
+        return False
+    a = _add(scope, f.get("metric"))
+    only = only_of(a) if a is not None else only_of(scope)
+    if not only:
+        return False
+    ents = {str(x) for x in f.get("entities") or []}
+    one = f.get("detector") == "missing_records"
+    return not (one and ents and ents <= set(only.get(str(b)) or []))
+
+
 def finding_in(spec: dict[str, Any], scope: dict[str, Any], f: dict[str, Any]) -> bool:
+    """Whether a finding is in a scope. 0.61.19 (a private report, 28 Dec 2026): every number it
+    names must be, not its first alone, and one that names several values of a breakdown is never
+    read as a company total. A brief made by rules 1–19 keeps its own reading (replay); a person's
+    part (it has the switches) is always read the strict way."""
+    if any(k in scope for k in SWITCHES) or rules.at_least(20):
+        if _names_other_parts(scope, f):
+            return False
+        for k in numbers_of(spec, f)[1:]:
+            other = {"metric": k, "breakdown": f.get("breakdown")}
+            if not _finding_in(spec, scope, {**other, "breakdown_value": f.get("breakdown_value")}):
+                return False
+    return _finding_in(spec, scope, f)
+
+
+def _finding_in(spec: dict[str, Any], scope: dict[str, Any], f: dict[str, Any]) -> bool:
     if scope.get("nothing"):
         return False
     if added_ok(spec, scope, f.get("metric"), f.get("breakdown"), f.get("breakdown_value")):

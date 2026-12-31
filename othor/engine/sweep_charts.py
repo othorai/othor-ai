@@ -253,7 +253,7 @@ def forecast_breach(
     actual = rows[k][1]
     said = (
         vals.member(sl.get("unit"), group[0], group)
-        if group is not None and unit.type == "currency"
+        if group is not None and unit.type in ("currency", "days")
         else vals.in_chart(sl.get("unit"), actual, unit)
     )
     marks = [

@@ -945,3 +945,15 @@ def test_bigquery_has_no_host_to_check(guard_on, monkeypatch):
     c = creds("bigquery", host="bigquery.googleapis.com", database="acme-dw", key=KEY)
     eng = make_engine(c)
     assert not list(eng.dialect.dispatch.do_connect)  # no listener
+
+
+def test_clickhouse_never_uses_orjson():
+    """0.61.19: orjson has open flaws and no fixed release."""
+    from clickhouse_connect import json_impl
+
+    from othor.connectors.sql.engine import SqlCreds
+
+    json_impl.set_json_library("orjson")
+    c = SqlCreds("clickhouse", "h", 8443, "d", "u", "p")
+    ClickHouse().engine(c, 5)
+    assert json_impl.any_to_json is json_impl._pyjson_to_json

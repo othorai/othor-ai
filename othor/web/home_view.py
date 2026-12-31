@@ -865,6 +865,7 @@ def goal_words_now(p: Proposal, text: str, line: str) -> tuple[str, str]:
     from sqlalchemy.orm import object_session
 
     from othor.briefs import values
+    from othor.engine.proposals import MARKS, mark_as
 
     s = object_session(p)
     key = str((p.evidence or {}).get("goal") or "")
@@ -880,8 +881,8 @@ def goal_words_now(p: Proposal, text: str, line: str) -> tuple[str, str]:
     unit = g.get("unit")
     text = f"{head} · {values.goal_words(unit, g['projection'], g['target'])}"
     short = figures.goal_short_by(g)
-    if short > 0 and line.startswith("Mark as at risk"):
-        line = f"Mark as at risk · short by {values.rounded(unit, short, like=g['target'])}"
+    if short > 0 and line.startswith(tuple(MARKS.values())):
+        line = f"{mark_as(g)} · short by {values.rounded(unit, short, like=g['target'])}"
         if g.get("lower") is not None and g.get("upper") is not None:
             rng = values.band(unit, g["lower"], g["upper"], like=g["target"])
             line += f" · {values.likely_range(rng)}"

@@ -113,17 +113,30 @@ register(
 )
 
 
+def _live(ctx: Ctx) -> list[Any]:
+    from othor.ontology import service
+
+    return [r for r in service.active(ctx.s, ["metric"]) if r.body.get("status") != "declined"]
+
+
 def _metric(ctx: Ctx, args: dict[str, Any]) -> Card:
     """One number. A word that fits several ("revenue": invoiced, net, export) gets the numbers
     it could mean, each with its value, so the owner picks (#94, 19 Nov 2026: "the AI should be
     helpful and guiding"), never the first that happens to contain the word."""
     import re
 
-    from othor.ontology import service
+    from othor.core import viewing
+    from othor.tools import answers
     from othor.web.ontology_view import number_rows
 
     want = str(args["metric"]).strip().lower()
-    recs = [r for r in service.active(ctx.s, ["metric"]) if r.body.get("status") != "declined"]
+    if viewing.scope() is not None:  # a member's own numbers only, several by name alone
+        rec, several = answers.resolve(ctx, want)
+        if several:
+            return answers._ambiguous("metric", str(args["metric"]), several)
+        recs = [rec] if rec is not None else []
+    else:
+        recs = _live(ctx)
     exact = [r for r in recs if r.key == want or str(r.body.get("name") or "").lower() == want]
     word = re.compile(rf"\b{re.escape(want)}", re.I) if want else None
     near = [

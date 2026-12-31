@@ -928,9 +928,7 @@ def _compiles(ctx: Ctx, changes: list[dict[str, Any]], key: str, by: str) -> tup
     """A dry run of the compiler on today's records with `changes` (nothing written): whether
     number `key` would then be worked out by `by`, and if not, why in plain words."""
     from othor.ontology import service
-    from othor.ontology.compiler.api import company_settings
-    from othor.ontology.compiler.build import compile_records
-    from othor.ontology.compiler.catalog import load_catalog
+    from othor.ontology.compiler.api import compile_change
     from othor.ontology.compiler.render import CompileError
 
     records = {(r.type, r.key): dict(r.body) for r in service.active(ctx.s)}
@@ -940,12 +938,7 @@ def _compiles(ctx: Ctx, changes: list[dict[str, Any]], key: str, by: str) -> tup
         else:
             records.pop((str(c["type"]), str(c["key"])), None)
     try:
-        doc = compile_records(
-            records,
-            load_catalog(ctx.s),
-            company_settings(ctx.company),
-            service.current_number(ctx.s) + 1,
-        )
+        doc = compile_change(ctx.s, ctx.company, records)
     except CompileError as e:
         log_reason = str(e).split("\n", 1)[0]
         return False, f"it can't be worked out that way yet ({log_reason})"
