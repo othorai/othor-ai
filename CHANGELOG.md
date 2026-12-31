@@ -6,6 +6,16 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.20] - 2026-12-31
+
+### Changed
+- Home: the band behind the top finding draws that finding's own chart in dots, from the numbers stored with it, in place of the blue picture. It draws once and then stays still.
+- The side menu is plain white.
+- othor.ai only: the home page, the sign-up steps and the tops of the other pages have a new look drawn in dots, and there are 14 new blog posts, each shown from its date.
+
+### Fixed
+- othor.ai only: pressing play on the home page's video no longer moves the headline and the points above it.
+
 ## [0.61.19] - 2026-12-31
 
 Everyone running their own copy should update, above all a company with members (Enterprise Edition).

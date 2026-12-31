@@ -1,0 +1,349 @@
+{
+ "pre": {
+  "sales_cr": 57.5,
+  "keep_pct": 48,
+  "raw_cr": 22.28,
+  "stories": [
+   {
+    "key": "customer",
+    "votes": 7,
+    "cr": 2.9
+   },
+   {
+    "key": "price",
+    "votes": 6,
+    "cr": 1.73
+   },
+   {
+    "key": "yarn",
+    "votes": 5,
+    "cr": 2.23
+   },
+   {
+    "key": "rupee",
+    "votes": 4,
+    "cr": 1.09
+   },
+   {
+    "key": "freight",
+    "votes": 4,
+    "cr": 0.21
+   },
+   {
+    "key": "plant",
+    "votes": 3,
+    "cr": 1.11
+   },
+   {
+    "key": "power",
+    "votes": 2,
+    "cr": 0.54
+   },
+   {
+    "key": "fade",
+    "votes": 1,
+    "cr": 3.13
+   }
+  ],
+  "customer_cr": 6.0,
+  "customer_gap": {
+   "median": 7,
+   "longest": 9
+  },
+  "ten": {
+   "sales_cr": 6.49,
+   "low_lakh": 62,
+   "high_lakh": 69,
+   "share": 1.1,
+   "share_high": 1.2,
+   "gap_low": 20,
+   "gap_high": 107,
+   "per_month": [
+    10,
+    8,
+    10,
+    9,
+    9,
+    4,
+    9,
+    9,
+    9,
+    7,
+    9,
+    9
+   ]
+  },
+  "customers": 140,
+  "per_month": {
+   "2025-11": 114,
+   "2025-12": 120,
+   "2026-01": 117,
+   "2026-02": 113,
+   "2026-03": 127,
+   "2026-04": 111,
+   "2026-05": 114,
+   "2026-06": 120,
+   "2026-07": 117,
+   "2026-08": 97,
+   "2026-09": 108,
+   "2026-10": 115
+  },
+  "pay_10_days_cr": 1.62,
+  "month_cr": 4.79
+ },
+ "client": {
+  "revenue": 300.0,
+  "client": 100,
+  "people": 1000,
+  "billed": 800,
+  "util": 80,
+  "on_client": 267,
+  "people_cost": 180,
+  "other": 78.0,
+  "profit": 42.0,
+  "margin": 14.0,
+  "cut": {
+   "pct": 5,
+   "cr": 5.0,
+   "of_profit": 12
+  },
+  "owed": {
+   "client_days": 90,
+   "rest_days": 60,
+   "share": 43
+  },
+  "exit": [
+   {
+    "rev": 25.0,
+    "profit": 3.5,
+    "bench": 0,
+    "util": 80
+   },
+   {
+    "rev": 25.0,
+    "profit": 3.5,
+    "bench": 0,
+    "util": 80
+   },
+   {
+    "rev": 16.67,
+    "profit": -4.83,
+    "bench": 267,
+    "util": 53
+   },
+   {
+    "rev": 17.45,
+    "profit": -3.83,
+    "bench": 227,
+    "util": 57
+   },
+   {
+    "rev": 18.23,
+    "profit": -2.82,
+    "bench": 187,
+    "util": 60
+   },
+   {
+    "rev": 19.01,
+    "profit": -1.81,
+    "bench": 147,
+    "util": 64
+   },
+   {
+    "rev": 19.79,
+    "profit": -0.81,
+    "bench": 107,
+    "util": 67
+   },
+   {
+    "rev": 20.57,
+    "profit": 0.2,
+    "bench": 67,
+    "util": 71
+   },
+   {
+    "rev": 21.35,
+    "profit": 1.2,
+    "bench": 27,
+    "util": 75
+   },
+   {
+    "rev": 22.14,
+    "profit": 2.01,
+    "bench": 0,
+    "util": 78
+   },
+   {
+    "rev": 22.14,
+    "profit": 2.01,
+    "bench": 0,
+    "util": 78
+   },
+   {
+    "rev": 22.14,
+    "profit": 2.01,
+    "bench": 0,
+    "util": 78
+   }
+  ],
+  "exit_year": 0.3,
+  "worst": -4.83,
+  "loss_months": 5,
+  "bench_end": 0,
+  "placed": 25,
+  "left": 15,
+  "sweep": {
+   "5": 38.6,
+   "10": 34.1,
+   "15": 28.7,
+   "20": 22.2,
+   "25": 14.7,
+   "30": 6.3,
+   "35": -3.2,
+   "40": -13.7
+  },
+  "limit": 33.5,
+  "half": 21.0,
+  "other_years": {
+   "placed_35": 6.9,
+   "placed_15": -10.2,
+   "notice_3": 1.8
+  },
+  "orders": [
+   {
+    "what": "Claims platform, build",
+    "cr": 24,
+    "ends": "Mar",
+    "signs": "A"
+   },
+   {
+    "what": "Claims platform, support",
+    "cr": 16,
+    "ends": "Mar",
+    "signs": "A"
+   },
+   {
+    "what": "Data migration",
+    "cr": 12,
+    "ends": "Mar",
+    "signs": "A"
+   },
+   {
+    "what": "Testing pool",
+    "cr": 10,
+    "ends": "May",
+    "signs": "A"
+   },
+   {
+    "what": "Mobile app",
+    "cr": 9,
+    "ends": "Jun",
+    "signs": "B"
+   },
+   {
+    "what": "Cloud operations",
+    "cr": 11,
+    "ends": "Sep",
+    "signs": "A"
+   },
+   {
+    "what": "Service desk",
+    "cr": 8,
+    "ends": "Oct",
+    "signs": "C"
+   },
+   {
+    "what": "Reporting",
+    "cr": 6,
+    "ends": "Nov",
+    "signs": "B"
+   },
+   {
+    "what": "Small changes",
+    "cr": 4,
+    "ends": "Dec",
+    "signs": "C"
+   }
+  ],
+  "order_sum": 100,
+  "march": 52,
+  "signer_a": 73,
+  "march_of_firm": 17.3
+ },
+ "intent": {
+  "n": 118,
+  "cr": 3.08,
+  "head": 110,
+  "director": 8,
+  "refused": 19,
+  "days": 183,
+  "days_avg": 1.6,
+  "smallest": 36500,
+  "bands": [
+   {
+    "n": 9,
+    "lakh": 6.9
+   },
+   {
+    "n": 39,
+    "lakh": 60.8
+   },
+   {
+    "n": 39,
+    "lakh": 97.3
+   },
+   {
+    "n": 13,
+    "lakh": 42.4
+   },
+   {
+    "n": 10,
+    "lakh": 46.8
+   },
+   {
+    "n": 8,
+    "lakh": 53.9
+   }
+  ],
+  "lines": [
+   {
+    "lakh": 1.0,
+    "n": 9,
+    "n_pct": 8,
+    "money_pct": 2,
+    "refused": 1,
+    "refused_lakh": 1.0,
+    "days": 10
+   },
+   {
+    "lakh": 2.0,
+    "n": 48,
+    "n_pct": 41,
+    "money_pct": 22,
+    "refused": 9,
+    "refused_lakh": 13.8,
+    "days": 65
+   },
+   {
+    "lakh": 3.0,
+    "n": 87,
+    "n_pct": 74,
+    "money_pct": 54,
+    "refused": 14,
+    "refused_lakh": 25.2,
+    "days": 124
+   },
+   {
+    "lakh": 4.0,
+    "n": 100,
+    "n_pct": 85,
+    "money_pct": 67,
+    "refused": 14,
+    "refused_lakh": 25.2,
+    "days": 150
+   }
+  ],
+  "refused_of_sales": 0.24,
+  "memo_words": 819
+ }
+}

@@ -47,6 +47,9 @@
   --color-accent-tint-2: #F2FBFF;
   --color-glow-cyan: rgba(44, 202, 255, 0.18);  /* the app's sign-in and onboarding background (owner, 10 Nov 2026) */
   --color-glow-green: rgba(0, 255, 153, 0.12);
+  --color-dot-green: #00FF99;  /* the dots' ramp, green to cyan to the accent (owner, 31 Dec 2026) */
+  --color-dot-cyan: #22DDE0;
+  --color-dot-rest: rgba(44, 202, 255, 0.45);
   --color-accent-border: #BFEFFF;
   --color-select-tint: #E6F7FF;
   --color-border: #DDE2E8;

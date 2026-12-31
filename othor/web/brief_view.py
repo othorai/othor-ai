@@ -256,6 +256,23 @@ def card_svg(raw: str | None, currency: str, width: int = 240, height: int = 152
     return Markup(svg) if svg else None  # noqa: S704 - our own SVG
 
 
+@functools.lru_cache(maxsize=256)
+def _band_dots(raw: str) -> str:
+    from othor.charts.dots import render_dots
+
+    spec = _chart(raw)
+    return render_dots(spec) if spec is not None and _drawable(spec) else ""
+
+
+def band_dots(body: dict[str, Any] | None, lead: str | None, *, quiet: bool = False) -> Markup:
+    """Home's band (owner, 31 Dec 2026): the chart of the very finding its headline names, in
+    dots (`charts.dots`), or nothing: never another item's or a tile's."""
+    items = (body or {}).get("items") or []
+    top = next((i for i in items if lead and str(i.get("fingerprint")) == lead), None)
+    raw = None if quiet or top is None else top.get("chart")
+    return Markup(_band_dots(str(raw)) if raw else "")  # noqa: S704 - our own SVG
+
+
 def lead_chart(body: dict[str, Any] | None, *, quiet: bool = False) -> ChartSpec | None:
     """A card's visual: the top-ranked item's chart, else the first headline tile's spark; one
     with too few points to draw a line is skipped. A quiet issue (or one with no items) has no
