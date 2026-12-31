@@ -188,6 +188,8 @@ Python 3.12 · FastAPI + Jinja2 + htmx (server-rendered, no SPA) · SQLAlchemy 2
 ruptures · charts as a `ChartSpec` rendered to SVG/PNG on the server · one container image,
 configured by environment variables and a data directory.
 
+Connecting Google Sheets with Indian dates or `₹` amounts? See **[docs/google-sheets.md](docs/google-sheets.md)**.
+
 ## See it in 5 minutes
 
 Needs Docker with Compose v2, [uv](https://docs.astral.sh/uv/) and `make`. It runs on Linux and
