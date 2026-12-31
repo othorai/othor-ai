@@ -128,7 +128,11 @@ if [ -z "$VERSION" ]; then
 	VERSION=$(curl -fsSL "$RAW/main/.env.selfhost.example" | sed -n 's/^OTHOR_VERSION=//p' | head -1)
 	[ -n "$VERSION" ] || fail "couldn't read the latest release from GitHub. Pass --version X.Y.Z."
 fi
-case "$VERSION" in *[!0-9.]*|"") fail "the version is X.Y.Z, not '$VERSION'" ;; esac
+case "$VERSION" in
+	*[!0-9.]*|.*|*.|*..*|*.*.*.*) fail "the version is X.Y.Z, not '$VERSION'" ;;
+	*.*.*) ;;
+	*) fail "the version is X.Y.Z, not '$VERSION'" ;;
+esac
 say "Othor AI $VERSION into $DIR"
 mkdir -p "$DIR/deploy/selfhost" "$DIR/scripts/selfhost" "$DIR/certs"
 cd "$DIR"

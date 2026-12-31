@@ -93,3 +93,27 @@ if [ "$4" = "$FAIL_STEP" ]; then exit 7; fi
         assert {file.name for file in backup.iterdir()} == {"db.dump", "data.tar.gz"}
         assert (backup / "db.dump").read_text() == "database dump"
         assert (backup / "data.tar.gz").read_text() == "data archive"
+
+
+@pytest.mark.parametrize(
+    "version", ["1..2", "1.2", "...", "1.2.3.4", ".1.2", "1.2.", "v1.2.3", "10.20.3"]
+)
+def test_installer_checks_version_before_download(tmp_path: Path, version: str) -> None:
+    for name, command in (("docker", "echo 2.30.0"), ("curl", "touch ../downloaded; exit 1")):
+        stub = tmp_path / name
+        stub.write_text(f"#!/bin/sh\n{command}\n")
+        stub.chmod(0o755)
+    result = subprocess.run(
+        ["/bin/sh", str(ROOT / "install.sh"), "--local", "--dir", "app", "--version", version],
+        cwd=tmp_path,
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if version == "10.20.3":
+        assert (tmp_path / "downloaded").exists()
+    else:
+        assert result.returncode != 0
+        assert "the version is X.Y.Z" in result.stderr
+        assert not (tmp_path / "app").exists()
