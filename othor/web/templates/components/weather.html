@@ -44,6 +44,8 @@
       {% if w.picked %}<a class="weather-why" href="{{ w.picked }}" data-panel>How this was picked</a>{% endif %}
     </div>
     {% if lead %}<div class="weather-open">{{ button("Open brief", "primary", href="/brief/" ~ lead.id) }}</div>{% endif %}
+    {# the finding's own chart in dots, a picture only; its figures are on the brief's card #}
+    {% if lead and lead.dots %}<div class="weather-dots">{{ lead.dots }}</div>{% endif %}
   </div>
 </section>
 {% endif %}

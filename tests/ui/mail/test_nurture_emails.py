@@ -57,7 +57,7 @@ def assert_twin(msg: Message) -> None:
     shown = re.findall(r">([^<]*)</a>", h)
     assert shown and not any(w.startswith("http") or "?" in w for w in shown), shown
     # no styling but the postal address's lighter grey (owner, 15 Dec 2026)
-    bare = h.replace(f'<span style="color:{POSTAL_GREY};text-decoration:none">', "<span>")
+    bare = h.replace(f'<a style="color:{POSTAL_GREY};text-decoration:none">', "<a>")
     assert "<img" not in h and "style=" not in bare and "<style" not in h
 
 
@@ -66,7 +66,7 @@ def test_the_html_twin_says_what_the_text_says() -> None:
     words = re.sub(
         r"<[^>]+>",
         " ",
-        msg.html.replace("&#x27;", "'").replace("&quot;", '"').replace("&zwnj;", ""),
+        msg.html.replace("&#x27;", "'").replace("&quot;", '"'),
     )
     for line in msg.text.split("\n"):
         for w in re.sub(r"https?://\S+", " ", line).split():
@@ -277,14 +277,14 @@ def test_sunny_oaks_emails_name_sunny_oak() -> None:
 
 def test_the_postal_address_is_grey_and_not_linkable() -> None:
     """Owner, 15 Dec 2026: mail apps turned the address into a maps link in black; in the HTML
-    twin it is a lighter grey, never a link, each digit followed by a zero-width non-joiner."""
+    twin it is a lighter grey, never a link."""
     html = EMAILS["2"].html
-    assert f'<span style="color:{POSTAL_GREY};text-decoration:none">' in html
+    # an anchor that goes nowhere: Gmail makes no map link inside one (tested 27 Dec 2026)
+    assert f'<a style="color:{POSTAL_GREY};text-decoration:none">' in html
     foot = html.split("unsubscribe</a>.<br><br>", 1)[1]  # a blank line before it
-    assert "<a " not in foot
-    assert "1&zwnj;0&zwnj;/1&zwnj;2&zwnj;" in foot
-    assert "5&zwnj;6&zwnj;0&zwnj;0&zwnj;3&zwnj;4&zwnj;" in foot
-    assert foot.replace("&zwnj;", "").count("Koramangala 1A Block") == 1
+    assert "href" not in foot
+    assert "&zwnj;" not in foot and "No 10/12" in foot and "560034" in foot
+    assert foot.count("Koramangala 1A Block") == 1
 
 
 def test_the_phone_number_sits_below_the_full_name() -> None:

@@ -2462,9 +2462,37 @@ a.brief-card:hover, a.brief-card:focus-visible, a.wx-week:hover { border-color: 
 
 /* Home: the lead on the night band (the page's one big moment) */
 .weather.is-lead { --wx-text: #E8F8FF; color: var(--wx-text);
-  background: radial-gradient(60% 120% at 0% 0%, var(--color-glow-green-strong), transparent 60%),
-    radial-gradient(50% 120% at 100% 0%, var(--color-glow-cyan), transparent 60%), var(--color-site-night); }
-.weather.is-lead .weather-body { align-items: flex-end; padding: 30px 32px; }
+  position: relative; isolation: isolate; overflow: hidden; background: var(--color-site-ink-0); }
+/* the dots (owner, 31 Dec 2026): an even grid with larger ones scattered over it, still, kept off
+   the words; at the right the finding's own chart in the same dots, drawn once as Home opens */
+.weather.is-lead::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.7;
+  background: linear-gradient(90deg, var(--color-dot-green), var(--color-dot-cyan) 18%, var(--color-accent) 38%);
+  --d: radial-gradient(circle, var(--color-ink) 0.6px, transparent 1px);
+  -webkit-mask: var(--d) 0 0 / 8.5px 8.5px, radial-gradient(circle, var(--color-ink) 1.1px, transparent 1.6px) 25.5px 17px / 93.5px 76.5px,
+    radial-gradient(circle, var(--color-ink) 1.4px, transparent 1.9px) 59.5px 42.5px / 144.5px 110.5px, radial-gradient(circle, var(--color-ink) 1px, transparent 1.5px) 8.5px 51px / 59.5px 93.5px, radial-gradient(circle, var(--color-ink) 1.2px, transparent 1.7px) 76.5px 25.5px / 110.5px 59.5px;
+  mask: var(--d) 0 0 / 8.5px 8.5px, radial-gradient(circle, var(--color-ink) 1.1px, transparent 1.6px) 25.5px 17px / 93.5px 76.5px,
+    radial-gradient(circle, var(--color-ink) 1.4px, transparent 1.9px) 59.5px 42.5px / 144.5px 110.5px, radial-gradient(circle, var(--color-ink) 1px, transparent 1.5px) 8.5px 51px / 59.5px 93.5px, radial-gradient(circle, var(--color-ink) 1.2px, transparent 1.7px) 76.5px 25.5px / 110.5px 59.5px; }
+.weather.is-lead .weather-text > *, .weather.is-lead .weather-icon { width: fit-content; background: var(--color-site-ink-0); box-shadow: 0 0 5px 5px var(--color-site-ink-0); }
+.weather.is-lead .weather-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; justify-items: start; padding: 30px 32px; }
+.weather.is-lead .weather-open { grid-column: 2; }
+.weather-dots { display: none; }
+.wx-dots path { fill: none; stroke: url(#wx-dots-ramp); stroke-linecap: round; }
+.wx-dots .ramp-a { stop-color: var(--color-dot-green); }
+.wx-dots .ramp-b { stop-color: var(--color-dot-cyan); }
+.wx-dots .ramp-c { stop-color: var(--color-accent); }
+.wx-dots .dot-0 { opacity: 0.35; }
+.wx-dots .dot-1 { opacity: 0.5; }
+.wx-dots .dot-2 { opacity: 0.75; }
+@media (min-width: 1100px) {
+  .weather.is-lead:has(.weather-dots) .weather-body { grid-template-columns: auto minmax(0, 1fr) 340px; align-content: center; min-height: 236px; }
+  .weather.is-lead .weather-dots { display: block; grid-column: 3; grid-row: 1 / span 2; align-self: center;
+    background: radial-gradient(circle, var(--color-dot-rest) 0.6px, transparent 1px) 0 0 / 8.5px 8.5px, var(--color-site-ink-0); }
+  .wx-dots { display: block; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wx-dots { animation: wx-dots-in 1.6s var(--ease-out) both; }
+  @keyframes wx-dots-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+}
 .weather.is-lead .weather-icon { align-self: flex-start; color: var(--wx-panel); }
 .weather.is-lead .weather-kicker { color: var(--wx-panel); }
 .weather-headline { margin: 0; font-size: var(--text-lead); font-weight: 600; line-height: var(--leading-title); letter-spacing: var(--tracking-display); }
@@ -2473,7 +2501,7 @@ a.brief-card:hover, a.brief-card:focus-visible, a.wx-week:hover { border-color: 
 .weather.is-lead .weather-why { color: var(--color-on-night-accent); }
 .weather-open { flex: none; }
 @media (max-width: 639px) {
-  .weather.is-lead .weather-body { flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
+  .weather.is-lead .weather-body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
   .weather.is-lead .weather-icon { display: none; }  /* Home review #5: the words reach the first screen */
   .weather-headline { font-size: var(--text-page); line-height: var(--leading-title); }
 }
@@ -2510,10 +2538,10 @@ a.brief-card:hover, a.brief-card:focus-visible, a.wx-week:hover { border-color: 
 /* the top bar's buttons stay compact, as the preview's top bar (34 px, row size) */
 .app-header .btn { height: 34px; padding: 0 12px; font-size: var(--text-row); }
 
-/* backgrounds (owner, 19 Nov 2026, previews): the menu keeps a small glow behind the logo only,
-   then white; onboarding sits on white with the same small glow at the top (the sign-in pages
+/* backgrounds (owner, 19 Nov 2026, previews): the menu had a small glow behind the logo
+   (gone 31 Dec 2026); onboarding sits on white with a small glow at the top (the sign-in pages
    keep theirs) and its card on the calm hairline */
-.side { background: radial-gradient(260px 150px at 36px -24px, var(--color-glow-cyan-soft), var(--color-glow-green-side) 45%, transparent 75%), var(--color-page); }
+.side { background: var(--color-page); }  /* plain white, no glow (owner, 31 Dec 2026) */
 body:has(> .onb-header) { background: radial-gradient(1000px 240px at 50% -80px, var(--color-glow-cyan-page), var(--color-glow-green-page) 50%, transparent 75%), var(--color-page); background-attachment: scroll; }
 .onb-main { border-color: var(--color-rule); }
 /* sign-in pages (owner, 19 Nov 2026, previews): white with the same small glow at the top as onboarding */
@@ -4009,36 +4037,28 @@ details.spy-how > .kv { margin-top: 8px; }
 .sample-pick .where { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--color-ink); }
 .sample-pick .flag { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px var(--color-rule); }
 .auth.roomy .auth-card .sample-pick + .field { margin-top: 20px; }
-/* the wait (owner, 22 Dec 2026, from the installer-slideshow preview): the time so far top right,
-   slides with no box or background, the bar, then the company in two centred lines */
+/* the wait (owner, 28 Dec 2026): the signals in dots, the company's words, then the bar and one line under
+   it; two text sizes under the name, no small capitals */
 .auth-card.wait-card { width: min(760px, 100%); }
-.sample-wait { display: flex; flex-direction: column; gap: 24px; }
-.sample-wait .wait-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.sample-wait .who { display: flex; align-items: center; gap: 10px; font-size: var(--text-row); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-muted); }
-.sample-wait .who svg { width: 26px; height: 26px; color: var(--color-accent-deep); }
-.wait-clock { font-size: var(--text-row); color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wait-slides { min-height: 190px; display: grid; align-items: center; }
-.wait-slide { display: none; grid-template-columns: 150px 1fr; gap: 32px; align-items: center; }
-.wait-slide.on { display: grid; animation: wait-in .5s ease; }
-@keyframes wait-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .wait-slide.on { animation: none; } }
-.wait-slide .art { display: flex; align-items: center; justify-content: center; width: 150px; height: 150px; color: var(--color-accent-deep); }
-.wait-slide .art .icon { width: 96px; height: 96px; }
-.wait-slide .art svg:not(.icon) { width: 110px; height: 110px; }
-.wait-slide .art.mine { color: var(--color-warn-ink); }
-.wait-slide .say { display: flex; flex-direction: column; gap: 8px; }
-.wait-slide .kick { font-size: var(--text-meta); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-accent-deep); }
-.wait-slide .kick.mine { color: var(--color-warn-ink); }
-.wait-slide b { font-size: var(--text-big); line-height: var(--leading-title); font-weight: 700; letter-spacing: var(--tracking-display); color: var(--color-ink); }
-.wait-slide .say > span:last-child { font-size: var(--text-card); line-height: var(--leading-read); color: var(--color-ink-2); }
-.wait-who { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
-.wait-who .name { display: flex; align-items: center; gap: 8px; font-size: var(--text-row); }
-.wait-who .name b { font-weight: 600; color: var(--color-ink); }
-.wait-who .size { font-size: var(--text-row); color: var(--color-muted); }
-.wait-who .pulse { display: inline-flex; flex: none; color: var(--color-accent-deep); animation: wait-pulse 1.6s ease-in-out infinite; }
-.wait-who .pulse svg { width: 20px; height: 20px; }
-@keyframes wait-pulse { 0%, 100% { opacity: .35; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.08); } }
-@media (prefers-reduced-motion: reduce) { .wait-who .pulse { animation: none; } }
+.auth:has(.wait-card) .footer { text-align: center; }
+.sample-wait { display: flex; flex-direction: column; gap: 28px; }
+.wait-art { position: relative; aspect-ratio: 13 / 5; overflow: hidden; border-radius: var(--radius-12); background: var(--color-site-ink-0); }
+.wait-art .signals, .wait-art canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.wait-art .dots-say { position: absolute; left: 32px; top: 50%; width: 30%; transform: translateY(-50%); }
+.wait-art .dots-say ~ .dots-say { opacity: 0; visibility: hidden; }
+.wait-art .dots-say p { margin: 0; font-size: var(--text-figure); line-height: var(--leading-title); font-weight: 600; text-wrap: balance; color: var(--color-white); }
+@media (min-width: 641px) and (max-height: 760px) {  /* a short laptop window: the whole wait without scrolling */
+  .auth.roomy .wait-card { padding: 28px 32px; }
+  .sample-wait { gap: 20px; }
+  .wait-art { aspect-ratio: 18 / 5; }
+}
+.auth.roomy .wait-words h1 { font-size: var(--text-big); font-weight: 600; }
+.wait-words p { margin-top: 10px; max-width: 60ch; font-size: var(--text-card); line-height: var(--leading-read); color: var(--color-ink-2); text-wrap: pretty; }
+.wait-words .size { margin-top: 8px; font-size: var(--text-body); color: var(--color-muted); }
+.wait-foot { display: flex; flex-direction: column; gap: 14px; }
+.wait-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: var(--text-body); }
+.wait-line p { font-weight: 500; color: var(--color-ink); }
+.wait-clock { color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sample-ready { display: flex; flex-direction: column; gap: 10px; }
 .sample-ready .wait { display: flex; align-items: center; gap: 8px; font-size: var(--text-row); color: var(--color-muted); }
 /* the wait's bar: filled by the time waited (each poll redraws it), a light sweep across it between polls */
@@ -4072,10 +4092,11 @@ details.spy-how > .kv { margin-top: 8px; }
 .explore-bar .confirm label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-row); }
 .explore-bar .toast-line { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--color-on-night-ok); }
 @media (max-width: 640px) {
-  .wait-slide { grid-template-columns: 1fr; gap: 12px; }
-  .wait-slide .art { width: 72px; height: 72px; }
-  .wait-slide .art .icon, .wait-slide .art svg:not(.icon) { width: 56px; height: 56px; }
-  .sample-wait .wait-top { flex-direction: column; align-items: flex-start; }
+  .sample-wait { gap: 22px; }
+  .auth.roomy .wait-words h1 { font-size: var(--text-24); }
+  .wait-words p { font-size: var(--text-button); }
+  .wait-art .dots-say { left: 16px; }
+  .wait-art .dots-say p { font-size: var(--text-body); }
   .explore-bar { flex-direction: column; align-items: flex-start; padding: 10px 16px; }
 }
 /* the tutorials: the extended side panel, the player on the left, the list on the right */
@@ -4342,4 +4363,41 @@ tr.off .dt-short { color: var(--color-muted); }
   .join-proof .marks img { height: 16px; }
   .join-proof .marks img.is-tall { height: 70px; }
   .join-proof .marks img.is-mid { height: 24px; }
+}
+
+/* A picture beside the sign-up's steps (owner, 31 Dec 2026; slot auth.art: othor.ai's signals in dots).
+   Wide screens: the form on the plain page at the right; the picture fills the left half where
+   words stand beside the form (they sit on its dark foot), else a narrower strip. Below 960 px:
+   a short strip on top, the card over its edge. The picture keeps its colours in both themes. */
+.auth:has(> .auth-art) { position: relative; isolation: isolate; background: var(--color-page); }
+/* pinned to the window, in vw: one size whatever the page beside it does (owner, 28 Dec 2026) */
+.auth-art { position: fixed; z-index: -1; inset: 0 auto 0 0; width: 30vw; overflow: hidden; background: var(--color-site-ink-0); }
+.auth-art .signals { position: absolute; inset: 0; overflow: hidden; }
+.auth-art canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.auth-art .dots-say { position: absolute; left: 24px; right: 24px; top: calc(50% + 9.6vw); text-align: center; }
+.auth-art .dots-say ~ .dots-say { opacity: 0; visibility: hidden; }
+.auth-art .dots-say p { font-size: var(--text-row); line-height: var(--leading-row); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-site-on-dark); }
+.auth:has(> .auth-art) .brand { color: var(--color-on-strong); }
+.auth:has(> .auth-art) .brand svg * { stroke: var(--color-on-strong); }
+@media (min-width: 960px) {
+  .auth:has(> .auth-art) .auth-main, .auth:has(> .auth-art) .footer { margin-left: 30vw; }
+  .auth:has(> .auth-art) .footer { text-align: center; }
+  .auth:has(> .auth-art) .auth-card { border: 0; box-shadow: none; background: transparent; }
+  .auth:has(> .auth-art):has(.join-proof) .auth-main, .auth:has(> .auth-art):has(.join-proof) .footer { margin-left: 54vw; }
+  .auth:has(> .auth-art):has(.join-proof) .auth-card { width: min(416px, 100%); padding: 0; }
+  .auth:has(.join-proof) > .auth-art { width: 54vw; }
+  .auth:has(.join-proof) > .auth-art .signals { bottom: auto; height: min(570px, calc(100% - 330px)); }
+  .auth:has(.join-proof) > .auth-art .dots-say { left: 56px; right: 56px; top: auto; bottom: 16px; text-align: left; }
+  .auth:has(> .auth-art) .join-proof { position: fixed; left: 56px; bottom: 44px; width: calc(54vw - 112px); max-width: 560px; }
+  .auth:has(> .auth-art) .join-proof blockquote { color: var(--color-on-strong); }
+  .auth:has(> .auth-art) .join-proof .known { color: var(--color-site-on-dark); }
+  .auth:has(> .auth-art) .join-proof :is(.by img, .marks img:not(.is-tall)) { filter: brightness(0) invert(1); }
+}
+@media (max-width: 959px) {
+  .auth-art { position: absolute; inset: 0 0 auto 0; width: auto; height: 190px; }
+  .auth-art .dots-say { display: none; }
+  .auth:has(> .auth-art) .topbar .help { color: var(--color-on-strong); }
+  .auth:has(> .auth-art) .auth-main { padding-top: 104px; align-items: flex-start; }
+  .auth:has(> .auth-art) .auth-main:has(> .join-proof) { align-items: center; }
+  .auth:has(> .auth-art) .auth-card { border: 0; box-shadow: var(--shadow-join); }
 }

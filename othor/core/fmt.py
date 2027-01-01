@@ -69,6 +69,29 @@ def clearer() -> bool:
     return _CLEARER.get()
 
 
+# figure style 22 (0.61.19, #541): a figure under 10 days keeps its part of a day ("4.5 d against
+# the 4 d expected", never "4 d against the 4 d expected"); off replays a run sealed before
+_DAY_PARTS: ContextVar[bool] = ContextVar("othor_day_parts", default=True)
+
+
+@contextmanager
+def day_parts(on: bool) -> Iterator[None]:
+    """Whether days under 10 keep one decimal (#541); off replays a run sealed before."""
+    token = _DAY_PARTS.set(bool(on))
+    try:
+        yield
+    finally:
+        _DAY_PARTS.reset(token)
+
+
+def day_places(*days: Decimal) -> int:
+    """The decimals figures in days shown together take: one while every one is under 10 days
+    and one of them has a part of a day, else none (DSO stays '46 d')."""
+    if not _DAY_PARTS.get() or not days or max(abs(d) for d in days) >= 10:
+        return 0
+    return 0 if all(d == d.to_integral_value() for d in days) else 1
+
+
 _UNITS: ContextVar[bool] = ContextVar("othor_units_said", default=True)
 
 

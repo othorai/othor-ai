@@ -52,7 +52,7 @@ def test_an_average_is_money_divided_by_a_count():
 
 def test_a_step_in_an_average_is_its_step_not_step_times_weeks():
     r = _aov(_world())
-    assert r.version == "10"
+    assert r.version == "11"
     step = float(r.params["moved_money"]) if "moved_money" in r.params else float(r.money)
     assert 3_300 < step < 3_900  # the $3.6K step, not 11 × it
     assert "×" not in (r.money_basis or "") and r.money_basis.startswith("step in aov from")

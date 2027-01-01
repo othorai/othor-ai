@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -370,6 +370,16 @@ def _aggregate(spec: dict[str, Any], key: str) -> str:
     return str(next((g.get("aggregate", "value") for g in goals if g["key"] == key), "value"))
 
 
+MARKS = {"off": "Mark as off track", "risk": "Mark as at risk"}
+
+
+def mark_as(g: Mapping[str, Any]) -> str:
+    """What a goal's proposal asks, in the words of its tag on every page (#543)."""
+    from othor.engine.forecast.goals_v2 import tone
+
+    return MARKS.get(tone(g), MARKS["risk"])
+
+
 def goal(s: Any, run: Run, spec: dict[str, Any], results: list[dict[str, Any]]) -> list[Proposal]:
     """A goal the run recorded as at risk (the goal test, never a Sweep finding) is proposed
     once per goal and fiscal year: "mark it at risk". Every figure is from the computed
@@ -395,9 +405,7 @@ def goal(s: Any, run: Run, spec: dict[str, Any], results: list[dict[str, Any]]) 
             if sl.get("period") in ("month", "quarter")  # 0.43 (#206)
             else f"{metric} by {fmt.day_month(by)}"
         )
-        line = (
-            f"Mark as at risk · short by {values.rounded(unit, sl['short_by'], like=sl['target'])}"
-        )
+        line = f"{mark_as(sl)} · short by {values.rounded(unit, sl['short_by'], like=sl['target'])}"
         whole_band = False
         if sl.get("lower") is not None and sl.get("upper") is not None:
             rng = values.band(unit, sl["lower"], sl["upper"], like=sl["target"])

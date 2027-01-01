@@ -13,6 +13,8 @@ from typing import Any
 
 from markupsafe import Markup
 
+from othor.core.paths import is_local
+
 CHART_SIZE = (560, 200)
 
 
@@ -236,7 +238,7 @@ def _has_evidence(c: dict[str, Any]) -> bool:
 
 
 def _app_link(url: str) -> bool:
-    return url.startswith("/") and not url.startswith("//")
+    return is_local(url)
 
 
 def links(p: dict[str, Any]) -> list[dict[str, str]]:

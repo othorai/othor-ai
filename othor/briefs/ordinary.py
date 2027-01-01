@@ -83,7 +83,12 @@ def _change(unit: str | None, value: Decimal, before: Decimal, g: str, prev: dt.
     if before > 0 and diff > before and not pointy:
         was = "in " + _before(g, prev) if g == "month" else _before(g, prev)
         return f"up from {values.text(unit, before)} {was}"
-    if pointy:
+    if unit == "days" and values.style_at_least(22):  # to the decimals its level is said in:
+        # "45 d in Oct, about the same as Sep", never "up 0.2 d" beside a whole figure (#541)
+        d = fmt.day_places(value, before)
+        shown = N.show(N.days(abs(diff)), decimals=d)
+        size = "" if shown in ("0 d", "0.0 d") else fmt.trimmed(shown)
+    elif pointy:
         size = _amount(unit, diff)
     elif before and abs(diff / abs(before)) >= NO_CHANGE:
         size = N.show(N.percent(abs(diff / abs(before))))
@@ -277,6 +282,11 @@ def movers(
         # a rebound from an unusually slow (or busy) period is called that, never "+378%"
         earlier = [v for _, v in s[:-2]][-HISTORY:]
         usual_now = len(earlier) >= MIN_HISTORY and min(earlier) <= value <= max(earlier)
+        # figure style 22 (#542): never for a number its own forecast puts outside its usual range,
+        # which its tile says ("24% above its usual range")
+        outside = where in (values.word("usual.below"), values.word("usual.above"))
+        if values.style_at_least(22) and outside:
+            usual_now = False
         if usual_now and (before < min(earlier) or before > max(earlier)):
             span = {"month": "month", "day": "day"}.get(g, "week")
             slow = "slow" if before < min(earlier) else "busy"

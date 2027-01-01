@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""#351 (figure style 23): a range from a negative to a positive number is never said as one
+"""#351 (figure style 24): a range from a negative to a positive number is never said as one
 figure ('−3%' for −3% to 3%); a range whose ends really are one figure still is. A run sealed
 before keeps its words."""
 
@@ -22,7 +22,7 @@ from othor.core import fmt
     ],
 )
 def test_a_range_across_zero_keeps_both_ends(unit, lo, hi, want) -> None:  # type: ignore[no-untyped-def]
-    with fmt.money_style("INR"), figure_style("23"):
+    with fmt.money_style("INR"), figure_style("24"):
         assert values.band(unit, lo, hi) == want
 
 
@@ -35,11 +35,11 @@ def test_a_range_across_zero_keeps_both_ends(unit, lo, hi, want) -> None:  # typ
     ],
 )
 def test_ends_that_are_one_figure_are_still_said_once(unit, lo, hi, want) -> None:  # type: ignore[no-untyped-def]
-    with fmt.money_style("INR"), figure_style("23"):
+    with fmt.money_style("INR"), figure_style("24"):
         assert values.band(unit, lo, hi) == want
 
 
 def test_a_run_sealed_before_keeps_its_words() -> None:
-    for sealed in ("21", "22"):
+    for sealed in ("21", "22", "23"):
         with fmt.money_style("INR"), figure_style(sealed):
             assert values.band("percent", -0.03, 0.03) == "−3%"

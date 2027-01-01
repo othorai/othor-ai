@@ -13,7 +13,10 @@ We thank people whose changes are merged. Some issues carry a reward, shown by a
 | `💰 reward: ₹2500 ($30)` | ₹2,500 gift card (about $30) |
 | `💰 reward: ₹5000 ($60)` | ₹5,000 gift card (about $60) |
 
-Othor AI goodies are now for special cases. An issue that already carries goodies keeps them.
+**🎁 Othor AI goodies: archived (31 December 2026).** Goodies are no longer a reward for an issue; a
+₹250 gift card takes their place. If you were promised goodies, we'll settle it with you directly.
+We'll still send goodies to community members now and then, for other reasons. (Contributors under
+18 still get goodies: see rule 5.)
 
 An issue with a reward label is open for help. Once someone has it, it also carries the blue `🔒 taken` label until it is merged or released: see [the rewards still free to take](https://github.com/othorai/othor-ai/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9100%20%28%241%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9250%20%28%243%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9500%20%28%246%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B9750%20%28%249%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B91000%20%28%2412%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B92500%20%28%2430%29%22%2C%22%F0%9F%92%B0%20reward%3A%20%E2%82%B95000%20%28%2460%29%22).
 
@@ -52,6 +55,8 @@ contributor of the month and the certificate.
    - **Someone else's issue.** A pull request for an issue assigned to someone else is reviewed
      only after they hand it over or it is released. Two people may work together if they agree
      a split of the reward on the issue before they start.
+   - **A new issue.** For the first 24 hours, the person who reported it has the first chance to
+     fix it. Please wait for a maintainer to assign it before you open a pull request.
 3. **Paid on merge.** When your pull request is merged, the reward is sent as an Amazon.in or
    Amazon.com e-gift card (the same amount, at the day's rate for Amazon.com) within 14 days.
    We send you a link to a short form for the details we need to send it.

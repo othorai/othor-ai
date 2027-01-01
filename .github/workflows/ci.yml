@@ -129,6 +129,21 @@ jobs:
     steps:
       - run: echo "No app code changed; the website-only tests cover this change."
 
+  # The ruleset requires "tests · e2e nights, sample run". Its files run in two jobs of the matrix
+  # below; this reports them under that name, and passes only when every job of the matrix passed.
+  e2e-done:
+    needs: [changes, tests]
+    if: always() && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    name: tests · e2e nights, sample run
+    steps:
+      - env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "tests: $RESULT"
+          [ "$RESULT" = success ]
+
   tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -153,8 +168,13 @@ jobs:
           - name: web
             paths: tests/web
             parallel: "-n auto --dist loadfile"
-          - name: e2e nights, sample run
-            paths: tests/e2e tests/integration/test_run_sample.py tests/integration/test_series_versions.py
+          # 30 Dec 2026: two jobs (owner's yes). One file, test_events.py, took 56 of the job's 61 to 66
+          # min on 28 and 29 Dec, and on PR #549 the one job hit the 90-min limit twice. It now has a
+          # runner to itself; e2e-done below reports both under the name the ruleset requires.
+          - name: e2e events
+            paths: tests/e2e/test_events.py
+          - name: e2e nights and runs
+            paths: tests/e2e --ignore=tests/e2e/test_events.py tests/integration/test_run_sample.py tests/integration/test_series_versions.py
             parallel: "-n auto --dist loadfile"
           # one at a time: test_seed reloads the shared sample databases the others read
           - name: integration, replay

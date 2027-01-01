@@ -1,0 +1,662 @@
+{
+ "words": {
+  "pl": {
+   "Revenue": {
+    "budget": 120.0,
+    "actual": 126.0,
+    "last": 112.0,
+    "var": 6.0,
+    "var_pct": 5.0,
+    "yoy_pct": 12.5
+   },
+   "Materials": {
+    "budget": 66.0,
+    "actual": 72.5,
+    "last": 61.0,
+    "var": 6.5,
+    "var_pct": 9.8,
+    "yoy_pct": 18.9
+   },
+   "Freight": {
+    "budget": 6.0,
+    "actual": 7.5,
+    "last": 5.6,
+    "var": 1.5,
+    "var_pct": 25.0,
+    "yoy_pct": 33.9
+   },
+   "Overheads": {
+    "budget": 30.0,
+    "actual": 29.0,
+    "last": 28.4,
+    "var": -1.0,
+    "var_pct": -3.3,
+    "yoy_pct": 2.1
+   }
+  },
+  "op": {
+   "budget": 18.0,
+   "actual": 17.0,
+   "var": -1.0,
+   "pct": -5.6
+  },
+  "gross": {
+   "budget": 45.0,
+   "actual": 42.5,
+   "points": -2.5,
+   "relative_pct": -5.6
+  },
+  "materials": {
+   "flexed": 69.3,
+   "volume": 3.3,
+   "rest": 3.2
+  },
+  "regions": {
+   "North": {
+    "budget": 40.0,
+    "actual": 47.0,
+    "var": 7.0,
+    "share_pct": 117
+   },
+   "West": {
+    "budget": 45.0,
+    "actual": 46.5,
+    "var": 1.5,
+    "share_pct": 25
+   },
+   "South": {
+    "budget": 35.0,
+    "actual": 32.5,
+    "var": -2.5,
+    "share_pct": -42
+   }
+  },
+  "loss": {
+   "budget": -2.0,
+   "actual": -0.5,
+   "naive_pct": -75
+  }
+ },
+ "dso": {
+  "months": {
+   "first": 8.0,
+   "second": 9.0,
+   "third": 13.0
+  },
+  "same": [
+   {
+    "at": "2026-01-31",
+    "owed": 20.5,
+    "month": 79.5,
+    "quarter": 62.8,
+    "year": 62.4,
+    "countback": 60.8,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-02-28",
+    "owed": 17.78,
+    "month": 55.3,
+    "quarter": 53.3,
+    "year": 54.1,
+    "countback": 60.9,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-03-31",
+    "owed": 22.26,
+    "month": 53.1,
+    "quarter": 66.8,
+    "year": 67.7,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-04-30",
+    "owed": 20.75,
+    "month": 77.8,
+    "quarter": 61.7,
+    "year": 63.1,
+    "countback": 60.4,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-05-31",
+    "owed": 16.73,
+    "month": 57.6,
+    "quarter": 51.0,
+    "year": 50.9,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-06-30",
+    "owed": 21.71,
+    "month": 50.1,
+    "quarter": 65.7,
+    "year": 66.0,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-07-31",
+    "owed": 20.74,
+    "month": 80.4,
+    "quarter": 63.4,
+    "year": 63.1,
+    "countback": 60.4,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-08-31",
+    "owed": 16.48,
+    "month": 56.8,
+    "quarter": 50.3,
+    "year": 50.1,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-09-30",
+    "owed": 21.71,
+    "month": 50.1,
+    "quarter": 66.3,
+    "year": 66.0,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-10-31",
+    "owed": 20.74,
+    "month": 80.4,
+    "quarter": 63.4,
+    "year": 63.1,
+    "countback": 60.4,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-11-30",
+    "owed": 16.74,
+    "month": 55.8,
+    "quarter": 50.7,
+    "year": 50.9,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-12-31",
+    "owed": 21.7,
+    "month": 51.7,
+    "quarter": 66.2,
+    "year": 66.0,
+    "countback": 60.0,
+    "daily": 60.0
+   }
+  ],
+  "slow": [
+   {
+    "at": "2026-01-31",
+    "owed": 20.5,
+    "month": 79.5,
+    "quarter": 62.8,
+    "year": 62.4,
+    "countback": 60.8,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-02-28",
+    "owed": 17.78,
+    "month": 55.3,
+    "quarter": 53.3,
+    "year": 54.1,
+    "countback": 60.9,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-03-31",
+    "owed": 22.26,
+    "month": 53.1,
+    "quarter": 66.8,
+    "year": 67.7,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-04-30",
+    "owed": 20.75,
+    "month": 77.8,
+    "quarter": 61.7,
+    "year": 63.1,
+    "countback": 60.4,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-05-31",
+    "owed": 16.73,
+    "month": 57.6,
+    "quarter": 51.0,
+    "year": 50.9,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-06-30",
+    "owed": 21.71,
+    "month": 50.1,
+    "quarter": 65.7,
+    "year": 66.0,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-07-31",
+    "owed": 20.74,
+    "month": 80.4,
+    "quarter": 63.4,
+    "year": 63.1,
+    "countback": 60.4,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-08-31",
+    "owed": 16.48,
+    "month": 56.8,
+    "quarter": 50.3,
+    "year": 50.1,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-09-30",
+    "owed": 21.71,
+    "month": 50.1,
+    "quarter": 66.3,
+    "year": 66.0,
+    "countback": 60.0,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-10-31",
+    "owed": 20.74,
+    "month": 80.4,
+    "quarter": 63.4,
+    "year": 63.1,
+    "countback": 60.4,
+    "daily": 60.0
+   },
+   {
+    "at": "2026-11-30",
+    "owed": 17.0,
+    "month": 56.7,
+    "quarter": 51.4,
+    "year": 51.7,
+    "countback": 61.0,
+    "daily": 61.0
+   },
+   {
+    "at": "2026-12-31",
+    "owed": 24.32,
+    "month": 58.0,
+    "quarter": 74.2,
+    "year": 74.0,
+    "countback": 70.0,
+    "daily": 70.0
+   }
+  ],
+  "range": {
+   "month": [
+    50.1,
+    80.4
+   ],
+   "quarter": [
+    50.3,
+    66.8
+   ],
+   "year": [
+    50.1,
+    67.7
+   ],
+   "countback": [
+    60.0,
+    60.9
+   ],
+   "daily": [
+    60.0,
+    60.0
+   ]
+  },
+  "dec_sales": 13.0,
+  "nov_sales": 9.0,
+  "oct_sales": 8.0,
+  "q_sales": 30.0,
+  "last_ten": 7.8,
+  "gst": {
+   "owed": 25.61,
+   "quarter": 78.2,
+   "days_added": 11.9
+  }
+ },
+ "bi": {
+  "lines": 400,
+  "weeks": 104,
+  "quiet": {
+   "70": {
+    "points_pct": 0.0,
+    "lines_pct": 0.0,
+    "a_line": 0.0
+   },
+   "80": {
+    "points_pct": 0.0,
+    "lines_pct": 0.0,
+    "a_line": 0.0
+   },
+   "90": {
+    "points_pct": 0.01,
+    "lines_pct": 1.5,
+    "a_line": 0.01
+   },
+   "95": {
+    "points_pct": 0.04,
+    "lines_pct": 4.2,
+    "a_line": 0.04
+   },
+   "99": {
+    "points_pct": 0.04,
+    "lines_pct": 4.2,
+    "a_line": 0.04
+   }
+  },
+  "seen": {
+   "spike": {
+    "90": {
+     "first_week_pct": 61.8,
+     "any_pct": 62.0,
+     "share_of_weeks_pct": 2.4,
+     "last_week_pct": 0.2
+    },
+    "95": {
+     "first_week_pct": 77.2,
+     "any_pct": 77.5,
+     "share_of_weeks_pct": 3.0,
+     "last_week_pct": 0.5
+    },
+    "99": {
+     "first_week_pct": 77.2,
+     "any_pct": 77.5,
+     "share_of_weeks_pct": 3.0,
+     "last_week_pct": 0.5
+    },
+    "total": -25.0
+   },
+   "step": {
+    "90": {
+     "first_week_pct": 0.5,
+     "any_pct": 1.0,
+     "share_of_weeks_pct": 0.0,
+     "last_week_pct": 0.2
+    },
+    "95": {
+     "first_week_pct": 1.2,
+     "any_pct": 2.2,
+     "share_of_weeks_pct": 0.1,
+     "last_week_pct": 0.2
+    },
+    "99": {
+     "first_week_pct": 1.2,
+     "any_pct": 2.2,
+     "share_of_weeks_pct": 0.1,
+     "last_week_pct": 0.2
+    },
+    "total": -15.0
+   },
+   "leak": {
+    "90": {
+     "first_week_pct": 0.0,
+     "any_pct": 1.8,
+     "share_of_weeks_pct": 0.1,
+     "last_week_pct": 0.8
+    },
+    "95": {
+     "first_week_pct": 0.0,
+     "any_pct": 4.0,
+     "share_of_weeks_pct": 0.2,
+     "last_week_pct": 2.2
+    },
+    "99": {
+     "first_week_pct": 0.0,
+     "any_pct": 4.0,
+     "share_of_weeks_pct": 0.2,
+     "last_week_pct": 2.2
+    },
+    "total": -26.0
+   }
+  },
+  "newest": {
+   "spike": {
+    "90": 57.2,
+    "95": 71.8,
+    "99": 72.0
+   },
+   "step": {
+    "90": 13.2,
+    "95": 21.5,
+    "99": 21.5
+   },
+   "leak": {
+    "90": 0.2,
+    "95": 0.5,
+    "99": 0.5
+   }
+  },
+  "stays": {
+   "then": 287,
+   "still": 246,
+   "later_only": 54
+  },
+  "fade": {
+   "marked": 86,
+   "after": {
+    "1": 86,
+    "2": 0,
+    "5": 7,
+    "13": 3,
+    "26": 4
+   }
+  },
+  "calm": {
+   "80": 0.0,
+   "90": 15.5,
+   "95": 99.8,
+   "99": 99.8
+  },
+  "band_pct": {
+   "70": 45.0,
+   "80": 22.5,
+   "90": 9.1,
+   "95": 0.8,
+   "99": 0.0
+  },
+  "line": {
+   "v": [
+    94.9,
+    94.1,
+    99.3,
+    103.4,
+    94.1,
+    97.1,
+    101.5,
+    109.5,
+    96.0,
+    95.1,
+    101.7,
+    102.4,
+    91.5,
+    96.6,
+    94.5,
+    98.9,
+    93.6,
+    106.6,
+    100.9,
+    102.5,
+    112.0,
+    106.5,
+    105.0,
+    99.5,
+    98.5,
+    97.5,
+    103.5,
+    98.7,
+    103.9,
+    105.3,
+    96.8,
+    102.6,
+    96.5,
+    102.5,
+    103.4,
+    99.6,
+    100.7,
+    96.2,
+    107.5,
+    101.9,
+    93.8,
+    105.9,
+    97.7,
+    105.2,
+    95.9,
+    106.4,
+    93.2,
+    90.0,
+    104.6,
+    107.0,
+    101.7,
+    106.2,
+    94.8,
+    96.1,
+    110.2,
+    98.9,
+    97.2,
+    100.6,
+    96.4,
+    96.4,
+    104.7,
+    93.6,
+    100.0,
+    101.1,
+    91.0,
+    100.3,
+    107.1,
+    102.4,
+    102.7,
+    98.6,
+    99.6,
+    103.5,
+    100.5,
+    108.1,
+    103.8,
+    95.1,
+    97.4,
+    107.1,
+    84.0,
+    86.1,
+    77.3,
+    82.6,
+    78.8,
+    82.6,
+    98.5,
+    99.6,
+    75.2,
+    77.5,
+    81.5,
+    84.6,
+    90.7,
+    85.0,
+    86.7,
+    83.9,
+    84.8,
+    81.4,
+    86.6,
+    87.8,
+    95.5,
+    86.6,
+    82.4,
+    81.4,
+    83.4,
+    94.4
+   ],
+   "shown": [
+    {
+     "weeks": 1,
+     "flag": [
+      78
+     ]
+    },
+    {
+     "weeks": 2,
+     "flag": []
+    },
+    {
+     "weeks": 5,
+     "flag": []
+    },
+    {
+     "weeks": 26,
+     "flag": []
+    }
+   ],
+   "at": 78
+  },
+  "strength": {
+   "parts": {
+    "North": -30.0,
+    "South": -18.0,
+    "West": 28.0
+   },
+   "total": -20.0,
+   "pct": {
+    "North": 150,
+    "South": 90,
+    "West": -140
+   }
+  }
+ },
+ "quiet": {
+  "days": 250,
+  "numbers": 60,
+  "real": 44,
+  "calm_days": 206,
+  "always_three": {
+   "items": 750,
+   "real": 44,
+   "real_pct": 5.9,
+   "quiet_days": 0,
+   "found_pct": 100.0
+  },
+  "only_clear": {
+   "items": 38,
+   "real": 36,
+   "real_pct": 94.7,
+   "quiet_days": 212,
+   "found_pct": 81.8
+  },
+  "biggest_on_a_calm_day": 2.5,
+  "calm_over_2_pct": 93.7,
+  "nights": {
+   "4": 29,
+   "3": 31,
+   "2": 21,
+   "1": 18,
+   "0": 2
+  },
+  "brief": {
+   "date": "Leadership · Wed 12 Aug 2026 · 6:00 AM IST",
+   "title": "Nothing new came up; 4 items from last week are still open, the largest for 19 days.",
+   "data": "Data to 11 Aug",
+   "updates": [
+    "Gross margin per metre ₹38.8 in the week of 3 Aug, down 7% on the week before, below its usual range.",
+    "Gross margin per metre by plant: Coimbatore up ₹0.33 and Surat down ₹4.55 on the week before.",
+    "Receivables over 60 days ₹45.5 L on 11 Aug, down 4% on the day before, the lowest in 13 days.",
+    "DSO: at today’s pace 44 d against the 45 d goal by 31 Mar, 54% likely to reach it."
+   ]
+  }
+ }
+}

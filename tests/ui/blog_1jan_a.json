@@ -1,0 +1,482 @@
+{
+ "build": {
+  "lines": 129883,
+  "parts": {
+   "The checks themselves": 3512,
+   "Running the night, forecasts": 16636,
+   "Reading sources, and what they mean": 25956,
+   "Pages, charts and chat": 44710,
+   "The brief, email and PDF": 14394,
+   "Sign-in, audit, billing and the rest": 24675
+  },
+  "pct": {
+   "The checks themselves": 2.7,
+   "Running the night, forecasts": 12.8,
+   "Reading sources, and what they mean": 20.0,
+   "Pages, charts and chat": 34.4,
+   "The brief, email and PDF": 11.1,
+   "Sign-in, audit, billing and the rest": 19.0
+  },
+  "tests": 113061,
+  "fixes": {
+   "reading": 10,
+   "meaning": 4,
+   "running": 5,
+   "checks": 1
+  },
+  "fixed": 20,
+  "days": {
+   "plain": {
+    "build": 60,
+    "run": 144,
+    "total": 204,
+    "run_pct": 71,
+    "saved_pct": 0
+   },
+   "half": {
+    "build": 30.0,
+    "run": 144,
+    "total": 174.0,
+    "run_pct": 83,
+    "saved_pct": 15
+   },
+   "tenth": {
+    "build": 6.0,
+    "run": 144,
+    "total": 150.0,
+    "run_pct": 96,
+    "saved_pct": 26
+   },
+   "upkeep_half": {
+    "build": 60,
+    "run": 72.0,
+    "total": 132.0,
+    "run_pct": 55,
+    "saved_pct": 35
+   }
+  }
+ },
+ "cutoff": {
+  "invoices": 496,
+  "by_invoice": 23.07,
+  "by_dispatch": 22.85,
+  "by_delivery": 20.49,
+  "right": 21.94,
+  "not_left": {
+   "n": 8,
+   "cr": 0.46
+  },
+  "on_road": {
+   "n": 23,
+   "cr": 1.07
+  },
+  "too_late": {
+   "n": 2,
+   "cr": 0.05
+  },
+  "wrong": {
+   "n": 33,
+   "gross": 1.58,
+   "net": -1.48
+  },
+  "opening": {
+   "n": 5,
+   "cr": 0.35,
+   "late_n": 0,
+   "late_cr": 0.0,
+   "net": 0.35
+  },
+  "gap": 1.13,
+  "gap_pct": 5.2,
+  "target": 23.0,
+  "last10_pct": 27.7,
+  "ten": {
+   "n": 3,
+   "cr": 0.12
+  },
+  "window": {
+   "n": 110,
+   "last": 87,
+   "first": 23
+  },
+  "big": {
+   "n": 48,
+   "wrong": 14,
+   "cr": 1.12
+  },
+  "window_wrong": {
+   "n": 33,
+   "cr": 1.58
+  },
+  "random_mean_cr": 0.2,
+  "days": [
+   {
+    "day": "22 Dec",
+    "ok": 0.74,
+    "soon": 0.0
+   },
+   {
+    "day": "23 Dec",
+    "ok": 0.27,
+    "soon": 0.0
+   },
+   {
+    "day": "24 Dec",
+    "ok": 0.75,
+    "soon": 0.0
+   },
+   {
+    "day": "25 Dec",
+    "ok": 0.51,
+    "soon": 0.03
+   },
+   {
+    "day": "26 Dec",
+    "ok": 0.58,
+    "soon": 0.06
+   },
+   {
+    "day": "27 Dec",
+    "ok": 0.0,
+    "soon": 0.0
+   },
+   {
+    "day": "28 Dec",
+    "ok": 0.38,
+    "soon": 0.14
+   },
+   {
+    "day": "29 Dec",
+    "ok": 0.41,
+    "soon": 0.59
+   },
+   {
+    "day": "30 Dec",
+    "ok": 0.38,
+    "soon": 0.38
+   },
+   {
+    "day": "31 Dec",
+    "ok": 0.85,
+    "soon": 0.32
+   }
+  ],
+  "sample": [
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "3 Jan",
+    "own": true,
+    "lakh": 10.32,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": true,
+    "lakh": 3.49,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "6 Jan",
+    "own": true,
+    "lakh": 7.73,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": false,
+    "lakh": 8.96,
+    "wrong": true
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "7 Jan",
+    "own": true,
+    "lakh": 2.33,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": false,
+    "lakh": 1.09,
+    "wrong": true
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "4 Jan",
+    "own": true,
+    "lakh": 4.12,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": true,
+    "lakh": 9.93,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": true,
+    "lakh": 11.57,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "3 Jan",
+    "own": true,
+    "lakh": 2.47,
+    "wrong": false
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": false,
+    "lakh": 2.27,
+    "wrong": true
+   },
+   {
+    "billed": "31 Dec",
+    "sent": "31 Dec",
+    "got": "2 Jan",
+    "own": true,
+    "lakh": 7.71,
+    "wrong": false
+   },
+   {
+    "billed": "1 Jan",
+    "sent": "1 Jan",
+    "got": "7 Jan",
+    "own": false,
+    "lakh": 3.34,
+    "wrong": false
+   },
+   {
+    "billed": "1 Jan",
+    "sent": "1 Jan",
+    "got": "7 Jan",
+    "own": true,
+    "lakh": 2.72,
+    "wrong": false
+   },
+   {
+    "billed": "1 Jan",
+    "sent": "1 Jan",
+    "got": "6 Jan",
+    "own": true,
+    "lakh": 2.49,
+    "wrong": false
+   },
+   {
+    "billed": "2 Jan",
+    "sent": "2 Jan",
+    "got": "6 Jan",
+    "own": false,
+    "lakh": 2.22,
+    "wrong": false
+   },
+   {
+    "billed": "4 Jan",
+    "sent": "4 Jan",
+    "got": "6 Jan",
+    "own": false,
+    "lakh": 2.01,
+    "wrong": false
+   },
+   {
+    "billed": "4 Jan",
+    "sent": "4 Jan",
+    "got": "9 Jan",
+    "own": true,
+    "lakh": 5.61,
+    "wrong": false
+   }
+  ]
+ },
+ "adobe": {
+  "lines": 400,
+  "calm_newest": 0.02,
+  "calm_any": 0.5,
+  "fixed": 0.5,
+  "moved": 95.0,
+  "missing": 0.8,
+  "weeks": [
+   0,
+   1,
+   2,
+   4,
+   8,
+   12
+  ],
+  "dip": [
+   47.5,
+   46.0,
+   46.0,
+   45.0,
+   43.2,
+   42.2
+  ],
+  "step": [
+   47.5,
+   27.8,
+   6.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "step_any": [
+   47.5,
+   33.5,
+   7.5,
+   0.0,
+   0.0,
+   0.5
+  ],
+  "leak_any": [
+   0.0,
+   0.0,
+   0.2,
+   0.8,
+   0.2,
+   0.0
+  ],
+  "difference_alone": {
+   "fixed": 0.5,
+   "moved": 96.0,
+   "missing": 97.2,
+   "dip": [
+    50.2,
+    48.5,
+    48.0,
+    46.2,
+    46.5,
+    45.5
+   ],
+   "step": [
+    50.2,
+    32.5,
+    12.2,
+    0.0,
+    0.0,
+    0.2
+   ]
+  },
+  "contribution": {
+   "all": {
+    "before": [
+     400,
+     300,
+     200,
+     100
+    ],
+    "after": [
+     344.0,
+     258.0,
+     172.0,
+     86.0
+    ],
+    "v": 0.0,
+    "residual": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "one": {
+    "before": [
+     400,
+     300,
+     200,
+     100
+    ],
+    "after": [
+     400.0,
+     300.0,
+     60.0,
+     100.0
+    ],
+    "v": 0.187,
+    "residual": [
+     2.8,
+     2.2,
+     -8.1,
+     1.1
+    ]
+   },
+   "small": {
+    "before": [
+     4000,
+     3000,
+     2000,
+     40
+    ],
+    "after": [
+     3800.0,
+     3000.0,
+     2000.0,
+     8.0
+    ],
+    "v": 0.036,
+    "residual": [
+     -1.5,
+     1.2,
+     0.9,
+     -4.5
+    ]
+   }
+  },
+  "line": {
+   "now": [
+    99.7,
+    99.6,
+    101.8,
+    100.3,
+    102.8,
+    106.4,
+    92.8,
+    103.1,
+    101.3,
+    103.5,
+    103.1,
+    101.0,
+    104.7,
+    105.8,
+    138.0
+   ],
+   "last": [
+    99.3,
+    97.4,
+    97.3,
+    105.0,
+    100.6,
+    101.8,
+    98.1,
+    96.9,
+    108.1,
+    103.8,
+    99.3,
+    141.5,
+    103.8,
+    99.2,
+    94.4
+   ],
+   "marked": true
+  }
+ }
+}

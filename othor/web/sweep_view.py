@@ -475,7 +475,9 @@ def coverage(rv: RunView) -> dict[str, list[dict[str, Any]]]:
             {
                 "label": m.get("name") or key,
                 "text": m.get("needs") or "Needs a source",
-                "action": ("Connect a source", "/sources?panel=add"),
+                "action": ("Open the number", f"/ontology?metric={key}")
+                if (m.get("unread") or {}).get("use") == "personal"
+                else ("Connect a source", "/sources?panel=add"),
             }
         )
     # one item per known pattern, naming the metrics and periods it covered (5 Nov 2026)
@@ -1650,6 +1652,8 @@ def at_risk_setting(params: dict[str, Any], spec: dict[str, Any]) -> tuple[str, 
     """#138: how a change in a number with no ₹ of its own priced its linked ₹ (the linked ₹,
     the share of it at risk and how that share was read, the cap), from the result's parameters;
     None for any other money (and for a run sealed before #138)."""
+    if params.get("at_risk_too_small"):  # #539
+        return ("Money at risk", "None: the change is too small to put money on")
     if params.get("linked_money") is None:
         return None
     from othor.engine.detectors.common import share_text

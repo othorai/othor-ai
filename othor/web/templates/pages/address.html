@@ -4,6 +4,7 @@
 {% from "components/buttons.html" import button %}
 {% from "components/forms.html" import text_input, select, listbox %}
 {% block title %}Set up {{ company_name }} · Othor AI{% endblock %}
+{% block art %}{{ slot("auth.art") }}{% endblock %}
 {% block card %}
 {% call el('form', 'auth-card', attrs='method="post" action="/signup/address" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">

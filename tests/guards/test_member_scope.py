@@ -362,6 +362,16 @@ def test_member_tools_never_name_another_region(
                         problems.append(f"{name}({args}): shows SQL")
                     answered.add(name)
                     north |= {name} if "North" in str(card.as_json()) else set()
+            # 0.61.17: the names his chat is given: his numbers and goals, no table names
+            from othor import figures
+            from othor.chat.turn import pack
+
+            pk, spec = pack(ctx), figures.latest_spec(s)
+            theirs = {n["key"] for n in pk["numbers"]}
+            assert "net_revenue" in theirs and "receivables_over_60" not in theirs
+            assert theirs < {k for k in spec["metrics"]} and pk["tables"] == []
+            assert all(g["number"] in theirs for g in pk["goals"])
+            assert not _leaks(str(pk), names)
             # another area's number: by its key, refused before anything runs; by its name, not
             # one of theirs, so no figure comes back
             with pytest.raises(tools.Refused):
@@ -381,6 +391,44 @@ def test_member_tools_never_name_another_region(
         assert not problems, "\n".join(problems)
         assert answered <= tools.MEMBER_TOOLS, answered - tools.MEMBER_TOOLS
         assert north, "no tool showed North at all"
+
+
+def test_a_members_goal_draft_never_shows_another_parts_goal(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """A member drafts a goal on their own number and names another area's goal as the one it
+    replaces: the answer is as if there were no such goal, never its number, target or date."""
+    from othor import tools
+    from othor.core import viewing
+    from othor.core.models import Company
+    from othor.ontology import service
+
+    # Sales, every region; DSO is worked out from it, but numbers shared with others are off
+    part = {**_world.NORTH, "only": {}, "others": {}, "shared_numbers": False}
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        tools._load()
+        with svc.sf() as s, tenant_scope(cid):
+            theirs = next(r for r in service.active(s, ["goal"]) if r.body["metric"] == "dso")
+            company = s.scalars(sa.select(Company).where(Company.id == cid)).one()
+            ctx = tools.Ctx(s, svc.settings, company, env.clock.t.date())
+            args = {
+                "metric": "net_revenue",
+                "target": "70 crore",
+                "by": "2027-03-30",
+                "said": "make it 70 crore by 30 March 2027",
+            }
+            named = {**args, "replaces": theirs.key}
+            name = "DSO"  # its number, in "I'd change DSO … to …"
+            assert name in str(tools.call(ctx, "draft_goal", named, actor="t").as_json())
+            with viewing.as_view(viewing.View(part, uid, "Rohit Mehra")):
+                card = tools.call(ctx, "draft_goal", args, actor=str(uid), role="member")
+                assert name not in str(card.as_json())
+                with pytest.raises(tools.Refused) as e:
+                    tools.call(ctx, "draft_goal", named, actor=str(uid), role="member")
+                assert "there's no goal" in str(e.value)
 
 
 def test_member_holds_are_their_own(tmp_path, tmp_path_factory, sample, need_sources):  # noqa: F811
@@ -543,3 +591,59 @@ def test_a_member_sees_their_north(tmp_path, tmp_path_factory, sample, need_sour
         assert "Region · North only" in bm
         # 0.49.1: a number none of their places limits says so, in the same chip
         assert '<span class="chip">Whole company</span>' in bm
+
+
+def test_no_word_in_a_question_reaches_another_areas_number(
+    tmp_path,
+    tmp_path_factory,
+    sample,  # noqa: F811
+    need_sources,  # noqa: F811
+):
+    """0.61.19 (a private report, 28 Dec 2026): the gate read a word as the member's one number and
+    the tool read the word again, over the whole company. Every word of every number's name, with
+    every tool that takes a number: no other area's number is named, and several numbers that fit
+    a word are named without a figure."""
+    from othor import figures, tools
+    from othor.briefs.scope import in_view
+    from othor.core import viewing
+    from othor.core.models import Company
+
+    north = _world.NORTH
+    with member_night(tmp_path, tmp_path_factory, sample) as (env, h, cid, rid, svc, mc, uid):  # noqa: RUF059
+        tools._load()
+        view = viewing.View(north, uid, "Rohit Mehra")
+        problems, answered = [], 0
+        with svc.sf() as s, tenant_scope(cid), viewing.as_view(view):
+            company = s.scalars(sa.select(Company).where(Company.id == cid)).one()
+            ctx = tools.Ctx(s, svc.settings, company, env.clock.t.date())
+            spec = figures.latest_spec(s)
+            names = {k: str(m.get("name") or k) for k, m in spec["metrics"].items()}
+            out = {n for k, n in names.items() if not in_view(north, "metric", k, spec)}
+            theirs = set(names.values()) - out
+            assert out and theirs
+            words = {w for n in names.values() for w in re.findall(r"[A-Za-z]{2,}", n.lower())}
+            words |= {w for k in names for w in k.split("_") if len(w) > 1}
+            for word in sorted(words):
+                for name, extra in (
+                    ("metric", {}),
+                    ("definition", {}),
+                    ("compare", {}),
+                    ("why_changed", {}),
+                    ("breakdown", {"by": "region"}),
+                ):
+                    args = {"metric": word, **extra}
+                    try:
+                        card = tools.call(ctx, name, args, actor=str(uid), role="member")
+                    except tools.Refused:
+                        continue
+                    answered += 1
+                    if card.data.get("ambiguous"):
+                        assert not card.facts, (name, word)
+                    # the facts, lines and title: a definition may name what a number is made of
+                    said = str([card.title, card.facts]) if name == "metric" else card.title
+                    for n in sorted(theirs, key=len, reverse=True):
+                        said = said.lower().replace(n.lower(), " ")  # "Average order value"
+                    if hit := [n for n in out if n.lower() in said.lower()]:
+                        problems.append(f"{name}({word}): {hit[:4]} in {said[:120]}")
+        assert answered > 20, answered
+        assert not problems, "\n".join(problems)

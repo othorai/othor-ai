@@ -33,6 +33,7 @@ from othor.ontology.compiler.render import CompileError
 from othor.ontology.models import Question, Spec
 from othor.ontology.questions import unmapped_plant_questions
 from tests.fixtures.sample_company.ontology import BOARD_NUMBERS, T, col, lit, op
+from tests.fixtures.sample_company.ontology import m as num
 from tests.unit.ontology.conftest import OWNER, build
 
 
@@ -255,6 +256,40 @@ def test_excluded_table_needs_without_personal(world):
         s.commit()
     names = {c.name for c in sqlglot.parse_one(sql, read="postgres").find_all(sqlglot.exp.Column)}
     assert names == {"plant"} and "*" not in sql.replace("COUNT(*)", "")
+
+
+@pytest.mark.parametrize(
+    ("select", "refused"),
+    [
+        ("*", True),
+        ("t.*", True),
+        ("t", True),  # the whole row, by the table's own name
+        ("row_to_json(t)", True),
+        ("COUNT(*)", False),
+        ("SUM(t.amount * 2)", False),
+        ("t.plant", False),
+    ],
+)
+def test_recheck_refuses_every_column_at_once(select, refused):
+    """0.61.17: a star or a whole row of a table with personal columns reads them unnamed."""
+    from types import SimpleNamespace
+
+    from othor.ontology.compiler.catalog import ColumnInfo, TableInfo
+    from othor.ontology.compiler.guard import recheck
+
+    cols = {
+        n: ColumnInfo(name=n, kind="text", personal=n == "pan") for n in ("plant", "amount", "pan")
+    }
+    fact = TableInfo("1", "dw", "postgres", "public", "staff", "k", None, True, cols)
+    scope = SimpleNamespace(fact=fact, joined={})
+    sql = f'SELECT {select} FROM "public"."staff" AS t'
+    if refused:
+        with pytest.raises(PersonalColumnRejected):
+            recheck("m", sql, "postgres", scope)
+    else:
+        recheck("m", sql, "postgres", scope)
+    fact.columns.pop("pan")
+    recheck("m", sql, "postgres", scope)  # nothing personal: as before
 
 
 def test_recheck_catches_a_corrupted_render(world, monkeypatch):
@@ -759,3 +794,58 @@ def test_a_sheets_date_is_cast_before_the_window_is_compared(
                     assert not cast, (m.get("name"), left)
                     db += 1
     assert sheets and db  # both kinds were checked
+
+
+@pytest.mark.parametrize("use", ["ignored", "excluded"])
+def test_the_nights_own_queries_never_read_a_table_set_aside(world, use):
+    """0.61.14: a number on a table set to Ignored or Excluded was left out, but the night's own
+    queries (an entity's names, a limit's counts, a spread, a check of two tables, a match) still
+    read it."""
+    from othor.connectors.models import SourceTable
+
+    def read(s):
+        v = service.current_number(s)
+        records = {(r.type, r.key): r.body for r in service.active_at(s, v)}
+        doc = compile_records(records, load_catalog(s), company_settings(world.company(s)), v)
+        probes = doc["probes"]
+        flat = [*probes["entities"].values(), *probes["thresholds"], *probes["distributions"]]
+        flat += [x for r in probes["reconcile"] if r["kind"] == "keys" for x in r.values()
+                 if isinstance(x, dict)]  # fmt: skip
+        flat += probes["matches"]
+        return [x["sql"] for x in flat]
+
+    with world.sf() as s, tenant_scope(world.cid):
+        assert read(s)
+        for t in s.scalars(sa.select(SourceTable)):
+            t.use, t.without_personal = use, False
+        s.commit()
+        if use == "ignored":
+            assert read(s) == []
+        else:
+            from othor.ontology.compiler.probes import _scanned
+
+            cat = load_catalog(s)
+            for source, schema, table in cat.tables:
+                ref = {"source": source, "schema": schema, "table": table}
+                assert not _scanned(cat, ref)
+
+
+def test_only_a_number_that_adds_up_keeps_an_other(world):
+    """Past the cap, the rest is summed into "Other" only where the values add up to the total."""
+    records, cat, company = _records(world)
+    net = records["metric", "net_revenue"]
+
+    def adds_up(formula, **by):
+        records["metric", "probe"] = {**net, "formula": formula, "breakdown_formulas": by}
+        probe = compile_records(records, cat, company, 1)["metrics"]["probe"]
+        return "customer" in probe.get("additive_breakdowns", [])
+
+    signed = op("-", num("invoiced_value"), num("rebates"))
+    ratio = op("/", num("rebates"), num("invoiced_value"))
+    assert adds_up(signed) and adds_up(op("+", num("net_revenue"), num("rebates")))
+    assert adds_up(op("*", num("invoiced_value"), lit(12)))  # ARR = MRR × 12
+    assert adds_up(op("*", lit(12), num("invoiced_value")))
+    assert adds_up(op("/", signed, lit(1000)))
+    assert not adds_up(ratio) and not adds_up(signed, customer=ratio)
+    records["metric", "rebates"]["measure"]["agg"] = "avg"
+    assert not adds_up(signed)

@@ -365,7 +365,7 @@ def brief_cards(
     from othor.briefs import shown_issue
     from othor.briefs.schedule import PERIODIC, kind
     from othor.briefs.words import card_title
-    from othor.web.brief_view import card_issue, card_svg, lead_chart_raw, next_line
+    from othor.web.brief_view import band_dots, card_issue, card_svg, lead_chart_raw, next_line
 
     # #217: with sources the owner has named, each card's words as the brief shows them; 0.48:
     # always, so an issue made by older rules shows today's words (one figure, one place)
@@ -470,6 +470,9 @@ def brief_cards(
                 "meta": meta,
                 "flag": flag,
                 "chart_svg": card_svg(raw, currency),
+                # Home's band draws the first card's finding in dots; a card that shows its own
+                # next finding never leads the band
+                "dots": band_dots(body_shown, None if shares else lead_fp),
                 "chart": None,
                 # the stack counts the items the card shows (a shared lead's card: without it)
                 "count": len((body_shown or {}).get("items") or []),
@@ -865,6 +868,7 @@ def goal_words_now(p: Proposal, text: str, line: str) -> tuple[str, str]:
     from sqlalchemy.orm import object_session
 
     from othor.briefs import values
+    from othor.engine.proposals import MARKS, mark_as
 
     s = object_session(p)
     key = str((p.evidence or {}).get("goal") or "")
@@ -880,8 +884,8 @@ def goal_words_now(p: Proposal, text: str, line: str) -> tuple[str, str]:
     unit = g.get("unit")
     text = f"{head} · {values.goal_words(unit, g['projection'], g['target'])}"
     short = figures.goal_short_by(g)
-    if short > 0 and line.startswith("Mark as at risk"):
-        line = f"Mark as at risk · short by {values.rounded(unit, short, like=g['target'])}"
+    if short > 0 and line.startswith(tuple(MARKS.values())):
+        line = f"{mark_as(g)} · short by {values.rounded(unit, short, like=g['target'])}"
         if g.get("lower") is not None and g.get("upper") is not None:
             rng = values.band(unit, g["lower"], g["upper"], like=g["target"])
             line += f" · {values.likely_range(rng)}"

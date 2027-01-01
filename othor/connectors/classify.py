@@ -50,24 +50,56 @@ KEYISH = re.compile(r"(^id$|_id$|_key$|_no$|_code$|_num$|^line_no$|_seq$)")
 # customerEmail or CustomerEmail is read as customer_email too (`_forms`).
 _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
     ("email", re.compile(r"(^|_)e?_?mail(_id|_address)?($|_)|(^|_)email")),
-    ("phone", re.compile(r"(^|_)(phone|mobile|mob|telephone|tel|whatsapp)(_no|_number)?($|_)")),
-    ("pan", re.compile(r"(^|_)pan(_no|_number|_card)?$")),
-    ("aadhaar", re.compile(r"(^|_)(aadhaar|aadhar|uid)(_no|_number)?$")),
-    ("bank_account", re.compile(r"(^|_)(bank_)?(account|acct|ac)_(no|number|num)$|^bank_account")),
+    (
+        "phone",
+        re.compile(
+            r"(^|_)(phone|mobile|mob|telephone|tel|whatsapp)(_no|_number)?($|_)"
+            r"|(^|_)(cellphone|cell_number|contact_(no|number|num))$|^emergency_contact"
+        ),
+    ),
+    ("pan", re.compile(r"(^|_)pan(_card)?(_no|_number|_num)?$")),
+    ("aadhaar", re.compile(r"(^|_)(aadhaar|aadhar|adhaar|adhar|uid)(_card)?(_no|_number|_num)?$")),
+    # Identity papers, payment cards and passwords (26 Dec 2026). A card only by its number and
+    # only as a payment card: a job card, a rate card or a "credit card" payment mode is not one.
+    ("passport", re.compile(r"(^|_)passport(_no|_number|_num|_id)?$")),
+    (
+        "id_card",
+        re.compile(
+            r"(^|_)(driving|drivers?)_licen[cs]e(_no|_number|_num)?$"
+            r"|(^|_)voter(_id)?(_card)?(_no|_number|_num)$|(^|_)voter_id$"
+        ),
+    ),
+    (
+        "payment_card",
+        re.compile(
+            r"((^|_)(credit|debit|payment|atm|bank)_|^)card_(no|number|num)$|(^|_)(cvv|cvc)$"
+        ),
+    ),
+    ("password", re.compile(r"(^|_)(password|passwd|pwd|passcode)(_hash|_salt|_encrypted|_enc)?$")),
+    (
+        "bank_account",
+        re.compile(r"(^|_)(bank_)?(account|acct|acc|ac)_(no|number|num)$|^bank_account|(^|_)iban$"),
+    ),
     ("ifsc", re.compile(r"(^|_)ifsc(_code)?$")),
     # US identifiers (the US sample company, 13 Dec 2026): a social security number, often kept
     # as its last four digits, and the individual taxpayer number
     ("ssn", re.compile(r"(^|_)(ssn|social_security|itin)(_no|_number|_last_?4)?$")),
     ("address", re.compile(r"(^|_)(address|addr|street)(_line)?(_?\d)?$|^(home|residential)_")),
-    ("dob", re.compile(r"(^|_)(dob|date_of_birth|birth_date|birthday)$")),
-    ("salary", re.compile(r"(^|_)(salary|ctc|wage|wages|basic_pay|gross_pay)(_amount|_amt)?$")),
+    ("dob", re.compile(r"(^|_)(dob|date_of_birth|birth_date|birthdate|birthday)$")),
+    (
+        "salary",
+        re.compile(
+            r"(^|_)(salary|ctc|wage|wages|basic_pay|gross_pay|net_pay)"
+            r"(_amount|_amt)?(_(monthly|annual|yearly|per_month|per_year|per_annum|pm|pa))?$"
+        ),
+    ),
     (
         "name",
         re.compile(
             r"^(full|first|last|middle|given|family|person|contact|employee|emp|staff|"
             r"father|mother|spouse|nominee)_?name$"
             # a person's name kept under a role: buyer_contact_name, sales_rep_name (US sample)
-            r"|(^|_)(contact|buyer|rep)_name$"
+            r"|(^|_)(contact|buyer|rep)_name$|(^|_)contact_person(_name)?$|^surname$"
         ),
     ),
 ]
@@ -285,6 +317,11 @@ PERSONAL_LABEL = {
     "address": "addresses",
     "dob": "dates of birth",
     "salary": "salaries",
+    "ssn": "social security numbers",
+    "passport": "passport numbers",
+    "id_card": "identity card numbers",
+    "payment_card": "card numbers",
+    "password": "passwords",
     "tax_id": "tax numbers",
     "person": "personal records",
 }

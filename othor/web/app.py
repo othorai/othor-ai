@@ -30,6 +30,7 @@ from othor.core.models import utcnow
 from othor.mail.relay import Relay, get_relay
 from othor.migrations import runner
 from othor.web import errors
+from othor.web.body_limit import BodyLimit
 from othor.web.compress import Compress
 from othor.web.context import Services
 from othor.web.middleware import Edge, instrument
@@ -185,6 +186,7 @@ def create_app(
     # text responses compressed (site speed, 8 Dec 2026): inside Edge, so its headers and
     # Server-Timing ride on the response as sent; what is and isn't compressed: web/compress.py
     app.add_middleware(Compress)
+    app.add_middleware(BodyLimit)  # 0.61.17: before anything reads a body
     app.add_middleware(Edge, settings=settings, state=schema)  # outermost
     errors.install(app)
 
@@ -283,6 +285,8 @@ def create_app(
         "help_url": settings.help_url.rstrip("/"),
         "legal_url": settings.legal_url.rstrip("/"),
         "support_email": settings.support_email,
+        # Help on the sign-in pages: Contact us where there is a website (owner, 26 Dec 2026)
+        "contact_url": settings.instance_url(None, "/contact") if settings.public_site else "",
         "trial_days": settings.trial_days if settings.signup == "open" else 0,
     }
     tpl.use_plugins([d for p in loaded for d in p.templates])

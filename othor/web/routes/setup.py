@@ -370,11 +370,7 @@ def metrics_page(request: Request, o: Owner = Depends(signed_in)) -> Response:
             **ctx,
             panel=panel,
             show_all=q.get("all") == "1",
-            doc_error={
-                "kind": "Upload a PDF, Word, Excel or Markdown file.",
-                "size": "That file is too large or can't be stored.",
-                "content": "This file isn’t the kind its name says.",
-            }.get(q.get("doc_error") or ""),
+            doc_error=DOC_ERRORS.get(q.get("doc_error") or ""),
         ),
     )
 
@@ -450,6 +446,12 @@ def metrics_bring_back(request: Request, o: Owner = Depends(signed_in)) -> Respo
 
 # --- 2ne / 2nf · redraft with your document ------------------------------------------------------
 
+DOC_ERRORS = {
+    "kind": "Upload a PDF, Word, Excel or Markdown file.",
+    "size": "That file is too large or can't be stored.",
+    "content": "This file isn’t the kind its name says.",
+    "full": uploads.FULL_FILES.replace("300 files", "300 files, or 2 GB of them"),
+}
 DOCUMENT_KINDS = ("pdf", "docx", "xlsx", "text")
 
 
@@ -482,6 +484,7 @@ async def metrics_document(
             from othor.setup import filecheck
 
             which = "content" if str(e) in (filecheck.MISMATCH, filecheck.NOT_UTF8) else "size"
+            which = "full" if isinstance(e, uploads.UploadsFull) else which
             return RedirectResponse(f"/setup/metrics?doc_error={which}", 303)
         meta = s.scalars(sa.select(SetupDraft).where(SetupDraft.kind == "meta")).first()
         if meta is not None:

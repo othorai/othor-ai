@@ -53,6 +53,7 @@ templates.env.globals["install"] = {
     "help_url": "https://othor.ai",
     "legal_url": "",
     "support_email": "",
+    "contact_url": "",
     "trial_days": 0,
 }
 templates.env.globals["features"] = features

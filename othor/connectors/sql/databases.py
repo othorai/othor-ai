@@ -197,6 +197,7 @@ MSSQL_DB_ROLES = (
 )
 MSSQL_DB_PERMS = ("CONTROL", "ALTER", "INSERT", "UPDATE", "DELETE", "CREATE TABLE", "EXECUTE")
 MSSQL_OBJECT_PERMS = ("INSERT", "UPDATE", "DELETE", "ALTER")
+MSSQL_COLUMN_PERMS = ("UPDATE",)  # the one write right SQL Server grants on columns
 
 
 class SqlServer(Database):
@@ -251,9 +252,8 @@ class SqlServer(Database):
         )
         return sa.create_engine(url, connect_args=args, poolclass=sa.pool.NullPool)
 
-    def pin(self, cparams: dict[str, Any], c: SqlCreds, addr: str) -> None:
-        if c.ssl != "verify-ca":
-            cparams["dsn"] = addr
+    def guard(self, eng: sa.Engine, c: SqlCreds) -> None:
+        hostguard.watch(eng, c.host, c.port)  # a server may also send the driver elsewhere
 
     def capped(self, src: str, n: int) -> str:
         return f"SELECT count(*) FROM (SELECT TOP {n} 1 AS x FROM {src}) s"  # noqa: S608
@@ -302,6 +302,23 @@ class SqlServer(Database):
                 {"schemas": list(schemas)},
             ).scalars()
             bad += [f"WRITE ON {t}" for t in writable]
+            # a right on some columns only: the check on the whole table answers no to it
+            on_columns = " OR ".join(
+                f"HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(o.name), 'OBJECT', "
+                f"'{p}', QUOTENAME(k.name), 'COLUMN') = 1"
+                for p in MSSQL_COLUMN_PERMS
+            )
+            parts = conn.execute(
+                sa.text(
+                    "SELECT DISTINCT TOP 5 s.name + '.' + o.name FROM sys.columns k "  # noqa: S608
+                    "JOIN sys.objects o ON o.object_id = k.object_id "
+                    "JOIN sys.schemas s ON s.schema_id = o.schema_id "
+                    f"WHERE o.type IN ('U', 'V') AND s.name IN :schemas AND ({on_columns}) "
+                    "ORDER BY 1"
+                ).bindparams(sa.bindparam("schemas", expanding=True)),
+                {"schemas": list(schemas)},
+            ).scalars()
+            bad += [f"WRITE ON {t}" for t in parts if f"WRITE ON {t}" not in bad]
         return bad
 
     def error(self, text: str, c: SqlCreds) -> str | None:
@@ -389,9 +406,8 @@ class Oracle(Database):
 
         return eng
 
-    def pin(self, cparams: dict[str, Any], c: SqlCreds, addr: str) -> None:
-        if c.ssl != "verify-ca":
-            cparams["host"] = addr
+    def guard(self, eng: sa.Engine, c: SqlCreds) -> None:
+        hostguard.watch(eng, c.host, c.port)  # a listener may also send the driver elsewhere
 
     def capped(self, src: str, n: int) -> str:
         return f"SELECT count(*) FROM (SELECT 1 AS x FROM {src} FETCH FIRST {n} ROWS ONLY) s"  # noqa: S608
@@ -444,12 +460,14 @@ class Oracle(Database):
         privs = [str(r[0]) for r in conn.execute(sa.text("SELECT privilege FROM session_privs"))]
         # object grants on the schemas read: Oracle's own schemas grant PUBLIC writes on their
         # internal tables (XDB, MDSYS…), which no reader of the customer's data can avoid
+        # and grants on some columns only, which all_tab_privs doesn't list
         objs = (
             [
                 (f"{r[0]}.{r[1]}", str(r[2]))
+                for view in ("all_tab_privs", "all_col_privs")
                 for r in conn.execute(
                     sa.text(
-                        "SELECT table_schema, table_name, privilege FROM all_tab_privs "
+                        f"SELECT DISTINCT table_schema, table_name, privilege FROM {view} "  # noqa: S608
                         "WHERE table_schema IN :schemas AND (grantee = USER "
                         "OR grantee = 'PUBLIC' OR grantee IN (SELECT role FROM session_roles))"
                     ).bindparams(sa.bindparam("schemas", expanding=True)),
@@ -482,28 +500,32 @@ SNOWFLAKE_ADMIN = frozenset({"ACCOUNTADMIN", "SYSADMIN", "SECURITYADMIN", "USERA
 _ACCOUNT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
+_DB_ROLE = re.compile(r'(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)\.(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)')
+
+
 def snowflake_write_privileges(
-    role: str, grants: Callable[[str], Sequence[tuple[str, str, str]]]
+    role: str, grants: Callable[[str, str], Sequence[tuple[str, str, str]]]
 ) -> list[str]:
-    """`grants(role)` → (privilege, granted_on, name) rows of SHOW GRANTS TO ROLE. Walks the
-    roles the role inherits; any right beyond reading on anything but a warehouse is refused
-    (a warehouse right runs or sizes compute; it can't change data)."""
+    """`grants(role, "ROLE" or "DATABASE ROLE")` → (privilege, granted_on, name) rows of SHOW
+    GRANTS TO it. Walks the roles the role inherits, database roles too; any right beyond reading
+    on anything but a warehouse is refused (a warehouse right runs or sizes compute; it can't
+    change data)."""
     bad: list[str] = []
     if role.upper() in SNOWFLAKE_ADMIN:
         bad.append(f"ROLE {role.upper()}")
-    seen: set[str] = set()
-    todo = [role]
+    seen: set[tuple[str, str]] = set()
+    todo = [(role, "ROLE")]
     while todo:
-        r = todo.pop()
-        if r.upper() in seen:
+        r, kind = todo.pop()
+        if (r.upper(), kind) in seen:
             continue
-        seen.add(r.upper())
-        for priv, on, name in grants(r):
-            priv, on = priv.upper(), on.upper()
-            if on == "ROLE" and priv == "USAGE":
-                if name.upper() in SNOWFLAKE_ADMIN:
+        seen.add((r.upper(), kind))
+        for priv, on, name in grants(r, kind):
+            priv, on = priv.upper(), on.upper().replace("_", " ")
+            if on in ("ROLE", "DATABASE ROLE") and priv == "USAGE":
+                if on == "ROLE" and name.upper() in SNOWFLAKE_ADMIN:
                     bad.append(f"ROLE {name.upper()}")
-                todo.append(name)
+                todo.append((name, on))
             elif on != "WAREHOUSE" and priv not in SNOWFLAKE_READ:
                 bad.append(f"{priv} ON {on} {name}")
     return sorted(set(bad))
@@ -595,8 +617,14 @@ class Snowflake(Database):
     def write_rights(self, conn: sa.Connection, c: SqlCreds, schemas: Sequence[str]) -> list[str]:
         role = str(conn.exec_driver_sql("SELECT CURRENT_ROLE()").scalar() or "")
 
-        def grants(r: str) -> list[tuple[str, str, str]]:
-            res = conn.exec_driver_sql(f"SHOW GRANTS TO ROLE {self.quote(r)}")
+        def grants(r: str, kind: str) -> list[tuple[str, str, str]]:
+            # a database role's name comes back as DB.ROLE, each part quoted when it needs it
+            name = self.quote(r)
+            if kind == "DATABASE ROLE":
+                name = r
+                if not _DB_ROLE.fullmatch(r):
+                    name = ".".join(self.quote(x.strip('"')) for x in r.split(".", 1))
+            res = conn.exec_driver_sql(f"SHOW GRANTS TO {kind} {name}")
             keys = [str(k).lower() for k in list(res.keys())]
             out = []
             for row in res:
@@ -1025,15 +1053,19 @@ class Redshift(Database):
         for role in sorted(held):
             found += rows(f"SHOW GRANTS FOR ROLE {self.quote(role)}")
         bad = redshift_write_grants(found, c.database, schemas)
-        if held:
-            bad += sorted(
-                f"{r['system_privilege']} (ROLE {r['identity_name']})"
-                for r in rows(
-                    "SELECT system_privilege, identity_name FROM svv_system_privileges "
-                    "WHERE identity_type = 'role'"
-                )
-                if r["identity_name"] in held and r["system_privilege"] not in REDSHIFT_ROLE_READ
+        # what the login may do anywhere: through a role it holds, or by its own right
+        everywhere = rows(
+            "SELECT system_privilege, identity_name, identity_type FROM svv_system_privileges"
+        )
+        bad += sorted(
+            f"{r['system_privilege']} ({str(r['identity_type']).upper()} {r['identity_name']})"
+            for r in everywhere
+            if r["system_privilege"] not in REDSHIFT_ROLE_READ
+            and (
+                (r["identity_type"] == "role" and r["identity_name"] in held)
+                or (r["identity_type"] == "user" and r["identity_name"] == user)
             )
+        )
         return bad or ([RIGHTS_UNREAD] if unread else [])
 
 
@@ -1052,31 +1084,57 @@ CLICKHOUSE_READ = frozenset(
         "NONE",
     }
 )
-_CH_GRANT = re.compile(r"^GRANT\s+(?P<privs>.+?)\s+ON\s+(?P<on>\S+)\s+TO\s", re.I)
+# One identifier in a grant's ON part: `quoted` (`` is a backtick inside), "quoted" ("" is a
+# quote inside), *, or a bare name without quotes, dots, spaces or parens.
+_CH_PART = r'(?:`(?:[^`]|``)*`|"(?:[^"]|"")*"|\*|[^\s`".()]+)'
+_CH_GRANT = re.compile(
+    rf"^GRANT\s+(?P<privs>.+?)\s+ON\s+(?P<db>{_CH_PART})(?:\.(?P<obj>{_CH_PART}))?\s+TO\s",
+    re.I,
+)
 _CH_ROLE = re.compile(r"^GRANT\s+(?P<roles>[^()]+?)\s+TO\s", re.I)
 
 
+def _ch_ident(part: str) -> str:
+    if len(part) >= 2 and part[0] == part[-1] and part[0] in ("`", '"'):
+        q = part[0]
+        return part[1:-1].replace(q + q, q)
+    return part
+
+
 def clickhouse_write_privileges(grants: Sequence[str], database: str) -> list[str]:
-    """The rights in `SHOW GRANTS` output beyond reading `database`. Empty = read-only."""
+    """The rights in `SHOW GRANTS` output beyond reading `database`. Empty = read-only.
+
+    A GRANT line that can't be read counts as a write (refuse rather than guess); a line that is
+    read and names another database doesn't count."""
     bad: list[str] = []
     for line in grants:
         line = line.strip()
-        m = _CH_GRANT.match(line)
-        if m:
-            db = m.group("on").replace("`", "").split(".", 1)[0]
-            if db not in ("*", database):
-                continue
-            privs = re.sub(r"\([^)]*\)", "", m.group("privs"))  # column lists: SELECT(a, b)
-            for p in privs.split(","):
-                p = p.strip().upper()
-                if p and p not in CLICKHOUSE_READ:
-                    bad.append(p)
-            if re.search(r"WITH\s+GRANT\s+OPTION", line, re.I):
-                bad.append("GRANT OPTION")
+        if not line.upper().startswith("GRANT"):
             continue
-        r = _CH_ROLE.match(line)
-        if r and not line.upper().startswith("REVOKE"):  # a role's rights aren't listed here
-            bad += [f"ROLE {x.strip().strip('`')}" for x in r.group("roles").split(",")]
+        if "\n" in line or "\r" in line or ";" in line.rstrip(";"):
+            bad.append("UNREADABLE GRANT")
+            continue
+        m = _CH_GRANT.match(line)
+        if not m:
+            r = _CH_ROLE.match(line)
+            if r and not re.search(r"(?:^|\s)ON\s", r.group("roles"), re.I):
+                # a role's rights aren't listed here: refuse rather than guess
+                bad += [f"ROLE {_ch_ident(x.strip())}" for x in r.group("roles").split(",")]
+            else:
+                bad.append("UNREADABLE GRANT")
+            continue
+        privs = re.sub(r"\([^)]*\)", "", m.group("privs"))  # column lists: SELECT(a, b)
+        tokens = [p.strip().upper() for p in privs.split(",") if p.strip()]
+        if "(" in privs or ")" in privs or re.search(r"\bON\b", privs, re.I) or not tokens:
+            bad.append("UNREADABLE GRANT")
+            continue
+        if _ch_ident(m.group("db")) not in ("*", database):
+            continue
+        for p in tokens:
+            if p not in CLICKHOUSE_READ:
+                bad.append(p)
+        if re.search(r"WITH\s+GRANT\s+OPTION", line, re.I):
+            bad.append("GRANT OPTION")
     return sorted(set(bad))
 
 
@@ -1103,6 +1161,10 @@ class ClickHouse(Database):
     one_database = True
 
     def engine(self, c: SqlCreds, timeout_s: int) -> sa.Engine:
+        from clickhouse_connect import json_impl
+
+        # Python's own JSON, not orjson, which has open flaws and no fixed release (0.61.19)
+        json_impl.set_json_library("python")
         url = sa.URL.create(
             "clickhousedb",
             username=c.user,

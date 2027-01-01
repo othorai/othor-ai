@@ -13,6 +13,7 @@ Decimal over the stored points, so the night and its replay write the same `size
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
@@ -25,6 +26,7 @@ CRORE = Decimal("1e7")
 MONTHS = 12
 MIN_MONTHS = 6  # fewer complete months than this: no band yet
 OTHER = "Other"
+COST_WORDS = frozenset({"cost", "costs", "cogs", "expense", "expenses"})
 Q = Decimal("0.0001")
 
 
@@ -49,9 +51,28 @@ def _active(spec: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+def _is_cost(key: str, name: str) -> bool:
+    """A number that says what was spent ("cost of sales", "sales expenses"), never revenue."""
+    words = set(re.findall(r"[a-z]+", f"{key} {name}".lower().replace("_", " ")))
+    return bool(words & COST_WORDS)
+
+
+def size_rule(spec: Mapping[str, Any]) -> int | None:
+    """What the compiler writes into a spec whose revenue number would otherwise be a cost (#406):
+    2, and None for every other company, whose spec stays as it was. A spec without it is an
+    older run's, or one the rule changes nothing for, and replays as made."""
+    old = revenue_metric({**spec, "size_rule": 1})
+    if old is None:
+        return None
+    name = str((spec["metrics"][old] or {}).get("name") or "")
+    return 2 if _is_cost(old, name) else None
+
+
 def revenue_metric(spec: Mapping[str, Any]) -> str | None:
-    """The headline revenue number: an active ₹ flow named revenue or sales, not a variant of
-    another number; a headline one first, then net, then by key (the same every time)."""
+    """The headline revenue number: an active ₹ flow named revenue or sales, not a cost (size rule
+    2) and not a variant of another number; a headline one first, then net, then by key (the same
+    every time)."""
+    no_costs = int(spec.get("size_rule", 1)) >= 2
     out = []
     for k, m in _active(spec).items():
         name = str(m.get("name") or k).lower()
@@ -59,6 +80,8 @@ def revenue_metric(spec: Mapping[str, Any]) -> str | None:
         if (fam and fam != k) or m.get("unit", "inr") != "inr" or m.get("kind") == "snapshot":
             continue
         if not any(w in k or w in name for w in ("revenue", "sales")):
+            continue
+        if no_costs and _is_cost(k, name):
             continue
         out.append((0 if m.get("headline") else 1, 0 if "net" in k or "net" in name else 1, k))
     return min(out)[2] if out else None
