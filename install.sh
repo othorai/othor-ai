@@ -245,7 +245,9 @@ if [ "$MODE" = local ]; then
 	[ -n "$TRUSTED" ] || say "  Your browser warns about the certificate once: it's Caddy's own, made for this computer."
 fi
 say "  Settings  $(pwd)/.env"
-say "  Stop      cd $(pwd) && docker compose -f compose.selfhost.yml down"
+# Quote the path for the shell the user pastes this command into, including apostrophes.
+STOP_DIR=$(pwd | sed "s/'/'\\\\''/g")
+say "  Stop      cd '$STOP_DIR' && docker compose -f compose.selfhost.yml down"
 say "  Guide     https://github.com/$REPO/blob/v$VERSION/docs/self-host.md"
 }
 
