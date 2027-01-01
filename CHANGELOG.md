@@ -118,7 +118,7 @@ Everyone running their own copy should update, above all if your company has mem
 
 ### Thanks
 
-- [@borude-555](https://github.com/borude-555) (#337) and [@rajkeshav0012](https://github.com/rajkeshav0012) (#300): the fixes above.
+- [@borude-555](https://github.com/borude-555) (#337): the fix above.
 - Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)) and Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the private security reports.
 - [@subhodip012345-jpg](https://github.com/subhodip012345-jpg) and [@debojitsaha](https://github.com/debojitsaha): finding and reproducing #332.
 
@@ -213,7 +213,6 @@ Everyone running their own copy should update.
 - Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): the report and fix of the run that stopped on zero totals ([#290](https://github.com/othorai/othor-ai/issues/290), [PR #303](https://github.com/othorai/othor-ai/pull/303))
 - Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): three reports and their fixes: four-digit amounts ([#286](https://github.com/othorai/othor-ai/issues/286), [PR #297](https://github.com/othorai/othor-ai/pull/297)), the shortened tab ([#287](https://github.com/othorai/othor-ai/issues/287), [PR #298](https://github.com/othorai/othor-ai/pull/298)) and the CONTRIBUTING steps ([#288](https://github.com/othorai/othor-ai/issues/288), [PR #299](https://github.com/othorai/othor-ai/pull/299))
 - Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets ([PR #302](https://github.com/othorai/othor-ai/pull/302)), reported by Nameet Kumar Behera ([@NBPkiller143](https://github.com/NBPkiller143)) ([#293](https://github.com/othorai/othor-ai/issues/293))
-- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the report and fix of the financial year in a tab's title ([#295](https://github.com/othorai/othor-ai/issues/295), [PR #301](https://github.com/othorai/othor-ai/pull/301))
 
 ## [0.61.8] - 2026-12-24
 

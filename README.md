@@ -296,7 +296,6 @@ Contributors who signed the [CLA](CLA.md) ([how to contribute](CONTRIBUTING.md))
 - Mohamad Shafeez ([@mohamad-shafeez](https://github.com/mohamad-shafeez)): a night no longer stops on a number whose total is zero ([PR #303](https://github.com/othorai/othor-ai/pull/303))
 - Rupam Ghosh ([@rupamghosh2006](https://github.com/rupamghosh2006)): Google Sheets amounts without a thousands separator ([PR #297](https://github.com/othorai/othor-ai/pull/297)), a shortened tab ([PR #298](https://github.com/othorai/othor-ai/pull/298)), and the steps to run and replay the sample company ([PR #299](https://github.com/othorai/othor-ai/pull/299))
 - Ashish Ponkiya ([@ashishponkiya](https://github.com/ashishponkiya)): refunds in brackets in Google Sheets ([PR #302](https://github.com/othorai/othor-ai/pull/302))
-- Keshav Raj ([@rajkeshav0012](https://github.com/rajkeshav0012)): the financial year in a Google Sheets tab's title ([PR #301](https://github.com/othorai/othor-ai/pull/301))
 
 ### Community
 

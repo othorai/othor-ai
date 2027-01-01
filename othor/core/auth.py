@@ -700,6 +700,38 @@ class AuthService:
             name, email, company, message, "sales", team_size=team_size, runs_today=runs_today
         )
 
+    def contact_started(self, email: str, topic: str) -> bool:
+        """The first step of the website's form (owner, 1 Jan 2027): the email and the topic are
+        kept at Continue, with no name yet. True when new; `contact` fills in the rest."""
+        email = email.strip().lower()
+        now = self.now()
+        with self.sf() as s:
+            row = AccessRequest(
+                name="",
+                email=email,
+                company=email.split("@")[-1][:200],
+                topic=topic[:32],
+                day=now.date().isoformat(),
+                created_at=now,
+            )
+            s.add(row)
+            try:
+                s.flush()
+            except sa.exc.IntegrityError:
+                s.rollback()
+                return False
+            record_platform_event(
+                s,
+                actor=SYSTEM,
+                action="contact.started",
+                object_type="access_request",
+                object_id=row.id,
+                after={"email_domain": email.split("@")[-1], "topic": topic},
+                at=now,
+            )
+            s.commit()
+            return True
+
     def contact(
         self,
         name: str,
@@ -712,6 +744,7 @@ class AuthService:
         runs_today: str | None = None,
         company_slug: str | None = None,
         heard: str | None = None,
+        page: str | None = None,
     ) -> bool:
         """Store a Contact us message (owner, 17 Nov 2026). True when it's new; a second one from
         the same email on the same topic and (UTC) day is the same message, so nothing is stored
@@ -719,19 +752,26 @@ class AuthService:
         email = email.strip().lower()
         now = self.now()
         with self.sf() as s:
-            row = AccessRequest(
-                name=name.strip()[:200],
-                email=email,
-                company=company.strip()[:200],
-                team_size=(team_size or "").strip()[:32] or None,
-                runs_today=(runs_today or "").strip()[:2000] or None,
-                message=(message or "").strip()[:2000] or None,
-                topic=topic[:32],
-                company_slug=company_slug,
-                day=now.date().isoformat(),
-                created_at=now,
+            day = now.date().isoformat()
+            # begun at the website form's first step and not finished: the same message, filled in
+            row = s.scalar(
+                sa.select(AccessRequest).where(
+                    AccessRequest.email == email,
+                    AccessRequest.topic == topic[:32],
+                    AccessRequest.name == "",
+                    AccessRequest.message.is_(None),
+                    AccessRequest.day >= (now - timedelta(days=1)).date().isoformat(),
+                )
             )
-            s.add(row)
+            if row is None:
+                row = AccessRequest(email=email, topic=topic[:32], day=day, created_at=now)
+                s.add(row)
+            row.name = name.strip()[:200]
+            row.company = company.strip()[:200]
+            row.team_size = (team_size or "").strip()[:32] or None
+            row.runs_today = (runs_today or "").strip()[:2000] or None
+            row.message = (message or "").strip()[:2000] or None
+            row.company_slug = company_slug
             try:
                 s.flush()
             except sa.exc.IntegrityError:
@@ -749,6 +789,7 @@ class AuthService:
                     "team_size": team_size or None,
                     "company": company_slug,
                     **({"heard": heard} if heard else {}),
+                    **({"page": page} if page else {}),
                 },
                 at=now,
             )

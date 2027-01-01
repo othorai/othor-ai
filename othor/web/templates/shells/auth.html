@@ -6,6 +6,6 @@
 <div class="auth{% block auth_class %}{% endblock %}">{# a plug-in's picture beside the card (slot auth.art), on the pages that ask for one #}{% block art %}{% endblock %}
   <header class="topbar"><a class="brand" href="{{ root_url or '/' }}">{{ logo() }}OTHOR AI</a><a class="help"{% if install.contact_url %} href="{{ install.contact_url }}" target="_blank" rel="noopener"{% else %} href="{{ ('mailto:' ~ install.support_email) if install.support_email else install.help_url }}"{% endif %}>Help</a></header>
   <main class="auth-main" id="main">{% block card %}{% endblock %}{% block beside %}{% endblock %}</main>
-  <footer class="footer">© 2026 Othor AI Private Limited</footer>
+  <footer class="footer">© 2027 Othor AI Private Limited</footer>
 </div>
 {% endblock %}

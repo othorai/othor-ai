@@ -1229,6 +1229,8 @@ async function inplaceSubmit(form, submitter) {
       if (wrong.matches("input, select, textarea")) wrong.focus({ preventScroll: true });
     } else {
       window.scrollTo(0, 0);
+      const first = main.querySelector("[data-first]");  // the next step's first field
+      if (first) first.focus({ preventScroll: true });
     }
   }
   // 0.33.1: a page's own state that lives in the address (What to do's tab) comes back after a swap

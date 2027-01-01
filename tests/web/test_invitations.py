@@ -222,17 +222,69 @@ def _ask(e: Env, path: str = "/contact", **kw: str) -> object:
 @needs_site
 def test_the_topic_comes_from_the_link(ienv: Env) -> None:
     for topic, line in (
-        ("sales", "The Enterprise Edition or pricing"),
-        ("self-hosting", "Running Othor AI on our own servers"),
-        ("nonsense", "How can we help?"),
+        ("sales", '<option value="sales" selected>'),
+        ("self-hosting", '<option value="self-hosting" selected>'),
+        ("trial", '<option value="trial" selected>'),  # a customer's, only from its link
+        ("nonsense", '<option value="" disabled selected>'),
     ):
         page = ienv.client.get(f"{ROOT}/contact?topic={topic}").text
         assert line in page and 'action="/contact"' in page and "data-inplace" in page
-    # no topic choice on the page (owner, 30 Nov 2026): the link's topic is sent, else "other"
-    page = ienv.client.get(f"{ROOT}/contact?topic=self-hosting").text
-    assert '<input type="hidden" name="topic" value="self-hosting">' in page
-    page = ienv.client.get(f"{ROOT}/contact?topic=nonsense").text
-    assert '<input type="hidden" name="topic" value="other">' in page
+    # the first step asks the email and the topic only (owner, 1 Jan 2027)
+    assert "Contact our team" in page and "auth-card step-1" in page
+    assert 'value="trial"' not in page and 'name="message"' not in page
+
+
+def _step(e: Env, step: str, **kw: str) -> str:
+    data = {"email": "meera@tanvi-foods.example", "topic": "demo", "step": step} | kw
+    data["csrf"] = e.csrf(f"{ROOT}/contact")
+    r = e.client.post(f"{ROOT}/contact", data=data, headers={"X-Othor-Inplace": "1"})
+    assert r.status_code == 200
+    return str(r.text)
+
+
+@needs_site
+def test_the_first_step_keeps_the_email_and_the_second_fills_it_in(ienv: Env) -> None:
+    page = _step(ienv, "1", email="nope", topic="")
+    assert "Enter your work email." in page and "Choose what it’s about." in page
+    assert "Enter your first name." not in page and "auth-card step-1" in page
+    assert ienv.relay.outbox == []
+    page = _step(ienv, "1")
+    assert "auth-card step-2" in page and 'name="first_name"' in page
+    assert '<input type="hidden" name="email" value="meera@tanvi-foods.example">' in page
+    with _db(ienv) as s:
+        (row,) = s.scalars(sa.select(AccessRequest)).all()
+        assert (row.name, row.company, row.topic) == ("", "tanvi-foods.example", "demo")
+    (mail,) = ienv.relay.outbox
+    assert mail.subject == "Contact form started: tanvi-foods.example (Demo)"
+    assert mail.reply_to == "meera@tanvi-foods.example"
+    _step(ienv, "1")  # Back and Continue again: told once
+    assert len(ienv.relay.outbox) == 1
+    page = _step(ienv, "2")
+    for line in ("Enter your first name.", "Enter your last name.", "Tell us what you need."):
+        assert line in page
+    assert "auth-card step-2" in page
+    page = _step(ienv, "back", first_name="Meera", message="Three plants")
+    assert "auth-card step-1" in page and 'value="meera@tanvi-foods.example"' in page
+    assert 'name="message" value="Three plants"' in page  # kept for the second step
+    done = {"first_name": "Meera", "last_name": "Iyer", "message": "Three plants"}
+    for _ in range(2):  # a double submit sends one email
+        assert "Thanks. We’ll write back to meera@tanvi-foods.example." in _step(ienv, "2", **done)
+    with _db(ienv) as s:
+        (row,) = s.scalars(sa.select(AccessRequest)).all()
+        assert (row.name, row.message) == ("Meera Iyer", "Three plants")
+    assert [m.subject for m in ienv.relay.outbox][1:] == ["Demo: tanvi-foods.example"]
+    assert [a for a in _actions(ienv) if a.startswith("contact.")] == [
+        "contact.started",
+        "contact.sent",
+    ]
+
+
+@needs_site
+def test_the_first_step_stores_nothing_from_a_bot(ienv: Env) -> None:
+    _step(ienv, "1", website="http://spam.example")
+    with _db(ienv) as s:
+        assert s.scalars(sa.select(AccessRequest)).all() == []
+    assert ienv.relay.outbox == []
 
 
 @needs_site
@@ -286,13 +338,10 @@ def test_the_old_request_access_post_still_lands(ienv: Env) -> None:
 def test_a_message_needs_who_and_what(ienv: Env) -> None:
     # no team-size question on the page (owner, 30 Nov 2026)
     r = _ask(ienv, name="", email="nope", company="", team_size="", message="")
+    assert r.status_code == 400 and "Enter your work email." in r.text  # type: ignore[attr-defined]
+    r = _ask(ienv, name="", company="", team_size="", message="")
     assert r.status_code == 400  # type: ignore[attr-defined]
-    for line in (
-        "Enter your name.",
-        "Enter your work email.",
-        "Enter the company name.",
-        "Tell us what you need.",
-    ):
+    for line in ("Enter your first name.", "Enter your last name.", "Tell us what you need."):
         assert line in r.text  # type: ignore[attr-defined]
     assert ienv.relay.outbox == []
     # the team size is optional, and so is the message when the topic says it all

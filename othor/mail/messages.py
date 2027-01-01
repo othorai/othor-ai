@@ -872,9 +872,9 @@ def access_request(
     )
     lines = [
         about,
-        f"Name: {name}",
+        f"Name: {name or '(not given)'}",
         f"Email: {email}",
-        f"Company: {company}",
+        f"Company: {company or '(not given)'}",
         *([f"People who work there: {team_size}"] if team_size else []),
         *([f"What they run today: {runs_today}"] if runs_today else []),
         *extra,
@@ -887,9 +887,31 @@ def access_request(
     )
     return Message(
         to=to,
-        subject=f"{SUBJECTS.get(topic, 'Contact')}: {company}",
+        subject=f"{SUBJECTS.get(topic, 'Contact')}: {company or email.split('@')[-1]}",
         html=html,
         text=text,
+        sender=sender(settings, None),
+        reply_to=email,
+    )
+
+
+def contact_started(*, to: str, email: str, topic: str, settings: Settings) -> Message:
+    """Somebody gave their email at the first step of the website's form (owner, 1 Jan 2027), to
+    Othor AI's support address at once: the message follows when they finish the second step."""
+    from html import escape
+
+    from othor.core.contact import SUBJECTS, TOPICS
+
+    lines = [
+        f"Email: {email}",
+        f"What they need: {dict(TOPICS).get(topic, topic)}",
+        "They are on the second step now. If they finish it, their message comes in its own email.",
+    ]
+    return Message(
+        to=to,
+        subject=f"Contact form started: {email.split('@')[-1]} ({SUBJECTS.get(topic, 'Contact')})",
+        html="".join(f"<p>{escape(line)}</p>" for line in lines),
+        text="\n".join(lines) + "\n",
         sender=sender(settings, None),
         reply_to=email,
     )

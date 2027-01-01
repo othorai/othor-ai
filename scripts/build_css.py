@@ -102,7 +102,20 @@ HOME = Target(
         *SITE_WORDS,
     ),
 )
-TARGETS = [t for t in (APP, SITE, WEB, HOME) if t.source.exists()]
+# /ceo-office (1 Jan 2027): the landing page's sections plus its own message form; its own build, so
+# the landing page's stays as small as it is
+CEO = Target(
+    "ceo",
+    ROOT / "othor_site" / "styles" / "web.css",
+    ROOT / "othor_site" / "static" / "site" / "css",
+    purge=(
+        SITE_TEMPLATES / "site" / "ceo_office.html",
+        SITE_TEMPLATES / "site" / "talk_form.html",
+        SITE_TEMPLATES / "site" / "features" / "fragment.html",
+        *SITE_WORDS,
+    ),
+)
+TARGETS = [t for t in (APP, SITE, WEB, HOME, CEO) if t.source.exists()]
 # kept for callers that read them (the app's stylesheet)
 SOURCE, OUT, MANIFEST = APP.source, APP.out, APP.manifest
 
