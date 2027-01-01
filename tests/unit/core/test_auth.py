@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 import sqlalchemy as sa
@@ -165,6 +166,65 @@ def test_session_slides_and_expires(
         assert token not in s.scalars(sa.select(AuthSession.token_hash)).one()
 
 
+def test_a_session_ends_90_days_after_the_sign_in(
+    svc: auth.AuthService, clock: Clock, two_companies: Ids, session_factory: sessionmaker[Session]
+) -> None:
+    """0.61.17: used every day, a session still ends; the devices list ends it at the same time."""
+    a, _ = two_companies
+    uid = _user(session_factory)
+    token = svc.create_session(uid, a, "pytest")
+    for _ in range(3):
+        clock.tick(days=29)
+        assert svc.session_for(token) is not None  # in use, so it goes on
+    clock.tick(days=2, hours=23)  # day 89, 23:00
+    assert svc.session_for(token) is not None
+    assert len(svc.live_sessions(uid, a)) == 1
+    clock.tick(hours=1)  # day 90
+    assert svc.session_for(token) is None
+    assert svc.live_sessions(uid, a) == []
+
+
+def test_a_session_from_before_the_limit_ends_at_its_next_use(
+    svc: auth.AuthService, clock: Clock, two_companies: Ids, session_factory: sessionmaker[Session]
+) -> None:
+    a, _ = two_companies
+    uid = _user(session_factory)
+    token = svc.create_session(uid, a, "pytest")
+    with session_factory() as s, system_scope("test"):  # renewed long ago under the old rule
+        row = s.scalars(sa.select(AuthSession)).one()
+        row.created_at = clock() - dt.timedelta(days=200)
+        s.commit()
+    assert svc.session_for(token) is None
+
+
+def test_the_one_time_reads_lock_their_row(
+    svc: auth.AuthService, session_factory: sessionmaker[Session], two_companies: Ids
+) -> None:
+    """0.61.17: of two requests at once with one hand-off or one invitation, the second waits for
+    the first and finds it used (SQLite writes one at a time; PostgreSQL needs the row's lock)."""
+    from sqlalchemy.dialects import postgresql
+
+    a, _ = two_companies
+    uid = _user(session_factory)
+    seen: list[str] = []
+
+    def watch(state: Any) -> None:
+        if state.is_select:
+            seen.append(str(state.statement.compile(dialect=postgresql.dialect())))
+
+    handoff = svc.create_handoff(uid, a)
+    _, code = svc.create_invitation("asha@indigothread.example")
+    sa.event.listen(session_factory, "do_orm_execute", watch)
+    try:
+        svc.redeem_handoff(handoff, a)
+        assert any("auth_session" in q and "FOR UPDATE" in q for q in seen)
+        with session_factory() as s, s.begin():
+            svc.use_invitation(s, code, "asha@indigothread.example", a)
+        assert any("FROM invitation" in q and "FOR UPDATE" in q for q in seen)
+    finally:
+        sa.event.remove(session_factory, "do_orm_execute", watch)
+
+
 def test_sign_out_and_sign_out_everywhere(
     svc: auth.AuthService, session_factory: sessionmaker[Session], two_companies: Ids
 ) -> None:
@@ -261,3 +321,108 @@ def test_a_token_with_other_letters_is_refused_not_an_error(key: InstanceKey) ->
     with pytest.raises(BadSignature):
         signer.loads(good + "é", T0, 60)
     assert signer.loads(good, T0, 60) == {"a": 1}
+
+
+# --- a code belongs to the browser that asked for it (0.61.13) -----------------------------------
+
+ME = "uk@indigothread.example"
+
+
+def _wrong(code: str, n: int = 1) -> str:
+    return f"{(int(code) + n) % 1_000_000:06d}"
+
+
+def _use_up(svc: auth.AuthService, a: uuid.UUID, who: auth.Asker) -> None:
+    code = svc.issue_code(ME, "signin", company_id=a, who=who).code
+    for i in range(5):
+        with pytest.raises(auth.AuthError):
+            svc.verify_code(ME, "signin", _wrong(code, i + 1), company_id=a, who=who)
+
+
+def test_a_strangers_wrong_codes_lock_only_the_strangers_browser(
+    svc: auth.AuthService, two_companies: Ids
+) -> None:
+    a, _ = two_companies
+    me, them = auth.Asker("mine", "10.0.0.1"), auth.Asker("theirs", "10.0.0.2")
+    mine = svc.issue_code(ME, "signin", company_id=a, who=me).code
+    _use_up(svc, a, them)
+    with pytest.raises(auth.Locked):
+        svc.issue_code(ME, "signin", company_id=a, who=them)
+    assert svc.shut_until(ME, "signin", a, me) is None
+    svc.verify_code(ME, "signin", mine, company_id=a, who=me)
+
+
+def test_a_code_works_only_in_the_browser_that_asked(
+    svc: auth.AuthService, two_companies: Ids
+) -> None:
+    a, _ = two_companies
+    me, them = auth.Asker("mine", "10.0.0.1"), auth.Asker("theirs", "10.0.0.2")
+    code = svc.issue_code(ME, "signin", company_id=a, who=me).code
+    with pytest.raises(auth.NoCode):
+        svc.verify_code(ME, "signin", code, company_id=a, who=them)
+    svc.verify_code(ME, "signin", code, company_id=a, who=me)
+
+
+def test_new_browsers_do_not_mean_new_guesses(
+    svc: auth.AuthService, two_companies: Ids, clock: Clock
+) -> None:
+    """One network gets ten wrong guesses an hour and every network together twenty; the person's
+    own browser still gets a code and signs in."""
+    a, _ = two_companies
+    for i in range(2):
+        _use_up(svc, a, auth.Asker(f"b{i}", "10.0.0.2"))
+    with pytest.raises(auth.Locked):
+        svc.issue_code(ME, "signin", company_id=a, who=auth.Asker("b2", "10.0.0.2"))
+    svc.issue_code(ME, "signin", company_id=a, who=auth.Asker("new", "10.0.0.9"))
+    for i in range(2):
+        _use_up(svc, a, auth.Asker(f"c{i}", "10.0.0.3"))
+    with pytest.raises(auth.Locked) as e:
+        svc.issue_code(ME, "signin", company_id=a, who=auth.Asker("c2", "10.0.0.4"))
+    assert T0 < e.value.until <= T0 + dt.timedelta(hours=1)
+    known = auth.Asker("mine", "10.0.0.2", known=True)
+    code = svc.issue_code(ME, "signin", company_id=a, who=known).code
+    svc.verify_code(ME, "signin", code, company_id=a, who=known)
+    clock.tick(minutes=61)
+    svc.issue_code(ME, "signin", company_id=a, who=auth.Asker("c2", "10.0.0.4"))
+
+
+def test_asking_for_codes_from_new_browsers_is_limited(
+    svc: auth.AuthService, two_companies: Ids
+) -> None:
+    a, _ = two_companies
+    for i in range(5):
+        svc.issue_code(ME, "signin", company_id=a, who=auth.Asker(f"b{i}", "10.0.0.2"))
+    late = auth.Asker("b9", "10.0.0.2")
+    with pytest.raises(auth.TooManyCodes):
+        svc.issue_code(ME, "signin", company_id=a, who=late)
+    assert svc.shut_until(ME, "signin", a, late) == T0 + dt.timedelta(hours=1)
+    svc.issue_code(ME, "signin", company_id=a, who=auth.Asker("mine", "10.0.0.2", known=True))
+
+
+def test_a_known_browser_has_a_lock_of_its_own(
+    svc: auth.AuthService, two_companies: Ids, clock: Clock
+) -> None:
+    a, _ = two_companies
+    known = auth.Asker("mine", "10.0.0.1", known=True)
+    _use_up(svc, a, known)
+    with pytest.raises(auth.Locked):
+        svc.issue_code(ME, "signin", company_id=a, who=known)
+    clock.tick(minutes=16)
+    svc.issue_code(ME, "signin", company_id=a, who=known)
+
+
+@pytest.mark.parametrize("db_url", ["postgres"], indirect=True)
+def test_guesses_at_the_same_moment_from_many_browsers_share_the_limit(
+    svc: auth.AuthService, two_companies: Ids
+) -> None:
+    a, _ = two_companies
+    who = [auth.Asker(f"b{i}", "10.0.0.2") for i in range(5)]
+    codes = [svc.issue_code(ME, "signin", company_id=a, who=w).code for w in who]
+    got = _at_once(
+        20,
+        lambda i: svc.verify_code(
+            ME, "signin", _wrong(codes[i % 5], 1 + i), company_id=a, who=who[i % 5]
+        ),
+    )
+    assert sum(isinstance(e, auth.WrongCode) for e in got) == 10
+    assert sum(isinstance(e, auth.Locked) for e in got) == 10

@@ -202,6 +202,19 @@ document.addEventListener("click", (e) => {
   input.value = parts.join(", ");
   chip.remove();
 });
+// 0.61.17: a file too large is said before anything is sent (data-max-mb: each file; data-max-all:
+// together). The server refuses it too; this saves the wait. First, so the form isn't submitted.
+document.addEventListener("change", (e) => {
+  const input = e.target;
+  if (!input.matches('input[type="file"][data-max-mb]') || !input.files) return;
+  const files = [...input.files], each = +input.dataset.maxMb, all = +(input.dataset.maxAll || each);
+  const big = files.find((f) => f.size > each * 1048576);
+  if (!big && files.reduce((n, f) => n + f.size, 0) <= all * 1048576) return;
+  e.stopImmediatePropagation();
+  input.value = "";
+  sayToast(big ? `“${big.name}” is too large. Files up to ${each} MB.`
+    : `Too large to send at once. Add the files in smaller groups, up to ${all} MB together.`);
+});
 // 2b: choosing or dropping files submits the upload form.
 document.addEventListener("change", (e) => {
   if (!e.target.matches("[data-autosubmit]")) return;
@@ -277,6 +290,17 @@ function toastDock() {
     document.body.appendChild(dock);
   }
   return dock;
+}
+function sayToast(text) {
+  const t = document.createElement("div");
+  t.className = "toast err";
+  t.setAttribute("role", "status");
+  const dot = document.createElement("span");
+  dot.className = "dot neg";
+  const msg = document.createElement("span");
+  msg.textContent = text;
+  t.append(dot, msg);
+  toastDock().replaceChildren(t);
 }
 document.addEventListener("htmx:beforeSwap", (e) => {
   const xhr = e.detail.xhr;
@@ -390,23 +414,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (html) toastDock().innerHTML = html;
     } catch (_) { /* offline: the offline line says so */ }
   }, 10000);
-});
-
-// Slides that turn by themselves (data-turns="<seconds>", the sample's wait, 22 Dec 2026): one
-// child shown at a time (.on), the next every few seconds. They turn under reduced motion too:
-// the CSS drops the slide-in there, and a still first slide taught nothing (owner, 23 Dec 2026,
-// on a Mac with Reduce motion on).
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll("[data-turns]").forEach((box) => {
-    const all = Array.from(box.children);
-    if (all.length < 2) return;
-    let i = 0;
-    setInterval(() => {
-      all[i].classList.remove("on");
-      i = (i + 1) % all.length;
-      all[i].classList.add("on");
-    }, (Number(box.dataset.turns) || 7) * 1000);
-  });
 });
 
 // Stale page (9a): a page drawn from a run (data-run="<number>") checks once a minute whether

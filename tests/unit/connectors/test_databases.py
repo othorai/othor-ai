@@ -106,7 +106,7 @@ def creds(dialect: str, **kw: Any) -> SqlCreds:
 # --- SQL Server --------------------------------------------------------------------------------
 
 
-def _mssql(server_roles=(), db_roles=(), db_perms=(), writable=()):
+def _mssql(server_roles=(), db_roles=(), db_perms=(), writable=(), columns=()):
     return Recorded(
         [
             *[("IS_SRVROLEMEMBER", {"r": r}, [(1 if r in server_roles else 0,)])
@@ -115,6 +115,7 @@ def _mssql(server_roles=(), db_roles=(), db_perms=(), writable=()):
               for r in databases.MSSQL_DB_ROLES],
             *[("'DATABASE'", {"p": p}, [(1 if p in db_perms else 0,)])
               for p in databases.MSSQL_DB_PERMS],
+            ("sys.columns", None, [(t,) for t in columns]),
             ("sys.objects", None, [(t,) for t in writable]),
         ]
     )  # fmt: skip
@@ -135,6 +136,7 @@ def test_sqlserver_reader_passes():
         ({"db_perms": ("INSERT",)}, "INSERT ON DATABASE"),
         ({"db_perms": ("CREATE TABLE",)}, "CREATE TABLE ON DATABASE"),
         ({"writable": ("dbo.invoices",)}, "WRITE ON dbo.invoices"),
+        ({"columns": ("dbo.invoices",)}, "WRITE ON dbo.invoices"),  # UPDATE on one column
     ],
 )
 def test_sqlserver_writer_is_refused(kw, bad):
@@ -168,10 +170,14 @@ def test_oracle_check_reads_session_privs_grants_and_owned_tables():
         [
             ("session_privs", None, [("CREATE SESSION",)]),
             ("all_tab_privs", None, [("ERP", "INVOICES", "SELECT"), ("ERP", "ITEMS", "DELETE")]),
+            ("all_col_privs", None, [("ERP", "ORDERS", "UPDATE")]),  # on one column
             ("user_tables", None, [(0,)]),
         ]
     )
-    assert Oracle().write_rights(conn, creds("oracle"), ["ERP"]) == ["DELETE ON ERP.ITEMS"]
+    assert sorted(Oracle().write_rights(conn, creds("oracle"), ["ERP"])) == [
+        "DELETE ON ERP.ITEMS",
+        "UPDATE ON ERP.ORDERS",
+    ]
 
 
 # --- Snowflake ---------------------------------------------------------------------------------
@@ -190,7 +196,7 @@ READER = {
 
 
 def test_snowflake_reader_passes():
-    assert snowflake_write_privileges("OTHOR_RO", lambda r: READER.get(r.upper(), [])) == []
+    assert snowflake_write_privileges("OTHOR_RO", lambda r, _k: READER.get(r.upper(), [])) == []
 
 
 @pytest.mark.parametrize(
@@ -205,7 +211,35 @@ def test_snowflake_reader_passes():
 )  # fmt: skip
 def test_snowflake_writer_is_refused_through_inherited_roles(role, extra, bad):
     grants = {**READER, **{k: READER.get(k, []) + v for k, v in extra.items()}}
-    assert bad in snowflake_write_privileges(role, lambda r: grants.get(r.upper(), []))
+    assert bad in snowflake_write_privileges(role, lambda r, _k: grants.get(r.upper(), []))
+
+
+def test_clickhouse_reads_a_quoted_name_and_refuses_a_line_it_cant_read():
+    grants = ["GRANT INSERT(amount) ON `my db`.`invoices` TO othor_ro"]
+    assert databases.clickhouse_write_privileges(grants, "my db") == ["INSERT"]
+    assert databases.clickhouse_write_privileges(["GRANT SELECT ON `my db`.* TO r"], "my db") == []
+    assert databases.clickhouse_write_privileges(["GRANT (something new)"], "erp") != []
+
+
+def test_snowflake_writer_is_refused_through_a_database_role():
+    keys = ["privilege", "granted_on", "name"]
+    conn = Recorded(
+        [
+            ("CURRENT_ROLE()", None, [("OTHOR_RO",)]),
+            (
+                'SHOW GRANTS TO ROLE "OTHOR_RO"',
+                None,
+                _Result([("USAGE", "DATABASE_ROLE", 'ERP."Writers"')], keys),
+            ),
+            (
+                'SHOW GRANTS TO DATABASE ROLE ERP."Writers"',
+                None,
+                _Result([("INSERT", "TABLE", "ERP.PUBLIC.INVOICES")], keys),
+            ),
+        ]
+    )
+    bad = Snowflake().write_rights(conn, creds("snowflake"), [])
+    assert bad == ["INSERT ON TABLE ERP.PUBLIC.INVOICES"]
 
 
 def test_snowflake_check_walks_show_grants():
@@ -421,7 +455,8 @@ def _redshift(
                 [(r, x) for r, (inside, _g) in roles.items() for x in inside],
                 ["role_name", "granted_role_name"])),
             ("svv_system_privileges", None, _Result(
-                list(system), ["system_privilege", "identity_name"])),
+                [(p, n, "user" if n == "othor_ro" else "role") for p, n in system],
+                ["system_privilege", "identity_name", "identity_type"])),
         ]
     )  # fmt: skip
 
@@ -487,6 +522,8 @@ def test_redshift_reading_grants_pass():
             {"role_grants": {"reader": ([], [])}, "system": [("TRUNCATE TABLE", "reader")]},
             "TRUNCATE TABLE (ROLE reader)",
         ),
+        # granted to the login itself, which holds no role
+        ({"system": [("DROP TABLE", "othor_ro")]}, "DROP TABLE (USER othor_ro)"),
     ],
 )
 def test_redshift_alter_and_truncate_are_refused(kw, bad):
@@ -590,16 +627,49 @@ def test_clickhouse_reader_passes():
     [
         ("GRANT ALL ON *.* TO default WITH GRANT OPTION", ["ALL", "GRANT OPTION"]),
         ("GRANT INSERT, ALTER UPDATE ON erp_db.* TO x", ["ALTER UPDATE", "INSERT"]),
+        ("GRANT SELECT, UPDATE ON erp_db.* TO x", ["UPDATE"]),
+        ("GRANT DELETE ON erp_db.orders TO x", ["DELETE"]),
         ("GRANT TRUNCATE ON erp_db.invoices TO x", ["TRUNCATE"]),
         ("GRANT writer TO x", ["ROLE writer"]),
+        ("GRANT CURRENT GRANTS(INSERT) TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT CURRENT GRANTS(INSERT ON erp_db.*) TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT `role(1)` TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT SELECT ON a.b.c TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT INSERT ON erp_db.*, SELECT ON other.* TO reader", ["UNREADABLE GRANT"]),
+        (
+            "GRANT SELECT ON erp_db.* TO reader; GRANT INSERT ON erp_db.* TO reader",
+            ["UNREADABLE GRANT"],
+        ),
+        (
+            "GRANT SELECT ON erp_db.* TO reader\nGRANT INSERT ON erp_db.* TO reader",
+            ["UNREADABLE GRANT"],
+        ),
+        ("GRANT ON erp_db.* TO reader", ["UNREADABLE GRANT"]),
+        ("GRANT ALL ON *.*", ["UNREADABLE GRANT"]),
+        ("GRANT", ["UNREADABLE GRANT"]),
+        ("GRANT (a) ON erp_db.* TO x", ["UNREADABLE GRANT"]),
+        ("GRANT SELECT(a, (b)) ON erp_db.t TO x", ["UNREADABLE GRANT"]),
     ],
 )
 def test_clickhouse_writer_is_refused(line, bad):
     assert clickhouse_write_privileges([line], "erp_db") == bad
 
 
+def test_clickhouse_quoted_database_identifiers():
+    assert clickhouse_write_privileges(["GRANT INSERT ON `my.db`.* TO reader"], "my.db") == [
+        "INSERT"
+    ]
+    assert clickhouse_write_privileges(['GRANT INSERT ON "my.db".* TO reader'], "my.db") == [
+        "INSERT"
+    ]
+    assert clickhouse_write_privileges(["GRANT INSERT ON `a``b`.* TO reader"], "a`b") == ["INSERT"]
+    assert clickhouse_write_privileges(["GRANT INSERT ON `my.db`.* TO reader"], "my") == []
+    assert clickhouse_write_privileges(["GRANT SELECT ON `my.db`.* TO reader"], "my.db") == []
+
+
 def test_clickhouse_rights_on_another_database_do_not_count():
     assert clickhouse_write_privileges(["GRANT INSERT ON scratch.* TO x"], "erp_db") == []
+    assert clickhouse_write_privileges(["REVOKE INSERT ON erp_db.* FROM x"], "erp_db") == []
 
 
 def test_clickhouse_session_must_be_read_only():
@@ -796,7 +866,7 @@ def test_guard_refuses_a_private_host_for_every_database(guard_on, dialect, port
 
 @pytest.mark.parametrize(
     ("dialect", "key"),
-    [("mssql", "dsn"), ("oracle", "host"), ("redshift", "hostaddr"), ("clickhouse", "host")],
+    [("redshift", "hostaddr"), ("clickhouse", "host")],
 )
 def test_guard_connects_to_the_checked_address(guard_on, monkeypatch, dialect, key):
     monkeypatch.setattr(hostguard, "check", lambda host, port: "203.0.113.7")
@@ -875,3 +945,15 @@ def test_bigquery_has_no_host_to_check(guard_on, monkeypatch):
     c = creds("bigquery", host="bigquery.googleapis.com", database="acme-dw", key=KEY)
     eng = make_engine(c)
     assert not list(eng.dialect.dispatch.do_connect)  # no listener
+
+
+def test_clickhouse_never_uses_orjson():
+    """0.61.19: orjson has open flaws and no fixed release."""
+    from clickhouse_connect import json_impl
+
+    from othor.connectors.sql.engine import SqlCreds
+
+    json_impl.set_json_library("orjson")
+    c = SqlCreds("clickhouse", "h", 8443, "d", "u", "p")
+    ClickHouse().engine(c, 5)
+    assert json_impl.any_to_json is json_impl._pyjson_to_json

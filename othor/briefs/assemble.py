@@ -32,6 +32,7 @@ from othor.briefs import (
 )
 from othor.core import fmt
 from othor.core.numbers import N
+from othor.engine.forecast import goals_v2
 from othor.engine.store import Point
 from othor.engine.sweep_text import money, money_tag
 
@@ -276,22 +277,13 @@ def goal_lines(
             else:
                 head = f"{name} by {fmt.day_month(by)}"
             text = f"{head} · {values.goal_words(unit, g['projection'], g['target'])}"
-        tone = "ok"
+        tone = goals_v2.tone(g)
         if g.get("lower") is not None and g.get("upper") is not None:
             # figure style 11 (0.50): "(likely range ₹54.1–59.2 Cr)", never "(80% band …)"
             rng = values.band(unit, g["lower"], g["upper"], like=g["target"])
             text += f" ({values.likely_range(rng)})"
-            lo, hi, t = (Decimal(str(g[k])) for k in ("lower", "upper", "target"))
-            miss = hi < t if g.get("direction", "at_least") == "at_least" else lo > t
-            tone = "off" if miss else ("risk" if lo <= t <= hi else "ok")
-        elif not g.get("on_track"):
-            tone = "off"
         if g.get("probability") is not None:  # one forecast, one rule (21 Nov 2026)
-            from othor.engine.forecast.goals_v2 import OFF_TRACK, ON_TRACK
-
-            p = int(g["probability"])
-            text += f" · {p}% likely"
-            tone = "ok" if p >= ON_TRACK else ("off" if p <= OFF_TRACK else "risk")
+            text += f" · {int(g['probability'])}% likely"
         line = {"key": g["key"], "text": text, "tone": tone, "on_track": bool(g.get("on_track"))}
         if tone == "risk" and rules.at_least(7) and wide_range(g):
             line["wide"] = True  # only when so: stored issues and goldens keep their shape

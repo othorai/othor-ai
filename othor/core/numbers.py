@@ -254,7 +254,9 @@ def _show(v: Value, decimals: int | None, sign: bool, scale: str | None, short: 
     if k == "multiple":
         return fmt.times(a, decimals=1 if decimals is None else decimals, sign=sign)
     if k == "days":
-        return fmt.num(a, decimals=decimals or 0, sign=sign) + " d"
+        if decimals is None:  # #541: '4.5 d' under 10 days, '46 d' from there
+            return _ZEROS.sub("", fmt.num(a, decimals=fmt.day_places(a), sign=sign)) + " d"
+        return fmt.num(a, decimals=decimals, sign=sign) + " d"
     if k == "hours":
         if decimals is None:  # #146: one decimal, a whole figure without '.0'
             return fmt.num(a, decimals=1, sign=sign).removesuffix(".0") + " h"
@@ -335,6 +337,8 @@ def _base(kind: str, top: Decimal, div: Decimal) -> int:
         return _sig3(top / div)
     if kind in ("multiple", "hours"):
         return 1
+    if kind == "days":  # #541; a group's zero decimals are dropped after
+        return fmt.day_places(top, Decimal("0.5"))
     return 0
 
 

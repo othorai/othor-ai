@@ -41,9 +41,12 @@ from othor.ontology.compiler.render import (
 from othor.ontology.compiler.terms import terms as signed_terms
 from othor.ontology.types import CORE_BODIES, walk
 
-COMPILER_VERSION = "m29.3"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
+COMPILER_VERSION = "m29.5"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
 # 0.41.1: days_between on PostgreSQL in exact NUMERIC (a double's AVG hung on the row order)
 # m29.3: a derived number's week or month reads the engine's closing balance, not each value's last
+# m29.4: the night's own queries (entities, thresholds, matches, spreads) skip a table set aside
+# m29.5: cap breakdowns after derivation (#307)
+ADDITIVE = ("sum", "count", "last")
 SPEC_FORMAT = 1
 GRAINS = ("day", "week", "month")
 EVIDENCE_LIMIT = 50
@@ -614,8 +617,25 @@ def _date_ref(date: str) -> dict[str, Any]:
 # --- derived metrics: DuckDB over the series table ------------------------------------------
 
 
+def additive(metric: dict[str, Any], breakdown: str) -> bool:
+    return metric.get("agg") in ADDITIVE or breakdown in metric.get("additive_breakdowns", [])
+
+
 def _refs(formula: dict[str, Any]) -> list[dict[str, Any]]:
     return [n for n in walk(formula) if "metric" in n]
+
+
+def _adds_up(f: dict[str, Any], breakdown: str, metrics: dict[str, Any]) -> bool:
+    """Whether a formula's values by `breakdown` add up to its total: numbers that add up, added
+    or subtracted, or one of them times or over a constant (ARR = MRR × 12)."""
+    if "metric" in f:
+        return additive(metrics[f["metric"]], breakdown)
+    op, args = f.get("op"), f.get("args", [])
+    if op == "*":
+        args = sorted(args, key=lambda a: not _refs(a))  # the constant may come first
+    if op in ("*", "/"):
+        return _adds_up(args[0], breakdown, metrics) and not any(_refs(a) for a in args[1:])
+    return op in ("+", "-") and all(_adds_up(a, breakdown, metrics) for a in args)
 
 
 def _top_share_sql(m: str, formula: dict[str, Any], grain: str, kinds: dict[str, str]) -> str:
@@ -854,13 +874,82 @@ def _plugin_parts(records: dict[tuple[str, str], dict[str, Any]], spec: dict[str
 DEFAULT_FLOOR = {"INR": "500000", "USD": "5000"}
 
 
+class LeaveOut:
+    """What may be left out of a compile because it reads a personal column (#425), and what was.
+
+    A column can become personal after its number was confirmed (an update's new name rules, a
+    scan). The column is still never read, but only what reads it stops, never the company's
+    night. `allowed` None: anything (the night). A set: only those names, so an edit that newly
+    names a personal column is still refused. Names: a number's key, `number:breakdown`, and a
+    check's own name ("entity customer", "threshold po_limit", "reconcile bank")."""
+
+    def __init__(self, allowed: set[str] | None = None) -> None:
+        self.allowed, self.left = allowed, set[str]()
+
+    def take(self, name: str) -> bool:
+        if self.allowed is not None and name not in self.allowed:
+            return False
+        self.left.add(name)
+        return True
+
+
+def _base_or_less(
+    m: str, body: dict[str, Any], render: Any, leave_out: LeaveOut | None
+) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    """The number's SQL, its body as compiled, and the breakdowns left out of it: when only a
+    breakdown reads a personal column, the number stays and that breakdown goes."""
+    try:
+        return render(body), body, []
+    except PersonalColumnRejected:
+        if leave_out is None or not body.get("breakdowns"):
+            raise
+        render({**body, "breakdowns": []})  # personal without them too: the number itself goes
+        bad = []
+        for b in body["breakdowns"]:
+            try:
+                render({**body, "breakdowns": [b]})
+            except PersonalColumnRejected:
+                if not leave_out.take(f"{m}:{b}"):
+                    raise
+                bad.append(b)
+        less = {**body, "breakdowns": [b for b in body["breakdowns"] if b not in bad]}
+        return render(less), less, sorted(bad)
+
+
+def _probes_or_less(
+    records: dict[tuple[str, str], dict[str, Any]], leave_out: LeaveOut | None, compile_: Any
+) -> Any:
+    """The checks beside the numbers; one that reads a personal column is left out alone."""
+    recs = dict(records)
+    while True:
+        try:
+            return compile_(recs)
+        except PersonalColumnRejected as e:
+            kind, _, key = e.metric.rpartition(" ")
+            at = {"entity": "breakdown", "threshold": "rule", "reconcile": "rule"}.get(kind)
+            at = at or ("metric" if not kind else None)
+            if at is None or (at, key) not in recs:
+                raise
+            if leave_out is None or not leave_out.take(e.metric):
+                raise
+            if at == "rule":
+                del recs[(at, key)]
+            else:
+                gone = "entity" if at == "breakdown" else "distribution"
+                if not recs[(at, key)].get(gone):
+                    raise
+                recs[(at, key)] = {k: v for k, v in recs[(at, key)].items() if k != gone}
+
+
 def compile_records(
     records: dict[tuple[str, str], dict[str, Any]],
     cat: Catalog,
     company: dict[str, Any],
     ontology_version: int,
+    leave_out: LeaveOut | None = None,
 ) -> dict[str, Any]:
-    """Pure: the same records, catalog and company settings give the same document."""
+    """Pure: the same records, catalog and company settings give the same document. A definition
+    on a personal column is refused, unless `leave_out` lets it be left out instead (#425)."""
     rules = _rules(records, cat)
     bds = {k: b for (t, k), b in records.items() if t == "breakdown"}
     vocabs = rules.vocabularies
@@ -904,7 +993,27 @@ def compile_records(
             t = _table(cat, body["table"], m)
             try:
                 check_use(m, t)
-                sql = _base_sql(m, body, t, cat, rules, bds, vocabs, t.dialect)
+
+                def sql_of(b: dict[str, Any], t: Any = t, m: str = m) -> dict[str, Any]:
+                    return _base_sql(m, b, t, cat, rules, bds, vocabs, t.dialect)
+
+                sql, body, unread_by = _base_or_less(m, body, sql_of, leave_out)
+            except PersonalColumnRejected as e:
+                if leave_out is None or not leave_out.take(m):
+                    raise
+                # the column became personal after the number was confirmed: never read, and only
+                # this number stops, said which table and why
+                entry.update(
+                    {
+                        "status": "needs_source",
+                        "needs": f"it reads a column of {e.table} that is now marked personal",
+                        "source_label": "Needs a source",
+                        "run_location": None,
+                        "unread": {"table": e.table, "use": "personal"},
+                    }
+                )
+                out_metrics[m] = entry
+                continue
             except TableNotInUse as e:
                 # the number reads a table set to ignored: left out of the night, said which and why
                 entry.update(
@@ -930,6 +1039,8 @@ def compile_records(
                     **sql,
                 }
             )
+            if unread_by:  # only then, so every other number compiles as before
+                entry["unread_breakdowns"] = unread_by
             entry["sources"] = [t.source_name]
             entry["labels"] = [
                 _label(t) if t.source_kind != "gsheets" else f"Google Sheets · {t.schema}"
@@ -1000,6 +1111,7 @@ def compile_records(
         bkeys = sorted(set(body.get("breakdowns", [])))
         queries = {}
         grains = GRAINS
+        lost = ""  # the breakdown a share is worked out over, left out as personal
         for grain in grains:
             for bkey in [None, *bkeys]:
                 f = (
@@ -1013,11 +1125,26 @@ def compile_records(
                 ) and not (bkey and f.get("fn") == "top_share")  # a share has no breakdown
                 if f.get("fn") == "top_share":
                     _by = str(f["args"][1]["lit"])
-                    if _by not in (out_metrics[_refs(f)[0]["metric"]].get("breakdowns") or []):
+                    of = out_metrics[_refs(f)[0]["metric"]]
+                    if _by in (of.get("unread_breakdowns") or []):
+                        lost = _by
+                        break
+                    if _by not in (of.get("breakdowns") or []):
                         raise CompileError(f"{m}: {_refs(f)[0]['metric']} has no {_by} breakdown")
                 if not usable:
                     continue
                 queries[f"{grain}:{bkey or ''}"] = _derived_sql(m, f, grain, bkey, kinds)
+        if lost:
+            entry.update(
+                {
+                    "status": "needs_source",
+                    "needs": f"its breakdown by {str(bds[lost]['name']).lower()} reads a column "
+                    "that is now marked personal",
+                    "source_label": "Needs a source",
+                    "run_location": None,
+                }
+            )
+            continue
         entry.update(
             {
                 "type": "derived",
@@ -1031,6 +1158,16 @@ def compile_records(
                 "run_location": "joined in Othor AI from " + " and ".join(comp_sources),
             }
         )
+
+        # the breakdowns whose values add up, so the cap can sum the rest into "Other"
+        formulas = body.get("breakdown_formulas", {})
+        additive_breakdowns = [
+            b
+            for b in entry["breakdowns"]
+            if _adds_up(formulas.get(b, body["formula"]), b, out_metrics)
+        ]
+        if additive_breakdowns:
+            entry["additive_breakdowns"] = additive_breakdowns
 
     for m, entry in out_metrics.items():
         body = metrics_in.get(m, {})
@@ -1064,7 +1201,11 @@ def compile_records(
             entry["render_hash"] = render_hash(entry)
     from othor.ontology.compiler.probes import compile_probes
 
-    probes, pairs, owners = compile_probes(records, cat, rules, out_metrics, tables_read)
+    probes, pairs, owners = _probes_or_less(
+        records,
+        leave_out,
+        lambda recs: compile_probes(recs, cat, rules, out_metrics, tables_read),
+    )
     known = sorted((k, b) for (t, k), b in records.items() if t == "known_pattern")
     goals = sorted((k, b) for (t, k), b in records.items() if t == "goal")
     spec: dict[str, Any] = {
@@ -1085,6 +1226,7 @@ def compile_records(
         # #250 (0.45): a known pattern covers only the numbers it names (detect.pattern_rule);
         # a spec without this is an older run's and replays with the old rule
         "pattern_rule": 2,
+        "cap_rule": 2,
         "forecast": {
             "headline": sorted(
                 {b["metric"] for _, b in goals}
@@ -1136,11 +1278,18 @@ def compile_records(
         spec["detectors"] = {**DETECTOR_DEFAULTS, "materiality_inr": str(amount)}
     # #76: the ₹ rate fixed for this release, for the company's size band; only for another
     # currency than ₹, so an INR company compiles as before
-    from othor.ontology.size import spec_rate
+    from othor.ontology.size import size_rule, spec_rate
 
     rate = spec_rate(cur)
     if rate is not None:
         spec["size"] = rate
+    # #406: only for a company whose revenue number would have been a cost, so others compile as
+    # before
+    rule = size_rule(spec)
+    if rule is not None:
+        spec["size_rule"] = rule
+    if leave_out is not None and leave_out.left:  # only then: every other spec is as before
+        spec["left_out"] = sorted(leave_out.left)
     _plugin_parts(records, spec)
     for m, entry in out_metrics.items():
         if entry.get("status") == "active" and (entry.get("queries") or entry.get("components")):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +19,51 @@ from sqlalchemy.orm import Session
 from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.events import SYSTEM_ACTOR, record_event
+from othor.core.models import utcnow
 from othor.setup import parse
 from othor.setup.models import Upload, UploadRef
 
 MAX_BYTES = 25 * 1024 * 1024
+# 0.61.17: what one company keeps. Setup drops a handful of files and Look back adds one per
+# question on a file, so a company in use for years stays far below both
+MAX_FILES = 300
+MAX_TOTAL = 2 * 1024 * 1024 * 1024
+FULL_FILES = (
+    f"This company has {MAX_FILES} files, the most it can keep. "
+    "Remove one you no longer need, then upload again."
+)
+FULL_SIZE = (
+    "This company’s files have reached 2 GB, the most it can keep. "
+    "Remove one you no longer need, then upload again."
+)
+FULL_DAY = "That’s a lot of files in one day. Upload the rest tomorrow."
 
 
 class UploadRefused(ValueError):
     pass
+
+
+class UploadsFull(UploadRefused):
+    """The company keeps as much as it can (or added that much today)."""
+
+
+def _room(s: Session, size: int) -> None:
+    """Files kept now, and files added in the last day whether or not they were removed since."""
+
+    def held(*where: Any) -> tuple[int, int]:
+        n, total = s.execute(
+            sa.select(sa.func.count(), sa.func.coalesce(sa.func.sum(Upload.size), 0)).where(*where)
+        ).one()
+        return int(n), int(total)
+
+    n, total = held(Upload.deleted_at.is_(None))
+    if n >= MAX_FILES:
+        raise UploadsFull(FULL_FILES)
+    if total + size > MAX_TOTAL:
+        raise UploadsFull(FULL_SIZE)
+    n, total = held(Upload.created_at > utcnow() - timedelta(days=1))
+    if n >= MAX_FILES or total + size > MAX_TOTAL:
+        raise UploadsFull(FULL_DAY)
 
 
 def _aad(company_id: uuid.UUID, sha: str) -> bytes:
@@ -54,6 +92,7 @@ def add(
     same = s.scalars(sa.select(Upload).where(Upload.sha256 == sha)).first()
     if same is not None:
         return same, False
+    _room(s, len(data))
     name = Path(filename).name[:300] or "file"
     folder = settings.uploads_dir(company_id)
     folder.mkdir(parents=True, exist_ok=True)

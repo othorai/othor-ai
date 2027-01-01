@@ -1,0 +1,155 @@
+{
+ "server": {
+  "kind": "t3a.large",
+  "disk_gb": 80,
+  "db_gb": 20,
+  "rows": [
+   [
+    "The server",
+    35.99
+   ],
+   [
+    "The database",
+    17.95
+   ],
+   [
+    "The load balancer",
+    17.45
+   ],
+   [
+    "Three public addresses",
+    10.95
+   ],
+   [
+    "The server’s disks",
+    7.3
+   ],
+   [
+    "DNS",
+    0.5
+   ]
+  ],
+  "total": 90.14,
+  "extra": {
+   "nat": 40.88,
+   "db_standby": 17.95,
+   "bigger": 35.99,
+   "arm_saves": 3.28,
+   "lb_unit": 5.84
+  },
+  "credits": {
+   "core_hours_banked": 14.4,
+   "three_hours_of_one_core": 180
+  },
+  "nights": [
+   {
+    "rows": 205177,
+    "night": 28.2,
+    "first": 47.85,
+    "read": 5.0,
+    "rest": 23.2,
+    "steps": {
+     "read": 0.512,
+     "materialise": 4.125,
+     "backfill": 0.074,
+     "probes": 0.359,
+     "derive": 9.226,
+     "forecast": 2.446,
+     "detect": 10.364,
+     "questions": 0.408,
+     "brief": 0.177,
+     "seal": 0.465
+    }
+   },
+   {
+    "rows": 1541695,
+    "night": 43.96,
+    "first": 163.6,
+    "read": 20.4,
+    "rest": 23.5,
+    "steps": {
+     "read": 0.725,
+     "materialise": 17.895,
+     "backfill": 0.071,
+     "probes": 1.797,
+     "derive": 9.163,
+     "forecast": 2.717,
+     "detect": 10.487,
+     "questions": 0.414,
+     "brief": 0.182,
+     "seal": 0.469
+    }
+   },
+   {
+    "rows": 5254245,
+    "night": 103.45,
+    "first": 582.38,
+    "read": 79.7,
+    "rest": 23.7,
+    "steps": {
+     "read": 1.573,
+     "materialise": 71.835,
+     "backfill": 0.074,
+     "probes": 6.307,
+     "derive": 9.32,
+     "forecast": 2.508,
+     "detect": 10.711,
+     "questions": 0.424,
+     "brief": 0.185,
+     "seal": 0.471
+    }
+   }
+  ]
+ },
+ "code": {
+  "commits": 2703,
+  "with_ai": 2692,
+  "first": "2026-11-04",
+  "last": "2026-12-30",
+  "days": 57,
+  "weeks": [
+   {
+    "from": "2026-11-04",
+    "n": 193
+   },
+   {
+    "from": "2026-11-11",
+    "n": 435
+   },
+   {
+    "from": "2026-11-18",
+    "n": 500
+   },
+   {
+    "from": "2026-11-25",
+    "n": 404
+   },
+   {
+    "from": "2026-12-02",
+    "n": 415
+   },
+   {
+    "from": "2026-12-09",
+    "n": 231
+   },
+   {
+    "from": "2026-12-16",
+    "n": 254
+   },
+   {
+    "from": "2026-12-23",
+    "n": 267
+   },
+   {
+    "from": "2026-12-30",
+    "n": 4
+   }
+  ],
+  "app_lines": 172323,
+  "test_lines": 144992,
+  "tests": 7824,
+  "guards": 32,
+  "rules_words": 3903,
+  "rules_changes": 47
+ }
+}

@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from othor.ai.guards import _word_numbers, numbers_grounded
+from othor.ai.guards import _word_numbers, multiples, numbers_grounded
 from othor.core import meaning
 from othor.core.numerals import scale_at, scale_of
 
@@ -187,7 +187,7 @@ def problems(sentence: str, slots: Slots, allowed: str = "", *, meanings: bool =
         if m.group(0).rstrip(".,") not in {t.rstrip(".,") for t in typed}:
             out.append("digit")
             break
-    if _word_numbers(bare) - _word_numbers(allowed):
+    if _word_numbers(bare) - _word_numbers(allowed) or multiples(bare) - multiples(allowed):
         out.append("number-word")
     if scale_problem(sentence, slots):
         out.append("unit")

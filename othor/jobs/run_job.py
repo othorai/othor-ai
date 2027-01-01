@@ -20,7 +20,7 @@ from othor.core.models import Company
 from othor.engine import orchestrator
 from othor.engine.context import EngineContext
 from othor.engine.models import Run
-from othor.jobs.models import Job
+from othor.jobs.models import MAX_ATTEMPTS, Job
 from othor.jobs.runner import WorkerContext, renew_lease
 
 KILL_AT = "OTHOR_TEST_KILL_AT"  # tests only: the worker process exits as this step starts
@@ -54,7 +54,14 @@ def run(ctx: WorkerContext, job: Job) -> None:
         renew=lambda: renew_lease(ctx, job.id),
         fault=_kill_hook(ctx),
     )
-    status = orchestrator.execute(ectx, run_id)
+    try:
+        status = orchestrator.execute(ectx, run_id)
+    except Exception:
+        # a failed step raises, so the job is tried again; after the last try the owner is told,
+        # once (#426: the email existed and nothing sent it)
+        if job.payload["kind"] == "nightly" and job.attempts >= MAX_ATTEMPTS:
+            queue_alerts(ctx, job.company_id, run_id, "failed")
+        raise
     if job.payload["kind"] == "nightly":
         queue_alerts(ctx, job.company_id, run_id, status)
     from othor.jobs import heartbeat

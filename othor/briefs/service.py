@@ -256,16 +256,18 @@ def in_view(s: Session, briefs: list[Brief]) -> list[Brief]:
     admin and admins; for a member, the briefs whose scope fits inside theirs (their own, and any
     company brief about only their part). A brief that lists them as a recipient but covers more
     is not one of them (`othor.briefs.scope.fits_inside`)."""
+    from othor import figures
     from othor.briefs.scope import fits_inside
     from othor.core import viewing
 
     view = viewing.scope()
     if view is None:
         return list(briefs)
+    spec = figures.latest_spec(s)
     out = []
     for b in briefs:
         v = current(s, b)
-        if v is not None and fits_inside(dict((v.body or {}).get("scope") or {}), view):
+        if v is not None and fits_inside(dict((v.body or {}).get("scope") or {}), view, spec):
             out.append(b)
     return out
 

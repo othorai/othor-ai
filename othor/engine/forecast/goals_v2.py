@@ -13,6 +13,7 @@ Pure: no model, no clock.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -170,6 +171,20 @@ def goals(
 
 ON_TRACK = 80  # % likely or more: on track; OFF_TRACK or less: off track; between: at risk
 OFF_TRACK = 20
+
+
+def tone(g: Mapping[str, Any]) -> str:
+    """Where a projected goal stands: `ok`, `risk` or `off`. The one rule behind every page's
+    goal tag and a suggestion's "(off track)" (#543): the chance of reaching it when there is
+    one, else its likely range against the target, else whether the projection reaches it."""
+    if g.get("probability") is not None:
+        p = int(g["probability"])
+        return "ok" if p >= ON_TRACK else "off" if p <= OFF_TRACK else "risk"
+    if g.get("lower") is not None and g.get("upper") is not None:
+        lo, hi, t = (Decimal(str(g[k])) for k in ("lower", "upper", "target"))
+        miss = hi < t if g.get("direction", "at_least") == "at_least" else lo > t
+        return "off" if miss else "risk" if lo <= t <= hi else "ok"
+    return "ok" if g.get("on_track") else "off"
 
 
 def shown(forecasts: dict[str, Any] | None) -> list[dict[str, Any]]:

@@ -27,6 +27,7 @@ from othor.core import fmt
 from othor.core.events import record_event
 from othor.core.models import Event, SetupState
 from othor.core.numbers import N
+from othor.core.paths import is_local
 from othor.core.tenancy import Repo, tenant_scope
 from othor.setup import connect
 from othor.web import sources_view as sv
@@ -1246,7 +1247,8 @@ def picker_token(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)
 @router.post("/sources/{sid}/files", dependencies=CSRF)
 async def choose_files(request: Request, sid: uuid.UUID, o: Owner = Depends(signed_in)) -> Response:
     form = await request.form()
-    ids = [str(x) for x in form.getlist("file") if str(x).strip()]
+    # Google's own ids only: letters, digits, "-" and "_" (they go into a request's address)
+    ids = [str(x) for x in form.getlist("file") if re.fullmatch(r"[\w-]{1,128}", str(x), re.A)]
     svc = services(request)
     with svc.sf() as s, tenant_scope(o.company.id):
         src = _source(s, sid)
@@ -1911,7 +1913,7 @@ def source_action(
         s.commit()
     if action == "disconnect":
         return _redirect(request, "/sources")
-    if next_.startswith("/") and not next_.startswith("//"):
+    if is_local(next_):
         return _redirect(request, next_)
     return _redirect(request, _current(request) or f"/sources?panel=manage&s={sid}")
 

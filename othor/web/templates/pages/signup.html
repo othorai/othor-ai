@@ -9,6 +9,7 @@
 {% from "components/signup.html" import google_button, or_line %}
 {% block title %}{% if state %}Request access{% else %}Sign up{% endif %} · Othor AI{% endblock %}
 {% block auth_class %}{% if not state %} roomy joining{% endif %}{% endblock %}
+{% block art %}{% if not state %}{{ slot("auth.art") }}{% endif %}{% endblock %}
 {% block card %}
 {% if state %}
 {% call el('form', 'auth-card', attrs='method="post" action="/contact" novalidate') %}

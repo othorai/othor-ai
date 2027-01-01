@@ -97,6 +97,53 @@ def numerals(text: str) -> set[str]:
     return {m.group(0).replace(",", "") for m in _NUM.finditer(text)} | _word_numbers(text)
 
 
+# 0.61.17: a figure said as a multiple, a part or a vague amount. Kept apart from `numerals`, which
+# the Business Model's catalogue and the file readers use for plain numbers. Words of time ("the
+# second half", "this quarter") and of order ("the third week") are not figures.
+_N = r"(?<!first )(?<!second )(?<!other )(?<!latter )(?<!last )(?<!next )(?<!this )"
+_SAID = [
+    (r"\bdoubl(?:ed|es|ing)\b(?!-)|\btwice (?:as|the|its|their|what)\b|\btwofold\b", "×2"),
+    (r"\btripl(?:ed|es|ing)\b|\bthrice (?:as|the|its|their|what)\b", "×3"),
+    (r"\bquadrupl(?:ed|es|ing)\b", "×4"),
+    (
+        r"\bhalv(?:ed|es|ing)\b|\bby (?:a )?half\b|\bin half\b"
+        rf"|{_N}\bhalf (?:of|the|its|their|as)\b|½",
+        "1/2",
+    ),
+    (r"\ba third of\b|\bby a third\b|\bone[- ]third\b|⅓", "1/3"),
+    (r"\btwo[- ]thirds\b|⅔", "2/3"),
+    (r"\ba quarter of (?!the (?:\w+ )?year\b)|\bby a quarter\b|\bone[- ]quarter of\b|¼", "1/4"),
+    (r"\bthree[- ]quarters\b|¾", "3/4"),
+    (r"\b(?:a|by a|one)[- ]fifth(?: of)?\b", "1/5"),
+    (r"\b(?:a|by a|one)[- ]tenth(?: of)?\b", "1/10"),
+    (r"\ba dozen\b", "12"),
+]
+_MULTIPLES = [(re.compile(rx, re.IGNORECASE), token) for rx, token in _SAID]
+_FOLD = re.compile(
+    r"\b(three|four|five|six|seven|eight|nine|ten|twenty|hundred)[- ]?fold\b", re.IGNORECASE
+)
+_VAGUE = re.compile(
+    r"\b(?:several|few|many|some)\s+(hundred|thousand|lakh|crore|million|billion)s?\b"
+    r"|(?<!\d )(?<!\d)(?<!in )\b(ten|dozen|hundred|thousand|lakh|crore|million|billion)s\b",
+    re.IGNORECASE,
+)
+
+
+def multiples(text: str) -> set[str]:
+    """The figures a text says without a number: "doubled", "by a third", "several crore"."""
+    out = {token for rx, token in _MULTIPLES if rx.search(text)}
+    for m in _FOLD.finditer(text):
+        w = m.group(1).lower()
+        out.add(f"×{_SMALL.get(w) or _TENS.get(w) or _MULT[w]}")
+    for m in _VAGUE.finditer(text):
+        if m.group(1) or not _WORD_BEFORE.search(text[: m.start()]):
+            out.add(f"some {(m.group(1) or m.group(2)).lower()}")
+    return out
+
+
+_WORD_BEFORE = re.compile(r"\b(?:" + "|".join([*_SMALL, *_TENS, *_MULT]) + r")[- ]$", re.IGNORECASE)
+
+
 # Scales a model can attach to a figure. "thousand" is already applied inside a word-number
 # ("three thousand" is 3000). Spaced lowercase "m" is metres ("12 m"), so it is not a scale;
 # the money formatter writes millions as "M" or "million".

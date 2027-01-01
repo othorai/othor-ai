@@ -155,24 +155,33 @@ def about_finding(body: dict[str, Any], spec: dict[str, Any], view: dict[str, An
     """A finding outside a member's part, in one answer for every such finding (the finding panel
     review, owner 7 Dec 2026, item 19): what it is about and what they cover. "This finding is
     about South. You cover Sales in North." """
-    from othor.briefs.scope import areas_of, only_of
+    from othor.briefs.scope import areas_of, covers_line, in_view, numbers_of, only_of
 
     sl = body.get("slots") or {}
+    metrics = spec.get("metrics", {})
+    # two numbers, one of them another area's (0.61.19): that area, never the number
+    beyond = [k for k in numbers_of(spec, body) if not in_view(view, "metric", k, spec)]
+    ents = [e for e in body.get("entities") or [] if e not in metrics]
+    area = (metrics.get(beyond[0] if beyond else body.get("metric")) or {}).get("area")
     what = (
         body.get("breakdown_value")
         or (sl.get("fall") or {}).get("name")
-        or (body.get("entities") or [None])[0]
-        or (spec.get("metrics", {}).get(body.get("metric")) or {}).get("area")
+        or (ents or [None])[0]
+        or area
     )
-    areas = areas_of(view) or []
+    mine = areas_of(view)
+    areas = mine or []
     places = [v for vs in only_of(view).values() for v in vs]
     # never the name of a part outside theirs (tests/guards/test_member_scope.py: a North member
     # is never shown "South"): the kind of part it is instead ("another region")
     by = body.get("breakdown") or next(iter(only_of(view)), None)
-    if what and places and what not in places:
+    if what and places and what not in places and what != area:
         kind = (spec.get("breakdowns", {}).get(by) or {}).get("name") or by or "part"
         what = f"another {str(kind).lower()}"
-    cover = " and ".join(areas) or "every area"
+    cover = " and ".join(areas) or ("every area" if mine is None else "")
+    if not cover:  # single numbers only (Members 3.0)
+        cover = covers_line(view)
+        places = []
     you = f"You cover {cover}" + (f" in {' and '.join(places)}" if places else "") + "."
     head = f"This finding is about {what}." if what else "This finding is outside what you cover."
     return f"{head} {you}"

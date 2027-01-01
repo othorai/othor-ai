@@ -85,6 +85,46 @@ def test_open_orders_extract_handles_total_and_merges(open_orders):
     assert not df["customer"].isna().any()
 
 
+def test_merged_invoice_amount_counts_once():
+    sheet = {
+        "properties": {"title": "Invoices"},
+        "values": [
+            ["Invoice", "Date", "Amount", "Status"],
+            ["INV1", "01-12-2026", "1200", "Paid"],
+            ["INV1", "01-12-2026", "", "Paid"],
+            ["INV1", "01-12-2026", "", "Paid"],
+            ["INV2", "02-12-2026", "300", "Paid"],
+        ],
+        "merges": [
+            {"startRowIndex": 1, "endRowIndex": 4, "startColumnIndex": 2, "endColumnIndex": 3}
+        ],
+    }
+    shape = detect(sheet, today=TODAY)
+    amounts = extract(sheet, shape)["amount"]
+    assert amounts.sum() == Decimal("1500")
+    assert amounts.tolist() == [Decimal("1200"), None, None, Decimal("300")]
+    assert shape.columns[2].nulls == 2
+    assert shape.filled_down == []
+
+
+def test_merged_customer_and_date_still_fill_down():
+    sheet = {
+        "properties": {"title": "Orders"},
+        "values": [
+            ["Customer", "Date", "Amount"],
+            ["Acme", "01-11-2026", "1200"],
+            ["", "", "300"],
+        ],
+        "merges": [
+            {"startRowIndex": 1, "endRowIndex": 3, "startColumnIndex": i, "endColumnIndex": i + 1}
+            for i in (0, 1)
+        ],
+    }
+    df = extract(sheet, detect(sheet, today=TODAY))
+    assert df["customer"].tolist() == ["Acme", "Acme"]
+    assert df["date"].tolist() == [dt.date(2026, 11, 1)] * 2
+
+
 def test_header_row_override(open_orders):
     s = detect(open_orders, today=TODAY, header_row=3, last_row=60)
     assert s.range_a1 == "A4:H60"

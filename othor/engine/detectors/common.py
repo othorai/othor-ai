@@ -195,6 +195,37 @@ MAX_AT_RISK = 0.5
 SHARE_UNITS = ("percent", "ratio")
 
 
+# #539 (owner, 29 Dec 2026): the smallest step in a duration that puts linked ₹ at risk, in the
+# number's own unit: half a day, half an hour. A step only; a spread's change is smaller by nature
+LEAST_STEP = {"days": 0.5, "hours": 0.5}
+
+
+def too_small(unit: str, before: float, after: float) -> str | None:
+    """The least step of a duration ("0.5"), when the step from `before` to `after` is under it;
+    None for a step at least that large and for every other unit."""
+    least = LEAST_STEP.get(unit)
+    return str(least) if least is not None and abs(after - before) < least else None
+
+
+def spread_level(ctx: Context, s: Series, periods: list[dt.date]) -> float | None:
+    """The level a spread is read against (changepoint 11): the mean, over `periods`, of the
+    number whose standard deviation `s` is (its family's own number, same unit and breakdown
+    value). None when `s` isn't a spread or that number has no positive level there."""
+    m = ctx.metric(s.metric)
+    base = m.get("family")
+    if m.get("agg") != "stddev" or not base or base == s.metric:
+        return None
+    if unit(ctx, str(base)) != unit(ctx, s.metric):
+        return None
+    of = ctx.series.get(str(base), s.grain, s.breakdown, s.breakdown_value)
+    if of is None:
+        return None
+    want = set(periods)
+    v = [x for p, x in zip(of.periods, of.values, strict=True) if p in want and np.isfinite(x)]
+    level = float(np.mean(v)) if v else 0.0
+    return level if level > 0 else None
+
+
 def at_risk_fraction(unit: str, before: float, after: float) -> tuple[float | None, str]:
     """The share of the linked ₹ a move from `before` to `after` puts at risk, uncapped, and how
     it was read: a share of a whole (a percent or ratio with both levels inside 0–1) moves in

@@ -5,6 +5,7 @@
 {% from "components/blocks.html" import callout %}
 {% block title %}Enter the code · Othor AI{% endblock %}
 {% block auth_class %} roomy signin{% if action == "/signup/verify" %} joining{% endif %}{% endblock %}
+{% block art %}{% if action == "/signup/verify" %}{{ slot("auth.art") }}{% endif %}{% endblock %}
 {% block card %}
 {% include "partials/code_card.html" %}
 {% endblock %}

@@ -17,6 +17,7 @@
   {{ button("Start free trial", "primary", "lg", type="submit", block=True) }}
 {% endcall %}
 {%- endmacro %}
+{% block art %}{{ slot("auth.art") }}{% endblock %}
 {% block card %}
 {% call el("div", "auth-card choose-card") %}
   {% if sample_way %}

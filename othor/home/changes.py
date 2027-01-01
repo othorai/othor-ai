@@ -690,9 +690,7 @@ def effect(
     same set it needs (2.4 L2: a formula with the new number drafted beside it)."""
     if change["type"] == "watch":  # not a record: nothing compiles, no number changes meaning
         return Effect()
-    from othor.ontology.compiler.api import company_settings, compile_version
-    from othor.ontology.compiler.build import compile_records
-    from othor.ontology.compiler.catalog import load_catalog
+    from othor.ontology.compiler.api import compile_change, compile_version
     from othor.ontology.compiler.render import CompileError
     from othor.web.ontology_view import in_briefs
 
@@ -707,7 +705,7 @@ def effect(
             cand[(c["type"], c["key"])] = c["body"]
     cur = compile_version(s, company).compiled
     try:
-        new = compile_records(cand, load_catalog(s), company_settings(company), 0)
+        new = compile_change(s, company, cand)
     except CompileError as e:
         return Effect(error=f"That change can’t be computed: {e}.")
     names = {k: str(m.get("name") or k) for k, m in new.get("metrics", {}).items()}

@@ -143,12 +143,16 @@ from othor.engine.sweep_text import (
 # goal's forecast does ("For FY27, at today’s pace ₹57.2 Cr against the ₹60 Cr goal, most likely
 # between ₹56.8 Cr and ₹57.6 Cr"), frozen with the report; its bottom-up scenario only behind the
 # card's (i). A report made before keeps its scenario as its one figure (replay).
-# 22 (#350): a money range (`band`: the Outlook's likely ranges, a goal's band) is one group by
+# 22 (0.61.19, #541 #542, the demo review of 29 Dec 2026): days under 10 keep one decimal, as
+# hours do, and a forecast breach in days writes its four figures as one group ("4.5 d against the
+# 4 d expected … (likely range 3.8–4.1 d)", never "4 d against the 4 d expected"); a quiet day's
+# update never says "back to its usual level" for a number its tile puts outside its usual range.
+# 23 (#350): a money range (`band`: the Outlook's likely ranges, a goal's band) is one group by
 # the typed formatter, in the unit its ends need, a goal's target in the group while it is at most
 # ten times the range: '₹4.8–5.2 L', '$48–52K', '−₹2.43 Cr to ₹2.38 Cr'. Before, always in crore
 # or millions to one decimal: '₹0.0–0.1 Cr' for ₹4.8 L to ₹5.2 L, and the minus inside the symbol
 # ('₹−5.0–5.0 Cr').
-FIGURE_STYLE = "22"
+FIGURE_STYLE = "23"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -170,6 +174,7 @@ def figure_style(style: str | None) -> Iterator[None]:
             fmt.no_trailing_zeros(_style(11)),
             plain_words(_style(11)),
             figtrace.six_places(_style(15)),
+            fmt.day_parts(_style(22)),
         ):
             yield
     finally:
@@ -220,7 +225,7 @@ def text(unit: str | None, v: Any) -> str:
     if unit == "inr_per_metre":
         return fmt.inr_plain(d)
     if unit == "days":
-        return f"{fmt.num(d)} d"
+        return N.show(N.days(d))  # '4.5 d' under 10 days (#541), '46 d' from there
     if unit == "hours":  # #146: a duration in hours, to one decimal, a whole figure without '.0'
         return f"{_hours(d)} h"
     if unit in ("percent", "ratio"):
@@ -455,6 +460,8 @@ def text_band(unit: str | None, lo: Any, hi: Any) -> str:
     """A range written the way `text` writes each end, the shared unit once (0.28.4, 100-night
     test: "₹0.55 Cr–₹0.78 Cr" beside "₹51.5–63.1 Cr"): '₹0.55–0.78 Cr', '₹5.8–7.1 L',
     '74,778–1,25,000 m'; ends in different units stay whole: '₹8.7 L–₹1.2 Cr'."""
+    if unit == "days" and _style(22):  # one number of decimals at both ends (#541)
+        return join_range(*N.group([N.days(lo), N.days(hi)]))
     a, b = text(unit, lo), text(unit, hi)
     if a == b and _style(11):  # one figure at both ends is said once (#294)
         return a
@@ -496,7 +503,7 @@ def _band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     if _paise(unit, like):
         return fmt.inr_plain_band(a, b, decimals=2)  # '₹3.05–3.41' for a ₹3.10 target (#157)
     if unit == "inr":
-        if _style(22):  # #350: in the unit its ends need, with a goal's target beside it
+        if _style(23):  # #350: in the unit its ends need, with a goal's target beside it
             group = [a, b]
             # a target far above the range would round its ends away: '₹4.8–5.2 L' beside a
             # ₹60 Cr target, never '<₹0.1 Cr to ₹0.1 Cr'
@@ -919,6 +926,11 @@ def breach_group(slots: dict[str, Any], top: Any = None) -> tuple[Decimal, ...] 
     rows as a float, the words from the stored results, and the same figure spelt two ways
     ('11200607.36341', '11200607.363410') was two calls to figtrace, so a figure both write was
     left as text on one platform only (CI, 7 Dec 2026)."""
+    if slots.get("unit") == "days" and slots.get("kind") != "goal" and _style(22):
+        try:  # #541: its own four figures, whatever its chart draws
+            return tuple(Decimal(str(slots[k])) for k in ("actual", "point", "lower", "upper"))
+        except (KeyError, TypeError, ArithmeticError):
+            return None
     if not _style(13) or slots.get("unit") != "inr" or slots.get("kind") == "goal":
         return None
     try:
@@ -932,7 +944,7 @@ def breach_scale(slots: dict[str, Any], top: Any = None) -> str | None:
     """The money scale a breach's words and its chart print in ('cr', 'l', 'plain'; 'm', 'k' for
     $), figure style 13; None before, or when the breach isn't money."""
     group = breach_group(slots, top)
-    if group is None:
+    if group is None or slots.get("unit") != "inr":
         return None
     return N.money_scale([N.money(x) for x in group])
 

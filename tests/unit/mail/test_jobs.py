@@ -203,6 +203,42 @@ def test_a_failed_run_sends_8c_once_and_no_brief(world):
         assert s.scalars(sa.select(Delivery).where(Delivery.kind == "alert")).one().status == "sent"
 
 
+def test_a_failed_night_emails_the_owner_through_the_run_job(world, monkeypatch):
+    """#426: a step that fails raises, so the line that queued 8c was never reached. Told once,
+    after the last try, through the real worker and run job."""
+    from othor.engine import orchestrator
+    from othor.engine.models import Run
+    from othor.jobs.models import MAX_ATTEMPTS
+
+    clock = Clock(AT - dt.timedelta(hours=4))
+    relay = MemoryRelay()
+    ctx = _ctx(world, clock, relay)
+    rid = world.night(DAY, status="running", fail_step="read:sales_dw")
+    with world.sf() as s, tenant_scope(world.cid):
+        payload = {"kind": "nightly", "run_date": DAY.isoformat()}
+        job = enqueue(s, "run", payload, dedupe_key="nightly:t")
+        s.flush()
+        s.scalars(sa.select(Run).where(Run.id == rid)).one().job_id = job.id
+        s.commit()
+    tries = []
+
+    def fails(ectx, run_id):
+        tries.append(run_id)
+        with world.sf() as s, tenant_scope(world.cid):
+            s.scalars(sa.select(Run).where(Run.id == run_id)).one().status = "failed"
+            s.commit()
+        raise RuntimeError("a step failed")
+
+    monkeypatch.setattr(orchestrator, "execute", fails)
+    for n in range(1, MAX_ATTEMPTS + 2):
+        run_pending(ctx)
+        assert len(relay.outbox) == (1 if n >= MAX_ATTEMPTS else 0)
+        clock.t += dt.timedelta(minutes=5)
+    assert tries == [rid] * MAX_ATTEMPTS
+    assert relay.outbox[0].subject.startswith("[Othor AI] Last night’s run failed")
+    assert next(st for p, _, st in _jobs(world.sf, "run")) == "failed"
+
+
 def test_a_stale_source_sends_8c_and_the_brief_still_goes(world):
     clock = Clock(AT - dt.timedelta(hours=4))
     relay = MemoryRelay()

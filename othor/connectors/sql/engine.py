@@ -117,15 +117,15 @@ def make_engine(c: SqlCreds, timeout_s: int = STATEMENT_TIMEOUT_S) -> sa.Engine:
         c.host, c.user, company_id=c.company_id
     ):
         # othor.ai (owner, 16 Nov 2026): every connection checks the host again and goes to the
-        # address it checked; Postgres keeps the name for TLS (hostaddr), MySQL connects by the
-        # address unless verify-ca needs the name
-        @sa.event.listens_for(eng, "do_connect")
-        def _guard(_d: Any, _rec: Any, _cargs: Any, cparams: dict[str, Any]) -> None:
-            addr = hostguard.check(c.host, c.port)
-            if c.dialect == "postgresql":
-                cparams["hostaddr"] = addr
-            elif c.ssl != "verify-ca":
-                cparams["host"] = addr
+        # address it checked; both keep the name for TLS (Postgres by hostaddr, MySQL by
+        # checking each address as the driver looks the name up)
+        if c.dialect == "mysql":
+            hostguard.watch(eng, c.host, c.port)
+        else:
+
+            @sa.event.listens_for(eng, "do_connect")
+            def _guard(_d: Any, _rec: Any, _cargs: Any, cparams: dict[str, Any]) -> None:
+                cparams["hostaddr"] = hostguard.check(c.host, c.port)
 
     if c.dialect == "mysql":
 

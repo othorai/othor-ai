@@ -2,9 +2,10 @@
 """The link between a suggestion and the goals it serves (#76, docs/plans/next-1126.md §3 step 4;
 built so Business Model 2.3 Goal-aware suggestions reuses it, docs/plans/features.md).
 
-Each goal's state is read from the run's own results, never a model: `at_risk` when the goal test
-recorded it at risk (detection), `off_track` when tonight's projection falls short of the target
-(the forecast step's goals), `on_track` when it doesn't, `unknown` without a projection. A
+Each goal's state is read from the run's own results, never a model: from tonight's projection by
+the one rule every page's goal tag uses (`goals_v2.tone`, #543): `off_track`, `at_risk` or
+`on_track`; without a projection, `at_risk` when the goal test recorded it (detection), else
+`unknown`. A
 suggestion serves a goal when the goal's number is among the numbers it's built from, or sits in
 the same area. Ranking a list of suggestions puts those that serve a goal that is off track (or
 at risk) first, then those that serve any goal, then the list's own order: a stable sort, so the
@@ -17,8 +18,11 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from othor.engine.forecast.goals_v2 import tone
+
 # worst first: the order a suggestion's goal is picked in when it serves more than one
-STATES = ("at_risk", "off_track", "unknown", "on_track")
+STATES = ("off_track", "at_risk", "unknown", "on_track")
+BY_TONE = {"off": "off_track", "risk": "at_risk", "ok": "on_track"}
 BEHIND = frozenset({"at_risk", "off_track"})
 PLAIN = {
     "at_risk": "at risk",
@@ -58,10 +62,10 @@ def states(
     for g in sorted((spec.get("forecast") or {}).get("goals") or [], key=lambda g: g["key"]):
         key = str(g["key"])
         metric = str(g.get("metric") or "")
-        if key in risky:
+        if key in projected:
+            state = BY_TONE[tone(projected[key])]
+        elif key in risky:
             state = "at_risk"
-        elif key in projected:
-            state = "on_track" if projected[key].get("on_track") else "off_track"
         else:
             state = "unknown"
         area = metrics.get(metric, {}).get("area")

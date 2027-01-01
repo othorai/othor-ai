@@ -185,7 +185,7 @@ def start(
         raise FixtureRefused("a fixture run is created by start_fixture, in tests only")
     if not ontology.current_number(s):
         raise NoSpec("no confirmed Ontology")
-    spec = compile_version(s, company)
+    spec = compile_version(s, company, night=True)
     scope_source = _scope_source(spec.compiled, scope)
     prev = last_sealed(s)
     number = (s.scalar(sa.select(sa.func.max(Run.number))) or 0) + 1
@@ -1240,6 +1240,7 @@ def questions(ctx: EngineContext, info: RunInfo) -> SourceOutcome:
 def _size_numbers(s: Session, run: Run, info: RunInfo) -> list[Any]:
     """#76: the numbers suggested for the company's size and goals, from the run's `size`, the
     scanned catalog (names and kinds) and the goals' states tonight. Never fails the night."""
+    from othor.engine.forecast.goals_v2 import shown
     from othor.ontology import goal_link, size_numbers
     from othor.ontology.compiler.catalog import load_catalog
 
@@ -1247,7 +1248,7 @@ def _size_numbers(s: Session, run: Run, info: RunInfo) -> list[Any]:
         size = (read_json(info.files.outputs_json) or {}).get("size")
         goals = goal_link.states(
             info.spec,
-            (read_json(info.files.outputs / FORECASTS) or {}).get("goals") or [],
+            shown(read_json(info.files.outputs / FORECASTS)),  # as every page shows them (#543)
             goal_link.at_risk_keys(read_json(info.files.outputs / "detection.json") or []),
         )
         with s.begin_nested():
