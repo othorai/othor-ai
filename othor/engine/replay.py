@@ -142,6 +142,9 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
                 RunFiles(ctx.settings.runs_dir(run.company_id), before.id) if before else None,
             )
         )
+        from othor.engine.forecast.ahead import sealed_mask_rules
+
+        ctx_doc = read_json(files.inputs / CONTEXT)
         fdoc, ahead = fstore.tonight(
             spec.compiled,
             inputs.run_date,
@@ -149,10 +152,9 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
             kind=run.kind,
             first=first,
             prev=prev,
-            also=brief_headlines(
-                read_json(files.inputs / CONTEXT) or {}, spec.compiled, out.points
-            ),
-            goal_rules=sealed_goal_rules(read_json(files.inputs / CONTEXT)),
+            also=brief_headlines(ctx_doc or {}, spec.compiled, out.points),
+            goal_rules=sealed_goal_rules(ctx_doc),
+            mask_rules=sealed_mask_rules(ctx_doc),
         )
         out.doc["forecast"] = forecast_summary(fdoc)
         goals = fdoc["goals"]

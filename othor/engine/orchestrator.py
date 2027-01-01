@@ -607,6 +607,11 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     from othor.engine.forecast.goals_v2 import GOAL_RULES
 
     ctx_doc["goal_rules"] = GOAL_RULES
+    # #344: which known patterns mask a forecast and show in "what's known ahead", so older
+    # runs (including pattern_rule 2 runs sealed before this) replay byte for byte
+    from othor.engine.forecast.ahead import MASK_RULES
+
+    ctx_doc["forecast_mask_rules"] = MASK_RULES
     # 0.28.3: a full re-read asked for this run (othor admin reread), sealed with the inputs so a
     # replay forecasts the same; only when there is one, so earlier runs' contexts are unchanged
     from othor.engine.sources import reread_request
@@ -842,8 +847,9 @@ def parts_doc(
     if not wanted:
         return None
     from othor.engine.forecast import covered
+    from othor.engine.forecast.ahead import sealed_mask_rules
 
-    return covered.doc(spec, run_date, points, list(wanted))
+    return covered.doc(spec, run_date, points, list(wanted), mask_rules=sealed_mask_rules(context))
 
 
 def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
@@ -854,6 +860,7 @@ def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
 
 def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
     from othor.engine.forecast import store as fstore
+    from othor.engine.forecast.ahead import sealed_mask_rules
     from othor.engine.forecast.goals_v2 import sealed_goal_rules
 
     points = read_points(info.files.series)
@@ -868,6 +875,7 @@ def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
         also=brief_headlines(context, info.spec, points),
         reread=tuple(context.get("reread") or ()),
         goal_rules=sealed_goal_rules(context),
+        mask_rules=sealed_mask_rules(context),
     )
 
 

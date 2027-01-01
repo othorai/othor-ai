@@ -25,6 +25,7 @@ import numpy as np
 from othor.engine.detectors.base import SeriesIndex
 from othor.engine.forecast import abstain as abst
 from othor.engine.forecast import store as fstore
+from othor.engine.forecast.ahead import MASK_RULES
 from othor.engine.forecast.ets import BAND_WEEKS
 from othor.engine.store import Point
 
@@ -76,7 +77,12 @@ def parts(spec: dict[str, Any], scopes: list[dict[str, Any] | None]) -> list[dic
 
 
 def doc(
-    spec: dict[str, Any], run_date: dt.date, outputs: list[Point], wanted: list[dict[str, str]]
+    spec: dict[str, Any],
+    run_date: dt.date,
+    outputs: list[Point],
+    wanted: list[dict[str, str]],
+    *,
+    mask_rules: int = MASK_RULES,
 ) -> dict[str, Any]:
     """Each covered part forecast PAGE_AHEAD periods at each of its number's grains."""
     del run_date  # the periods come from the points; kept for the step's one signature
@@ -108,7 +114,9 @@ def doc(
                 values,
                 grain,
                 fstore.PAGE_AHEAD,
-                mask=fstore._mask(spec, metric, periods, grain),
+                mask=fstore._mask(
+                    spec, metric, periods, grain, breakdown_value=v, mask_rules=mask_rules
+                ),
                 band=band,
                 flow=m.get("kind", "flow") == "flow",
             )

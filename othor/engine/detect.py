@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -473,8 +474,12 @@ def pattern_rule(spec: dict[str, Any]) -> int:
     return int(spec.get("pattern_rule") or 1)
 
 
-def pattern_applies(
-    ctx: Context, p: dict[str, Any], metric: str, value: str | None, entities: list[str]
+def pattern_matches(
+    spec: dict[str, Any],
+    p: dict[str, Any],
+    metric: str,
+    value: str | None = None,
+    entities: Sequence[str] = (),
 ) -> bool:
     """Does a known pattern cover this metric and breakdown value? Patterns name a plant or an
     entity by key (surat, skarfab) or by name (Surat, Skarfab); matching ignores case.
@@ -485,7 +490,7 @@ def pattern_applies(
     metrics = p.get("metrics") or []
     if metrics and metric not in metrics:
         return False
-    if not metrics and not p.get("plant") and not p.get("entity") and pattern_rule(ctx.spec) >= 2:
+    if not metrics and not p.get("plant") and not p.get("entity") and pattern_rule(spec) >= 2:
         return False
     for kind in ("plant", "entity"):
         want = p.get(kind)
@@ -494,7 +499,7 @@ def pattern_applies(
         if kind == "plant" and value is None and not entities:
             # a plant's pattern also explains the company total that holds it: a metric broken
             # down by plant (metres, revenue); never one that isn't (receivables) (M7)
-            if "plant" in (ctx.metric(metric).get("breakdowns") or []):
+            if "plant" in ((spec.get("metrics") or {}).get(metric, {}).get("breakdowns") or []):
                 continue
             return False
         names = {str(want).lower(), str(want).replace("_", " ").lower()}
@@ -502,6 +507,12 @@ def pattern_applies(
         if not names & got:
             return False
     return True
+
+
+def pattern_applies(
+    ctx: Context, p: dict[str, Any], metric: str, value: str | None, entities: list[str]
+) -> bool:
+    return pattern_matches(ctx.spec, p, metric, value, entities)
 
 
 # --- one finding per detector, family and window --------------------------------------------
