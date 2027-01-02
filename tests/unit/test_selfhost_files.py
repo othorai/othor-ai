@@ -5,6 +5,7 @@ release's image, and install.sh writes every setting compose.selfhost.yml requir
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -93,3 +94,155 @@ if [ "$4" = "$FAIL_STEP" ]; then exit 7; fi
         assert {file.name for file in backup.iterdir()} == {"db.dump", "data.tar.gz"}
         assert (backup / "db.dump").read_text() == "database dump"
         assert (backup / "data.tar.gz").read_text() == "data archive"
+
+
+@pytest.mark.parametrize(
+    ("existing_env", "args", "expect_domain", "expect_local_mail", "expect_cert_note", "warning"),
+    [
+        (
+            "OTHOR_DOMAIN=bi.example.org\nCADDYFILE=Caddyfile\n"
+            "OTHOR_SMTP_URL=smtp://mail.example.org:587\n",
+            ["--local"],
+            "bi.example.org",
+            False,
+            False,
+            "Warning: .env is configured for server mode, not local mode",
+        ),
+        (
+            "OTHOR_DOMAIN=internal.example.org\nCADDYFILE=Caddyfile.internal\n"
+            "OTHOR_SMTP_URL=smtp://mail.example.org:587\n",
+            ["--local"],
+            "internal.example.org",
+            False,
+            False,
+            "Warning: .env is configured for server mode, not local mode",
+        ),
+        (
+            "OTHOR_DOMAIN=othor.localhost\nCADDYFILE=Caddyfile.internal\n"
+            "OTHOR_SMTP_URL=smtp://mailpit:1025\nCOMPOSE_PROFILES=local\n",
+            ["--domain", "bi.example.org", "--smtp", "smtp://mail.example.org:587"],
+            "othor.localhost",
+            True,
+            True,
+            "Warning: .env is configured for local mode, not server mode",
+        ),
+        (
+            "OTHOR_DOMAIN=othor.localhost\nCADDYFILE=Caddyfile.internal\n"
+            'OTHOR_SMTP_URL=smtp://mailpit:1025\nCOMPOSE_PROFILES="other, local"\n',
+            ["--local"],
+            "othor.localhost",
+            True,
+            True,
+            None,
+        ),
+        (
+            "OTHOR_DOMAIN=bi.example.org\nCADDYFILE=Caddyfile\n"
+            "OTHOR_SMTP_URL=smtp://mail.example.org:587\n",
+            ["--domain", "bi.example.org", "--smtp", "smtp://mail.example.org:587"],
+            "bi.example.org",
+            False,
+            False,
+            None,
+        ),
+        (
+            None,
+            ["--local"],
+            "othor.localhost",
+            True,
+            True,
+            None,
+        ),
+        (
+            None,
+            ["--domain", "bi.example.org", "--smtp", "smtp://mail.example.org:587"],
+            "bi.example.org",
+            False,
+            False,
+            None,
+        ),
+    ],
+)
+def test_installer_instructions_match_effective_env(
+    tmp_path: Path,
+    existing_env: str | None,
+    args: list[str],
+    expect_domain: str,
+    expect_local_mail: bool,
+    expect_cert_note: bool,
+    warning: str | None,
+) -> None:
+    """#463: a retained .env keeps its mode, so final instructions and warnings follow .env."""
+    sh = shutil.which("sh") or "/bin/sh"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        '  "compose version --short") echo "2.30.0" ;;\n'
+        '  "version --format "*) echo "27.0.0" ;;\n'
+        "  *) exit 0 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    curl = bin_dir / "curl"
+    curl.write_text(
+        "#!/bin/sh\n"
+        'out=""\nurl=""\n'
+        "while [ $# -gt 0 ]; do\n"
+        '  case "$1" in\n'
+        '    -o) out="$2"; shift ;;\n'
+        '    http*) url="$1" ;;\n'
+        "  esac\n"
+        "  shift\n"
+        "done\n"
+        'case "$url" in\n'
+        "  */tar.gz/*) exit 1 ;;\n"
+        '  *) f=$(printf "%s" "$url" | sed "s|.*/v[^/]*/||"); cp "$INSTALL_SOURCE/$f" "$out" ;;\n'
+        "esac\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    docker.chmod(0o755)
+    curl.chmod(0o755)
+    script = tmp_path / "install.sh"
+    script.write_bytes((ROOT / "install.sh").read_bytes().replace(b"\r\n", b"\n"))
+    target = tmp_path / "app"
+    if existing_env is not None:
+        target.mkdir()
+        (target / ".env").write_text(existing_env, encoding="utf-8", newline="\n")
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "INSTALL_SOURCE": ROOT.as_posix(),
+        "OTHOR_TARBALL": "http://example.invalid/tar.gz/release",
+        "OTHOR_RAW": "http://example.invalid",
+    }
+    result = subprocess.run(
+        [sh, str(script), *args, "--dir", target.as_posix(), "--version", _version()],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"https://{expect_domain}" in result.stdout
+    assert ("http://localhost:8025" in result.stdout) is expect_local_mail
+    assert ("Caddy's own, made for this computer." in result.stdout) is expect_cert_note
+    if warning is None:
+        assert "Warning: .env is configured for " not in result.stdout
+    else:
+        assert warning in result.stdout
+    if existing_env is not None:
+        for line in existing_env.splitlines():
+            assert line in (target / ".env").read_text(encoding="utf-8")
+
+
+def test_installer_macos_cert_trust_uses_active_mode() -> None:
+    """#463: macOS local CA trust runs only for active local mode with Caddyfile.internal."""
+    script = (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert (
+        'if [ "$ACTIVE_MODE" = local ] && [ "$INTERNAL_CERT" = 1 ] && [ "$(uname -s)" = Darwin ]'
+        in script
+    )
