@@ -23,7 +23,7 @@ TabKind = Literal["table", "free_text", "pivot", "stale", "empty"]
 STALE_AFTER_DAYS = 365
 HEADER_SCAN_ROWS = 12  # look for the header in the first rows only
 
-_TOTAL = re.compile(r"^\s*(grand\s+)?(sub\s*)?total\b", re.I)
+_TOTAL = re.compile(r"^\s*(grand\s+)?(sub(?:-|\s*))?total\b", re.I)
 # what a total's label may add without being a name (#294): the words of a period ("Dec 2026",
 # "FY27", "for the 1st quarter") or a count ("12 orders"). Months are whole words, so "Total
 # Marketing" is still a name

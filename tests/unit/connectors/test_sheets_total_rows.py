@@ -51,7 +51,17 @@ def test_a_customer_named_total_stays_above_the_total_row() -> None:
 
 @pytest.mark.parametrize("date", ["", "2026-12-03"])
 @pytest.mark.parametrize(
-    "label", ["Total", "TOTAL", "Total:", "Grand total", "Subtotal", "Sub total", " Sub total : "]
+    "label",
+    [
+        "Total",
+        "TOTAL",
+        "Total:",
+        "Grand total",
+        "Subtotal",
+        "Sub total",
+        "Sub-total",
+        " Sub total : ",
+    ],
 )
 def test_a_plain_label_is_a_total_with_or_without_a_date(label: str, date: str) -> None:
     row = [label, date, "300"]
@@ -75,6 +85,7 @@ def test_a_plain_label_is_a_total_with_or_without_a_date(label: str, date: str) 
         "Total Q3",
         "Total Q3 FY27",
         "Subtotal 1st quarter",
+        "Sub-total Dec 2026",
         "Total for the month",
         "Total for week ending 5 Dec",
         "Total YTD",
@@ -93,7 +104,13 @@ def test_a_period_or_a_count_is_a_total_with_or_without_a_date(label: str, date:
 
 @pytest.mark.parametrize(
     "name",
-    ["Total Marketing", "Total Decor", "Total 360 Solutions", "Total Environment (2 sites)"],
+    [
+        "Total Marketing",
+        "Total Decor",
+        "Total 360 Solutions",
+        "Total Environment (2 sites)",
+        "Sub-Total Logistics",
+    ],
 )
 def test_a_name_that_only_starts_like_a_period_or_a_count_is_data(name: str) -> None:
     row = [name, "2026-12-02", "5000"]
