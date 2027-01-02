@@ -232,7 +232,9 @@ class TabShape:
     def row_count(self) -> int:
         if self.first_row is None or self.last_row is None:
             return 0
-        return self.last_row - self.first_row + 1
+        # The range may contain subtotal rows that extraction skips.
+        excluded = sum(self.first_row <= row <= self.last_row for row in set(self.total_rows))
+        return self.last_row - self.first_row + 1 - excluded
 
     @property
     def data_columns(self) -> list[ColumnShape]:
