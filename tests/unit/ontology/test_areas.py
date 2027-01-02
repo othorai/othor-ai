@@ -149,12 +149,17 @@ def test_an_area_change_keeps_the_series_version(world) -> None:
     }
 
 
-def test_a_sum_of_three_reads_every_part() -> None:
-    """A `+` with three args used to drop the third in SQL (found in M16.1)."""
+@pytest.mark.parametrize("sign", ["+", "-", "*", "/"])
+def test_a_formula_of_three_reads_every_part(sign) -> None:
+    """A `+` with three args used to drop the third in SQL (found in M16.1), and later a `/`."""
     from othor.ontology.compiler.build import _derived_sql
 
     sql = _derived_sql(
-        "x", op("+", m("a"), m("b"), m("c")), "month", None, {"a": "flow", "b": "flow", "c": "flow"}
+        "x",
+        op(sign, m("a"), m("b"), m("c")),
+        "month",
+        None,
+        {"a": "flow", "b": "flow", "c": "flow"},
     )
     assert '"c2"."value"' in sql
 

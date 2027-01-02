@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import hashlib
 import json
 import os
 import subprocess
@@ -32,6 +33,7 @@ from othor.ontology.compiler.catalog import load_catalog
 from othor.ontology.compiler.render import CompileError
 from othor.ontology.models import Question, Spec
 from othor.ontology.questions import unmapped_plant_questions
+from othor.ontology.types import validate_body
 from tests.fixtures.sample_company.ontology import BOARD_NUMBERS, T, col, lit, op
 from tests.fixtures.sample_company.ontology import m as num
 from tests.unit.ontology.conftest import OWNER, build
@@ -595,6 +597,109 @@ def test_missing_side_is_not_determinable_never_zero(world):
     assert out[("2026-10-01", "Surat")] == (Decimal("40"), "ok")
     assert out[("2026-09-01", "Surat")] == (None, "not_determinable")
     assert out[("2026-10-01", "Coimbatore")][1] == "ok"
+
+
+# --- a base formula in SQL says what the record says ------------------------------------------
+
+
+def _shop():
+    """Two order lines on one invoice, and its credit note: 118 with 18 of it tax."""
+    from othor.ontology.compiler.catalog import Catalog, ColumnInfo, TableInfo
+
+    con, cat = duckdb.connect(), Catalog(sources={"Shop": ("1", "gsheets")})
+    for name, cols in {
+        "lines": "day date, invoice text, plant text, qty int, rate int, discount int, "
+        "amount int, freight int, packing int",
+        "credit_notes": "day date, invoice text, total int, tax int",
+    }.items():
+        con.execute(f"CREATE TABLE {name} ({cols})")
+        found = dict(c.split() for c in cols.split(", "))
+        kinds = {c: "decimal" if k == "int" else k for c, k in found.items()}
+        cat.tables[("Shop", "Book", name)] = TableInfo(
+            "1",
+            "Shop",
+            "gsheets",
+            "Book",
+            name,
+            name,
+            "metric_source",
+            False,
+            {c: ColumnInfo(c, k, False) for c, k in kinds.items()},
+            duck_table=name,
+        )
+    con.execute(
+        "INSERT INTO lines VALUES ('2026-11-03', 'I1', 'Surat', 10, 100, 20, 800, 50, 30),"
+        " ('2026-11-03', 'I1', 'Pune', 5, 60, 20, 200, 50, 30)"
+    )
+    con.execute("INSERT INTO credit_notes VALUES ('2026-11-10', 'I1', 118, 18)")
+    return con, cat
+
+
+def _shop_number(table: str, expr: dict, **more) -> dict:
+    ref = {"source": "Shop", "schema": "Book", "table": table}
+    body = {"name": "N", "table": ref, "date": "day", "measure": {"agg": "sum", "expr": expr}}
+    return validate_body("metric", {**body, **more})
+
+
+NOVEMBER = {"from": dt.date(2026, 11, 1), "to": dt.date(2026, 12, 1)}
+
+
+@pytest.mark.parametrize(
+    ("expr", "value"),
+    [
+        (op("*", col("qty"), op("-", col("rate"), col("discount"))), 10 * 80 + 5 * 40),
+        (op("-", col("amount"), op("-", col("freight"), col("packing"))), 780 + 180),
+        (op("+", col("amount"), col("freight"), col("packing")), 880 + 280),
+        (op("-", col("amount"), col("freight"), col("packing")), 720 + 120),
+        (op("*", col("qty"), col("rate"), lit(2)), 2000 + 600),
+        (op("/", op("-", col("amount"), col("freight")), lit(10)), 75 + 15),
+        (op("/", col("amount"), lit(10), lit(10)), 8 + 2),
+    ],
+)
+def test_a_formula_keeps_its_brackets_and_every_part(expr, value):
+    """The tree is qty × (rate − discount); the SQL said qty × rate − discount. A third part of
+    a + − × ÷ was left out, as it once was in a derived formula (M16.1)."""
+    con, cat = _shop()
+    records = {("metric", "n"): _shop_number("lines", expr)}
+    sql = render_base(records, cat, "n", "duckdb")["queries"]["month:"]
+    assert [float(r[1]) for r in _run(con, sql, **NOVEMBER)] == [value]
+
+
+def test_a_difference_is_split_whole_over_the_plants():
+    """total − tax by plant: the share applies to the whole of it, not to the tax alone."""
+    con, cat = _shop()
+    net = op("-", col("total"), col("tax"))
+    to = {"source": "Shop", "schema": "Book", "table": "lines"}
+    rule = {"kind": "allocation", "metric": "credit", "breakdown": "plant", "to": to}
+    plant = {"name": "Plant", "column": "plant", "table": "lines"}
+    records = {
+        ("metric", "credit"): _shop_number("credit_notes", net, breakdowns=["plant"]),
+        ("breakdown", "plant"): validate_body("breakdown", plant),
+        ("rule", "by_invoice"): validate_body(
+            "rule", {**rule, "on": [["invoice", "invoice"]], "weight": "amount"}
+        ),
+    }
+    q = render_base(records, cat, "credit", "duckdb")["queries"]
+    assert [float(r[1]) for r in _run(con, q["month:"], **NOVEMBER)] == [100]
+    by_plant = {r[1]: float(r[2]) for r in _run(con, q["month:plant"], **NOVEMBER)}
+    assert by_plant == {"Surat": 80, "Pune": 20}
+
+
+def _queries(node) -> list[str]:
+    """Every query in a compiled spec."""
+    if isinstance(node, str):
+        return [node] if "SELECT" in node else []
+    parts = node.values() if isinstance(node, dict) else node if isinstance(node, list) else []
+    return [q for part in parts for q in _queries(part)]
+
+
+def test_the_sample_company_keeps_its_sql(world):
+    """Its formulas need no more brackets, so all its queries read as they did before m29.6.
+    A change to the SQL on purpose changes this hash and moves COMPILER_VERSION on."""
+    queries = sorted(_queries(_compile(world)[1]))
+    assert len(queries) == 209
+    digest = hashlib.sha256("\n\n".join(queries).encode()).hexdigest()
+    assert digest[:16] == "7cbbd9d6dee7cff2"
 
 
 # --- M5: the snapshot back-fill, one grouped query against a calendar -------------------------

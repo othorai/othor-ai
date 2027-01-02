@@ -31,6 +31,7 @@ from othor.ontology.compiler.render import (
     check_use,
     ident,
     lit,
+    operand,
     period,
     placeholder,
     prefix_case,
@@ -41,11 +42,12 @@ from othor.ontology.compiler.render import (
 from othor.ontology.compiler.terms import terms as signed_terms
 from othor.ontology.types import CORE_BODIES, walk
 
-COMPILER_VERSION = "m29.5"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
+COMPILER_VERSION = "m29.6"  # M16.1: area and signed terms; M16.2: per_period; 0.28.3: meaning;
 # 0.41.1: days_between on PostgreSQL in exact NUMERIC (a double's AVG hung on the row order)
 # m29.3: a derived number's week or month reads the engine's closing balance, not each value's last
 # m29.4: the night's own queries (entities, thresholds, matches, spreads) skip a table set aside
 # m29.5: cap breakdowns after derivation (#307)
+# m29.6: a base formula keeps its brackets; + - * / read every argument, a derived ÷ too
 ADDITIVE = ("sum", "count", "last")
 SPEC_FORMAT = 1
 GRAINS = ("day", "week", "month")
@@ -377,7 +379,9 @@ def _allocation_sql(
     sel = exp.select(
         exp.alias_(p, "period", quoted=True),
         exp.alias_(bv, "breakdown_value", quoted=True),
-        exp.alias_(exp.Sum(this=exp.Mul(this=value, expression=share)), "value", quoted=True),
+        exp.alias_(
+            exp.Sum(this=exp.Mul(this=operand(value), expression=share)), "value", quoted=True
+        ),
     )
     sel = _from(scope, sel)
     sel = sel.join(exp.Table(this=ident(ALLOC_W)), on=on_w, join_type="left")
@@ -779,9 +783,10 @@ def _derived_sql(
                     acc = ops[node["op"]](this=acc, expression=x)
                 return exp.Paren(this=acc)
             if node["op"] == "/":
-                return exp.Paren(
-                    this=exp.Div(this=a[0], expression=exp.Nullif(this=a[1], expression=lit(0)))
-                )
+                acc = a[0]
+                for x in a[1:]:
+                    acc = exp.Div(this=acc, expression=exp.Nullif(this=x, expression=lit(0)))
+                return exp.Paren(this=acc)
         if node.get("fn") == "abs":
             return exp.Abs(this=value_of(node["args"][0]))
         raise CompileError(
