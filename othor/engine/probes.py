@@ -237,7 +237,17 @@ def assemble(
             )
     for r in spec.get("reconcile") or []:
         if r["kind"] == "periods":
-            out["reconcile"].append({**r, "rows": _period_rows(outputs, r)})
+            vals = _period_values(outputs, r)
+            out["reconcile"].append(
+                {
+                    **r,
+                    "rows": _period_rows(vals),
+                    # each source's own periods: cross_source 2 (#335) compares the latest two
+                    # either one reports, and names a source missing one of them
+                    "a_periods": sorted(vals["a"]),
+                    "b_periods": sorted(vals["b"]),
+                }
+            )
             continue
         sides = {}
         for side in ("left", "right"):
@@ -268,7 +278,7 @@ def assemble(
     return out
 
 
-def _period_rows(points: list[Any], r: dict[str, Any]) -> list[list[str | None]]:
+def _period_values(points: list[Any], r: dict[str, Any]) -> dict[str, dict[str, str]]:
     grain = r.get("grain") or "month"
     vals: dict[str, dict[str, str]] = {"a": {}, "b": {}}
     for p in points:
@@ -277,6 +287,10 @@ def _period_rows(points: list[Any], r: dict[str, Any]) -> list[list[str | None]]
                 vals["a"][p.period.isoformat()] = str(p.value)
             elif p.metric == r["b"]:
                 vals["b"][p.period.isoformat()] = str(p.value)
+    return vals
+
+
+def _period_rows(vals: dict[str, dict[str, str]]) -> list[list[str | None]]:
     both = sorted(set(vals["a"]) & set(vals["b"]))
     return [[d, vals["a"][d], vals["b"][d]] for d in both]
 

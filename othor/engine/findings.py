@@ -15,6 +15,8 @@
 - Not Resolved (decided 5 Nov 2026): one now covered by a confirmed known pattern is
   `covered` (Suppressed, under its pattern, with the nights it was open); one absorbed into
   another finding is `merged` (under that finding's "Also seen by"). Neither is counted.
+- Not compared (#335): a reconciliation open for a period tonight's check couldn't compare (one
+  source is missing that period) stays open, with the note (`not_compared` in its slots).
 
 Titles are templates filled with computed values only (non-negotiable 1); M6b words them.
 """
@@ -215,6 +217,16 @@ def build(
     for fp, f in sorted(prev.items()):
         if fp in tonight:
             continue
+        gap = _not_compared(f, by_fp.get(fp))
+        if gap is not None:
+            days = (run_date - dt.date.fromisoformat(f["first_seen"]["date"])).days + 1
+            tonight[fp] = {
+                **f,
+                "days_open": days,
+                "change": f"Open · day {days}",
+                "slots": {**f["slots"], "not_compared": gap},
+            }
+            continue
         into = _absorbed(f, results) if by_fp.get(fp) is None else None
         left = _left(f, by_fp.get(fp), run_date, into)
         if left is not None:
@@ -273,6 +285,16 @@ def _left(
             "merged": {"date": since, **home, **span},
         }
     return None
+
+
+def _not_compared(f: dict[str, Any], r: Result | None) -> dict[str, str] | None:
+    """Cross-source 2 (#335): the gap tonight's check names for the period this open finding is
+    for (a source missing it), else None. Nothing was compared, so the finding stays open, also
+    when the check fires for another period."""
+    if f.get("status") != "open" or r is None:
+        return None
+    period = (f.get("slots") or {}).get("period")
+    return next((g for g in r.slots.get("not_compared", []) if g["period"] == period), None)
 
 
 def _hold(reason: str | None) -> tuple[str, str | None] | None:
