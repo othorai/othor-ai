@@ -373,7 +373,8 @@ def _reason_words(r: dict[str, Any], names: dict[str, str]) -> str:
     reason = str(r.get("reason") or "")
     if (r.get("slots") or {}).get("kind") == "goal":
         return "Read by the goal line"
-    if not r.get("eligible") and reason:
+    # a number that holds still has no p-value (#306), so it lists under "Couldn't test" too
+    if reason and (not r.get("eligible") or reason.startswith("no spread to compare")):
         return fmt.upper_first(reason)
     if reason.startswith("also seen as"):
         home = reason.removeprefix("also seen as ").split(" (")[0]

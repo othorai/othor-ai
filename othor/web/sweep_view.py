@@ -71,8 +71,8 @@ METHOD = {
     "exceed the materiality floor while the total stays inside its usual range.",
     "changepoint": "PELT on the weekly series, then a Welch test of the weeks after against the "
     "weeks before the break.",
-    "rising_variance": "F-test of the recent spread against the 12 weeks before, per breakdown "
-    "value, Bonferroni across them.",
+    "rising_variance": "F-test of the recent spread against the 12 weeks before (after a flat "
+    "stretch, an exact test of the days that moved), per breakdown value, Bonferroni across them.",
     "broken_relationship": "Chow test: does the relationship before the break predict the weeks "
     "after it?",
     "lead_lag": "Rank correlation of week-to-week changes at each lag, against a seeded "
