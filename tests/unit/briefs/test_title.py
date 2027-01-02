@@ -230,6 +230,38 @@ def test_the_title_leads_with_what_changed_tonight():
     assert title.lead_headline([]) == ""
 
 
+def _breach(first: str, period: str, grain: str = "week") -> dict:
+    return {
+        "fingerprint": "b1",
+        "detector": "forecast_breach",
+        "metric": "orders_value",
+        "change": "Open · day 33",
+        "days_open": 33,
+        "first_seen": {"date": first},
+        "money": "14700000",
+        "slots": {"grain": grain, "period": period},
+        "text": {"title": "Order value came in 134% above its forecast for the week of 21 Dec"},
+    }
+
+
+def test_a_lead_that_moved_on_to_a_newer_week_says_so():
+    # #561: "Still open, day 33: … for the week of 21 Dec" read as if that week had been open 33
+    # days. The finding is older than the week its words now name
+    said = "Order value came in 134% above its forecast for the week of 21 Dec."
+    moved = _breach("2026-11-30", "2026-12-21")
+    assert title.lead_headline([moved]) == f"Still open, day 33. Latest: {said}"
+    # still about the week (or month) it began with: as before
+    for same in (_breach("2026-12-29", "2026-12-21"), _breach("2026-12-02", "2026-11-01", "month")):
+        assert title.lead_headline([same]) == f"Still open, day 33: {said}"
+    assert title.lead_headline([{**moved, "detector": "changepoint"}]).startswith(
+        "Still open, day 33: "
+    )
+    # both prefixes come off for the Situation (#164)
+    assert title.STILL_OPEN.sub("", title.lead_headline([moved])) == said
+    with rules.brief_rules("20"):
+        assert title.lead_headline([moved]) == f"Still open, day 33: {said}"
+
+
 # --- the line says what moved first, then what held (brief rules 19, owner 20 Dec 2026) -------
 
 

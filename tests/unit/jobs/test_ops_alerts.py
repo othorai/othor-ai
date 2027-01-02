@@ -16,6 +16,7 @@ from othor.core.tenancy import system_scope, tenant_scope
 from othor.engine.models import Run
 from othor.engine.scheduler import nightly_key
 from othor.jobs import ops_alerts
+from othor.jobs.models import Job
 from othor.jobs.queue import enqueue
 from othor.mail.relay import MemoryRelay
 from othor.ontology.models import OntologyVersion, Spec
@@ -87,6 +88,30 @@ def test_a_failed_run_alerts_once(session_factory, two_companies) -> None:
         assert s.scalars(
             sa.select(PlatformEvent.object_id).where(PlatformEvent.action == "ops.alerted")
         ).all() == [f"ops:failed:{a}:2026-11-02"]
+
+
+def test_a_failed_try_with_another_to_come_is_quiet(session_factory, two_companies) -> None:
+    """#557: the email went out at once, and the next try sealed the night."""
+    a, _ = two_companies
+    _running(session_factory, a)
+    with session_factory() as s, tenant_scope(a):
+        job = enqueue(
+            s,
+            "run",
+            {"kind": "nightly", "run_date": DAY.isoformat()},
+            dedupe_key=nightly_key(DAY),
+        )
+        assert job is not None
+        s.commit()
+    _run(session_factory, a, "failed")
+    relay = MemoryRelay()
+    assert _check(session_factory, relay, AT_0300) == []
+    with session_factory() as s, tenant_scope(a):
+        s.execute(sa.update(Job).where(Job.dedupe_key == nightly_key(DAY)).values(status="failed"))
+        s.commit()
+    assert _check(session_factory, relay, AT_0300) == [
+        "Indigo Thread Co. (indigothread): run #0042 failed · Mon 2 Nov"
+    ]
 
 
 def test_not_sealed_by_05_00_alerts_once(session_factory, two_companies) -> None:

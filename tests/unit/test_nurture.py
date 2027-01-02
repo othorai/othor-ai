@@ -129,6 +129,7 @@ def test_stopped_or_blocked_gets_nothing() -> None:
         ("rahul_k", None),
         ("rahul1987", None),
         ("rahul@acme.in", None),
+        ("-", None),
     ],
 )
 def test_first_name(name: str | None, want: str | None) -> None:

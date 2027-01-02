@@ -2,7 +2,10 @@
 # Othor AI on your own server (M20.4; docs/self-host.md): Caddy (HTTPS) → web; the worker runs
 # the nightly run and the briefs; PostgreSQL holds the metadata; /data holds results and files.
 # Settings come from .env (copy .env.selfhost.example). One company per install.
-name: othor
+# Each install is its own Compose project (#239): install.sh names it after the install folder,
+# so a second install on one machine doesn't share the first one's volumes. An install made
+# before that has no COMPOSE_PROJECT_NAME and keeps the old name (othor) and its data.
+name: ${COMPOSE_PROJECT_NAME:-othor}
 
 x-app: &app
   image: ${OTHOR_IMAGE:-ghcr.io/othorai/othor}:${OTHOR_VERSION:?set OTHOR_VERSION in .env}

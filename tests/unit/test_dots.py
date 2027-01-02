@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
 from othor.charts import dots
 from othor.charts.dots import BRIGHT, COLS, FAINT, KINDS, ROWS, render_dots
 from othor.charts.spec import KINDS as ALL_KINDS
-from othor.charts.spec import Axis, Category, ChartSpec, Series
+from othor.charts.spec import Axis, Band, Category, ChartSpec, Series
 
 
 def _share(*vals: float) -> ChartSpec:
@@ -52,6 +53,44 @@ def test_a_line_ends_where_its_numbers_end() -> None:
     first = min(j for (i, j), at in g.items() if i == 0 and at == BRIGHT)
     last = min(j for (i, j), at in g.items() if i == COLS - 1 and at == BRIGHT)
     assert first == 1 and last == ROWS - 2
+
+
+def test_a_steep_line_has_no_holes_and_a_range_is_one_even_field() -> None:
+    days = ("2026-10-01", "2026-10-08", "2026-10-15")
+    spec = ChartSpec(
+        id="t",
+        kind="line",
+        title="Orders",
+        series=(Series("a", "Orders", "negative", tuple(zip(days, (5, 5, 30), strict=True))),),
+        band=Band(
+            "a",
+            0.8,
+            tuple(zip(days, (3, 3, 3), strict=True)),
+            tuple(zip(days, (8, 8, 8), strict=True)),
+        ),
+        alt_text="Orders jumped.",
+    )
+    g = KINDS["line"](spec)
+    line = {(i, j) for (i, j), at in g.items() if at >= dots.MID}
+    for i in range(1, COLS):
+        here, was = ([j for a, j in line if a == k] for k in (i, i - 1))
+        assert min(abs(a - b) for a in here for b in was) <= 1
+    # quiet inside the usual range, bright once it has left it
+    assert {at for at in g.values()} == {dots.RANGE, dots.MID, BRIGHT}
+    assert g[COLS - 1, 1] == BRIGHT and max(at for (i, _), at in g.items() if i == 0) == dots.MID
+
+
+def test_the_chart_sits_on_the_bands_own_dots() -> None:
+    """The band's dots count from its right edge and its middle (components.css): the chart must
+    use the same spacing and stand a whole number of places in, or its dots fall between them."""
+    css = Path("othor/web/styles/components.css").read_text()
+    half = ROWS * dots.CELL / 2
+    assert f"/ {dots.CELL:g}px {dots.CELL:g}px" in css
+    assert ROWS % 2 == 0 and f"top calc(50% + {dots.CELL / 2:g}px)" in css
+    got = re.search(
+        r"weather-dots \{ display: block; position: absolute; right: (\d+)px; top: (.*?);", css
+    )
+    assert got and int(got[1]) % dots.CELL == 0 and got[2] == f"calc(50% - {half:g}px)"
 
 
 def test_same_chart_same_bytes_no_words_and_hidden_from_a_screen_reader() -> None:

@@ -105,6 +105,25 @@ def test_trial_then_free_with_nothing_but_the_plan_changed() -> None:
     assert plans.user_cap(c, ON) == 1 and plans.token_cap(c, ON) == 50_000
 
 
+def test_a_plan_given_until_a_day_is_free_after_it() -> None:
+    end = dt.datetime(2027, 1, 31, 18, 30, tzinfo=dt.UTC)
+    c = _co("growth", 400, plan_until=end)
+    day = dt.timedelta(days=1)
+    assert plans.of(c, ON, end - day).name == "Growth 400"
+    after = plans.of(c, ON, end)
+    assert (after.plan, after.numbers, after.until) == ("free", plans.FREE_NUMBERS, None)
+    # SQLite gives the time without a zone; every check reads the same plan
+    past = _co("scale", 1000, plan_until=dt.datetime(2026, 1, 1))
+    assert plans.of(past, ON).plan == "free"
+    assert not plans.allows(past, "mcp", ON) and not plans.allows(past, "forecasts", ON)
+    assert plans.user_cap(past, ON) == 1 and plans.ai_cap(past, ON) == plans.FREE_TOKENS
+    assert plans.of(past, OFF).plan == "enterprise"  # a self-hosted copy has no plans
+    # no end (bought, or given for good): it stays; a trial ends by its own job
+    assert plans.of(_co("growth", 400), ON, end + day).name == "Growth 400"
+    trial = _co("scale", 100, plan_until=end, trial_ends_at=end)
+    assert plans.of(trial, ON, end + day).trial
+
+
 def test_current_companies_get_growth_400_until_31_january() -> None:
     assert plans.GRANT_PLAN == "growth" and plans.GRANT_NUMBERS == 400
     assert plans.GRANT_UNTIL.date() == dt.date(2027, 1, 31)

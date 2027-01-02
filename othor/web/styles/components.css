@@ -2463,16 +2463,14 @@ a.brief-card:hover, a.brief-card:focus-visible, a.wx-week:hover { border-color: 
 /* Home: the lead on the night band (the page's one big moment) */
 .weather.is-lead { --wx-text: #E8F8FF; color: var(--wx-text);
   position: relative; isolation: isolate; overflow: hidden; background: var(--color-site-ink-0); }
-/* the dots (owner, 31 Dec 2026): an even grid with larger ones scattered over it, still, kept off
-   the words; at the right the finding's own chart in the same dots, drawn once as Home opens */
-.weather.is-lead::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.7;
-  background: linear-gradient(90deg, var(--color-dot-green), var(--color-dot-cyan) 18%, var(--color-accent) 38%);
-  --d: radial-gradient(circle, var(--color-ink) 0.6px, transparent 1px);
-  -webkit-mask: var(--d) 0 0 / 8.5px 8.5px, radial-gradient(circle, var(--color-ink) 1.1px, transparent 1.6px) 25.5px 17px / 93.5px 76.5px,
-    radial-gradient(circle, var(--color-ink) 1.4px, transparent 1.9px) 59.5px 42.5px / 144.5px 110.5px, radial-gradient(circle, var(--color-ink) 1px, transparent 1.5px) 8.5px 51px / 59.5px 93.5px, radial-gradient(circle, var(--color-ink) 1.2px, transparent 1.7px) 76.5px 25.5px / 110.5px 59.5px;
-  mask: var(--d) 0 0 / 8.5px 8.5px, radial-gradient(circle, var(--color-ink) 1.1px, transparent 1.6px) 25.5px 17px / 93.5px 76.5px,
-    radial-gradient(circle, var(--color-ink) 1.4px, transparent 1.9px) 59.5px 42.5px / 144.5px 110.5px, radial-gradient(circle, var(--color-ink) 1px, transparent 1.5px) 8.5px 51px / 59.5px 93.5px, radial-gradient(circle, var(--color-ink) 1.2px, transparent 1.7px) 76.5px 25.5px / 110.5px 59.5px; }
-.weather.is-lead .weather-text > *, .weather.is-lead .weather-icon { width: fit-content; background: var(--color-site-ink-0); box-shadow: 0 0 5px 5px var(--color-site-ink-0); }
+/* the dots (owner, 31 Dec 2026; 1 Jan 2027: one field, no holes): an even grid
+   across the whole band, green to cyan, dimmer behind the words, counted from the band's right edge and middle, so the finding's chart at the right sits
+   on the same places (34px in is 4 of them) */
+.weather.is-lead::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.62;
+  --dim: color-mix(in srgb, var(--color-accent) 50%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-dot-green) 62%, transparent), color-mix(in srgb, var(--color-dot-cyan) 50%, transparent) 22%, var(--dim) 48%, color-mix(in srgb, var(--color-accent) 85%, transparent) 72%);
+  -webkit-mask: radial-gradient(circle, var(--color-ink) 0.7px, transparent 1.1px) right 0 top calc(50% + 4.25px) / 8.5px 8.5px;
+  mask: radial-gradient(circle, var(--color-ink) 0.7px, transparent 1.1px) right 0 top calc(50% + 4.25px) / 8.5px 8.5px; }
 .weather.is-lead .weather-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; justify-items: start; padding: 30px 32px; }
 .weather.is-lead .weather-open { grid-column: 2; }
 .weather-dots { display: none; }
@@ -2481,12 +2479,12 @@ a.brief-card:hover, a.brief-card:focus-visible, a.wx-week:hover { border-color: 
 .wx-dots .ramp-b { stop-color: var(--color-dot-cyan); }
 .wx-dots .ramp-c { stop-color: var(--color-accent); }
 .wx-dots .dot-0 { opacity: 0.35; }
-.wx-dots .dot-1 { opacity: 0.5; }
-.wx-dots .dot-2 { opacity: 0.75; }
+.wx-dots .dot-1 { opacity: 0.6; }
+.wx-dots .dot-2 { opacity: 0.7; }
+.wx-dots .dot-3 { opacity: 0.9; }
 @media (min-width: 1100px) {
-  .weather.is-lead:has(.weather-dots) .weather-body { grid-template-columns: auto minmax(0, 1fr) 340px; align-content: center; min-height: 236px; }
-  .weather.is-lead .weather-dots { display: block; grid-column: 3; grid-row: 1 / span 2; align-self: center;
-    background: radial-gradient(circle, var(--color-dot-rest) 0.6px, transparent 1px) 0 0 / 8.5px 8.5px, var(--color-site-ink-0); }
+  .weather.is-lead:has(.weather-dots) .weather-body { grid-template-columns: auto minmax(0, 1fr); align-content: center; min-height: 236px; padding-right: 408px; }
+  .weather.is-lead .weather-dots { display: block; position: absolute; right: 34px; top: calc(50% - 93.5px); }
   .wx-dots { display: block; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -2500,6 +2498,9 @@ a.brief-card:hover, a.brief-card:focus-visible, a.wx-week:hover { border-color: 
 .weather.is-lead .weather-text { flex: 1; max-width: 76ch; }
 .weather.is-lead .weather-why { color: var(--color-on-night-accent); }
 .weather-open { flex: none; }
+@media (max-width: 1099px) {
+  .weather.is-lead::before { background: radial-gradient(circle at 100% 100%, var(--color-accent), transparent 130px); }  /* no chart here: only the corner beside the button */
+}
 @media (max-width: 639px) {
   .weather.is-lead .weather-body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
   .weather.is-lead .weather-icon { display: none; }  /* Home review #5: the words reach the first screen */
@@ -3848,6 +3849,7 @@ details.spy-how > .kv { margin-top: 8px; }
 .weather.is-member .weather-icon { align-self: flex-start; color: var(--color-on-strong); }
 .weather.is-member .weather-kicker { color: var(--color-on-strong); }
 .weather.is-member .weather-text { flex: 1; max-width: 76ch; }
+@media (min-width: 640px) { .weather.is-member .weather-open { margin-left: auto; } }
 .weather.is-member .weather-sub { color: var(--color-on-strong); }
 .btn.on-band { background: var(--color-control); border-color: var(--color-control); color: var(--color-slate); }
 .btn.on-band:hover, .btn.on-band.is-hover { background: var(--color-accent-tint); border-color: var(--color-accent-tint); color: var(--color-slate); }

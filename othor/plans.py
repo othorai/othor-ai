@@ -189,8 +189,13 @@ def money(amount: Decimal, cur: str, decimals: int | None = None) -> str:
     )
 
 
+def _utc(t: dt.datetime) -> dt.datetime:
+    return t if t.tzinfo else t.replace(tzinfo=dt.UTC)  # SQLite gives times without a zone
+
+
 def of(company: Any, settings: Any, now: dt.datetime | None = None) -> Plan:
-    """The plan that applies to a company now. Billing off: Enterprise (the licence decides)."""
+    """The plan that applies to a company now. Billing off: Enterprise (the licence decides).
+    A plan given until a day is Free after it; a trial's end is `trials.tick`'s (every minute)."""
     if not billing_on(settings):
         return Plan(ENTERPRISE, 0)
     p = getattr(company, "plan", None) or ENTERPRISE
@@ -201,6 +206,8 @@ def of(company: Any, settings: Any, now: dt.datetime | None = None) -> Plan:
         and p == TRIAL_PLAN
         and (until is not None)
     )
+    if until is not None and not trial and _utc(until) <= (now or dt.datetime.now(dt.UTC)):
+        p, until = FREE, None
     if p == FREE:
         n = FREE_NUMBERS
     return Plan(p, n, trial=trial, until=until)

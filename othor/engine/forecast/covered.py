@@ -26,6 +26,7 @@ from othor.engine.detectors.base import SeriesIndex
 from othor.engine.forecast import abstain as abst
 from othor.engine.forecast import store as fstore
 from othor.engine.forecast.ets import BAND_WEEKS
+from othor.engine.forecast.select import TEST_RULES
 from othor.engine.store import Point
 
 CAP = 60  # extra series a company, at most (owner, 5 Dec 2026: plan question 7)
@@ -42,6 +43,9 @@ def _active(m: dict[str, Any]) -> bool:
 
 def parts(spec: dict[str, Any], scopes: list[dict[str, Any] | None]) -> list[dict[str, str]]:
     """The parts the members' scopes cover, sorted, capped at `CAP` series."""
+    from othor.briefs.scope import areas_of  # the one reading of a scope's areas (#479)
+    from othor.ontology.areas import OTHER
+
     metrics = spec.get("metrics") or {}
     bds = spec.get("breakdowns") or {}
     got: set[tuple[str, str, str]] = set()
@@ -49,9 +53,11 @@ def parts(spec: dict[str, Any], scopes: list[dict[str, Any] | None]) -> list[dic
         if not sc or sc.get("nothing"):
             continue
         only = {str(b): [str(v) for v in vs] for b, vs in (sc.get("only") or {}).items() if vs}
-        areas = set(sc.get("areas") or [])
+        areas = areas_of(sc)  # None: every area
         for k, m in metrics.items():
-            if not _active(m) or (m or {}).get("area") not in areas:
+            if not _active(m):
+                continue
+            if areas is not None and ((m or {}).get("area") or OTHER) not in areas:
                 continue
             for b in (m or {}).get("breakdowns") or []:
                 if b in only and not (bds.get(b) or {}).get("entity"):
@@ -76,7 +82,11 @@ def parts(spec: dict[str, Any], scopes: list[dict[str, Any] | None]) -> list[dic
 
 
 def doc(
-    spec: dict[str, Any], run_date: dt.date, outputs: list[Point], wanted: list[dict[str, str]]
+    spec: dict[str, Any],
+    run_date: dt.date,
+    outputs: list[Point],
+    wanted: list[dict[str, str]],
+    test_rules: int = TEST_RULES,
 ) -> dict[str, Any]:
     """Each covered part forecast PAGE_AHEAD periods at each of its number's grains."""
     del run_date  # the periods come from the points; kept for the step's one signature
@@ -111,6 +121,7 @@ def doc(
                 mask=fstore._mask(spec, metric, periods, grain),
                 band=band,
                 flow=m.get("kind", "flow") == "flow",
+                test_rules=test_rules,
             )
             if got is None or sel is None:
                 abstain[k] = "short_history"

@@ -374,7 +374,7 @@ def view(
     from othor import billing
 
     stripe = billing.on(settings)
-    pl = plans.of(company, settings)
+    pl = plans.of(company, settings, now)
     paid_cur = getattr(company, "plan_currency", None)
     # the currency can't change once bought (Checkout would refuse a second one)
     cur = paid_cur if paid_cur in CURS and stripe else cur if cur in CURS else _cur_of(company)

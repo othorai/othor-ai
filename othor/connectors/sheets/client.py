@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -33,6 +35,34 @@ class TokenRevoked(RuntimeError):
 
 class AccessRemoved(RuntimeError):
     """This one picked file can no longer be read: "Access removed · Choose again"."""
+
+
+class SheetsUnavailable(OSError):
+    """Google didn't answer, or answered that it can't just now, each time it was asked (#557).
+    An `OSError`, so a night marks the sheet stale and goes on without it."""
+
+
+AGAIN = frozenset({429, 500, 502, 503, 504})  # "not now": the same request may work in a moment
+WAITS = (1.0, 4.0)  # seconds before the second and the third try
+
+
+def patient(
+    send: Callable[[], httpx.Response], wait: Callable[[float], object] = time.sleep
+) -> httpx.Response:
+    """Google's answer to a request that is safe to send again, asked up to three times."""
+    why, cause = "", None
+    for pause in (0.0, *WAITS):
+        if pause:
+            wait(pause)
+        try:
+            r = send()
+        except httpx.TransportError as e:  # a dropped connection, a timeout
+            why, cause = "Google didn't answer", e
+            continue
+        if r.status_code not in AGAIN:
+            return r
+        why, cause = f"Google answered {r.status_code}", None
+    raise SheetsUnavailable(why) from cause
 
 
 @dataclass(frozen=True)
@@ -133,12 +163,19 @@ def month_first(shown: list[Any], held: list[Any]) -> bool:
 class GoogleSheetsClient:
     """The real API with an access token for the `drive.file` scope."""
 
-    def __init__(self, access_token: str, http: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        access_token: str,
+        http: httpx.Client | None = None,
+        wait: Callable[[float], object] = time.sleep,
+    ) -> None:
         self._token = access_token
+        self._wait = wait
         self._http = http or outbound_client()
 
     def _get(self, url: str, params: Any = None) -> dict[str, Any]:
-        r = self._http.get(url, params=params, headers={"Authorization": f"Bearer {self._token}"})
+        headers = {"Authorization": f"Bearer {self._token}"}
+        r = patient(lambda: self._http.get(url, params=params, headers=headers), self._wait)
         if r.status_code == 401:
             raise TokenRevoked("Google access expired or was revoked")
         if r.status_code in (403, 404):

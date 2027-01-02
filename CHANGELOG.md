@@ -6,6 +6,31 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.61.21] - 2027-01-02
+
+### Changed
+- A money range is written in the unit its figures need: "₹4.8–5.2 L" or "$48–52K", where it read "₹0.0–0.1 Cr" or "$0.0–0.1M". Runs already made replay as they were ([#350](https://github.com/othorai/othor-ai/issues/350)).
+- A forecast chart's months are evenly spaced, so a year no longer reads "Dec Jan Feb Apr Jun" ([#243](https://github.com/othorai/othor-ai/issues/243)).
+
+### Fixed
+- A short Google Sheets outage no longer fails the night or disconnects the sheet. Othor AI asks Google up to three times; if it still can't answer, the sheet is marked as not read that night and the rest of the run goes on.
+- Forecasts: a long known pattern, such as a customer’s two-month pause, no longer leaves every weekly number without a forecast, and the page no longer says "needs 1 more week of history" week after week.
+- A brief whose lead has been open for weeks says when its words are about the latest one: "Still open, day 33. Latest: …", where it read as if that one week had been open 33 days.
+- The email to the install's operator that a night failed goes out only once no other try is waiting.
+- Home’s top card: the dots run evenly across the whole card with no dark boxes behind the words, the chart sits on the same dots as its background, a steep line has no holes, and a usual range is one even area.
+- A range from a negative to a positive number keeps both ends: "−3% to 3%", where it could read "−3%" ([#351](https://github.com/othorai/othor-ai/issues/351)).
+- Self-hosted: a second install on one machine gets its own storage, and the installer says so when it finds another install's database. An install made before this keeps its name and its data ([#239](https://github.com/othorai/othor-ai/issues/239)).
+- The check on AI-written sentences reads "₹2 Crore" and "5 Million" as it reads "₹2 crore", so a figure in the wrong scale is caught however it is written ([#347](https://github.com/othorai/othor-ai/issues/347)).
+- The daily clean-up clears the saved input of an AI call that was refused or had no answer once it is over 90 days old, however old it is. One the clean-up had missed for more than a week was kept ([#349](https://github.com/othorai/othor-ai/issues/349)).
+- Columns that hold login keys (API keys, access and refresh tokens, client secrets, private keys) are left out like personal columns: never read, stored or shown. Columns an earlier scan kept are marked when you update.
+- Enterprise Edition: a member who covers every area, or "Other numbers", gets forecasts of their part ([#479](https://github.com/othorai/othor-ai/issues/479)).
+- othor.ai only: a trial email to a name with no letters starts "Hi,".
+- othor.ai only: a pricing page with six example companies and their whole bill, and eleven new blog posts, each shown from its date.
+
+### Thanks
+
+- [@flaviomartil](https://github.com/flaviomartil) for the separate installs and the even months (#239, #243), [@koustavx08](https://github.com/koustavx08) for the money ranges, the scale words and the clean-up, and for reporting all four of #347, #349, #350 and #351, and [@joyantaghosh](https://github.com/joyantaghosh) for the ranges across zero (#351).
+
 ## [0.61.20] - 2026-12-31
 
 ### Changed

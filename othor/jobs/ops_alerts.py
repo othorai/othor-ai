@@ -2,7 +2,8 @@
 """Ops alerts (M11b §6): whoever runs this instance hears that a night failed or ran late.
 
 Every minute the worker's tick looks at each company that has been running nightly: today's
-nightly run (company time) failed, or isn't sealed by 05:00, an hour before the briefs go out.
+nightly run (company time) failed its last try, or isn't sealed by 05:00, an hour before the
+briefs go out.
 New cases go to `OTHOR_OPS_EMAIL` in one email, one line per company with the run number and
 the date, and nothing else: no data, no metric names, no error text (the logs and `othor admin`
 have those). Each case is said once (a `platform_event`, `ops.alerted`). Separate from 8c, the
@@ -27,6 +28,7 @@ from othor.core.localtime import local_now
 from othor.core.models import Company, PlatformEvent
 from othor.core.tenancy import system_scope, tenant_scope
 from othor.engine.models import Run
+from othor.engine.scheduler import nightly_key
 from othor.jobs.models import Job
 from othor.ontology.models import OntologyVersion
 
@@ -82,12 +84,21 @@ def cases(sf: sessionmaker[Session], now: dt.datetime) -> list[Case]:
             # (an operator's re-read, 19 Nov 2026) doesn't make the morning's late
             run = next((r for r in runs if r.status in SEALED), runs[0] if runs else None)
             number, status = (run.number, run.status) if run else (None, None)
+            # a failed try with another to come isn't a failed night yet (#557)
+            again = status == "failed" and (
+                s.scalars(
+                    sa.select(Job.id).where(
+                        Job.dedupe_key == nightly_key(day), Job.status.in_(("queued", "running"))
+                    )
+                ).first()
+                is not None
+            )
         who = f"{c.name} ({c.slug})"
         # this company's time zone and currency for its lines only: set and left, they leaked into
         # whatever the worker's thread formatted next (found by the full test run, 14 Nov 2026)
         with fmt.display_tz(c.timezone), fmt.money_style(c.currency):
             when = fmt.date_short(day)
-            if status == "failed":
+            if status == "failed" and not again:
                 out.append(
                     Case(
                         f"ops:failed:{c.id}:{day.isoformat()}",

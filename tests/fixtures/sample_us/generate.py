@@ -27,7 +27,7 @@ from tests.fixtures.sample_us import company as co
 from tests.fixtures.sample_us import sheets as sh
 from tests.fixtures.sample_us.build import Timeline, timeline
 
-GENERATOR_VERSION = "us-2"
+GENERATOR_VERSION = "us-3"
 ERP = "sunnyoak_erp"
 DW = "sunnyoak_dw"
 VOID_EVERY = 331  # one invoice in 331 was voided and re-issued under a new number (trap)

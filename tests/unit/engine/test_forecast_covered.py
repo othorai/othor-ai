@@ -9,9 +9,11 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 
+from othor.briefs import scope
 from othor.engine.forecast import covered
 from othor.engine.forecast import store as fstore
 from othor.engine.store import Point
+from othor.ontology.areas import OTHER
 from othor.ontology.compiler.api import canonical
 
 SPEC = {
@@ -71,6 +73,26 @@ def test_the_parts_members_cover() -> None:
     # two members on one part: once; an admin, nothing stored, or no places: none
     assert covered.parts(SPEC, [NORTH, NORTH]) == covered.parts(SPEC, [NORTH])
     assert covered.parts(SPEC, [None, {"nothing": True}, {"areas": ["Sales"]}]) == []
+
+
+def test_every_area_and_other_numbers_as_the_pages_read_them() -> None:
+    """#479: a member who covers every area (None), and one who covers "Other numbers" (the
+    numbers with no area), get the parts their pages show (`briefs.scope.metric_in`)."""
+    spec = {**SPEC, "metrics": {**SPEC["metrics"]}}
+    spec["metrics"]["returns"] = {**SPEC["metrics"]["orders"], "name": "Returns", "area": None}
+    switches = {"company_totals": False, "shared_numbers": True, "can_suggest": True}
+    only = {"region": ["North"]}
+
+    def names(areas: list[str] | None) -> set[str]:
+        sc = {"areas": areas, "only": only, **switches}
+        got = {p["metric"] for p in covered.parts(spec, [sc])}
+        assert all(scope.metric_in(spec, sc, k) for k in got)
+        return got
+
+    assert names(None) == {"net_revenue", "orders", "returns"}
+    assert names([OTHER]) == {"returns"}
+    assert names(["Sales"]) == {"net_revenue", "orders"}
+    assert names([]) == set()  # single numbers only: no area at all
 
 
 def test_the_cap() -> None:

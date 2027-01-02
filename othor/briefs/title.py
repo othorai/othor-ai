@@ -133,7 +133,9 @@ def lead_headline(ranked: list[dict[str, Any]]) -> str:
         top = top or ranked[0]
         if changed:
             return headline([top])
-        return f"Still open, day {N.count(int(top.get('days_open') or 1))}: {headline([top])}"
+        joint = ". Latest:" if rules.at_least(21) and _newer_period(top) else ":"
+        age = N.count(int(top.get("days_open") or 1))
+        return f"Still open, day {age}{joint} {headline([top])}"
     pool = ranked
     if rules.at_least(7) and any(not good_news(f) for f in ranked):
         pool = [f for f in ranked if not good_news(f)]  # good news never titles (rules 7)
@@ -144,9 +146,22 @@ def lead_headline(ranked: list[dict[str, Any]]) -> str:
     return f"Still open, day {N.count(days)}: {headline(ranked)}"
 
 
+def _newer_period(f: dict[str, Any]) -> bool:
+    """A forecast breach first found before the period its words now name began or ended: it has
+    moved on to a newer week or month (#561: "Still open, day 33: … for the week of 21 Dec")."""
+    from othor.engine.forecast.ets import next_periods
+
+    sl = f.get("slots") or {}
+    first = str((f.get("first_seen") or {}).get("date") or "")
+    if f.get("detector") != "forecast_breach" or not sl.get("period") or not first:
+        return False
+    after = next_periods(dt.date.fromisoformat(sl["period"]), str(sl.get("grain") or "week"), 1)[0]
+    return dt.date.fromisoformat(first) < after
+
+
 # the prefix `lead_headline` puts before an unchanged top item (#164: the Situation compares
 # the title without it)
-STILL_OPEN = re.compile(r"^Still open, day [\d,]+: ")
+STILL_OPEN = re.compile(r"^Still open, day [\d,]+(?:: |\. Latest: )")
 
 
 def check_title(t: str, items: list[dict[str, Any]]) -> list[str]:

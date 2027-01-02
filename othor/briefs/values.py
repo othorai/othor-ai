@@ -147,7 +147,14 @@ from othor.engine.sweep_text import (
 # hours do, and a forecast breach in days writes its four figures as one group ("4.5 d against the
 # 4 d expected … (likely range 3.8–4.1 d)", never "4 d against the 4 d expected"); a quiet day's
 # update never says "back to its usual level" for a number its tile puts outside its usual range.
-FIGURE_STYLE = "22"
+# 23 (#350): a money range (`band`: the Outlook's likely ranges, a goal's band) is one group by
+# the typed formatter, in the unit its ends need, a goal's target in the group while it is at most
+# ten times the range: '₹4.8–5.2 L', '$48–52K', '−₹2.43 Cr to ₹2.38 Cr'. Before, always in crore
+# or millions to one decimal: '₹0.0–0.1 Cr' for ₹4.8 L to ₹5.2 L, and the minus inside the symbol
+# ('₹−5.0–5.0 Cr').
+# 24 (#351): a range across zero keeps both ends, each with its sign: '−3% to 3%', '−12 to 12'.
+# Before, ends that read alike but for the sign were said once, as the negative end alone ('−3%').
+FIGURE_STYLE = "24"
 _STYLE: ContextVar[str] = ContextVar("figure_style", default=FIGURE_STYLE)
 
 
@@ -478,16 +485,29 @@ def band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     return _once(got) if _style(11) else got
 
 
-_SAME_ENDS = re.compile(r"^(\D*?)([\d.,]+)–([\d.,]+)(\D*)$")
+_LEGACY_ENDS = re.compile(r"^(\D*?)([\d.,]+)–([\d.,]+)(\D*)$")
+_SIGNED_ENDS = re.compile(r"^([^\d−]*)(−?[\d.,]+)–(−?[\d.,]+)(\D*)$")
 
 
 def _once(text: str) -> str:
     """A range written with the same figure at both ends, as that figure: '₹5.8–5.8 L' → '₹5.8 L',
-    '100–100%' → '100%'; every other range as written."""
-    m = _SAME_ENDS.match(text)
-    if m and m.group(2) == m.group(3):
-        return f"{m.group(1)}{m.group(2)}{m.group(4)}"
+    '100–100%' → '100%'. Keep the sign with its number when comparing rounded ends."""
+    m = (_SIGNED_ENDS if _style(24) else _LEGACY_ENDS).match(text)
+    if not m:
+        return text
+    prefix, low, high, suffix = m.groups()
+    if low == high:
+        if low.startswith("−"):
+            return f"−{prefix}{low[1:]}{suffix}"
+        return f"{prefix}{low}{suffix}"
+    if low.startswith("−") and not high.startswith("−"):
+        # Repeat currency and percent on both ends, but share a trailing unit like " d".
+        low_suffix = suffix if prefix or suffix in ("%", "×") else ""
+        return f"−{prefix}{low[1:]}{low_suffix} to {prefix}{high}{suffix}"
     return text
+
+
+_TARGET_REACH = 10  # a target up to this many times a money range shares the range's unit (#350)
 
 
 def _band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
@@ -495,6 +515,15 @@ def _band(unit: str | None, lo: Any, hi: Any, like: Any = None) -> str:
     if _paise(unit, like):
         return fmt.inr_plain_band(a, b, decimals=2)  # '₹3.05–3.41' for a ₹3.10 target (#157)
     if unit == "inr":
+        if _style(23):  # #350: in the unit its ends need, with a goal's target beside it
+            group = [a, b]
+            # a target far above the range would round its ends away: '₹4.8–5.2 L' beside a
+            # ₹60 Cr target, never '<₹0.1 Cr to ₹0.1 Cr'
+            if like is not None:
+                target = Decimal(str(like))
+                if abs(target) <= _TARGET_REACH * max(abs(a), abs(b)):
+                    group.append(target)
+            return join_range(*grouped(unit, tuple(group))[:2])
         return fmt.inr_cr_band(a, b)
     if unit == "inr_per_metre":
         return fmt.inr_plain_band(a, b)

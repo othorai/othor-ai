@@ -29,6 +29,7 @@ _BY_NAME = {
     "ConnectionRefusedError": NO_ANSWER,
     "OSError": NO_ANSWER,
     "IOException": NO_ANSWER,
+    "SheetsUnavailable": NO_ANSWER,
 }
 # a bare exception name ("ConversionException", "duckdb.ConversionException")
 _CLASS = re.compile(r"^(?:[a-z_][\w]*\.)*([A-Z][A-Za-z0-9]*(?:Error|Exception|Timeout))$")

@@ -15,8 +15,8 @@ from othor.charts.spec import ChartSpec, Series
 
 COLS, ROWS = 40, 22
 CELL = 8.5
-FAINT, SOFT, MID, BRIGHT = 0, 1, 2, 3
-SIZES = (2.0, 3.4, 4.6, 6.2)  # a dot's width at each brightness, in px
+FAINT, RANGE, SOFT, MID, BRIGHT = 0, 1, 2, 3, 4
+SIZES = (2.0, 2.8, 3.4, 4.6, 6.2)  # a dot's width at each brightness, in px
 Grid = dict[tuple[int, int], int]
 
 
@@ -39,10 +39,15 @@ def _at(pts: list[tuple[int, float]], x: float, *, step: bool) -> float | None:
     return pts[-1][1]
 
 
-def _scale(vals: list[float], top: int = 1, bottom: int = ROWS - 2) -> Callable[[float], int]:
+def _place(vals: list[float], top: int = 1, bottom: int = ROWS - 2) -> Callable[[float], float]:
     lo, hi = min(vals), max(vals)
     span = (hi - lo) or 1.0
-    return lambda v: round(bottom - (v - lo) / span * (bottom - top))
+    return lambda v: bottom - (v - lo) / span * (bottom - top)
+
+
+def _scale(vals: list[float]) -> Callable[[float], int]:
+    at = _place(vals)
+    return lambda v: round(at(v))
 
 
 def _lines(spec: ChartSpec) -> Grid:
@@ -60,33 +65,43 @@ def _lines(spec: ChartSpec) -> Grid:
     shared = [v for s in lines if s.scale == "shared" for _, v in pts[s.id]]
     shared += [v for _, v in (*lower, *upper)]
     shared += [a.value for a in spec.annotations if a.type == "threshold" and a.value is not None]
+    at = _place(shared) if shared else None
     ys = _scale(shared) if shared else None
+    spread = band is not None and band.role != "muted"  # the range itself is the finding
 
     # the finding's own line bright: the emphasised one, else one coloured as news, else the first
     main = [s for s in lines if s.emphasis] or [s for s in lines if s.role in ("negative", "good")]
     main = main or lines[:1]
 
     def level(s: Series) -> int:
-        return BRIGHT if s in main else MID
+        return BRIGHT if s in main else SOFT
 
+    last: dict[str, int] = {}
     for i in range(COLS):
         x = x0 + (x1 - x0) * i / (COLS - 1)
         lo, hi = _at(lower, x, step=False), _at(upper, x, step=False)
         if ys and lo is not None and hi is not None:
             a, b = ys(hi), ys(lo)
-            for j in range(a, b + 1):
-                if (i + j) % 2 == 0:
-                    _put(g, i, j, SOFT)
-            edge = BRIGHT if band and band.emphasis else MID
-            _put(g, i, a, edge)
-            _put(g, i, b, edge)
+            for j in range(a, b + 1):  # the usual range: one even field, never a second line
+                _put(g, i, j, SOFT if spread else RANGE)
+            if band and band.emphasis:
+                _put(g, i, a, BRIGHT)
+                _put(g, i, b, BRIGHT)
         for s in lines:
             v = _at(pts[s.id], x, step=step)
-            place = ys if s.scale == "shared" else _scale([p[1] for p in pts[s.id]])
+            place = at if s.scale == "shared" else _place([p[1] for p in pts[s.id]])
             if v is None or place is None:
                 continue
-            j = place(v)
-            _put(g, i, j, level(s))
+            was = last.get(s.id)
+            rows = [place(p[1]) for p in pts[s.id]]
+            flat = max(rows) - min(rows) < 1.5  # it moved less than the dots can show
+            j = round(sum(rows) / len(rows) if flat else place(v))
+            inside = lo is not None and hi is not None and lo <= v <= hi
+            lit = MID if inside and s.scale == "shared" else level(s)  # bright where it left
+            _put(g, i, j, lit)
+            for k in range(min(j, was) + 1, max(j, was)) if was is not None else ():
+                _put(g, i, k, lit)  # a steep stretch stays one line, without holes
+            last[s.id] = j
             if len(lines) == 1 and not band:  # a line alone stands on its own ground
                 for k in range(j + 1, ROWS - 1):
                     if i % 2 == 0:

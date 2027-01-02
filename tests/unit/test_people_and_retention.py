@@ -178,3 +178,18 @@ def test_cleanup_clears_old_model_text_and_stale_rows_once_a_day(world) -> None:
     assert None in rows and all(v[1] == 10 for v in rows.values())  # tokens kept for AI usage
     assert retention.tick(sf, NOW + dt.timedelta(minutes=5)) is None  # once a day
     assert _count(sf, PlatformEvent, PlatformEvent.action == retention.ACTION) == 1
+
+
+def test_cleanup_clears_an_old_call_without_text_however_old_and_only_once(world) -> None:  # type: ignore[no-untyped-def]
+    """#349: a refused or unavailable call's input is cleared after 90 days even when the first
+    pass to see it comes weeks late (a stopped worker, rows from before the clean-up existed);
+    a cleared row is not rewritten on the next night."""
+    sf, ids = world
+    for days in (95, 100, 400):
+        _call(sf, ids["a"], NOW - dt.timedelta(days=days), None)
+    done = retention.tick(sf, NOW)
+    assert done is not None and done["model_call_inputs"] == 3
+    with sf() as s, tenant_scope(ids["a"]):
+        assert [c.input for c in s.scalars(sa.select(ModelCall))] == [{}, {}, {}]
+    again = retention.tick(sf, NOW + dt.timedelta(days=1))
+    assert again is not None and again["model_call_inputs"] == 0

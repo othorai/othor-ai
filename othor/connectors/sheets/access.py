@@ -11,6 +11,7 @@ from othor.connectors.sheets.client import (
     FixtureSheetsClient,
     GoogleSheetsClient,
     SheetsClient,
+    SheetsUnavailable,
     TokenRevoked,
 )
 from othor.core.config import Settings
@@ -33,6 +34,8 @@ def client_for(
         return GoogleSheetsClient(secret["access_token"]), None
     try:
         t = oauth.refresh(settings, secret["refresh_token"])
+    except SheetsUnavailable:
+        raise  # Google is down for a moment: the access still stands (#557)
     except Exception as exc:
         raise TokenRevoked("Google access expired or was revoked") from exc
     new = {**secret, **t.secret()}

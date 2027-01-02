@@ -24,6 +24,18 @@ BEAT = 0.05  # a candidate must beat the baseline's error by at least 5%
 MIN_ORIGINS = 4  # fewer scored origins: too little history to test a method
 
 
+# which past periods a method is tested on: 1 (the last BACKTEST periods, less those a known pattern
+# touched), 2 (0.61.21, #560: when that leaves under MIN_ORIGINS, the last BACKTEST periods no known
+# pattern touched, however far back: a customer's two-month pause had left every weekly number
+# without a forecast). Sealed in a run's context, so an older night replays as it was made
+TEST_RULES = 2
+
+
+def sealed_test_rules(context: dict[str, Any] | None) -> int:
+    """The test rules a run's context names; one stored before it named them ran rules 1."""
+    return int((context or {}).get("test_rules") or 1)
+
+
 def q(v: float, places: str = "0.000001") -> str:
     return str(Decimal(repr(float(v))).quantize(Decimal(places)))
 
@@ -39,7 +51,7 @@ class Selection:
 
 
 def backtest(
-    values: list[float], grain: str, mask: list[bool] | None = None
+    values: list[float], grain: str, mask: list[bool] | None = None, rules: int = TEST_RULES
 ) -> dict[str, list[tuple[int, float]]]:
     """Each method's one-step forecasts at each scored origin: name -> [(origin, forecast)]."""
     y = np.asarray(values, dtype=float)
@@ -47,9 +59,11 @@ def backtest(
     n = len(y)
     names = [*candidates(grain, n), baseline_name(grain, n)]
     out: dict[str, list[tuple[int, float]]] = {name: [] for name in names}
-    for i in range(max(n - BACKTEST, MIN_POINTS), n):
-        if m[i] or not np.isfinite(y[i]):
-            continue  # a known-pattern period isn't scored
+    scored = [i for i in range(MIN_POINTS, n) if not m[i] and np.isfinite(y[i])]
+    recent = [i for i in scored if i >= n - BACKTEST]  # a known-pattern period isn't scored
+    if rules >= 2 and len(recent) < MIN_ORIGINS:
+        recent = scored[-BACKTEST:]
+    for i in recent:
         train = masked(y[:i], m[:i])
         for name in names:
             got = forecast_named(name, train, grain, 1)
@@ -58,11 +72,13 @@ def backtest(
     return out
 
 
-def select(values: list[float], grain: str, mask: list[bool] | None = None) -> Selection | None:
+def select(
+    values: list[float], grain: str, mask: list[bool] | None = None, rules: int = TEST_RULES
+) -> Selection | None:
     """The chosen method and every candidate's score; None with too little history to test."""
     y = np.asarray(values, dtype=float)
     base = baseline_name(grain, len(y))
-    runs = backtest(values, grain, mask)
+    runs = backtest(values, grain, mask, rules)
     # score every method on the same origins: the ones where the baseline and it both forecast
     origins = {i for i, _ in runs[base]}
     if len(origins) < MIN_ORIGINS:

@@ -204,9 +204,9 @@ _HANDLE = re.compile(r"[@\d._]")
 def first_name(name: str | None) -> str | None:
     """The sign-up's first name, each part capitalised ("rahul", "RAHUL" → "Rahul";
     "anne-marie" → "Anne-Marie"); None when there is none or it looks like an email handle
-    (it has @, digits, dots or underscores)."""
+    (it has @, digits, dots or underscores) or has no letter ("-")."""
     words = (name or "").split()
-    if not words or _HANDLE.search(words[0]):
+    if not words or _HANDLE.search(words[0]) or not any(c.isalpha() for c in words[0]):
         return None
     return "-".join(p[:1].upper() + p[1:].lower() for p in words[0].split("-"))
 

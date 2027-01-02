@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from othor.connectors.sheets.client import SCOPES
+from othor.connectors.sheets.client import SCOPES, patient
 from othor.core.config import Settings
 from othor.core.http import outbound_client
 
@@ -50,14 +50,16 @@ def authorize_url(settings: Settings, redirect_uri: str, state: str, account: st
 
 def _token(settings: Settings, data: dict[str, str], http: httpx.Client | None) -> Tokens:
     client = http or outbound_client()
-    r = client.post(
-        TOKEN_URL,
-        data={
-            **data,
-            "client_id": settings.google_client_id,
-            "client_secret": settings.google_client_secret.get_secret_value(),
-        },
-    )
+    body = {
+        **data,
+        "client_id": settings.google_client_id,
+        "client_secret": settings.google_client_secret.get_secret_value(),
+    }
+    # a sign-in code works once, so only a refresh is asked again (#557)
+    if data["grant_type"] == "refresh_token":
+        r = patient(lambda: client.post(TOKEN_URL, data=body))
+    else:
+        r = client.post(TOKEN_URL, data=body)
     r.raise_for_status()
     d = r.json()
     granted = set(str(d.get("scope", "")).split())

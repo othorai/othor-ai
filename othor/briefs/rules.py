@@ -118,6 +118,10 @@ makes the same issue byte for byte (rule 2), as `figure_style` (#157) and `detec
   places leaves out a finding that also names a number outside them (two numbers that stopped
   moving together), and one that names several values of a breakdown when it covers only some
   (`scope.finding_in`). A brief on everything is unchanged. Rules 19 issues keep what they had.
+- **21** (0.61.21, #561): an unchanged lead on a forecast breach that has moved on to a newer week
+  or month says so: "Still open, day 33. Latest: Order value came in 134% above its forecast for
+  the week of 21 Dec." Rules 2–20 wrote "day 33: … for the week of 21 Dec", as if that week had
+  been open 33 days; their issues keep that.
 
 How a figure is written (its unit, a share's change in points, the one goal wording "at today’s
 pace … against the … goal") is not a brief rule: it is the figure style (`values.FIGURE_STYLE`,
@@ -133,7 +137,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-BRIEF_RULES = "20"
+BRIEF_RULES = "21"
 _RULES: ContextVar[str] = ContextVar("brief_rules", default=BRIEF_RULES)
 
 

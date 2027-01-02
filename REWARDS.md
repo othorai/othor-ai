@@ -7,6 +7,7 @@ We thank people whose changes are merged. Some issues carry a reward, shown by a
 |---|---|
 | `💰 reward: ₹100 ($1)` | ₹100 gift card (about $1) |
 | `💰 reward: ₹250 ($3)` | ₹250 gift card (about $3) |
+| `💰 reward: ₹420 ($5)` | $5 gift card (about ₹420) |
 | `💰 reward: ₹500 ($6)` | ₹500 gift card (about $6) |
 | `💰 reward: ₹750 ($9)` | ₹750 gift card (about $9) |
 | `💰 reward: ₹1000 ($12)` | ₹1,000 gift card (about $12) |

@@ -76,6 +76,19 @@ _PERSONAL: list[tuple[str, re.Pattern[str]]] = [
         ),
     ),
     ("password", re.compile(r"(^|_)(password|passwd|pwd|passcode)(_hash|_salt|_encrypted|_enc)?$")),
+    # Login keys a system keeps to sign in elsewhere (2 Jan 2027): API keys, tokens, secrets.
+    # "tokens" (AI usage), a token number and "cost_per_token" are not.
+    (
+        "login_key",
+        re.compile(
+            r"(^|_)(api|secret|private|access|signing|encryption|auth|ssh)_?key(_id)?"
+            r"(_hash|_encrypted|_enc|_value)?$"
+            r"|(^|_)(api|access|refresh|auth|oauth|bearer|session|id|login|reset|device|push|fcm"
+            r"|csrf|security|webhook|verification|invite)_?token(_hash|_encrypted|_enc|_value)?$"
+            r"|^token$|(^|_)(client|api|app|webhook|shared|oauth|consumer)_?secret"
+            r"(_hash|_encrypted|_enc|_value)?$|^secret$|(^|_)credentials?$"
+        ),
+    ),
     (
         "bank_account",
         re.compile(r"(^|_)(bank_)?(account|acct|acc|ac)_(no|number|num)$|^bank_account|(^|_)iban$"),
@@ -230,8 +243,12 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
     """Default use. Excluded is set only here (only the scan can exclude)."""
     name = t.name.lower()
     personal = personal_columns(t)
-    non_key = [c for c in t.columns if not KEYISH.search(c.name.lower())]
-    mostly_personal = bool(non_key) and len(personal) * 2 >= len(non_key)
+    # a login key is left out but says nothing of people: a stores table with two stays a stores
+    # table, and is used without them
+    keys = {c for c, k in personal if k == "login_key"}
+    non_key = [c for c in t.columns if not KEYISH.search(c.name.lower()) and c.name not in keys]
+    about = len(personal) - len(keys)
+    mostly_personal = bool(about) and bool(non_key) and about * 2 >= len(non_key)
     # SAP pack: a known SAP document or ledger table (invoices carry the customer's name and
     # address) is used without its personal columns; they are still left out
     sap_doc = sap.is_business_table(t.name, [c.name for c in t.columns])
@@ -322,6 +339,7 @@ PERSONAL_LABEL = {
     "id_card": "identity card numbers",
     "payment_card": "card numbers",
     "password": "passwords",
+    "login_key": "login keys",
     "tax_id": "tax numbers",
     "person": "personal records",
 }

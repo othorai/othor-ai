@@ -42,7 +42,7 @@ from othor.engine.forecast.goals_v2 import GOAL_RULES, one_source
 from othor.engine.forecast.goals_v2 import goals as goals_v2
 from othor.engine.forecast.parts import drivers
 from othor.engine.forecast.record import carry
-from othor.engine.forecast.select import Selection, q, select
+from othor.engine.forecast.select import TEST_RULES, Selection, q, select
 from othor.engine.periods import year_to
 from othor.engine.store import Point
 
@@ -132,6 +132,7 @@ def forecast_series(
     mask: list[bool],
     band: bool,
     per_day: bool = False,
+    test_rules: int = TEST_RULES,
 ) -> tuple[Fit | None, Selection | None]:
     """v0.19 (M19.1): the method its backtest chose, P50 from it fitted on the whole series, and
     the calibrated 80% band from its out-of-sample errors (never narrower than the fitted model's
@@ -145,7 +146,7 @@ def forecast_series(
 
     scale = [float(_days(p, grain)) if per_day else 1.0 for p in periods]
     vals = [v / s for v, s in zip(values, scale, strict=True)]
-    sel = select(vals, grain, mask)
+    sel = select(vals, grain, mask, test_rules)
     if sel is None:
         return None, None
     y = masked(np.asarray(vals, dtype=float), np.asarray(mask, dtype=bool))
@@ -209,15 +210,27 @@ def best_series(
     mask: list[bool],
     band: bool,
     flow: bool,
+    test_rules: int = TEST_RULES,
 ) -> tuple[Fit | None, Selection | None]:
     """The plain v2 forecast, or for a monthly flow the per-day one when it beats the plain one's
     backtest error by the same 5% margin (M19.2, days in the month)."""
     from othor.engine.forecast.select import BEAT
 
-    plain = forecast_series(periods, values, grain, horizon, mask=mask, band=band)
+    plain = forecast_series(
+        periods, values, grain, horizon, mask=mask, band=band, test_rules=test_rules
+    )
     if grain != "month" or not flow or plain[0] is None:
         return plain
-    daily = forecast_series(periods, values, grain, horizon, mask=mask, band=band, per_day=True)
+    daily = forecast_series(
+        periods,
+        values,
+        grain,
+        horizon,
+        mask=mask,
+        band=band,
+        per_day=True,
+        test_rules=test_rules,
+    )
     if daily[0] is None:
         return plain
     if float(daily[0].params["mae"]) <= float(plain[0].params["mae"]) * (1 - BEAT):
@@ -288,6 +301,7 @@ def tonight(
     also: tuple[str, ...] = (),
     reread: tuple[str, ...] = (),
     goal_rules: int = GOAL_RULES,
+    test_rules: int = TEST_RULES,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Tonight's forecasts document and the weeks-ahead document (v0.12): each weekly series is
     fitted once, for `AHEAD_WEEKS` weeks; its first week is the row it always was.
@@ -347,6 +361,7 @@ def tonight(
                 mask=mask,
                 band=band,
                 flow=m.get("kind", "flow") == "flow",
+                test_rules=test_rules,
             )
             if got2 is not None:
                 horizon_doc[f"{metric}|{grain}"] = horizon_rows(got2)
@@ -383,7 +398,9 @@ def tonight(
                 # the total's typical level last period: its masked baseline when a known pattern
                 # (Diwali week) touched it, so the pattern ending isn't read as a driver
                 typical = masked(np.asarray(values, dtype=float), np.asarray(mask, dtype=bool))
-                d = _parts(spec, index, metric, grain, m["terms"], got2, float(typical[-1]))
+                d = _parts(
+                    spec, index, metric, grain, m["terms"], got2, float(typical[-1]), test_rules
+                )
                 if d:
                     parts[series_key] = d
             if got2 is not None and sel is not None:
@@ -743,6 +760,7 @@ def _parts(
     terms: list[dict[str, Any]],
     total: Fit,
     total_last: float,
+    test_rules: int = TEST_RULES,
 ) -> dict[str, Any] | None:
     """Each signed part's v2 forecast for the next period, reconciled to the total (M19.2)."""
     rows = []
@@ -751,7 +769,13 @@ def _parts(
         if not ps:
             return None
         got, _sel = forecast_series(
-            ps, vs, grain, 1, mask=_mask(spec, t["metric"], ps, grain), band=False
+            ps,
+            vs,
+            grain,
+            1,
+            mask=_mask(spec, t["metric"], ps, grain),
+            band=False,
+            test_rules=test_rules,
         )
         if got is None:
             return None

@@ -8,6 +8,11 @@ Brief every day at 06:00.
 One install runs one company. For a second company, make a second install (or ask us about the
 enterprise licence, which runs several companies on one install).
 
+Each install folder is its own Docker Compose project: the installer names it after the folder
+(`COMPOSE_PROJECT_NAME` in `.env`), so two installs on one machine run side by side without
+sharing volumes or a database. Installs made before this keep the old project name `othor` and
+their existing data; install in another folder to add a second one beside them.
+
 ## What you need
 
 - A Linux server with **2 CPUs, 8 GB of memory and 40 GB of disk** (more disk if you keep many
@@ -256,6 +261,7 @@ a licence ends.
 | --- | --- |
 | The browser says the certificate is invalid | DNS doesn't point here yet, or port 80/443 is closed. Check `dig`, the firewall, then `docker compose … logs caddy`. |
 | `migrate` exits with "the instance key is missing but companies exist" | The data volume was lost. Restore `data.tar.gz` (Backups). |
+| `migrate` fails with "password authentication failed" | This install is using another install's database volume. Set a different `COMPOSE_PROJECT_NAME` in `.env` (before the first start), or reuse the other install's `POSTGRES_PASSWORD`. |
 | No emails | Check `OTHOR_SMTP_URL`; `docker compose … logs worker` shows the relay's answer. |
 | A source is refused as "can write" | Give Othor AI a login with SELECT only. |
 | The night didn't run | `docker compose … ps` shows the worker running; System Health says which step stopped. |

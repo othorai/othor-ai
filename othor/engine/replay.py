@@ -122,6 +122,7 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
     if run.kind != "manual":  # the forecast step, from the same outputs (M7)
         from othor.engine.forecast import store as fstore
         from othor.engine.forecast.goals_v2 import sealed_goal_rules
+        from othor.engine.forecast.select import sealed_test_rules
         from othor.engine.ledger import last_sealed
         from othor.engine.orchestrator import (
             CONTEXT,
@@ -153,6 +154,7 @@ def _replay(ctx: EngineContext, run_id: uuid.UUID) -> Replay:
                 read_json(files.inputs / CONTEXT) or {}, spec.compiled, out.points
             ),
             goal_rules=sealed_goal_rules(read_json(files.inputs / CONTEXT)),
+            test_rules=sealed_test_rules(read_json(files.inputs / CONTEXT)),
         )
         out.doc["forecast"] = forecast_summary(fdoc)
         goals = fdoc["goals"]

@@ -283,3 +283,46 @@ def test_mostly_personal_table_is_excluded():
 )
 def test_a_headers_unit_or_note_does_not_hide_a_personal_column(header, kind):
     assert personal_kind(header, people_table=False) == kind
+
+
+@pytest.mark.parametrize(
+    ("column", "kind"),
+    [
+        ("api_key", "login_key"),
+        ("apikey", "login_key"),
+        ("stripeApiKey", "login_key"),
+        ("access_key_id", "login_key"),
+        ("access_token", "login_key"),
+        ("accessToken", "login_key"),
+        ("refresh_token_encrypted", "login_key"),
+        ("token", "login_key"),
+        ("secret", "login_key"),
+        ("secret_key", "login_key"),
+        ("client_secret", "login_key"),
+        ("private_key", "login_key"),
+        ("credentials", "login_key"),
+        ("token_no", None),
+        ("tokens", None),
+        ("tokens_used", None),
+        ("cost_per_token", None),
+        ("customer_key", None),
+        ("product_key", None),
+        ("key", None),
+        ("secretary", None),
+    ],
+)
+def test_login_keys_are_left_out(column, kind):
+    assert personal_kind(column, people_table=False) == kind
+
+
+def test_a_business_table_with_login_keys_is_used_without_them():
+    cols = (
+        Col("store_id", "int"),
+        Col("store_name", "text"),
+        Col("region", "text"),
+        Col("api_key", "text"),
+        Col("access_token", "text"),
+    )
+    got = classify(TableFacts("erp", "stores", cols, 40, None), TODAY)
+    assert got.use == "dimension"
+    assert got.personal == (("api_key", "login_key"), ("access_token", "login_key"))

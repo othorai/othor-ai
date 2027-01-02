@@ -607,6 +607,10 @@ def _write_context(ctx: EngineContext, info: RunInfo) -> None:
     from othor.engine.forecast.goals_v2 import GOAL_RULES
 
     ctx_doc["goal_rules"] = GOAL_RULES
+    # #560: which past periods a method is tested on, sealed for the same reason
+    from othor.engine.forecast.select import TEST_RULES
+
+    ctx_doc["test_rules"] = TEST_RULES
     # 0.28.3: a full re-read asked for this run (othor admin reread), sealed with the inputs so a
     # replay forecasts the same; only when there is one, so earlier runs' contexts are unchanged
     from othor.engine.sources import reread_request
@@ -842,8 +846,9 @@ def parts_doc(
     if not wanted:
         return None
     from othor.engine.forecast import covered
+    from othor.engine.forecast.select import sealed_test_rules
 
-    return covered.doc(spec, run_date, points, list(wanted))
+    return covered.doc(spec, run_date, points, list(wanted), sealed_test_rules(context))
 
 
 def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
@@ -855,6 +860,7 @@ def parts_summary(doc: dict[str, Any]) -> dict[str, Any]:
 def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
     from othor.engine.forecast import store as fstore
     from othor.engine.forecast.goals_v2 import sealed_goal_rules
+    from othor.engine.forecast.select import sealed_test_rules
 
     points = read_points(info.files.series)
     context = read_json(info.files.inputs / CONTEXT) or {}
@@ -868,6 +874,7 @@ def forecast_doc(info: RunInfo) -> tuple[dict[str, Any], dict[str, Any]]:
         also=brief_headlines(context, info.spec, points),
         reread=tuple(context.get("reread") or ()),
         goal_rules=sealed_goal_rules(context),
+        test_rules=sealed_test_rules(context),
     )
 
 
