@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 
@@ -359,6 +360,43 @@ def test_sheets_pick_check_and_connect(env: Env, tmp_path):
         assert "Partly read" in r.text and "Healthy" not in r.text, page
     assert line in env.client.get(f"{h}/sources?panel=manage&s={sid}").text
     assert line in env.client.get(f"{h}/sources/{sid}").text
+
+
+def test_a_tab_fix_stays_on_its_own_spreadsheet(env: Env, tmp_path):
+    """Two spreadsheets of one connection often have a tab of the same name (Sheet1). The
+    owner's last row and unit for one of them were read onto the other as well."""
+    folder = tmp_path / "sample" / "sheets"
+    folder.mkdir(parents=True)
+    (folder / "auth.json").write_text(json.dumps({"account": "uday@indigothread.example"}))
+    (folder / "index.json").write_text("[]")
+    for book, amount in (("october", "5"), ("november", "700000")):
+        rows = [[f"{d:02}-11-2026", "Surat", amount] for d in range(1, 11)]
+        sheet = {
+            "properties": {"title": "Sheet1", "sheetId": 0},
+            "values": [["Date", "Plant", "Amount"], *rows],
+            "merges": [],
+        }
+        doc = {"spreadsheetId": book, "properties": {"title": book}, "sheets": [sheet]}
+        (folder / f"{book}.json").write_text(json.dumps(doc))
+    _to_sources(env)
+    r = _post(env, "/sources/google/start", {"setup": "1"}, page="/setup/sources/sheets")
+    sid = r.headers["location"].split("sid=")[1]
+    for book in ("october", "november"):
+        _post(env, f"/sources/{sid}/files", {"file": book}, page="/setup/sources/sheets")
+        _jobs(env)
+
+    def read() -> dict:
+        tabs = _db(env, SheetTab, SheetTab.source_id == uuid.UUID(sid))
+        return {t.spreadsheet_id: (t.id, t.header_row, t.last_row, t.units) for t in tabs}
+
+    before = read()
+    october = before["october"][0]
+    assert before["november"][1:] == (1, 11, {})
+    check = f"/setup/sources/{sid}/check/{october}"
+    fix = {"header_row": "1", "last_row": "6", "unit_col": "Amount", "unit": "crore"}
+    assert _post(env, f"{check}/shape", fix, page=check).status_code == 303
+    _jobs(env)
+    assert read() == {**before, "october": (october, 1, 6, {"Amount": "crore"})}
 
 
 def test_other_company_gets_404_on_source_pages(env: Env, tmp_path):
