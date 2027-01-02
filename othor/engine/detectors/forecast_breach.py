@@ -33,7 +33,8 @@ NAME = "forecast_breach"
 # 2.8, 0.40): read by the number's good direction: outside the band the good way is good news
 # with no money; a watched number has no money; for a range, only the part outside the owner's
 # range is at risk (inside it, nothing). A run replays as the version it was made with
-VERSION = "2"
+# 3: classify range breaches independently of monetary valuation.
+VERSION = "3"
 Z80 = float(stats.norm.ppf(0.5 + LEVEL / 2))
 
 
@@ -149,10 +150,17 @@ def _read(res: Result, d: dict[str, Any], actual: float) -> None:
     if d["way"] == "range":
         params |= {"good_low": dec(d["low"]), "good_high": dec(d["high"])}
         res.slots["good_low"], res.slots["good_high"] = dec(d["low"]), dec(d["high"])
-        if res.money is not None:
+        if res.version == "2":
+            outside = res.money is not None
+        else:
+            outside = actual < d["low"] or actual > d["high"]
+
+        if outside:
             res.slots["outside_range"] = "above" if actual > d["high"] else "below"
             params["at_risk_direction"] = f"bad: {res.slots['outside_range']} its range"
-            res.money_basis = f"{res.money_basis}; only the part outside its range"
+
+            if res.money is not None:
+                res.money_basis = f"{res.money_basis}; only the part outside its range"
         else:
             params["at_risk_direction"] = "inside its range"
     elif d["way"] == "watch" or way == d["way"]:
