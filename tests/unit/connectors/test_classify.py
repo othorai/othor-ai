@@ -283,3 +283,17 @@ def test_mostly_personal_table_is_excluded():
 )
 def test_a_headers_unit_or_note_does_not_hide_a_personal_column(header, kind):
     assert personal_kind(header, people_table=False) == kind
+
+
+def test_a_small_table_of_dated_amounts_is_a_metric_source():
+    """#433: ten sales with a customer name were read as a breakdown, not as transactions."""
+    cols = (Col("sale_date", "date"), Col("customer_name", "text"), Col("amount", "decimal"))
+    got = classify(TableFacts("public", "sales", cols, 10, TODAY), TODAY)
+    assert got.use == "metric_source"
+
+
+def test_a_small_price_list_without_a_date_stays_a_dimension():
+    """Negative control for #433: a short list of labels and amounts with no business date."""
+    cols = (Col("product_name", "text"), Col("list_price", "decimal"))
+    got = classify(TableFacts("public", "price_list", cols, 10, None), TODAY)
+    assert got.use == "dimension"

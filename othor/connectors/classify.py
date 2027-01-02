@@ -273,7 +273,8 @@ def classify(t: TableFacts, today: dt.date) -> Sorted:
         return Sorted("dimension", None, personal)
     if _FACT.search(name) and measures:
         return Sorted("metric_source", None, personal)
-    if t.row_count < SMALL_LIST and labels:
+    # #433: a short table of dated amounts is a few transactions, not a breakdown
+    if t.row_count < SMALL_LIST and labels and not (measures and dated):
         return Sorted("dimension", None, personal)
     if measures and (dated or _LINES.search(name)):
         return Sorted("metric_source", None, personal)

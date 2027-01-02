@@ -6,6 +6,9 @@ Notable changes for people running Othor AI, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A source table with fewer than 100 rows, a business date and an amount is now read as a source of numbers, not as a breakdown, even when it also has a name column such as `customer_name` ([#433](https://github.com/othorai/othor-ai/issues/433)).
+
 ## [0.61.20] - 2026-12-31
 
 ### Changed
