@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """CSV cells that a spreadsheet won't run (VAPT L1, 28 Nov 2026).
 
-A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is read as a formula
-by Excel, Sheets and LibreOffice; a name or a referrer could carry one into an owner's
-spreadsheet. Such a cell gets a leading apostrophe, which spreadsheets show as plain text. A real
-number (`-5.7`, `+3`) is left as it is, so figures stay figures.
+A text cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line feed is read
+as a formula by Excel, Sheets and LibreOffice; so are the full-width forms (`＝`, `＋`, `－`, `＠`)
+in some locales, and leading spaces don't hide the trigger. A name or a referrer could carry one
+into an owner's spreadsheet. Such a cell gets a leading apostrophe, which spreadsheets show as
+plain text. A real number (`-5.7`, `+3`) is left as it is, so figures stay figures.
 """
 
 from __future__ import annotations
@@ -15,13 +16,14 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-_RISKY = ("=", "+", "-", "@", "\t", "\r")
+_RISKY = ("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
 _NUMBER = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 
 
 def cell(value: Any) -> str:
     text = "" if value is None else str(value)
-    if text.startswith(_RISKY) and not _NUMBER.match(text):
+    probe = text.lstrip(" ")  # spreadsheets trim leading spaces before reading a formula
+    if probe.startswith(_RISKY) and not _NUMBER.match(probe):
         return "'" + text
     return text
 
