@@ -37,7 +37,8 @@ _PERIOD_OR_COUNT = re.compile(
 _COUNT_NOTE = re.compile(r"\(\s*\d[^()]*\)")  # "(12 orders)", "(1,250 customers)"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 # A currency symbol can precede either plain digits or a comma-grouped amount.
-_NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
+# Both 1,234,567 and 12,34,567 end in three digits. Never strip the comma in 12,50.
+_NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d+)?%?$")
 # a negative in brackets (optional leading minus; currency inside or outside)
 _BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
 _INR = r"(?:₹|inr|rs\.?)"
