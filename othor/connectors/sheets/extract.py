@@ -29,6 +29,7 @@ from othor.connectors.sheets.detect import (
     parse_date,
     parse_number,
     row_years,
+    strip_number,
     title_fiscal_year,
 )
 
@@ -52,7 +53,7 @@ def _decimal(v: float | None, raw: str) -> Decimal | None:
     if v is None:
         return None
     # from the cell text, not the float, so 21.6 stays exactly 21.6; the sign is `parse_number`'s
-    d = abs(Decimal(re.sub(r"[₹$€,()%\s]", "", raw.strip().replace("−", "-"))))
+    d = abs(Decimal(strip_number(raw)))
     return -d if v < 0 else d
 
 

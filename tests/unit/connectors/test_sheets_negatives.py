@@ -43,6 +43,21 @@ TODAY = dt.date(2026, 12, 15)
         ("−(1,250)", -1250),
         ("-(₹1,250)", -1250),
         ("-₹(500)", -500),
+        ("Rs. 1,250.50", 1250.5),
+        ("Rs.1,250.50", 1250.5),
+        ("Rs 500", 500),
+        ("rs. 1,00,000", 100000),
+        ("INR 1,250.50", 1250.5),
+        ("inr 500", 500),
+        ("-Rs. 500", -500),
+        ("−INR 1,200.50", -1200.5),
+        ("(Rs. 500)", -500),
+        ("(INR 1,250.50)", -1250.5),
+        ("Rs.(500)", -500),
+        ("INR (500)", -500),
+        ("-(Rs. 1,250)", -1250),
+        ("-Rs. (500)", -500),
+        ("(-Rs. 500)", -500),
     ],
 )
 def test_a_number_keeps_its_sign(cell: str, value: float) -> None:
@@ -66,6 +81,19 @@ def test_other_words_in_brackets_are_not_numbers(cell: str) -> None:
         "-500)",
         "-(-500)",
         "€1250x",
+        "Rs.",
+        "INR",
+        "Rs.($500)",
+        "$(INR 500)",
+        "RS-500",
+        "RS500",
+        "INR500",
+        "Rs. 1250x",
+        "-(-Rs. 500)",
+        "Rs. pending",
+        "INR pending",
+        "(Rs. pending)",
+        "Rs. N/A",
     ],
 )
 def test_malformed_currency_is_not_a_number(cell: str) -> None:
@@ -105,3 +133,27 @@ def test_a_refund_is_taken_off_the_total(refund: str) -> None:
     df, unread = extract_counted(sheet, detect(sheet, today=TODAY), today=TODAY)
     assert unread == {}
     assert sum(df["amount"]) == Decimal("4749.50")
+
+
+@pytest.mark.parametrize(
+    ("cell", "total"),
+    [
+        ("Rs. 1,250.50", "1650.50"),
+        ("INR 1,250.50", "1650.50"),
+        ("(Rs. 250.50)", "149.50"),
+        ("INR (250.50)", "149.50"),
+    ],
+)
+def test_rs_and_inr_cells_in_numeric_column_are_read(cell: str, total: str) -> None:
+    sheet = {
+        "properties": {"title": "Invoices"},
+        "values": [["Invoice", "Amount"]]
+        + [[f"INV-{i}", "₹100.00"] for i in range(1, 5)]
+        + [["INV-5", cell]],
+    }
+    shape = detect(sheet, today=TODAY)
+    assert {c.header: c.kind for c in shape.columns}["Amount"] == "number"
+    df, unread = extract_counted(sheet, shape, today=TODAY)
+    assert unread == {}
+    assert df["amount"].count() == 5
+    assert sum(df["amount"]) == Decimal(total)
