@@ -29,6 +29,9 @@ MIN_POINTS = 6  # fewer complete periods: no forecast at all
 BAND_WEEKS = 8  # docs/04 §5: no band before 8 weeks of history
 LEVEL = 0.8
 MAXITER = 200
+# AICc can differ in its final bits across CPU architectures. Compare scores at a fixed
+# precision; the fixed TRENDS order is the deterministic tie-breaker.
+AICC_SIGNIFICANT_DIGITS = 11
 TRENDS: tuple[tuple[str | None, bool], ...] = ((None, False), ("add", False), ("add", True))
 SEASON = {"month": 12, "quarter": 4}
 
@@ -51,6 +54,11 @@ class Fit:
 
 def _s(v: float) -> str:
     return str(Decimal(repr(float(v))).quantize(Decimal("0.000001")))
+
+
+def _aicc_key(score: float) -> Decimal:
+    """Stable, fixed-precision key for comparing AICc scores across architectures."""
+    return Decimal(format(score, f".{AICC_SIGNIFICANT_DIGITS}g"))
 
 
 def masked(values: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -129,7 +137,9 @@ def fit(
             + ("N" if trend is None else "Ad" if damped else "A")
             + (",A)" if seasonal else ",N)")
         )
-        if best is None or aicc < best[0] - 1e-9:
+        # Strict comparison preserves the first candidate in TRENDS when rounded scores tie.
+        # Keep the raw AICc in `best` so the recorded value and provenance are unchanged.
+        if best is None or _aicc_key(aicc) < _aicc_key(best[0]):
             best = (aicc, res, name)
     if best is None:
         return None
