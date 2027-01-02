@@ -827,7 +827,8 @@ button.link, button.link-u { border: 0; background: transparent; padding: 0; fon
 .message .box-foot svg, .link svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
 /* M11c · Business (2d) in the column: the draft in the box, a waiting state, the note */
 .biz-col { display: flex; flex-direction: column; gap: 0; }
-.biz-box .message-text { min-height: 300px; color: var(--color-ink); }
+/* the empty box grows to its example placeholder, which was cut off at 300 px (#323) */
+.biz-box .message-text { min-height: 300px; color: var(--color-ink); field-sizing: content; }
 .biz-wait-body { min-height: 300px; padding: 20px 18px; display: flex; flex-direction: column; gap: 14px; }
 .biz-wait-t { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .biz-wait-t svg { width: 16px; height: 16px; stroke: var(--color-accent-deep); fill: none; stroke-width: 1.8; animation: spin 1s linear infinite; flex: none; }

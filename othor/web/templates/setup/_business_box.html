@@ -24,7 +24,7 @@
       {%- elif box == "nofiles" %}No files to draft from. Write a few lines in your own words.
       {%- else %}Couldn’t draft from your files right now. Write a few lines in your own words.{% endif -%}
     {% endcall %}{% endcall %}
-    {% call el('textarea', 'message-text', attrs={'id': 'f-text', 'name': 'text', 'aria-label': 'About the business', 'placeholder': 'For example:\n\n' ~ example}) %}{{ text }}{% endcall %}
+    {% call el('textarea', 'message-text', attrs={'id': 'f-text', 'name': 'text', 'aria-label': 'About the business', 'placeholder': 'For example:\n\n' ~ placeholder}) %}{{ text }}{% endcall %}
   {% endcall %}
   {% if not_covered %}{% call el('p', 'biz-note') %}Not in your files: {{ not_covered | join(", ") }}.{% endcall %}{% endif %}
 {% endif %}

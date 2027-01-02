@@ -25,7 +25,7 @@ def _box(**kw: object) -> str:
         "text": "",
         "uploads": [],
         "drafted_from": [],
-        "example": "We make snacks.",
+        "placeholder": "We make snacks.",
         "not_covered": None,
         "oob": False,
     }
