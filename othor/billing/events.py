@@ -330,6 +330,12 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
             c.billing_subscription_id
         ):
             return "ignored"  # a first payment that never cleared: no plan was given for it
+        # Stripe can deliver a failed attempt after the same invoice was paid.
+        invoice_id = _id(obj.get("id"))
+        if invoice_id:
+            with tenant_scope(c.id):
+                if _paid_invoice_exists(s, invoice_id):
+                    return "ignored"
         if c.billing_failed_at is None and c.plan in plans.PAID:
             c.billing_failed_at = now
             with tenant_scope(c.id):
@@ -352,6 +358,13 @@ def apply(s: Session, settings: Any, relay: Any, event: dict[str, Any], now: dt.
     return "unchanged"
 
 
+def _paid_invoice_exists(s: Session, stripe_id: str) -> bool:
+    return (
+        s.scalar(sa.select(BillingInvoice.id).where(BillingInvoice.stripe_id == stripe_id))
+        is not None
+    )
+
+
 def _invoice(s: Session, c: Company, obj: dict[str, Any]) -> None:
     from othor.core.tenancy import tenant_scope
 
@@ -367,7 +380,7 @@ def _invoice(s: Session, c: Company, obj: dict[str, Any]) -> None:
     amount = int(obj.get("total_excluding_tax") or obj.get("subtotal") or (total - tax))
     paid = _ts((obj.get("status_transitions") or {}).get("paid_at")) or _ts(obj.get("created"))
     with tenant_scope(c.id):
-        if s.scalars(sa.select(BillingInvoice.id).where(BillingInvoice.stripe_id == sid)).first():
+        if _paid_invoice_exists(s, sid):
             return
         s.add(
             BillingInvoice(
