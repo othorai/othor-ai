@@ -569,6 +569,33 @@ def test_a_paid_plan_changes_on_stripe_and_lists_its_invoices(
         assert (c.plan, c.billing_subscription_id, c.deleted_at) == ("free", None, None)
 
 
+def test_late_failure_for_a_paid_invoice_does_not_start_the_grace_period(
+    tmp_path: Path, fake: FakeStripe
+) -> None:
+    with _env(tmp_path) as env:
+        signup(env)
+        _post(env, _completed(env))
+        invoice = {"id": "in_1", "customer": "cus_test1", "subscription": "sub_test1"}
+        paid = _event("evt_paid", "invoice.paid", {**invoice, "amount_paid": 500})
+        failed = _event("evt_late", "invoice.payment_failed", invoice)
+        assert _post(env, paid).status_code == 200
+        assert _post(env, failed).json() == {"result": "ignored"}
+        assert _post(env, failed).json() == {"result": "already"}
+        assert _company(env).billing_failed_at is None
+        assert not _events(env, "billing.payment_failed")
+        assert not any("didn't go through" in m.subject for m in env.relay.outbox)
+
+        svc = env.app.state.services
+        env.clock.tick(days=8)
+        assert bev.overdue(svc.sf, svc.settings, env.clock()) == 0
+        assert _company(env).plan == "growth"
+        assert ("cancel", "sub_test1") not in fake.calls
+
+        # A different unpaid invoice on this subscription still starts the grace period.
+        other = _event("evt_other", "invoice.payment_failed", {**invoice, "id": "in_2"})
+        assert _post(env, other).json() == {"result": "billing.payment_failed"}
+
+
 def test_a_failed_payment_warns_then_moves_to_free_after_7_days(
     tmp_path: Path, fake: FakeStripe
 ) -> None:
