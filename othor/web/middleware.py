@@ -70,8 +70,9 @@ def instrument(engine: sa.Engine) -> None:
 
 
 SCRIPT_HOSTS = "https://apis.google.com"  # the Google Picker only (docs/05)
-# where the Picker is shown: Sources, and setup's Sources step (11 Nov 2026: it was blocked there)
-PICKER_PATHS = ("/sources", "/setup/sources")
+# where the Picker is shown: Sources, setup's Sources step (11 Nov 2026: it was blocked there),
+# and setup's Metrics step, whose connect panel includes it too (#371: it was blocked there)
+PICKER_PATHS = ("/sources", "/setup/sources", "/setup/metrics")
 
 
 VIDEO_FRAMES = (

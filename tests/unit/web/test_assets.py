@@ -56,14 +56,21 @@ def test_no_template_loads_a_script_from_another_host() -> None:
 
 
 def test_the_picker_may_load_where_it_is_shown() -> None:
-    """The Google Picker is shown on Sources and in setup's Sources step; Google's script and its
-    frame are allowed on both, and nowhere else (11 Nov 2026: setup's Picker did nothing)."""
+    """The Google Picker is shown on Sources and in setup's Sources and Metrics steps; Google's
+    script and its frame are allowed there, and nowhere else (11 Nov 2026: setup's Picker did
+    nothing; #371: the Metrics connect panel's Picker was blocked the same way)."""
     from othor.web.middleware import security_headers
 
     def csp(path: str) -> str:
         return dict(security_headers(path, "prod"))[b"content-security-policy"].decode()
 
-    shown = ("/sources/abc", "/setup/sources", "/setup/sources/sheets", "/setup/sources/x/scan")
+    shown = (
+        "/sources/abc",
+        "/setup/sources",
+        "/setup/sources/sheets",
+        "/setup/sources/x/scan",
+        "/setup/metrics",
+    )
     for path in shown:
         c = csp(path)
         assert "script-src 'self' https://apis.google.com" in c, path
