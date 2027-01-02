@@ -1,0 +1,548 @@
+{
+ "entries": 93,
+ "sections": [
+  [
+   "The business",
+   3
+  ],
+  [
+   "Goals",
+   3
+  ],
+  [
+   "Numbers",
+   31
+  ],
+  [
+   "Breakdowns",
+   7
+  ],
+  [
+   "Rules and links",
+   23
+  ],
+  [
+   "Owners",
+   3
+  ],
+  [
+   "Known patterns",
+   4
+  ],
+  [
+   "Names and words",
+   6
+  ],
+  [
+   "Watches",
+   4
+  ],
+  [
+   "Othor AI’s suggestions",
+   6
+  ],
+  [
+   "Open questions",
+   3
+  ]
+ ],
+ "numbers": 31,
+ "no_meaning": 14,
+ "no_owner": 22,
+ "neither": 13,
+ "set_by": {
+  "Yours": 83,
+  "The default": 1
+ },
+ "orders_by_segment": "### N26 · Orders by segment\n- Means:\n- Worked out as: Count of rows in fact_order\n- Unit: ₹, by day\n- Good when: up\n- Broken down by: Segment\n- Reads from: sales_dw › fact_order\n- Area: Other numbers\n- At the top of briefs: no\n- Owner: no one yet\n- Latest · worked out: ₹68 in the week of 19 Oct\n- Set by: Yours · at setup, 2 Jan 2027\n\n",
+ "win_rate": "### N31 · Win rate\n- Means: Closed won ÷ closed deals\n- Unit: ₹, by month\n- Good when: not set\n- Broken down by: —\n- Reads from: —\n- Area: Sales\n- At the top of briefs: no\n- Owner: no one yet\n- Waiting for · worked out: Order tracker FY27 · Deals\n- Set by: Yours · at setup, 2 Jan 2027\n\n",
+ "dso": "### G1 · DSO under 45 days by 31 Mar\n- Number: DSO (N2)\n- Target: at most 45 days\n- By: 31 Mar 2027\n- Where it stands · worked out: At risk · 61% likely · at today’s pace 44 d against the 45 d goal\n- Set by: Yours · from Board-review-Q2-FY27.pdf, slide 4\n\n",
+ "net_revenue": "### N1 · Net revenue\n- Means: Invoice value net of credit notes, rebates and GST, by invoice date\n- Worked out as: Invoiced value (N17) − Credit notes (N13) − Rebates (N16)\n- Unit: ₹, by month\n- Good when: up\n- Broken down by: Region, Segment, Customer, Plant\n- Reads from: erp_db › cost_ledger, credit_notes, invoices\n- Area: Sales\n- At the top of briefs: yes\n- Owner: Leela Tandon (O2)\n- Latest · worked out: ₹4.62 Cr in October 2026\n- Set by: Yours · at setup, 2 Jan 2027\n\n",
+ "rows": [
+  {
+   "kind": "change",
+   "badge": "Change",
+   "ref": "G1",
+   "title": "DSO under 45 days by 31 Mar",
+   "prefix": "G",
+   "group": "Goals",
+   "diffs": [
+    {
+     "label": "Target",
+     "before": "at most 45 days",
+     "after": "at most 42 days"
+    }
+   ],
+   "after": null,
+   "lines": [
+    "Chance of reaching it: 61% → 38%"
+   ],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "goal",
+      "key": "dso_under_45",
+      "body": {
+       "name": "DSO under 45 days by 31 Mar",
+       "metric": "dso",
+       "target": "42",
+       "direction": "at_most",
+       "by": "2027-03-31",
+       "aggregate": "value"
+      }
+     }
+    ]
+   },
+   "chat": null,
+   "id": "r1"
+  },
+  {
+   "kind": "rename",
+   "badge": "Change",
+   "ref": "G1",
+   "title": "DSO under 45 days by 31 Mar",
+   "prefix": "G",
+   "group": "Goals",
+   "diffs": [],
+   "after": null,
+   "lines": [
+    "Name: DSO under 45 days by 31 Mar → DSO under 42 days by 31 Mar"
+   ],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "goal",
+      "key": "dso_under_45",
+      "body": {
+       "name": "DSO under 42 days by 31 Mar",
+       "metric": "dso",
+       "target": "45",
+       "direction": "at_most",
+       "by": "2027-03-31",
+       "aggregate": "value"
+      }
+     }
+    ],
+    "follows": "G1"
+   },
+   "chat": null,
+   "id": "r2"
+  },
+  {
+   "kind": "change",
+   "badge": "Change",
+   "ref": "N4",
+   "title": "Gross margin per metre",
+   "prefix": "N",
+   "group": "Numbers",
+   "diffs": [
+    {
+     "label": "Owner",
+     "before": "no one yet",
+     "after": "Leela Tandon"
+    }
+   ],
+   "after": null,
+   "lines": [],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "metric",
+      "key": "gross_margin_per_metre",
+      "body": {
+       "name": "Gross margin per metre",
+       "description": "(Net revenue − cost of goods) ÷ metres dispatched, at every grain; by plant, credit notes and rebates are allocated to plants (rule)",
+       "area": "Finance",
+       "status": "active",
+       "grain": "week",
+       "unit": "inr_per_metre",
+       "kind": "flow",
+       "filters": [],
+       "breakdowns": [
+        "plant"
+       ],
+       "evidence": [],
+       "formula": {
+        "op": "/",
+        "args": [
+         {
+          "op": "-",
+          "args": [
+           {
+            "metric": "net_revenue",
+            "missing": "zero"
+           },
+           {
+            "metric": "cogs",
+            "missing": "zero"
+           }
+          ]
+         },
+         {
+          "metric": "metres_dispatched",
+          "missing": "not_determinable"
+         }
+        ]
+       },
+       "breakdown_formulas": {},
+       "headline": true,
+       "listed": true,
+       "confidence": "high",
+       "confirmed_by": "Uday Kamath",
+       "confirmed_at": "2026-10-12",
+       "scale": "1",
+       "good_when": "up",
+       "good_by": "name"
+      }
+     }
+    ],
+    "areas": {
+     "lena": {
+      "add": [
+       "gross_margin_per_metre"
+      ],
+      "remove": []
+     }
+    }
+   },
+   "chat": null,
+   "id": "r3"
+  },
+  {
+   "kind": "change",
+   "badge": "Change",
+   "ref": "N16",
+   "title": "Rebates",
+   "prefix": "N",
+   "group": "Numbers",
+   "diffs": [
+    {
+     "label": "Means",
+     "before": "",
+     "after": "Year-end rebates to dealers, booked monthly"
+    }
+   ],
+   "after": null,
+   "lines": [],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "metric",
+      "key": "rebates",
+      "body": {
+       "name": "Rebates",
+       "description": "Year-end rebates to dealers, booked monthly",
+       "family": "net_revenue",
+       "variant": "rebates",
+       "status": "active",
+       "grain": "month",
+       "unit": "inr",
+       "kind": "flow",
+       "table": {
+        "source": "erp_db",
+        "schema": "erp_db",
+        "table": "cost_ledger"
+       },
+       "measure": {
+        "agg": "sum",
+        "expr": {
+         "col": "amount"
+        }
+       },
+       "date": "entry_date",
+       "filters": [
+        {
+         "op": "=",
+         "args": [
+          {
+           "col": "account_code"
+          },
+          {
+           "lit": 4410
+          }
+         ]
+        }
+       ],
+       "breakdowns": [
+        "region",
+        "segment",
+        "customer",
+        "plant"
+       ],
+       "evidence": [],
+       "breakdown_formulas": {},
+       "headline": false,
+       "listed": false,
+       "confidence": "high",
+       "scale": "1"
+      }
+     }
+    ]
+   },
+   "chat": null,
+   "id": "r4"
+  },
+  {
+   "kind": "change",
+   "badge": "Change",
+   "ref": "N23",
+   "title": "Freight per metre",
+   "prefix": "N",
+   "group": "Numbers",
+   "diffs": [
+    {
+     "label": "Owner",
+     "before": "no one yet",
+     "after": "Aditya Naik"
+    }
+   ],
+   "after": null,
+   "lines": [],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "metric",
+      "key": "freight_per_metre",
+      "body": {
+       "name": "Freight per metre",
+       "description": "Freight expense (account 5210) ÷ metres dispatched",
+       "area": "Operations",
+       "status": "active",
+       "grain": "month",
+       "unit": "inr_per_metre",
+       "kind": "flow",
+       "filters": [],
+       "breakdowns": [
+        "plant"
+       ],
+       "evidence": [],
+       "formula": {
+        "op": "/",
+        "args": [
+         {
+          "metric": "freight",
+          "missing": "zero"
+         },
+         {
+          "metric": "metres_dispatched",
+          "missing": "not_determinable"
+         }
+        ]
+       },
+       "breakdown_formulas": {},
+       "headline": false,
+       "listed": true,
+       "confidence": "high",
+       "confirmed_by": "Uday Kamath",
+       "confirmed_at": "2026-10-12",
+       "scale": "1",
+       "good_when": "down",
+       "good_by": "name"
+      }
+     }
+    ],
+    "areas": {
+     "arjun": {
+      "add": [
+       "freight_per_metre"
+      ],
+      "remove": []
+     }
+    }
+   },
+   "chat": null,
+   "id": "r5"
+  },
+  {
+   "kind": "change",
+   "badge": "Change",
+   "ref": "N26",
+   "title": "Orders by segment",
+   "prefix": "N",
+   "group": "Numbers",
+   "diffs": [
+    {
+     "label": "Unit",
+     "before": "₹, by day",
+     "after": "a count, by day"
+    }
+   ],
+   "after": null,
+   "lines": [],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "metric",
+      "key": "orders_segment",
+      "body": {
+       "name": "Orders by segment",
+       "description": "",
+       "family": "orders",
+       "variant": "count_segment",
+       "status": "active",
+       "grain": "day",
+       "unit": "count",
+       "kind": "flow",
+       "table": {
+        "source": "sales_dw",
+        "schema": "sales_dw",
+        "table": "fact_order"
+       },
+       "measure": {
+        "agg": "count"
+       },
+       "date": "order_date",
+       "filters": [],
+       "breakdowns": [
+        "segment"
+       ],
+       "evidence": [],
+       "breakdown_formulas": {},
+       "headline": false,
+       "listed": false,
+       "confidence": "high",
+       "scale": "1",
+       "good_when": "up",
+       "good_by": "name"
+      }
+     }
+    ]
+   },
+   "chat": null,
+   "id": "r6"
+  },
+  {
+   "kind": "change",
+   "badge": "Change",
+   "ref": "N31",
+   "title": "Win rate",
+   "prefix": "N",
+   "group": "Numbers",
+   "diffs": [
+    {
+     "label": "Unit",
+     "before": "₹, by month",
+     "after": "%, by month"
+    }
+   ],
+   "after": null,
+   "lines": [],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "changes": [
+     {
+      "op": "put",
+      "type": "metric",
+      "key": "win_rate",
+      "body": {
+       "name": "Win rate",
+       "description": "Closed won ÷ closed deals",
+       "area": "Sales",
+       "status": "needs_source",
+       "grain": "month",
+       "unit": "percent",
+       "kind": "flow",
+       "filters": [],
+       "breakdowns": [],
+       "evidence": [],
+       "breakdown_formulas": {},
+       "headline": false,
+       "listed": true,
+       "needs": "Order tracker FY27 · Deals",
+       "confidence": "check",
+       "scale": "1"
+      }
+     }
+    ]
+   },
+   "chat": null,
+   "id": "r7"
+  },
+  {
+   "kind": "decline",
+   "badge": "Decline",
+   "ref": "S2",
+   "title": "Invoiced line value gives the same numbers as Invoiced value. Keep one?",
+   "prefix": "S",
+   "group": "Suggestions and questions",
+   "diffs": [],
+   "after": "No",
+   "lines": [
+    "Not suggested again"
+   ],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "proposal": {
+     "id": "06c73d62-c217-4145-af01-6914088aa78b",
+     "accept": false
+    }
+   },
+   "chat": null,
+   "id": "r8"
+  },
+  {
+   "kind": "answer",
+   "badge": "Answer",
+   "ref": "Q1",
+   "title": "Which system is right about these 37 orders?",
+   "prefix": "Q",
+   "group": "Suggestions and questions",
+   "diffs": [],
+   "after": "erp_db is right",
+   "lines": [],
+   "quote": null,
+   "conflict": null,
+   "ticked": true,
+   "act": {
+    "question": {
+     "id": "efad5bbe-8c58-432f-b084-481e7dbca6ae",
+     "choice": "erp_db is right"
+    }
+   },
+   "chat": null,
+   "id": "r9"
+  }
+ ],
+ "rest": {
+  "notes": {
+   "own": false,
+   "matched": 93,
+   "export_id": "71d8cb13-fe11-43cf-905d-0e4c8aec6837",
+   "version": 2,
+   "made": "2027-01-02",
+   "worked": [
+    "G1"
+   ],
+   "model": null,
+   "entries": 93
+  }
+ }
+}
