@@ -21,6 +21,7 @@ class ColumnInfo:
     name: str
     kind: str
     personal: bool
+    header: str = ""  # Sheets: the tab's own header, "Sales (₹)" for `sales_2`
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,23 @@ class TableInfo:
 
     def column(self, name: str) -> ColumnInfo | None:
         return self.columns.get(name.lower())
+
+    def from_header(self, header: str) -> ColumnInfo | None:
+        """The column a sheet's header names: the one with that very header, else the only one
+        whose header gives the same name. When two could be meant, none (#366)."""
+        from othor.connectors.sheets.extract import column_name
+
+        text, name = header.strip().lower(), column_name(header)
+        cols = list(self.columns.values())
+        same = [c for c in cols if c.header and c.header.strip().lower() == text]
+        if same:
+            return same[0]
+        if name == "column" and text != name:  # no English letter or digit: only itself
+            return self.column(header)
+        like = [c for c in cols if (column_name(c.header) if c.header else c.name.lower()) == name]
+        if like:
+            return like[0] if len(like) == 1 else None
+        return self.column(header)
 
 
 @dataclass
@@ -80,7 +98,7 @@ def unchosen_tabs(s: Session) -> set[object]:
 
 def load_catalog(s: Session) -> Catalog:
     """Within the caller's tenant scope: connected or paused sources, their scanned tables."""
-    from othor.connectors.sheets.extract import column_name
+    from othor.connectors.sheets.extract import column_names
 
     cat = Catalog()
     sources = s.scalars(
@@ -114,16 +132,21 @@ def load_catalog(s: Session) -> Catalog:
     tables = [t for t in tables if t.id not in skip]
     cols: dict[object, list[SourceColumn]] = {}
     for c in s.scalars(
-        sa.select(SourceColumn).where(SourceColumn.table_id.in_([t.id for t in tables]))
+        sa.select(SourceColumn)
+        .where(SourceColumn.table_id.in_([t.id for t in tables]))
+        .order_by(SourceColumn.position)
     ):
         cols.setdefault(c.table_id, []).append(c)
     for t in tables:
         src = by_id[t.source_id]
         sheets = kinds.is_local(src.kind)
         info = {}
-        for c in cols.get(t.id, []):
-            name = column_name(c.name) if sheets else c.name
-            info[name.lower()] = ColumnInfo(name, c.kind, c.is_personal)
+        mine = cols.get(t.id, [])
+        names = [c.name for c in mine]
+        if sheets:
+            names = column_names(names, {c.name for c in mine if c.is_personal})
+        for c, name in zip(mine, names, strict=True):
+            info[name.lower()] = ColumnInfo(name, c.kind, c.is_personal, c.name if sheets else "")
         cat.tables[(src.name, t.schema, t.name)] = TableInfo(
             str(src.id),
             src.name,
