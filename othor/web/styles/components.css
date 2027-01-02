@@ -4366,8 +4366,9 @@ tr.off .dt-short { color: var(--color-muted); }
 }
 
 /* A picture beside the sign-up's steps (owner, 31 Dec 2026; slot auth.art: othor.ai's signals in dots).
-   Wide screens: the form on the plain page at the right; the picture fills the left half where
-   words stand beside the form (they sit on its dark foot), else a narrower strip. Below 960 px:
+   Wide screens: the form on the plain page at the right; the picture fills 42% at the left
+   (owner, 1 Jan 2027; 54% before) where words stand beside the form (they sit on its dark foot) and
+   when signing in, else a narrower strip. Below 960 px:
    a short strip on top, the card over its edge. The picture keeps its colours in both themes. */
 .auth:has(> .auth-art) { position: relative; isolation: isolate; background: var(--color-page); }
 /* pinned to the window, in vw: one size whatever the page beside it does (owner, 28 Dec 2026) */
@@ -4375,7 +4376,7 @@ tr.off .dt-short { color: var(--color-muted); }
 .auth-art .signals { position: absolute; inset: 0; overflow: hidden; }
 .auth-art canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .auth-art .dots-say { position: absolute; left: 24px; right: 24px; top: calc(50% + 9.6vw); text-align: center; }
-.auth-art .dots-say ~ .dots-say { opacity: 0; visibility: hidden; }
+.auth-art .dots-say ~ .dots-say, .auth-art.is-signin .dots-say { opacity: 0; visibility: hidden; }
 .auth-art .dots-say p { font-size: var(--text-row); line-height: var(--leading-row); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-site-on-dark); }
 .auth:has(> .auth-art) .brand { color: var(--color-on-strong); }
 .auth:has(> .auth-art) .brand svg * { stroke: var(--color-on-strong); }
@@ -4383,15 +4384,24 @@ tr.off .dt-short { color: var(--color-muted); }
   .auth:has(> .auth-art) .auth-main, .auth:has(> .auth-art) .footer { margin-left: 30vw; }
   .auth:has(> .auth-art) .footer { text-align: center; }
   .auth:has(> .auth-art) .auth-card { border: 0; box-shadow: none; background: transparent; }
-  .auth:has(> .auth-art):has(.join-proof) .auth-main, .auth:has(> .auth-art):has(.join-proof) .footer { margin-left: 54vw; }
+  .auth:has(> .auth-art):has(.join-proof) .auth-main, .auth:has(> .auth-art):has(.join-proof) .footer { margin-left: 42vw; }
   .auth:has(> .auth-art):has(.join-proof) .auth-card { width: min(416px, 100%); padding: 0; }
-  .auth:has(.join-proof) > .auth-art { width: 54vw; }
+  .auth:has(.join-proof) > .auth-art { width: 42vw; }
+  .auth:has(> .auth-art.is-signin) .auth-main, .auth:has(> .auth-art.is-signin) .footer { margin-left: 42vw; }
+  .auth-art.is-signin { width: 42vw; }
+  .auth-art.is-signin .dots-say { top: calc(50% + 14.6vw); }
   .auth:has(.join-proof) > .auth-art .signals { bottom: auto; height: min(570px, calc(100% - 330px)); }
-  .auth:has(.join-proof) > .auth-art .dots-say { left: 56px; right: 56px; top: auto; bottom: 16px; text-align: left; }
-  .auth:has(> .auth-art) .join-proof { position: fixed; left: 56px; bottom: 44px; width: calc(54vw - 112px); max-width: 560px; }
+  .auth:has(.join-proof) > .auth-art .dots-say { left: 40px; right: 40px; top: auto; bottom: 16px; text-align: left; }
+  .auth:has(> .auth-art) .join-proof { position: fixed; left: 40px; bottom: 44px; width: calc(42vw - 80px); max-width: 560px; }
   .auth:has(> .auth-art) .join-proof blockquote { color: var(--color-on-strong); }
   .auth:has(> .auth-art) .join-proof .known { color: var(--color-site-on-dark); }
   .auth:has(> .auth-art) .join-proof :is(.by img, .marks img:not(.is-tall)) { filter: brightness(0) invert(1); }
+}
+/* the quote keeps to two lines on a small laptop, clear of the chart's caption */
+@media (min-width: 960px) and (max-width: 1320px) {
+  .auth:has(> .auth-art) .join-proof blockquote { font-size: var(--text-page); }
+  .auth:has(> .auth-art) .join-proof .marks { gap: 16px; }
+  .auth:has(> .auth-art) .join-proof .marks img.is-tall { height: 64px; }
 }
 @media (max-width: 959px) {
   .auth-art { position: absolute; inset: 0 0 auto 0; width: auto; height: 190px; }

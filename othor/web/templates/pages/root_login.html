@@ -6,6 +6,7 @@
 {% from "components/signup.html" import google_button, or_line %}
 {% block title %}Sign in · Othor AI{% endblock %}
 {% block auth_class %} roomy signin{% endblock %}
+{% block art %}{{ slot("auth.art") }}{% endblock %}
 {% block card %}
 {% call el('form', 'auth-card', attrs='method="post" action="/login" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">

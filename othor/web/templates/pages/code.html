@@ -5,9 +5,9 @@
 {% from "components/blocks.html" import callout %}
 {% block title %}Enter the code · Othor AI{% endblock %}
 {% block auth_class %} roomy signin{% if action == "/signup/verify" %} joining{% endif %}{% endblock %}
-{% block art %}{% if action == "/signup/verify" %}{{ slot("auth.art") }}{% endif %}{% endblock %}
+{% block art %}{{ slot("auth.art") }}{% endblock %}
 {% block card %}
 {% include "partials/code_card.html" %}
 {% endblock %}
-{# the sign-up's code step keeps what stood beside the form; signing in shows nothing there #}
+{# the sign-up's code step keeps the words that stood beside the form; signing in has none #}
 {% block beside %}{% if action == "/signup/verify" %}{{ slot("signup.beside") }}{% endif %}{% endblock %}

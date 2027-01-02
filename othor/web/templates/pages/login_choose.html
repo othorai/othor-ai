@@ -7,6 +7,7 @@
 {% from "components/signup.html" import company_pick %}
 {% block title %}Choose a company · Othor AI{% endblock %}
 {% block auth_class %} roomy signin{% endblock %}
+{% block art %}{{ slot("auth.art") }}{% endblock %}
 {% block card %}
 {% call el('form', 'auth-card', attrs='method="post" action="/login/choose" novalidate') %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
