@@ -164,7 +164,9 @@ setenv() {
 	cat "$tmp" > .env
 	rm -f "$tmp"
 }
+RETAINED_ENV=0
 if [ -f .env ]; then
+	RETAINED_ENV=1
 	say "Keeping your .env (it's never overwritten); the release is set to $VERSION"
 	setenv OTHOR_VERSION "$VERSION"
 else
@@ -187,7 +189,23 @@ else
 	fi
 	say "Wrote .env with new secrets (only you can read it)"
 fi
-DOMAIN=$(sed -n 's/^OTHOR_DOMAIN=//p' .env | head -1)
+getenv() {
+	sed -n "s/^$1=//p" .env | head -1 | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+DOMAIN=$(getenv OTHOR_DOMAIN)
+ACTIVE_PROFILES=$(getenv COMPOSE_PROFILES)
+ACTIVE_CADDYFILE=$(getenv CADDYFILE)
+LOCAL_MAIL=0
+case ",$(printf '%s' "$ACTIVE_PROFILES" | tr -d ' \t')," in
+	*,local,*) LOCAL_MAIL=1 ;;
+esac
+ACTIVE_MODE=server
+[ "$LOCAL_MAIL" = 1 ] && ACTIVE_MODE=local
+INTERNAL_CERT=0
+[ "$ACTIVE_CADDYFILE" = Caddyfile.internal ] && INTERNAL_CERT=1
+if [ "$RETAINED_ENV" = 1 ] && [ "$ACTIVE_MODE" != "$MODE" ]; then
+	say "Warning: .env is configured for $ACTIVE_MODE mode, not $MODE mode; keeping the existing .env settings."
+fi
 
 step "4/5 Starting Othor AI"
 # The image registry can answer "Bad Gateway" for a moment: try the download three times.
@@ -212,7 +230,7 @@ done
 
 # On a Mac, offer once to trust Caddy's own certificate, so the browser opens the page without a warning
 TRUSTED=""
-if [ "$MODE" = local ] && [ "$(uname -s)" = Darwin ] && need security && need openssl; then
+if [ "$ACTIVE_MODE" = local ] && [ "$INTERNAL_CERT" = 1 ] && [ "$(uname -s)" = Darwin ] && need security && need openssl; then
 	CA="$(pwd)/caddy-root.crt"
 	j=0
 	until docker compose -f compose.selfhost.yml exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null > "$CA" 2>/dev/null && [ -s "$CA" ]; do
@@ -240,8 +258,10 @@ say ""
 say "Othor AI $VERSION is running."
 say ""
 say "  Open      https://$DOMAIN   and sign up: the first person creates the company and owns it."
-if [ "$MODE" = local ]; then
+if [ "$LOCAL_MAIL" = 1 ]; then
 	say "  Mail      http://localhost:8025   (the sign-up code and the Morning Brief land here)"
+fi
+if [ "$ACTIVE_MODE" = local ] && [ "$INTERNAL_CERT" = 1 ]; then
 	[ -n "$TRUSTED" ] || say "  Your browser warns about the certificate once: it's Caddy's own, made for this computer."
 fi
 say "  Settings  $(pwd)/.env"
