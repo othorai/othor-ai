@@ -47,7 +47,7 @@ def test_version_4_names_the_test_it_runs_and_version_3_replays_as_made():
     f = 4.2 * m + noise(2, 80, 15_000)
     f[-8:] = 4.2 * 90_000 * 1.19 + noise(3, 8, 20_000)
     (r,), _ = broken(_ctx(f, m, "together"))
-    assert r.version == "6"  # 0.44: the same label
+    assert r.version == "7"  # 0.44: the same label
     assert r.params["test"] == "Chow's predictive-failure F-test on the fit before the break"
     ctx = _ctx(f, m, "together")
     ctx.versions = {"broken_relationship": "3"}
@@ -95,7 +95,7 @@ def test_168_version_2_reads_the_change_as_total_over_total():
 
     f, m = _spiky()
     (r,), _ = broken(_ctx(f, m, "together"))
-    assert BROKEN_VERSION == "6" and r.version == "6"
+    assert BROKEN_VERSION == "7" and r.version == "7"
     br = dt.date.fromisoformat(r.slots["break"])
     after = [i for i, w in enumerate(W) if w >= br]
     before = list(range(after[0] - int(r.slots["weeks_before"]), after[0]))[-12:]
@@ -187,7 +187,7 @@ def test_version_5_says_the_weeks_the_check_tested():
 
     f, m = _broke()
     (r,), _ = broken(_ctx(f, m, "together"))
-    assert BROKEN_VERSION == "6" and r.version == "6"
+    assert BROKEN_VERSION == "7" and r.version == "7"
     assert r.slots["weeks_together"] == r.slots["weeks_before"] == 20
     ctx = _ctx(f, m, "together")
     ctx.versions = {"broken_relationship": "4"}
@@ -227,7 +227,7 @@ def test_version_6_measures_its_words_at_the_date_it_reports():
     ctx.opened = findings.opened_dates(prev)
     assert ctx.opened == {"|".join(tonight.series): opened}
     (r,), _ = broken(ctx)
-    assert r.version == "6" and r.slots["break"] == brk  # the test's own break is kept
+    assert r.version == "7" and r.slots["break"] == brk  # the test's own break is kept
     same = (tonight.p_value, tonight.statistic, tonight.window)
     assert (r.p_value, r.statistic, r.window) == same
     assert r.slots["ratio_before"] != tonight.slots["ratio_before"]
@@ -269,3 +269,74 @@ def fmt_day(iso: str) -> str:
     from othor.core import fmt
 
     return fmt.day_month(dt.date.fromisoformat(iso))
+
+
+def _held():
+    m = 90_000 + noise(1, 80, 15_000)
+    return 4.2 * m + noise(2, 80, 15_000), m
+
+
+def _without(a, b, gone):
+    """The pair's context with no rows at all for the second number in the weeks `gone`."""
+    ctx = _ctx(a, b, "together")
+    weeks_b = [w for i, w in enumerate(W) if i not in gone]
+    values_b = [v for i, v in enumerate(b) if i not in gone]
+    pts = points("freight", "week", W, a) + points("metres", "week", weeks_b, values_b)
+    return context(ctx.spec, pts)
+
+
+def test_305_a_week_the_second_number_is_0_reads_as_a_week_with_no_rows():
+    """#305: a 0 has no ratio. In the last 16 weeks it stopped the night (PELT got a NaN)."""
+    for make in (_held, _broke):
+        for back in (*range(1, 17), 20, 30):
+            f, m = make()
+            m[-back] = 0
+            (zero,), _ = broken(_ctx(f, m, "together"))
+            (gap,), _ = broken(_without(f, m, {80 - back}))
+            assert zero.eligible and zero.as_json() == gap.as_json(), back
+
+
+def test_305_one_zero_week_neither_fires_nor_hides_a_break():
+    for back in (1, 3, 10):
+        f, m = _held()
+        m[-back] = 0
+        (r,), _ = broken(_ctx(f, m, "together"))
+        assert float(r.p_value) > 0.001 and not r.strong, back
+        f, m = _broke()
+        m[-back] = 0
+        (r,), _ = broken(_ctx(f, m, "together"))
+        assert float(r.p_value) < 1e-3 and r.money is not None, back
+
+
+def test_305_mostly_zero_lately_is_not_tested():
+    for gone in (range(71, 80), range(60, 80), range(80)):
+        f, m = _held()
+        m[list(gone)] = 0
+        (r,), cov = broken(_ctx(f, m, "together"))
+        assert not r.eligible and r.p_value is None and r.money is None, gone
+        assert "0 in more than half of the last 16 weeks" in r.reason
+        assert cov.checked == 0
+    f, m = _held()
+    m[72:] = 0  # half of the last 16: still tested, on the weeks that have a ratio
+    (r,), _ = broken(_ctx(f, m, "together"))
+    assert r.eligible and r.p_value is not None
+
+
+def test_305_the_night_runs_with_a_zero_week():
+    from othor.engine import detect
+
+    f, m = _held()
+    m[-3] = 0
+    detect.run(_ctx(f, m, "together"))
+
+
+def test_305_version_6_keeps_the_zero_week_and_replays_as_made():
+    """A night made by 6 had its zero week, if any, before the last 16: it was in the fit."""
+    f, m = _broke()
+    m[-20] = 0
+    ctx = _ctx(f, m, "together")
+    ctx.versions = {"broken_relationship": "6"}
+    (old,), _ = broken(ctx)
+    (new,), _ = broken(_ctx(f, m, "together"))
+    assert old.version == "6" and new.version == "7"
+    assert old.p_value != new.p_value

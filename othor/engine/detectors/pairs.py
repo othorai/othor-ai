@@ -31,6 +31,9 @@ ratio before and since and its change, the weeks before and after, the excess pe
 money from it) are measured at the date the item reports: the date it opened with, carried into
 the night's context (`Context.opened`), else tonight's break. The test, its p-value, the r gate and
 the window stay at tonight's break. A run made by 5 or before replays as made.
+Version 7 (#305): a week the second number is 0 has no ratio, so it is left out of the pair, as a
+week with no rows is (before, one in the last 16 weeks gave the break search a NaN and stopped the
+night). Under 8 of the last 16 weeks left (`2 × MIN_SEGMENT`), the pair is not tested.
 
 Lead/lag: lagged Spearman over lags 1–8 weeks on 26+ weeks; the best lag's r against a seeded
 permutation null of the best r over all lags (so choosing the lag is paid for). No money: an
@@ -76,7 +79,8 @@ LEADLAG = "lead_lag"
 # name the test the code runs (Chow's predictive-failure F-test), not "χ² of residuals"
 # 5 (0.43.5): the weeks together are the weeks the check tested, not the longest stretch
 # 6 (0.44, #240): the described slots are measured at the date the item reports
-BROKEN_VERSION = "6"
+# 7 (#305): a week the second number is 0 has no ratio and is left out
+BROKEN_VERSION = "7"
 # lead/lag 2 (owner, 10 Dec 2026): week-to-week changes, and its own pool; 1 (levels) is kept
 LEADLAG_VERSION = "2"
 VERSION = "1"  # what the two shared before #168
@@ -152,6 +156,16 @@ def broken(ctx: Context) -> tuple[list[Result], Coverage]:
     for pair in pairs:
         r = _result(ctx, BROKEN, pair)
         ps, x, y = _aligned(ctx, pair["a"], pair["b"])
+        if r.version.isdigit() and int(r.version) >= 7:  # 7 (#305): no ratio where y is 0
+            used = y != 0
+            # counted before the weeks are dropped, so old weeks are not read as the latest
+            if len(ps) >= min_w + 6 and used[-RECENT:].sum() < 2 * changepoint.MIN_SEGMENT:
+                r.eligible = False
+                r.reason = f"the second number is 0 in more than half of the last {RECENT} weeks"
+                out.append(r)
+                continue
+            ps = [p for p, u in zip(ps, used, strict=True) if u]
+            x, y = x[used], y[used]
         if len(ps) < min_w + 6:
             r.eligible, r.reason = False, "insufficient history"
             out.append(r)
