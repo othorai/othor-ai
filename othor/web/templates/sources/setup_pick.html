@@ -31,8 +31,9 @@
   {% endcall %}
   {% endif %}
   {% if suggested %}
-  {% call el('section', 'src-box', attrs={'aria-label': 'Suggested from your files'}) %}
-    {% call el('div', 'box-head') %}<span>Suggested from your files · {{ (N.count(suggested | length) | show) }}</span>{% endcall %}
+  {% set from_what = "files" if suggested | selectattr("from_files") | list else "message" %}
+  {% call el('section', 'src-box', attrs={'aria-label': 'Suggested from your ' ~ from_what}) %}
+    {% call el('div', 'box-head') %}<span>Suggested from your {{ from_what }} · {{ (N.count(suggested | length) | show) }}</span>{% endcall %}
     {% for x in suggested %}
     {% call src_row(x.tile, x.title, x.line, "Start here" if loop.first and not connected else None, "start") %}{{ button("Connect", "", "sm", href=x.href, attrs={"data-no-panel": true} if x.kind == "gsheets" else "") }}{% endcall %}
     {% endfor %}

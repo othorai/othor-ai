@@ -6,7 +6,10 @@ decision with nothing preselected. Needs `make dev && make seed` (the sample sou
 from __future__ import annotations
 
 import re
+from dataclasses import replace
+from typing import Any
 
+import pytest
 import sqlalchemy as sa
 
 from othor.core.models import Event
@@ -127,3 +130,23 @@ def test_open_the_brief_finishes_setup(setup_world: World) -> None:  # noqa: F81
     # anything but /brief goes to Home, as before
     r = w.post("/setup/first-run/continue", {"next": "https://evil.example/"}, page="/home")
     assert r.headers["location"] == "/home"
+
+
+def test_suggested_heading_says_message_when_no_file(
+    setup_world: World,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#323: with nothing found in a file, the heading doesn't claim the files suggested it."""
+    from othor.setup import connect
+
+    w = setup_world
+    PREPS["at_sources_step"](w)
+    real = connect.suggested
+
+    def from_message(s: Any, keep: Any = None) -> Any:
+        return [replace(x, files=[]) for x in real(s, keep=keep)]
+
+    monkeypatch.setattr(connect, "suggested", from_message)
+    page = w.env.client.get(w.host + "/setup/sources").text
+    assert "Suggested from your message" in page
+    assert "Suggested from your files" not in page
