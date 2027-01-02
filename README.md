@@ -111,7 +111,8 @@ materialised frame to typed results with a p-value, effect size and money at sta
 | Changepoint | PELT (`ruptures`, L2 cost) on the weekly series, penalty scaled to the series' noise |
 | Rising variance | dispersion (p10–p90 spread) trending while the level holds |
 | Forecast breach | a closed period against the forecast stored *before* it (never a refit) |
-| Broken relationship / Lead–lag | declared metric pairs: rolling correlation breaks; cross-correlation lag |
+| Broken relationship | declared metric pairs: Chow's predictive-failure F-test after a ratio changepoint, with Spearman correlation before and after |
+| Lead–lag | declared metric pairs: lagged Spearman correlation (1–8 weeks) on week-to-week changes against a seeded permutation null |
 | Concentration | share of value held by the top-k entities, and its trend |
 | Missing records | entities still flagged active with no events past their expected cadence |
 | Process artefact | value distributions with suspicious mass (rounding, defaults, cut-offs) |
@@ -210,7 +211,9 @@ make demo                            # or: make demo CURRENCY=INR
 
 This starts the app with its databases, loads Indigo Thread Co. (an invented textile company with
 planted patterns) into a sample MySQL and PostgreSQL, sets it up in the app as a leader would
-(sources connected read-only, Business Model confirmed, in US dollars and New York time) and runs
+(sources connected read-only, Business Model confirmed, in US dollars and New York time; with
+`CURRENCY=INR` on a new install, it uses Indian rupees with lakh/crore grouping and India time,
+`Asia/Kolkata`, while an existing `indigothread` install keeps its currency) and runs
 the night of 1 November 2026. It ends by printing a one-time sign-in link: open it within 15
 minutes and you land on Home. Then open the Morning Brief, Sweep and the Business Model. No model
 key is needed: the brief's sentences come from templates.
