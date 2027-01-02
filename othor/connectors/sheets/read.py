@@ -33,6 +33,7 @@ from othor.connectors.sheets.extract import extract_counted, header_fingerprint,
 from othor.core.config import Settings
 from othor.core.crypto import InstanceKey
 from othor.core.events import SYSTEM_ACTOR, record_event
+from othor.core.localtime import local_date
 from othor.core.models import Company, Event
 from othor.core.numbers import N
 
@@ -119,9 +120,10 @@ def read_tabs(
                 SheetTab.status == "confirmed",
             )
         ).all()
-        for x in (src, *tabs):
+        for x in (src, company, *tabs):
             s.expunge(x)
     t0 = clock()
+    today = local_date(company, t0)
     try:
         client, new_secret = client_for(settings, secret)
         client.account()
@@ -163,7 +165,7 @@ def read_tabs(
                 continue
             shape = detect(
                 sheet,
-                today=clock().date(),
+                today=today,
                 header_row=tab.header_row,
                 last_row=fixed_last_row(s, row),
                 units=tab.units,
@@ -199,7 +201,7 @@ def read_tabs(
             personal |= {c.header for c in shape.columns if c.header[:200] in personal}
             try:
                 df, unread = extract_counted(
-                    sheet, shape, skip=personal, today=clock().date(), fy_start_month=fy_start
+                    sheet, shape, skip=personal, today=today, fy_start_month=fy_start
                 )
                 n = load_duckdb(path, duckdb_table(tab), df)
             except Exception as e:  # one tab's failure keeps its last good copy, not the night
