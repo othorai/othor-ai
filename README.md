@@ -17,7 +17,7 @@
 **Try it in one command** (Mac, Linux, or Windows with WSL 2; Docker installed):
 
 ```sh
-curl -fsSL https://othor.ai/install.sh | sh -s -- --local
+curl -fsSL [https://othor.ai/install.sh](https://othor.ai/install.sh) | sh -s -- --local
 ```
 
 [What is Othor AI](#what-is-othor-ai-in-1-minute) · [Quick start](#quick-start) · [Architecture](#architecture) · [Self-hosting](docs/self-host.md) · [Contributing](CONTRIBUTING.md) · [Rewards](REWARDS.md) · [Discord](https://discord.gg/FNcEceSW2D) · [We're hiring](https://github.com/othorai/othor-ai/discussions/2)
@@ -204,7 +204,7 @@ cmd won't run the Makefile. Check three things first:
   answers with both a Client and a Server section.
 
 ```sh
-git clone https://github.com/othorai/othor-ai.git && cd othor-ai
+git clone [https://github.com/othorai/othor-ai.git](https://github.com/othorai/othor-ai.git) && cd othor-ai
 make demo                            # or: make demo CURRENCY=INR
 ```
 
@@ -225,15 +225,23 @@ if the seed stops with `PermissionError`, run `sudo chown -R $USER:$USER data`, 
 
 ## Quick start
 
+### Which setup fits?
+
+| Path | Best for | Entry point |
+|---|---|---|
+| **Demo (Indigo Thread Co.)** | First look locally with sample DBs & Mailpit | `make doctor` → `make demo` (or `CURRENCY=INR`) |
+| **Self-host (Docker)** | Running on your machine or a server | `cp .env.selfhost.example .env` → `compose.selfhost.yml` |
+| **From source** | Contributors, tests, and replay checks | `make dev && make seed`, `make test`, `othor replay <run_id>` |
+
 ```sh
-curl -fsSL https://othor.ai/install.sh | sh             # asks: this computer or a server
-curl -fsSL https://othor.ai/install.sh | sh -s -- --local   # try it here: https://othor.localhost
+curl -fsSL [https://othor.ai/install.sh](https://othor.ai/install.sh) | sh             # asks: this computer or a server
+curl -fsSL [https://othor.ai/install.sh](https://othor.ai/install.sh) | sh -s -- --local   # try it here: [https://othor.localhost](https://othor.localhost)
 ```
 
 It checks Docker, writes `.env` with new secrets, starts Othor AI and prints the address. By hand:
 
 ```sh
-git clone https://github.com/othorai/othor-ai.git && cd othor-ai
+git clone [https://github.com/othorai/othor-ai.git](https://github.com/othorai/othor-ai.git) && cd othor-ai
 cp .env.selfhost.example .env        # OTHOR_DOMAIN, OTHOR_SECRET_KEY, POSTGRES_PASSWORD, OTHOR_SMTP_URL
 docker compose -f compose.selfhost.yml up -d
 ```
