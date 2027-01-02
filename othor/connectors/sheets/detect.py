@@ -37,7 +37,10 @@ _PERIOD_OR_COUNT = re.compile(
 _COUNT_NOTE = re.compile(r"\(\s*\d[^()]*\)")  # "(12 orders)", "(1,250 customers)"
 _PIVOT = re.compile(r"\b(pivot|summary)\b", re.I)
 # A currency symbol can precede either plain digits or a comma-grouped amount.
-_NUM = re.compile(r"^-?[₹$€]?\s*-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$")
+# Allow a single optional sign (+ or -) either before or after the currency symbol, never both.
+_NUM = re.compile(
+    r"^(?:[+-][₹$€]?|[₹$€]\s*[+-]?)?\s*(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?%?$"
+)
 # a negative in brackets (optional leading minus; currency inside or outside)
 _BRACKETS = re.compile(r"^(-?)\s*([₹$€]?)\s*\(([^()]+)\)(%?)$")
 _INR = r"(?:₹|inr|rs\.?)"
@@ -102,7 +105,7 @@ def parse_number(v: str) -> float | None:
     if neg:
         lead = neg.group(1)
         t = "".join(p.strip() for p in neg.groups()[1:])
-        if lead and "-" in t:
+        if "+" in t or (lead and "-" in t):
             return None
     if not _NUM.match(t):
         return None
