@@ -139,6 +139,14 @@ def test_a_local_server_needs_no_key() -> None:
     assert "authorization" not in srv.requests[0].headers
 
 
+@pytest.mark.parametrize("key", ["ollama", "local"])
+def test_a_local_preset_never_suggests_the_container_itself(key: str) -> None:
+    """Othor AI runs in a container, where localhost is the container and not the machine the
+    model server runs on (#358)."""
+    host = httpx.URL(PRESETS[key].url_hint).host
+    assert host == "host.docker.internal"
+
+
 def test_images_go_as_image_urls_and_a_pdf_falls_back() -> None:
     srv = Server()
     img = Attachment("image", "image/png", b"\x89PNG", "chart.png")

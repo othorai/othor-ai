@@ -148,7 +148,9 @@ OTHOR_MODEL_THINK=                    # off · low · medium · high (blank: the
 - **On Linux**, run Ollama beside the image (`docker run -d --gpus=all -v ollama:/root/.ollama
   -p 11434:11434 --name ollama ollama/ollama`, on the same Docker network as Othor AI), then
   `docker exec ollama ollama pull qwen3:30b-a3b`. A GPU with 24 GB or more keeps drafts quick;
-  on CPU only they still arrive, slowly.
+  on CPU only they still arrive, slowly. If Ollama runs on the server itself instead, the address
+  is `http://host.docker.internal:11434`. Ollama listens only on 127.0.0.1 by default, which a container
+  can't reach, so set `OLLAMA_HOST` to Docker's bridge address (usually `172.17.0.1`).
 - **On a Mac**, install the Ollama app and run it natively: Docker on a Mac can't use the GPU.
   From the container, reach it at `OTHOR_MODEL_BASE_URL=http://host.docker.internal:11434`.
 

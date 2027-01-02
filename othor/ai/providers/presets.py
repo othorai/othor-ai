@@ -11,6 +11,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+# The machine Docker runs on, seen from Othor AI's container, where localhost is the container
+# itself. The compose files map the name for Linux (extra_hosts).
+DOCKER_HOST = "host.docker.internal"
+
 
 @dataclass(frozen=True)
 class Preset:
@@ -117,7 +121,7 @@ PRESETS: dict[str, Preset] = {
             needs_key=False,
             needs_url=True,
             models=("qwen3:30b-a3b", "gpt-oss:20b", "llama3.3:70b"),
-            url_hint="http://localhost:11434",
+            url_hint=f"http://{DOCKER_HOST}:11434",
         ),
         Preset(
             "local",
@@ -126,7 +130,7 @@ PRESETS: dict[str, Preset] = {
             needs_key=False,
             needs_url=True,
             seed=True,
-            url_hint="http://localhost:1234/v1",
+            url_hint=f"http://{DOCKER_HOST}:1234/v1",
         ),
     )
 }

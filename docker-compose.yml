@@ -80,6 +80,8 @@ services:
       # documentation addresses (RFC 5737/3849), shown on the connect forms in dev
       OTHOR_EGRESS_IPS: ${OTHOR_EGRESS_IPS:-203.0.113.24,203.0.113.25,2a09:8280:1::24,2a09:8280:1::25}
     ports: ["${OTHOR_APP_PORT:-8000}:8000"]
+    # a model server on this machine (Ollama, LM Studio); Docker on Linux needs the name mapped
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./othor:/app/othor
       - ./othor_site:/app/othor_site  # the website plug-in, live like the app (17 Nov 2026)
@@ -116,6 +118,7 @@ services:
       OTHOR_MODEL_PROVIDER: ${OTHOR_MODEL_PROVIDER:-template}
       OTHOR_MODEL_ID: ${OTHOR_MODEL_ID:-}
       OTHOR_MODEL_API_KEY: ${OTHOR_MODEL_API_KEY:-}
+    extra_hosts: ["host.docker.internal:host-gateway"]  # as for the app
     volumes:
       - ./othor:/app/othor
       - ./othor_site:/app/othor_site

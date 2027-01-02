@@ -19,6 +19,8 @@ x-app: &app
     OTHOR_TRUST_PROXY: caddy
     OTHOR_DB_URL: postgresql+psycopg://othor:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/othor
   volumes: ["othor-data:/data"]
+  # a model server on this machine (Ollama, LM Studio); Docker on Linux needs the name mapped
+  extra_hosts: ["host.docker.internal:host-gateway"]
   restart: unless-stopped
   stop_grace_period: 30s
 
