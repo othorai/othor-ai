@@ -161,6 +161,11 @@ def build(
         live = ("open", *HELD)
         was = prev.get(fp, {})
         before = was if was.get("status") in live else None
+        if r.passed and before:
+            carried = _uncompared(before, r, run_date)
+            if carried is not None:
+                tonight[fp] = carried
+                continue
         # resolved within the Resolved tab's week (e.g. one night under the floor) or covered by
         # a known pattern whose window ended, and firing again: it comes back with its history,
         # never "New" (the 100-night check, 13 Nov 2026)
@@ -245,7 +250,8 @@ def _left(
     """An earlier finding that left Findings without being resolved (decided 5 Nov 2026):
     covered by a confirmed known pattern (Suppressed, listed once under the pattern, with the
     nights it was open) or merged into another finding (under that finding's "Also seen by").
-    Carried while tonight's result still says so; never counted, never Resolved."""
+    Carried while tonight's result still says so; never counted, never Resolved.
+    Cross-source 2 (#335): a period without a comparison stays open, with its last numbers."""
     if f.get("status") not in ("open", "covered", "merged") or (r is None and not into):
         return None
     why = (r.reason or "") if r is not None else ""
@@ -272,8 +278,26 @@ def _left(
             "change": "Merged",
             "merged": {"date": since, **home, **span},
         }
-    return None
+    return _uncompared(f, r, run_date)
 
+
+def _uncompared(
+    f: dict[str, Any], r: Result | None, run_date: dt.date
+) -> dict[str, Any] | None:
+    """Cross-source 2: carry the last comparison, even if another period fired tonight."""
+    if r is None or r.detector != "cross_source" or r.version == "1" or f["status"] != "open":
+        return None
+    slots = f.get("slots") or {}
+    missing = r.slots.get("uncompared", {})
+    if slots.get("period") not in missing:
+        return None
+    days = (run_date - dt.date.fromisoformat(f["first_seen"]["date"])).days + 1
+    return {
+        **f,
+        "days_open": days,
+        "change": open_tag(days),
+        "slots": {**slots, "uncompared": missing},
+    }
 
 def _hold(reason: str | None) -> tuple[str, str | None] | None:
     if reason == "muted":

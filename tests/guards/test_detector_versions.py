@@ -29,3 +29,10 @@ def test_a_night_made_by_2_before_it_was_sealed_replays_with_2() -> None:
     got = made_with({"detector_versions": {"changepoint": "10"}}, stored)
     assert got == {"changepoint": "10", "concentration": "2"}
     assert made_with({"detector_versions": {"concentration": "1"}}, stored)["concentration"] == "1"
+
+
+def test_cross_source_seals_version_two_and_replays_version_one():
+    assert sweep.current_versions()["cross_source"] == "2"
+    assert sweep.sealed_versions({"detector_versions": {}})["cross_source"] == "1"
+    sealed = sweep.sealed_versions({"detector_versions": {"cross_source": "2"}})
+    assert sealed["cross_source"] == "2"

@@ -30,7 +30,8 @@ from othor.engine.store import Point
 # the day before the run), 2 (on the newest day the number has data for, 0.42.1); lead/lag 1
 # (levels, in the night's pool), 2 (week-to-week changes, its own pool; owner, 10 Dec 2026);
 # concentration 1 (a period with no total stops the night), 2 (it has no share, 0.61.9);
-# net hiding gross 1 (a value with no row in a month is left out), 2 (it is 0, #316, 0.61.12).
+# net hiding gross 1 (a value with no row in a month is left out), 2 (it is 0, #316, 0.61.12);
+# cross-source 2 (missing periods do not count as agreement, #335).
 # `tests/guards/test_detector_versions.py` fails when a detector past version 1 isn't here.
 VERSIONED = (
     "changepoint",
@@ -42,6 +43,7 @@ VERSIONED = (
     "bimodal_average",
     "concentration",
     "net_hiding_gross",
+    "cross_source",
 )
 # a detector kept in VERSIONED later than the others: a context that named its versions before
 # it was kept was made by its first version
@@ -53,6 +55,7 @@ FIRST_KEPT = {
     "bimodal_average": "1",  # version 2: #426, #427 (18 Dec 2026)
     "concentration": "1",
     "net_hiding_gross": "1",  # version 2: no row in a month is 0 (#316)
+    "cross_source": "1",
 }
 
 

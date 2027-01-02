@@ -237,7 +237,7 @@ def assemble(
             )
     for r in spec.get("reconcile") or []:
         if r["kind"] == "periods":
-            out["reconcile"].append({**r, "rows": _period_rows(outputs, r)})
+            out["reconcile"].append({**r, **_period_rows(outputs, r)})
             continue
         sides = {}
         for side in ("left", "right"):
@@ -268,7 +268,7 @@ def assemble(
     return out
 
 
-def _period_rows(points: list[Any], r: dict[str, Any]) -> list[list[str | None]]:
+def _period_rows(points: list[Any], r: dict[str, Any]) -> dict[str, Any]:
     grain = r.get("grain") or "month"
     vals: dict[str, dict[str, str]] = {"a": {}, "b": {}}
     for p in points:
@@ -278,7 +278,10 @@ def _period_rows(points: list[Any], r: dict[str, Any]) -> list[list[str | None]]
             elif p.metric == r["b"]:
                 vals["b"][p.period.isoformat()] = str(p.value)
     both = sorted(set(vals["a"]) & set(vals["b"]))
-    return [[d, vals["a"][d], vals["b"][d]] for d in both]
+    return {
+        "rows": [[d, vals["a"][d], vals["b"][d]] for d in both],
+        "periods": {side: sorted(values) for side, values in vals.items()},
+    }
 
 
 def _s(v: Any) -> str | None:

@@ -77,9 +77,9 @@ def test_changepoint_4_takes_the_money_off_the_step_the_goal_wants():
 def _kept_here(versions):
     """The world has no forecasts, no pairs, no entities, no regions and no per-event values:
     forecast breach, broken relationship, lead/lag, missing records, bimodal average,
-    concentration and net hiding gross record nothing."""
+    concentration, net hiding gross and cross-source record nothing."""
     gone = ("forecast_breach", "broken_relationship", "missing_records", "lead_lag")
-    gone = (*gone, "bimodal_average", "concentration", "net_hiding_gross")
+    gone = (*gone, "bimodal_average", "concentration", "net_hiding_gross", "cross_source")
     return {k: v for k, v in versions.items() if k not in gone}
 
 
@@ -133,6 +133,7 @@ def test_a_context_named_before_forecast_breach_was_kept_runs_its_first_version(
         "bimodal_average": "1",  # kept from 18 Dec 2026 (#426, #427)
         "concentration": "1",  # kept from 25 Dec 2026
         "net_hiding_gross": "1",  # a context named before ran 1 (no row was left out)
+        "cross_source": "1",
     }
     assert sealed_versions({}) == {}
     assert sealed_versions({"detector_versions": current_versions()}) == current_versions()
@@ -143,8 +144,9 @@ def test_stored_versions_reads_only_the_kept_detectors():
         {"detector": "changepoint", "version": "2"},
         {"detector": "changepoint", "version": "2"},
         {"detector": "cross_source", "version": "1"},
+        {"detector": "process_artefact", "version": "1"},
     ]
-    assert stored_versions(rs) == {"changepoint": "2"}  # rising variance: none stored, current
+    assert stored_versions(rs) == {"changepoint": "2", "cross_source": "1"}
 
 
 def test_a_new_run_carries_both_rules_and_an_old_one_neither():

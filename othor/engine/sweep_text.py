@@ -1153,7 +1153,7 @@ def _cross(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
         sides = f"{a[:1].upper()}{a[1:]} and {b}"
     else:
         sides = f"{a} and {b}"
-    return {
+    out: dict[str, Any] = {
         "title": f"{sides} differ by {_amount(f, spec, f['money'])} for {when}",
         "line": f"{_amount(f, spec, f['money'])} between the two for {when}. {_mismatch(f, spec)}",
         "consequence": "Check in the source system before acting",
@@ -1165,6 +1165,10 @@ def _cross(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
             {"text": "The two define the measure differently.", "settle": "", "ruled_out": False},
         ],
     }
+    note = sl.get("uncompared", {}).get(period)
+    if note and f.get("status") == "open":
+        out["line"] = f"Last comparison: {out['line']} Could not compare tonight: {note}."
+    return out
 
 
 def _nhg(f: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
