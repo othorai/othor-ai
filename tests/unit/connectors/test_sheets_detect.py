@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from othor.connectors.sheets.detect import detect, needs_check, tab_use
+from othor.connectors.sheets.detect import date_format, detect, needs_check, tab_use
 from othor.connectors.sheets.extract import extract, header_fingerprint
 
 TODAY = dt.date(2026, 11, 4)
@@ -267,3 +267,37 @@ def test_weeks_without_a_year_take_it_from_the_tab_order():
     tab = SimpleNamespace(shape=_shape_json(s, "metric_source"))
     line = ("Weeks", "Weeks have no year; we read them as Oct 2026 – Jan 2027.", "Please confirm")
     assert line in check_view(tab).read  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("label", ["Advertising 2026", "Marketing 2026"])
+def test_month_prefix_in_header_keeps_the_table(label):
+    sheet = {
+        "properties": {"title": "Budget"},
+        "values": [
+            ["Date", label],
+            ["2026-01-03", "100"],
+            ["2026-01-04", "200"],
+            ["2026-01-05", "300"],
+        ],
+    }
+    shape = detect(sheet, today=TODAY)
+    assert (shape.kind, shape.header_row, shape.row_count) == ("table", 1, 3)
+
+
+@pytest.mark.parametrize("month", ["Mar", "March", "Sept", "SEPTEMBER"])
+def test_month_spelling_is_still_a_date(month):
+    assert date_format(f"{month} 2026") == "mmm yyyy"
+
+
+def test_fiscal_title_with_full_month_does_not_shift_dates():
+    sheet = {
+        "properties": {"title": "Sales"},
+        "values": [
+            ["Sales FY27 - 28 February", ""],
+            ["Date", "Amount"],
+            ["15 Nov", "100"],
+            ["10 Jan", "200"],
+        ],
+    }
+    df = extract(sheet, detect(sheet, today=TODAY), today=TODAY)
+    assert list(df["date"]) == [dt.date(2026, 11, 15), dt.date(2027, 1, 10)]
