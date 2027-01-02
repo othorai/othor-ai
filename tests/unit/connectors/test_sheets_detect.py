@@ -267,3 +267,77 @@ def test_weeks_without_a_year_take_it_from_the_tab_order():
     tab = SimpleNamespace(shape=_shape_json(s, "metric_source"))
     line = ("Weeks", "Weeks have no year; we read them as Oct 2026 – Jan 2027.", "Please confirm")
     assert line in check_view(tab).read  # type: ignore[arg-type]
+
+
+def test_confirmed_date_column_with_text_keeps_tab_current():
+    """#438: one non-date marker in a 4-row confirmed date column drops inference below 80%,
+    but restoring the confirmed kind must still update newest_date from valid dates."""
+    from othor.connectors.sheets.extract import extract_counted
+
+    today = dt.date(2026, 12, 30)
+    sheet = {
+        "properties": {"title": "Contracts"},
+        "values": [
+            ["Contract date", "Renewal date", "Amount"],
+            ["2023-12-01", "2026-12-21", "100"],
+            ["2023-12-02", "2026-12-22", "200"],
+            ["2023-12-03", "2026-12-23", "300"],
+            ["2023-12-04", "2026-12-24", "400"],
+        ],
+    }
+    first = detect(sheet, today=today)
+    confirmed = {c.header: c.kind for c in first.columns}
+    assert first.kind == "table" and confirmed["Renewal date"] == "date"
+
+    for value in ("", "Pending", "TBD"):
+        edited = copy.deepcopy(sheet)
+        edited["values"][4][1] = value
+        shape = detect(edited, today=today, header_row=1, kinds=confirmed)
+        assert shape.columns[1].kind == "date"
+        assert shape.kind == "table"
+        assert shape.newest_date == dt.date(2026, 12, 23)
+        df, unread = extract_counted(edited, shape, today=today)
+        assert len(df) == 4
+        assert sum(df["amount"]) == Decimal("1000")
+        assert unread == ({} if value == "" else {"Renewal date": 1})
+
+
+def test_confirmed_date_column_still_marks_old_tab_stale():
+    """#438: a tab whose valid dates are all older than STALE_AFTER_DAYS stays stale, and
+    overriding a recent date column to text excludes it from newest_date."""
+    today = dt.date(2026, 12, 30)
+    old_sheet = {
+        "properties": {"title": "Contracts"},
+        "values": [
+            ["Contract date", "Renewal date", "Amount"],
+            ["2023-12-01", "2024-01-01", "100"],
+            ["2023-12-02", "2024-01-02", "200"],
+            ["2023-12-03", "2024-01-03", "300"],
+            ["2023-12-04", "Pending", "400"],
+        ],
+    }
+    confirmed = {"Contract date": "date", "Renewal date": "date", "Amount": "number"}
+    s_old = detect(old_sheet, today=today, header_row=1, kinds=confirmed)
+    assert s_old.columns[1].kind == "date"
+    assert s_old.kind == "stale"
+    assert s_old.newest_date == dt.date(2024, 1, 3)
+
+    recent_sheet = {
+        "properties": {"title": "Contracts"},
+        "values": [
+            ["Contract date", "Renewal date", "Amount"],
+            ["2023-12-01", "2026-12-21", "100"],
+            ["2023-12-02", "2026-12-22", "200"],
+            ["2023-12-03", "2026-12-23", "300"],
+            ["2023-12-04", "2026-12-24", "400"],
+        ],
+    }
+    s_text = detect(
+        recent_sheet,
+        today=today,
+        header_row=1,
+        kinds={"Contract date": "date", "Renewal date": "text", "Amount": "number"},
+    )
+    assert s_text.columns[1].kind == "text"
+    assert s_text.kind == "stale"
+    assert s_text.newest_date == dt.date(2023, 12, 4)
