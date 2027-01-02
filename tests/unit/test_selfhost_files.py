@@ -58,6 +58,103 @@ def test_the_installer_survives_curl_pipe_sh() -> None:
             assert "</dev/null" in line, line
 
 
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "othor",
+        "Othor AI",
+        "Sara's Othor",
+        'Othor "local"',
+        "Othor (local)",
+        "Othor $QUOTE_TEST",
+        "Othor; false",
+        "Othor `false`",
+        r"Othor\local",
+    ],
+)
+def test_installer_stop_command_preserves_directory(tmp_path: Path, folder: str) -> None:
+    """#462: the printed command can be pasted into sh, from outside the install folder."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        """#!/bin/sh
+case "$*" in
+    'compose version --short') printf '2.24.0\n' ;;
+    'compose -f compose.selfhost.yml down') printf '%s\n' "$PWD" > "$STOP_LOG" ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    curl = bin_dir / "curl"
+    curl.write_text(
+        """#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) output="$2"; shift ;;
+        https://*) url="$1" ;;
+    esac
+    shift
+done
+case "$url" in
+    */tar.gz/*) exit 1 ;;
+esac
+file=${url#*/v$INSTALL_VERSION/}
+cp "$INSTALL_SOURCE/$file" "$output"
+""",
+        encoding="utf-8",
+    )
+    docker.chmod(0o700)
+    curl.chmod(0o700)
+    target = tmp_path / folder
+    target.mkdir()
+    (target / ".env").write_text("OTHOR_DOMAIN=othor.example.com\n", encoding="utf-8")
+    log = tmp_path / "stop.log"
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "INSTALL_SOURCE": str(ROOT),
+        "INSTALL_VERSION": _version(),
+        "OTHOR_RAW": "https://example.invalid/othor",
+        "OTHOR_TARBALL": "https://example.invalid/tar.gz/release",
+        "STOP_LOG": str(log),
+        "QUOTE_TEST": "expanded",
+    }
+    install = subprocess.run(
+        [
+            "/bin/sh",
+            str(ROOT / "install.sh"),
+            "--dir",
+            str(target),
+            "--version",
+            _version(),
+            "--domain",
+            "othor.example.com",
+            "--smtp",
+            "smtp://mail.example.com:587",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    command = next(
+        line.removeprefix("  Stop      ")
+        for line in install.stdout.splitlines()
+        if line.startswith("  Stop      ")
+    )
+    stop = subprocess.run(
+        ["/bin/sh", "-c", command],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert stop.returncode == 0, stop.stderr
+    assert log.read_text(encoding="utf-8").strip() == str(target)
+
+
 @pytest.mark.parametrize("failed_step", ["exec", "run", ""])
 def test_backup_publishes_only_after_both_exports(tmp_path: Path, failed_step: str) -> None:
     docker = tmp_path / "docker"
