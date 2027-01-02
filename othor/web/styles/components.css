@@ -1890,7 +1890,7 @@ html:has(#overlay .panel:not(.in-page))::view-transition-new(*) { animation: non
 .src-row .src-sub { font-size: var(--text-meta); color: var(--color-muted); line-height: var(--leading-row); }
 .src-row .src-acts { display: flex; align-items: center; gap: 6px; flex: none; }
 .tag.start, .tag.new { background: var(--color-select-tint); color: var(--color-accent-deep); font-weight: 600; }
-.src-more { border: 1px solid var(--color-rule); border-radius: var(--radius-8); background: var(--color-card); overflow: hidden; }
+.src-more { border: 1px solid var(--color-rule); border-radius: var(--radius-8); background: var(--color-card); flex-shrink: 0; overflow: hidden; }
 .src-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px;
   font-size: var(--text-body); color: var(--color-ink); }
 .src-more > summary::-webkit-details-marker { display: none; }
