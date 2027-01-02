@@ -49,10 +49,10 @@ def fiscal_year_start(d: dt.date, start_month: int) -> dt.date:
 
 def year_to(by: dt.date) -> dt.date:
     """The first day of the year that ends on `by`: 1 Apr 2026 for 31 Mar 2027."""
-    try:
-        return by.replace(year=by.year - 1) + dt.timedelta(days=1)
-    except ValueError:  # 29 Feb, the end of a fiscal year from March
+    # February can end on different days in consecutive years.
+    if by.month == 2 and (by + dt.timedelta(days=1)).month == 3:
         return dt.date(by.year - 1, 3, 1)
+    return by.replace(year=by.year - 1) + dt.timedelta(days=1)
 
 
 def history_start(run_date: dt.date, fy_start_month: int) -> dt.date:
